@@ -306,6 +306,34 @@ def test_rebase_strategy_owns_anchor_tokens_and_clears_after_adoption():
     assert logger.events[-1][1]["carried_delta_tokens"] == 96
 
 
+def test_rebase_visible_after_publish_preserves_inner_optimizer_state() -> None:
+    """An already-visible successor still follows the configured rebase semantics."""
+
+    config = _config("rebase_post_publish_delta")
+    logger = RecordingLogger()
+    strategy = RebaseGlobalAdoptionStrategy()
+
+    action = strategy.on_after_publish(
+        _context(
+            config,
+            logger=logger,
+            read_latest=lambda *_args: {"version": 2},
+        ),
+        PublishResult(update_id="u1", base_global_version=1),
+    )
+
+    assert action.adoption is not None
+    assert action.adoption.version == 2
+    assert action.adoption.preserve_inner_state is True
+    assert action.adoption.tokens_since_global_load == 0
+    assert not strategy.wants_inner_poll(config)
+    assert [event for event, _payload in logger.events] == [
+        "latest_polled",
+        "local_rebase_anchor_saved",
+        "global_rebased",
+    ]
+
+
 def test_rebase_without_inner_poll_reconciles_once_at_cycle_end() -> None:
     """Cycle-boundary reconciliation preserves local work without per-step filesystem polling."""
 
@@ -554,13 +582,20 @@ def test_ha_adoption_ignores_polluted_fixed_stop_without_authoritative_terminal(
 
 
 @pytest.mark.parametrize(
-    "strategy_type,strategy_name",
+    "strategy_type,strategy_name,preserve_inner_state",
     [
-        (PredictGlobalAdoptionStrategy, "predict_post_publish_global"),
-        (RebaseGlobalAdoptionStrategy, "rebase_post_publish_delta"),
+        (PredictGlobalAdoptionStrategy, "predict_post_publish_global", False),
+        (RebaseGlobalAdoptionStrategy, "rebase_post_publish_delta", True),
     ],
 )
-def test_stop_does_not_skip_already_visible_direct_adoption(tmp_path, strategy_type, strategy_name):
+def test_stop_does_not_skip_already_visible_adoption(
+    tmp_path: Path,
+    strategy_type: type[PredictGlobalAdoptionStrategy | RebaseGlobalAdoptionStrategy],
+    strategy_name: str,
+    preserve_inner_state: bool,
+) -> None:
+    """A published stop cannot hide a successor that was already authoritative."""
+
     config = _config(strategy_name)
     paths = RunPaths(tmp_path)
     atomic_write_json(paths.stop_json, {"reason": "stop_after_outer_steps"})
@@ -577,4 +612,4 @@ def test_stop_does_not_skip_already_visible_direct_adoption(tmp_path, strategy_t
 
     assert action.adoption is not None
     assert action.adoption.version == 2
-    assert action.adoption.preserve_inner_state is False
+    assert action.adoption.preserve_inner_state is preserve_inner_state

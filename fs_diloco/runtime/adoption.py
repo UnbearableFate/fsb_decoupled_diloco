@@ -483,6 +483,20 @@ class RebaseGlobalAdoptionStrategy(GlobalAdoptionStrategy):
         del ctx
         self._clear_anchor()
 
+    def _save_anchor(self, ctx: AdoptionContext, publish_result: PublishResult) -> None:
+        """Bind the exact published model to the next local-delta reconciliation."""
+
+        self._reference_flat, reference_compute_stats = ctx.snapshot_model()
+        self._carried_tokens = 0
+        self._anchor_update_id = publish_result.update_id
+        ctx.logger.event(
+            "local_rebase_anchor_saved",
+            update_id=publish_result.update_id,
+            base_global_version=publish_result.base_global_version,
+            anchor_bytes=int(self._reference_flat.numel() * self._reference_flat.element_size()),
+            **reference_compute_stats,
+        )
+
     def on_after_publish(
         self,
         ctx: AdoptionContext,
@@ -496,7 +510,8 @@ class RebaseGlobalAdoptionStrategy(GlobalAdoptionStrategy):
             wait_for_successor=not ctx.config.learner.poll_latest_during_inner_steps,
         )
         if maybe_latest is not None:
-            return self._direct_adoption(ctx, maybe_latest, update_id=publish_result.update_id)
+            self._save_anchor(ctx, publish_result)
+            return self.on_newer_latest(ctx, maybe_latest)
         if self._global_horizon_reached(ctx):
             ctx.logger.event(
                 "local_rebase_anchor_skipped_at_global_horizon",
@@ -511,16 +526,7 @@ class RebaseGlobalAdoptionStrategy(GlobalAdoptionStrategy):
                 base_global_version=publish_result.base_global_version,
             )
             return StrategyAction()
-        self._reference_flat, reference_compute_stats = ctx.snapshot_model()
-        self._carried_tokens = 0
-        self._anchor_update_id = publish_result.update_id
-        ctx.logger.event(
-            "local_rebase_anchor_saved",
-            update_id=publish_result.update_id,
-            base_global_version=publish_result.base_global_version,
-            anchor_bytes=int(self._reference_flat.numel() * self._reference_flat.element_size()),
-            **reference_compute_stats,
-        )
+        self._save_anchor(ctx, publish_result)
         return StrategyAction()
 
     def _clear_anchor(self) -> None:

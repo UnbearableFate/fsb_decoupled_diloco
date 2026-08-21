@@ -23,4 +23,15 @@
 ## 完整实验
 
 - 计数：`7/10`。
-- 状态：待提交。
+- source commit：`f45aff4b0e5b4f5ec2a3e9a76891261042105de7`。
+- Supervisor job：`2562004.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260822_053440`。
+- evidence：`reports/DOING/plan04/artifacts/20260822_053440_e4_learner_failure_simultaneous.json`。
+- 状态：`PASS`。
+- 训练时间：`1080.138676404953 s`。
+- 最终 mean loss：`3.108208609502763`。
+- Merge contributor 数：最小 `7`，平均 `7.72`，最大 `8`。
+- 193 个完整 proposal acknowledgement 样本：平均 `4.75 s`，中位数 `4.03 s`，最大值 `14.09 s`。
+- 故障 `qdel` 到 replacement launch request 为 `23.78 s`，到 replacement admission 为 `34.09 s`。
+
+直接 buffer 路径本身生效：132 个可配对的“inner-step rebase 完成到下一次 proposal 发布”样本，平均值从第 6 次实验的 `30.79 s` 降至 `29.88 s`，中位数从 `30.95 s` 降至 `30.05 s`。但是，本次运行有 3 个 Learner 在 proposal acknowledgement 后已经看到新版本，共触发 61 次 post-publish direct adoption。该分支会重建 AdamW state，后续周期约为 `35–37 s`；它还形成落后后继续重建 state 的反馈。最终平均版本提交间隔升至 `39.90 s`，总训练时间比第 6 次增加 `52.24 s`。最终 loss 仍比 `normal` 低 `0.00918`，没有超过参考 loss，但本次不是当前最快结果。
