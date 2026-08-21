@@ -453,6 +453,16 @@ class RebaseGlobalAdoptionStrategy(GlobalAdoptionStrategy):
             )
         )
 
+    def on_cycle_end(self, ctx: AdoptionContext) -> StrategyAction:
+        """Rebase at the cycle boundary when inner-step polling is disabled or missed."""
+
+        if self._reference_flat is None:
+            return StrategyAction()
+        maybe_latest = ctx.read_newer_latest()
+        if maybe_latest is None:
+            return StrategyAction()
+        return self.on_newer_latest(ctx, maybe_latest)
+
     def before_publish(self, ctx: AdoptionContext) -> None:
         del ctx
         self._clear_anchor()

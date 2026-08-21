@@ -26,13 +26,16 @@ class RecordingLogger:
         self.events.append((event_type, payload))
 
 
-def _config(strategy: str = "replace") -> Config:
+def _config(strategy: str = "replace", *, inner_poll: bool | None = None) -> Config:
+    """Build a valid synthetic config with explicit control over inner-step polling."""
+
     config = Config()
     config.model.name_or_path = "synthetic-tiny"
     config.data.dataset_name = "synthetic"
     config.learner.global_adoption_strategy = strategy
-    if strategy != "replace":
-        config.learner.poll_latest_during_inner_steps = True
+    config.learner.poll_latest_during_inner_steps = (
+        strategy != "replace" if inner_poll is None else inner_poll
+    )
     config.validate()
     return config
 
@@ -301,6 +304,47 @@ def test_rebase_strategy_owns_anchor_tokens_and_clears_after_adoption():
     ]
     assert logger.events[-1][1]["anchor_update_id"] == "u1"
     assert logger.events[-1][1]["carried_delta_tokens"] == 96
+
+
+def test_rebase_without_inner_poll_reconciles_once_at_cycle_end() -> None:
+    """Cycle-boundary reconciliation preserves local work without per-step filesystem polling."""
+
+    config = _config("rebase_post_publish_delta", inner_poll=False)
+    logger = RecordingLogger()
+    strategy = RebaseGlobalAdoptionStrategy()
+    strategy.on_after_publish(
+        _context(config, logger=logger),
+        PublishResult(update_id="u1", base_global_version=1),
+    )
+    strategy.on_local_tokens(96)
+
+    action = strategy.on_cycle_end(
+        _context(
+            config,
+            logger=logger,
+            read_latest=lambda *_args: {"version": 2},
+        )
+    )
+
+    assert not strategy.wants_inner_poll(config)
+    assert action.adoption is not None
+    assert action.adoption.version == 2
+    assert action.adoption.preserve_inner_state is True
+    assert action.adoption.tokens_since_global_load == 96
+    assert [event for event, _payload in logger.events][-1] == "global_rebased"
+
+
+def test_prediction_still_requires_inner_step_polling() -> None:
+    """Prediction cannot disable the polling needed to reconcile its ephemeral state."""
+
+    config = Config()
+    config.model.name_or_path = "synthetic-tiny"
+    config.data.dataset_name = "synthetic"
+    config.learner.global_adoption_strategy = "predict_post_publish_global"
+    config.learner.poll_latest_during_inner_steps = False
+
+    with pytest.raises(ValueError, match="poll_latest_during_inner_steps=true"):
+        config.validate()
 
 
 def test_prediction_strategy_starts_reconciles_and_abandons_on_stop():

@@ -338,17 +338,20 @@ def test_registry_and_configs_are_the_exact_current_plan04_matrix() -> None:
         assert config.inner_optimizer.warmup_steps == baseline.optimizer.warmup_steps
         assert config.inner_optimizer.min_lr_ratio == baseline.optimizer.min_lr_ratio
     assert experiment.sync.quorum_max == 8
-    assert fault.sync.quorum_max == 4
+    assert fault.sync.quorum_max == 8
     assert baseline.training.max_steps == 5000
     assert baseline.distributed.world_size == 8
     assert baseline.distributed.periodic_average_interval == 200
     assert experiment.scaling.enabled is False
     assert experiment.learner.poll_latest_during_inner_steps is True
-    assert experiment.learner.global_adoption_strategy == "predict_post_publish_global"
-    assert experiment.learner.post_publish_latest_wait_seconds == 3.0
+    assert experiment.learner.global_adoption_strategy == "rebase_post_publish_delta"
+    assert experiment.learner.post_publish_latest_wait_seconds == 2.0
     assert fault.scaling.enabled is True
     assert fault.scaling.learner_queue == "debug-g"
     assert fault.scaling.learner_walltime == "00:20:00"
+    assert fault.learner.poll_latest_during_inner_steps is False
+    assert fault.learner.global_adoption_strategy == "rebase_post_publish_delta"
+    assert fault.learner.post_publish_latest_wait_seconds == 2.0
 
 
 def test_terminal_acceptance_uses_only_syncer_version_and_loss(tmp_path: Path) -> None:
