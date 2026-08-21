@@ -249,6 +249,23 @@ def read_current_control(
     return max(candidates, key=lambda item: item.epoch) if candidates else None
 
 
+def latest_cache_signature(paths: RunPaths) -> tuple[int, int, int, int] | None:
+    """Return a cheap change signature for the repairable fixed latest cache."""
+
+    try:
+        metadata = paths.latest_json.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(metadata.st_mode):
+        return None
+    return (
+        int(metadata.st_dev),
+        int(metadata.st_ino),
+        int(metadata.st_size),
+        int(metadata.st_mtime_ns),
+    )
+
+
 def wait_for_current_latest(
     paths: RunPaths,
     *,

@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "e9c57c02cf5c16a7d29a7fbe37dace6a892aea26",
+  "sourceRevision": "f317a5c2cf8f80c448dac89c06bcbc10d0ff4131",
   "stats": {
     "modules": 63,
     "packages": 9,
     "classes": 106,
-    "functions": 309,
-    "methods": 320,
+    "functions": 310,
+    "methods": 321,
     "fields": 561,
-    "variables": 51,
-    "symbols": 1347
+    "variables": 54,
+    "symbols": 1352
   },
   "modules": [
     {
@@ -71,7 +71,7 @@
       "module": "fs_diloco.core.adoption_rules",
       "route": "/reference/fs_diloco/core/adoption_rules",
       "sourcePath": "fs_diloco/core/adoption_rules.py",
-      "sourceSha256": "37385f2b13fa9984228b827d272e6b79a00c4e112bf150efce61e137670bc207",
+      "sourceSha256": "91e8d96077d775607e211bdb6fb6066e23dad815976bc55b474dbd28e40493c1",
       "isPackage": false,
       "visibility": "public",
       "summary": "为配置加载和运行期全局版本采纳策略提供不依赖 Torch 的校验。",
@@ -87,7 +87,7 @@
           "visibility": "public",
           "signature": "validate_global_adoption_config(config: Any) -> None",
           "summary": "校验全局版本、采纳、配置；不满足约束时抛出异常。",
-          "docstring": null,
+          "docstring": "Validate only the runtime capabilities required by each adoption strategy.",
           "parameters": [
             {
               "name": "config",
@@ -106,7 +106,7 @@
           ],
           "decorators": [],
           "line": 8,
-          "endLine": 28
+          "endLine": 31
         }
       ],
       "dependencies": [],
@@ -114,7 +114,7 @@
         "fs_diloco.core.config",
         "fs_diloco.runtime.adoption"
       ],
-      "lineCount": 28
+      "lineCount": 31
     },
     {
       "module": "fs_diloco.core.config",
@@ -7265,7 +7265,7 @@
       "module": "fs_diloco.protocol.merge",
       "route": "/reference/fs_diloco/protocol/merge",
       "sourcePath": "fs_diloco/protocol/merge.py",
-      "sourceSha256": "c2f566b9d35d840ee5f576dd9a9a45ac21ef216cec7a1b92f06c72fbe0e88547",
+      "sourceSha256": "d2815ee7f3f182672a9ab48fc5e03e1d6f0a25ea3fd4752b76f4efb434bf0ad5",
       "isPackage": false,
       "visibility": "public",
       "summary": "计算 proposal 的 token/陈旧度权重并执行张量加权平均。",
@@ -7304,8 +7304,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 9,
-          "endLine": 10
+          "line": 10,
+          "endLine": 11
         },
         {
           "name": "raw_update_weight",
@@ -7344,8 +7344,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 13,
-          "endLine": 14
+          "line": 14,
+          "endLine": 15
         },
         {
           "name": "normalized_update_weights",
@@ -7386,28 +7386,28 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 17,
-          "endLine": 60
+          "line": 18,
+          "endLine": 61
         },
         {
           "name": "weighted_average_tensors",
           "qualifiedName": "weighted_average_tensors",
           "kind": "function",
           "visibility": "public",
-          "signature": "weighted_average_tensors(tensors: list[Any], weights: list[float]) -> Any",
+          "signature": "weighted_average_tensors(tensors: Iterable[Any], weights: Iterable[float]) -> Any",
           "summary": "按权重计算`weighted_average_tensors` 对应的数据。",
-          "docstring": null,
+          "docstring": "Reduce weighted tensors in input order without retaining the full collection.",
           "parameters": [
             {
               "name": "tensors",
-              "type": "list[Any]",
+              "type": "Iterable[Any]",
               "default": null,
               "kind": "positional-or-keyword",
               "description": "输入的`tensors` 对应的数据。"
             },
             {
               "name": "weights",
-              "type": "list[float]",
+              "type": "Iterable[float]",
               "default": null,
               "kind": "positional-or-keyword",
               "description": "输入的权重。"
@@ -7421,15 +7421,15 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 63,
-          "endLine": 71
+          "line": 64,
+          "endLine": 90
         }
       ],
       "dependencies": [],
       "usedBy": [
         "fs_diloco.runtime.services.merge"
       ],
-      "lineCount": 71
+      "lineCount": 90
     },
     {
       "module": "fs_diloco.protocol.proposal",
@@ -8986,7 +8986,7 @@
       "module": "fs_diloco.runtime.adoption",
       "route": "/reference/fs_diloco/runtime/adoption",
       "sourcePath": "fs_diloco/runtime/adoption.py",
-      "sourceSha256": "e4df16628592a962eccf06a091fb7bfbddff679ac66d8d629947f0ce8efde521",
+      "sourceSha256": "003d9a56182726e71e73371eba8218cc3832e2621a2650e66c67c1cd6114e77c",
       "isPackage": false,
       "visibility": "public",
       "summary": "实现 Full Learner 的全局版本采纳状态机。",
@@ -9000,7 +9000,7 @@
           "type": "dict[str, type[GlobalAdoptionStrategy]]",
           "default": "{strategy_type.name: strategy_type for strategy_type in (ReplaceGlobalAdoptionStrategy, RebaseGlobalAdoptionStrategy, PredictGlobalAdoptionStrategy)}",
           "summary": "保存`STRATEGY_TYPES` 对应的数据。默认值为 `{strategy_type.name: strategy_type for strategy_type in (ReplaceGlobalAdoptionStrategy, RebaseGlobalAdoptionStrategy, PredictGlobalAdoptionStrategy)}`。",
-          "line": 665
+          "line": 695
         }
       ],
       "classes": [
@@ -10001,9 +10001,9 @@
               "qualifiedName": "GlobalAdoptionStrategy._poll_after_publish",
               "kind": "method",
               "visibility": "internal",
-              "signature": "_poll_after_publish(self, ctx: AdoptionContext, update_id: str) -> dict[str, Any] | None",
+              "signature": "_poll_after_publish(self, ctx: AdoptionContext, update_id: str, *, wait_for_successor: bool=True) -> dict[str, Any] | None",
               "summary": "实现 `_poll_after_publish` 对应的模块内操作。",
-              "docstring": "Read or wait for a successor unless the configured final horizon forbids one.",
+              "docstring": "Read and optionally wait for a successor before returning to local work.",
               "parameters": [
                 {
                   "name": "ctx",
@@ -10018,6 +10018,13 @@
                   "default": null,
                   "kind": "positional-or-keyword",
                   "description": "输入的更新。"
+                },
+                {
+                  "name": "wait_for_successor",
+                  "type": "bool",
+                  "default": "True",
+                  "kind": "keyword-only",
+                  "description": "输入的`wait_for_successor` 对应的数据。省略时使用 `True`。"
                 }
               ],
               "returns": {
@@ -10027,7 +10034,7 @@
               "raises": [],
               "decorators": [],
               "line": 299,
-              "endLine": 332
+              "endLine": 344
             },
             {
               "name": "_direct_adoption",
@@ -10066,12 +10073,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 334,
-              "endLine": 361
+              "line": 346,
+              "endLine": 373
             }
           ],
           "line": 249,
-          "endLine": 361
+          "endLine": 373
         },
         {
           "name": "ReplaceGlobalAdoptionStrategy",
@@ -10092,7 +10099,7 @@
               "type": "Any",
               "default": "'replace'",
               "summary": "保存`name` 对应的数据。默认值为 `'replace'`。",
-              "line": 367
+              "line": 379
             }
           ],
           "methods": [
@@ -10121,8 +10128,8 @@
               "decorators": [
                 "classmethod"
               ],
-              "line": 370,
-              "endLine": 372
+              "line": 382,
+              "endLine": 384
             },
             {
               "name": "wants_inner_poll",
@@ -10147,8 +10154,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 374,
-              "endLine": 375
+              "line": 386,
+              "endLine": 387
             },
             {
               "name": "on_newer_latest",
@@ -10180,8 +10187,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 377,
-              "endLine": 382
+              "line": 389,
+              "endLine": 394
             },
             {
               "name": "on_after_publish",
@@ -10213,12 +10220,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 384,
-              "endLine": 394
+              "line": 396,
+              "endLine": 410
             }
           ],
-          "line": 364,
-          "endLine": 394
+          "line": 376,
+          "endLine": 410
         },
         {
           "name": "RebaseGlobalAdoptionStrategy",
@@ -10239,7 +10246,7 @@
               "type": "Any",
               "default": "'rebase_post_publish_delta'",
               "summary": "保存`name` 对应的数据。默认值为 `'rebase_post_publish_delta'`。",
-              "line": 400
+              "line": 416
             },
             {
               "name": "_anchor_update_id",
@@ -10248,7 +10255,7 @@
               "type": "str | None",
               "default": "None",
               "summary": "保存更新的稳定标识。",
-              "line": 405
+              "line": 421
             },
             {
               "name": "_carried_tokens",
@@ -10257,7 +10264,7 @@
               "type": "Any",
               "default": "0",
               "summary": "保存Token。默认值为 `0`。",
-              "line": 404
+              "line": 420
             },
             {
               "name": "_reference_flat",
@@ -10266,7 +10273,7 @@
               "type": "Any | None",
               "default": "None",
               "summary": "保存`reference_flat` 对应的数据。默认值为 `None`。",
-              "line": 403
+              "line": 419
             }
           ],
           "methods": [
@@ -10285,8 +10292,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 402,
-              "endLine": 405
+              "line": 418,
+              "endLine": 421
             },
             {
               "name": "validate",
@@ -10313,8 +10320,8 @@
               "decorators": [
                 "classmethod"
               ],
-              "line": 408,
-              "endLine": 409
+              "line": 424,
+              "endLine": 425
             },
             {
               "name": "wants_inner_poll",
@@ -10339,8 +10346,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 411,
-              "endLine": 414
+              "line": 427,
+              "endLine": 430
             },
             {
               "name": "on_local_tokens",
@@ -10365,8 +10372,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 416,
-              "endLine": 418
+              "line": 432,
+              "endLine": 434
             },
             {
               "name": "on_newer_latest",
@@ -10400,8 +10407,34 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 420,
-              "endLine": 454
+              "line": 436,
+              "endLine": 470
+            },
+            {
+              "name": "on_cycle_end",
+              "qualifiedName": "RebaseGlobalAdoptionStrategy.on_cycle_end",
+              "kind": "method",
+              "visibility": "public",
+              "signature": "on_cycle_end(self, ctx: AdoptionContext) -> StrategyAction",
+              "summary": "实现 `on_cycle_end` 对应的模块内操作。",
+              "docstring": "Rebase at the cycle boundary when inner-step polling is disabled or missed.",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "AdoptionContext",
+                  "default": null,
+                  "kind": "positional-or-keyword",
+                  "description": "输入的`ctx` 对应的数据。"
+                }
+              ],
+              "returns": {
+                "type": "StrategyAction",
+                "description": "返回 `StrategyAction` 类型的结果。"
+              },
+              "raises": [],
+              "decorators": [],
+              "line": 472,
+              "endLine": 480
             },
             {
               "name": "before_publish",
@@ -10426,8 +10459,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 456,
-              "endLine": 458
+              "line": 482,
+              "endLine": 484
             },
             {
               "name": "on_after_publish",
@@ -10459,8 +10492,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 460,
-              "endLine": 494
+              "line": 486,
+              "endLine": 524
             },
             {
               "name": "_clear_anchor",
@@ -10477,12 +10510,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 496,
-              "endLine": 499
+              "line": 526,
+              "endLine": 529
             }
           ],
-          "line": 397,
-          "endLine": 499
+          "line": 413,
+          "endLine": 529
         },
         {
           "name": "PredictGlobalAdoptionStrategy",
@@ -10503,7 +10536,7 @@
               "type": "Any",
               "default": "'predict_post_publish_global'",
               "summary": "保存`name` 对应的数据。默认值为 `'predict_post_publish_global'`。",
-              "line": 505
+              "line": 535
             },
             {
               "name": "_state",
@@ -10512,7 +10545,7 @@
               "type": "Any",
               "default": "PredictionState()",
               "summary": "保存状态的当前状态。",
-              "line": 508
+              "line": 538
             }
           ],
           "methods": [
@@ -10531,8 +10564,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 507,
-              "endLine": 508
+              "line": 537,
+              "endLine": 538
             },
             {
               "name": "validate",
@@ -10559,8 +10592,8 @@
               "decorators": [
                 "classmethod"
               ],
-              "line": 511,
-              "endLine": 512
+              "line": 541,
+              "endLine": 542
             },
             {
               "name": "wants_inner_poll",
@@ -10585,8 +10618,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 514,
-              "endLine": 515
+              "line": 544,
+              "endLine": 545
             },
             {
               "name": "on_local_tokens",
@@ -10611,8 +10644,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 517,
-              "endLine": 519
+              "line": 547,
+              "endLine": 549
             },
             {
               "name": "on_newer_latest",
@@ -10644,8 +10677,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 521,
-              "endLine": 544
+              "line": 551,
+              "endLine": 574
             },
             {
               "name": "on_cycle_end",
@@ -10672,8 +10705,8 @@
                 "TimeoutError"
               ],
               "decorators": [],
-              "line": 546,
-              "endLine": 584
+              "line": 576,
+              "endLine": 614
             },
             {
               "name": "before_publish",
@@ -10700,8 +10733,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 586,
-              "endLine": 589
+              "line": 616,
+              "endLine": 619
             },
             {
               "name": "on_after_publish",
@@ -10735,8 +10768,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 591,
-              "endLine": 649
+              "line": 621,
+              "endLine": 679
             },
             {
               "name": "on_stop",
@@ -10761,12 +10794,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 651,
-              "endLine": 662
+              "line": 681,
+              "endLine": 692
             }
           ],
-          "line": 502,
-          "endLine": 662
+          "line": 532,
+          "endLine": 692
         }
       ],
       "functions": [
@@ -10849,8 +10882,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 675,
-          "endLine": 680
+          "line": 705,
+          "endLine": 710
         },
         {
           "name": "make_global_adoption_strategy",
@@ -10875,8 +10908,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 683,
-          "endLine": 686
+          "line": 713,
+          "endLine": 716
         }
       ],
       "dependencies": [
@@ -10885,13 +10918,13 @@
       "usedBy": [
         "fs_diloco.runtime.learner"
       ],
-      "lineCount": 686
+      "lineCount": 716
     },
     {
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "7182acf3dbd4c41ec58df2d9b349cfb8895bd5785da9095bdc9baa117791f9a7",
+      "sourceSha256": "418a382993c146a6d33881a18f93012c0a652be8d94c30ab74f5f7a06af7cb97",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -10944,8 +10977,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 62,
-          "endLine": 85
+          "line": 63,
+          "endLine": 86
         },
         {
           "name": "_apply_strategy_action",
@@ -11019,8 +11052,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 88,
-          "endLine": 136
+          "line": 89,
+          "endLine": 137
         },
         {
           "name": "run_admitted_learner",
@@ -11054,8 +11087,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 139,
-          "endLine": 779
+          "line": 140,
+          "endLine": 789
         }
       ],
       "dependencies": [
@@ -11082,7 +11115,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 779
+      "lineCount": 789
     },
     {
       "module": "fs_diloco.runtime.learner_control",
@@ -12956,7 +12989,7 @@
       "module": "fs_diloco.runtime.services.merge",
       "route": "/reference/fs_diloco/runtime/services/merge",
       "sourcePath": "fs_diloco/runtime/services/merge.py",
-      "sourceSha256": "df4fd1815a3f60657454b0ae2a6cd74a5ba2742c090168f2b60d86a4d8d8f13e",
+      "sourceSha256": "86650cdf38e388ff7ece1d9d915371bad6f4e1905939fa2b17f962e18499dd47",
       "isPackage": false,
       "visibility": "public",
       "summary": "为正常路径与终态路径提供唯一的合并和发布实现。",
@@ -13234,11 +13267,11 @@
               ],
               "decorators": [],
               "line": 64,
-              "endLine": 216
+              "endLine": 225
             }
           ],
           "line": 34,
-          "endLine": 216
+          "endLine": 225
         }
       ],
       "functions": [],
@@ -13257,7 +13290,7 @@
         "fs_diloco.runtime.services",
         "fs_diloco.runtime.services.terminal"
       ],
-      "lineCount": 216
+      "lineCount": 225
     },
     {
       "module": "fs_diloco.runtime.services.terminal",
@@ -13683,7 +13716,7 @@
       "module": "fs_diloco.runtime.syncer",
       "route": "/reference/fs_diloco/runtime/syncer",
       "sourcePath": "fs_diloco/runtime/syncer.py",
-      "sourceSha256": "3b62af9b4bc654ffbd865996a5764d3ead0bb23c06a94fd829a62235989301bc",
+      "sourceSha256": "d5c316bbc5b831dbed3f0bee456a86afdce40b065cc7185ea1ecd890a06cc6d7",
       "isPackage": false,
       "visibility": "public",
       "summary": "组合 fenced Syncer 的服务、合并循环和终态流程。",
@@ -13704,8 +13737,8 @@
           "decorators": [],
           "fields": [],
           "methods": [],
-          "line": 57,
-          "endLine": 58
+          "line": 58,
+          "endLine": 59
         }
       ],
       "functions": [
@@ -13795,8 +13828,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 61,
-          "endLine": 118
+          "line": 62,
+          "endLine": 119
         },
         {
           "name": "_finish_terminal_maintenance",
@@ -13842,8 +13875,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 121,
-          "endLine": 133
+          "line": 122,
+          "endLine": 134
         },
         {
           "name": "_pause_candidate_at_fault_boundary",
@@ -13891,8 +13924,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 136,
-          "endLine": 181
+          "line": 137,
+          "endLine": 182
         },
         {
           "name": "run_fenced_syncer",
@@ -13959,8 +13992,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 184,
-          "endLine": 386
+          "line": 185,
+          "endLine": 387
         },
         {
           "name": "_initialize_genesis",
@@ -14001,8 +14034,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 389,
-          "endLine": 468
+          "line": 390,
+          "endLine": 469
         },
         {
           "name": "_admit_requests",
@@ -14058,8 +14091,8 @@
             "AdmissionInvariantError"
           ],
           "decorators": [],
-          "line": 471,
-          "endLine": 509
+          "line": 472,
+          "endLine": 510
         },
         {
           "name": "_admit_observations_unprotected",
@@ -14115,8 +14148,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 512,
-          "endLine": 678
+          "line": 513,
+          "endLine": 679
         },
         {
           "name": "_repair_current_admission_controls",
@@ -14155,8 +14188,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 681,
-          "endLine": 734
+          "line": 682,
+          "endLine": 735
         },
         {
           "name": "_existing_admission_resume",
@@ -14211,8 +14244,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 737,
-          "endLine": 794
+          "line": 738,
+          "endLine": 795
         },
         {
           "name": "_resume_from_progress",
@@ -14244,34 +14277,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 797,
-          "endLine": 807
-        },
-        {
-          "name": "_is_retryable_sqlite_contention",
-          "qualifiedName": "_is_retryable_sqlite_contention",
-          "kind": "function",
-          "visibility": "internal",
-          "signature": "_is_retryable_sqlite_contention(exc: sqlite3.OperationalError) -> bool",
-          "summary": "返回`is_retryable_sqlite_contention` 对应的数据的布尔判定。",
-          "docstring": null,
-          "parameters": [
-            {
-              "name": "exc",
-              "type": "sqlite3.OperationalError",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的`exc` 对应的数据。"
-            }
-          ],
-          "returns": {
-            "type": "bool",
-            "description": "返回布尔判定结果。"
-          },
-          "raises": [],
-          "decorators": [],
-          "line": 810,
-          "endLine": 815
+          "line": 798,
+          "endLine": 808
         },
         {
           "name": "_terminal_snapshot_allows_proposal",
@@ -14312,8 +14319,8 @@
             "AuthoritySchemaError"
           ],
           "decorators": [],
-          "line": 818,
-          "endLine": 844
+          "line": 811,
+          "endLine": 837
         },
         {
           "name": "_ingest_proposals",
@@ -14369,8 +14376,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 847,
-          "endLine": 973
+          "line": 840,
+          "endLine": 966
         }
       ],
       "dependencies": [
@@ -14397,13 +14404,13 @@
       "usedBy": [
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 973
+      "lineCount": 966
     },
     {
       "module": "fs_diloco.runtime.syncer_entrypoint",
       "route": "/reference/fs_diloco/runtime/syncer_entrypoint",
       "sourcePath": "fs_diloco/runtime/syncer_entrypoint.py",
-      "sourceSha256": "c7a85b7d57ba8cdc3d5a770b14a3fa00abfde19f9285269339d7b152a4546ed4",
+      "sourceSha256": "13cbcd3f00a96517ddd1388f86323f589f82bb29d6cb3bde36c999e53a8e584e",
       "isPackage": false,
       "visibility": "public",
       "summary": "验证候选身份、获取 leader lease 并启动 Syncer。",
@@ -14428,7 +14435,7 @@
               "type": "Any",
               "default": "threading.Thread(target=self._run, name='lease-renewer', daemon=True)",
               "summary": "保存`thread` 对应的数据。默认值为 `threading.Thread(target=self._run, name='lease-renewer', daemon=True)`。",
-              "line": 39
+              "line": 40
             },
             {
               "name": "_renewal_lock",
@@ -14437,7 +14444,7 @@
               "type": "Any",
               "default": "threading.Lock()",
               "summary": "保存`renewal_lock` 对应的数据。默认值为 `threading.Lock()`。",
-              "line": 38
+              "line": 39
             },
             {
               "name": "_failed",
@@ -14446,7 +14453,7 @@
               "type": "BaseException | None",
               "default": "None",
               "summary": "保存`failed` 对应的数据。默认值为 `None`。",
-              "line": 37
+              "line": 38
             },
             {
               "name": "_stop",
@@ -14455,7 +14462,7 @@
               "type": "Any",
               "default": "threading.Event()",
               "summary": "保存`stop` 对应的数据。默认值为 `threading.Event()`。",
-              "line": 36
+              "line": 37
             },
             {
               "name": "_interval",
@@ -14464,7 +14471,7 @@
               "type": "Any",
               "default": "float(interval_seconds)",
               "summary": "保存`interval` 对应的数据。默认值为 `float(interval_seconds)`。",
-              "line": 35
+              "line": 36
             },
             {
               "name": "_control",
@@ -14473,7 +14480,7 @@
               "type": "Any",
               "default": "control",
               "summary": "保存控制发布。默认值为 `control`。",
-              "line": 34
+              "line": 35
             },
             {
               "name": "_token",
@@ -14482,7 +14489,7 @@
               "type": "Any",
               "default": "token",
               "summary": "保存Token。默认值为 `token`。",
-              "line": 33
+              "line": 34
             },
             {
               "name": "_factory",
@@ -14491,7 +14498,7 @@
               "type": "Any",
               "default": "authority_factory",
               "summary": "保存`factory` 对应的数据。默认值为 `authority_factory`。",
-              "line": 32
+              "line": 33
             }
           ],
           "methods": [
@@ -14539,8 +14546,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 22,
-              "endLine": 43
+              "line": 23,
+              "endLine": 44
             },
             {
               "name": "start",
@@ -14557,8 +14564,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 45,
-              "endLine": 48
+              "line": 46,
+              "endLine": 49
             },
             {
               "name": "stop",
@@ -14577,8 +14584,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 50,
-              "endLine": 56
+              "line": 51,
+              "endLine": 57
             },
             {
               "name": "raise_if_failed",
@@ -14597,8 +14604,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 58,
-              "endLine": 62
+              "line": 59,
+              "endLine": 63
             },
             {
               "name": "quiesce_for_fault_injection",
@@ -14617,8 +14624,8 @@
               "decorators": [
                 "contextmanager"
               ],
-              "line": 65,
-              "endLine": 75
+              "line": 66,
+              "endLine": 76
             },
             {
               "name": "_run",
@@ -14637,12 +14644,12 @@
                 "当前异常"
               ],
               "decorators": [],
-              "line": 77,
-              "endLine": 105
+              "line": 78,
+              "endLine": 102
             }
           ],
-          "line": 19,
-          "endLine": 105
+          "line": 20,
+          "endLine": 102
         }
       ],
       "functions": [
@@ -14661,8 +14668,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 108,
-          "endLine": 112
+          "line": 105,
+          "endLine": 109
         },
         {
           "name": "_scope",
@@ -14687,8 +14694,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 115,
-          "endLine": 120
+          "line": 112,
+          "endLine": 117
         },
         {
           "name": "_initial_admission_ready",
@@ -14720,8 +14727,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 123,
-          "endLine": 127
+          "line": 120,
+          "endLine": 124
         },
         {
           "name": "_admit_before_runtime_import",
@@ -14788,8 +14795,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 130,
-          "endLine": 171
+          "line": 127,
+          "endLine": 168
         },
         {
           "name": "main",
@@ -14818,8 +14825,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 174,
-          "endLine": 291
+          "line": 171,
+          "endLine": 288
         }
       ],
       "dependencies": [
@@ -14834,7 +14841,7 @@
       "usedBy": [
         "fs_diloco.syncer"
       ],
-      "lineCount": 291
+      "lineCount": 288
     },
     {
       "module": "fs_diloco.storage",
@@ -14857,7 +14864,7 @@
       "module": "fs_diloco.storage.admission",
       "route": "/reference/fs_diloco/storage/admission",
       "sourcePath": "fs_diloco/storage/admission.py",
-      "sourceSha256": "342cbdfc886d62c204bc737af7de0a03a91062397cc9f73b7d6b524d83d46a8d",
+      "sourceSha256": "6ad25dd44fe52442bacab072525c132bb34eddb12dd6fe6a1ebd66ac56a00dc9",
       "isPackage": false,
       "visibility": "public",
       "summary": "在 Learner 导入 Torch 前提供文件系统 admission 请求和响应边界。",
@@ -14908,6 +14915,24 @@
           "default": "2",
           "summary": "保存`ADMISSION_DISPOSITION_FORMAT_VERSION` 对应的数据。默认值为 `2`。",
           "line": 35
+        },
+        {
+          "name": "_ADMISSION_PUBLICATION_VISIBILITY_GRACE_SECONDS",
+          "kind": "module-variable",
+          "visibility": "internal",
+          "type": "Any",
+          "default": "2.0",
+          "summary": "保存`ADMISSION_PUBLICATION_VISIBILITY_GRACE_SECONDS` 对应的数据。默认值为 `2.0`。",
+          "line": 36
+        },
+        {
+          "name": "_ADMISSION_PUBLICATION_VISIBILITY_POLL_SECONDS",
+          "kind": "module-variable",
+          "visibility": "internal",
+          "type": "Any",
+          "default": "0.05",
+          "summary": "保存`ADMISSION_PUBLICATION_VISIBILITY_POLL_SECONDS` 对应的数据。默认值为 `0.05`。",
+          "line": 37
         }
       ],
       "classes": [
@@ -14924,8 +14949,8 @@
           "decorators": [],
           "fields": [],
           "methods": [],
-          "line": 38,
-          "endLine": 39
+          "line": 40,
+          "endLine": 41
         },
         {
           "name": "AdmissionSupersededError",
@@ -14940,8 +14965,8 @@
           "decorators": [],
           "fields": [],
           "methods": [],
-          "line": 42,
-          "endLine": 43
+          "line": 44,
+          "endLine": 45
         },
         {
           "name": "AdmissionContext",
@@ -14962,7 +14987,7 @@
               "type": "str",
               "default": null,
               "summary": "保存Actor的稳定标识。",
-              "line": 50
+              "line": 52
             },
             {
               "name": "attempt_id",
@@ -14971,7 +14996,7 @@
               "type": "str",
               "default": null,
               "summary": "保存`attempt_id` 对应的数据的稳定标识。",
-              "line": 51
+              "line": 53
             },
             {
               "name": "fence",
@@ -14980,7 +15005,7 @@
               "type": "ContributorFence",
               "default": null,
               "summary": "保存Fence。",
-              "line": 52
+              "line": 54
             },
             {
               "name": "resume",
@@ -14989,12 +15014,12 @@
               "type": "ContributorResumeState",
               "default": null,
               "summary": "保存恢复状态。",
-              "line": 53
+              "line": 55
             }
           ],
           "methods": [],
-          "line": 47,
-          "endLine": 53
+          "line": 49,
+          "endLine": 55
         },
         {
           "name": "AdmissionRequestObservation",
@@ -15015,7 +15040,7 @@
               "type": "Path",
               "default": null,
               "summary": "保存路径。",
-              "line": 60
+              "line": 62
             },
             {
               "name": "original",
@@ -15024,7 +15049,7 @@
               "type": "bytes | None",
               "default": null,
               "summary": "保存`original` 对应的数据。",
-              "line": 61
+              "line": 63
             },
             {
               "name": "identity",
@@ -15033,7 +15058,7 @@
               "type": "tuple[int, int] | None",
               "default": null,
               "summary": "保存身份。",
-              "line": 62
+              "line": 64
             },
             {
               "name": "payload",
@@ -15042,7 +15067,7 @@
               "type": "dict[str, Any] | None",
               "default": null,
               "summary": "保存Payload。",
-              "line": 63
+              "line": 65
             },
             {
               "name": "read_error_type",
@@ -15051,7 +15076,7 @@
               "type": "str | None",
               "default": "None",
               "summary": "保存`read_error_type` 对应的数据。默认值为 `None`。",
-              "line": 64
+              "line": 66
             },
             {
               "name": "read_errno",
@@ -15060,12 +15085,12 @@
               "type": "int | None",
               "default": "None",
               "summary": "保存`read_errno` 对应的数据。默认值为 `None`。",
-              "line": 65
+              "line": 67
             }
           ],
           "methods": [],
-          "line": 57,
-          "endLine": 65
+          "line": 59,
+          "endLine": 67
         }
       ],
       "functions": [
@@ -15099,8 +15124,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 68,
-          "endLine": 71
+          "line": 70,
+          "endLine": 73
         },
         {
           "name": "publish_admission_request",
@@ -15181,8 +15206,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 74,
-          "endLine": 99
+          "line": 76,
+          "endLine": 101
         },
         {
           "name": "publish_admission_request_with_sha256",
@@ -15263,8 +15288,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 102,
-          "endLine": 139
+          "line": 104,
+          "endLine": 141
         },
         {
           "name": "iter_admission_requests",
@@ -15289,8 +15314,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 142,
-          "endLine": 178
+          "line": 144,
+          "endLine": 180
         },
         {
           "name": "admission_request_error",
@@ -15331,8 +15356,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 181,
-          "endLine": 240
+          "line": 183,
+          "endLine": 242
         },
         {
           "name": "publish_admission_response",
@@ -15392,8 +15417,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 243,
-          "endLine": 292
+          "line": 245,
+          "endLine": 294
         },
         {
           "name": "publish_admission_rejection",
@@ -15453,8 +15478,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 295,
-          "endLine": 324
+          "line": 297,
+          "endLine": 326
         },
         {
           "name": "read_admission_response",
@@ -15539,8 +15564,8 @@
             "AdmissionRejectedError"
           ],
           "decorators": [],
-          "line": 327,
-          "endLine": 445
+          "line": 329,
+          "endLine": 447
         },
         {
           "name": "_decode_admission_response_control",
@@ -15609,8 +15634,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 448,
-          "endLine": 495
+          "line": 450,
+          "endLine": 497
         },
         {
           "name": "_admission_current_payload",
@@ -15698,8 +15723,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 498,
-          "endLine": 523
+          "line": 500,
+          "endLine": 525
         },
         {
           "name": "_raise_valid_rejection",
@@ -15775,8 +15800,8 @@
             "AdmissionRejectedError"
           ],
           "decorators": [],
-          "line": 526,
-          "endLine": 549
+          "line": 528,
+          "endLine": 551
         },
         {
           "name": "_raise_durable_admission_rejection",
@@ -15785,7 +15810,7 @@
           "visibility": "internal",
           "signature": "_raise_durable_admission_rejection(paths: RunPaths, *, run_id: str, descriptor_sha256: str, actor_id: str, attempt_id: str, request_sha256: str) -> None",
           "summary": "实现 `_raise_durable_admission_rejection` 对应的模块内操作。",
-          "docstring": "Consume a permanent rejection without depending on current-epoch repair.",
+          "docstring": "Consume a durable disposition after tolerating publication visibility lag.",
           "parameters": [
             {
               "name": "paths",
@@ -15838,8 +15863,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 552,
-          "endLine": 636
+          "line": 554,
+          "endLine": 643
         },
         {
           "name": "_validate_rejection_control",
@@ -15915,8 +15940,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 639,
-          "endLine": 666
+          "line": 646,
+          "endLine": 673
         },
         {
           "name": "admission_request_sha256",
@@ -15941,8 +15966,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 669,
-          "endLine": 670
+          "line": 676,
+          "endLine": 677
         },
         {
           "name": "publish_admission_disposition",
@@ -16018,8 +16043,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 673,
-          "endLine": 701
+          "line": 680,
+          "endLine": 708
         },
         {
           "name": "archive_disposed_admission_request",
@@ -16074,8 +16099,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 704,
-          "endLine": 726
+          "line": 711,
+          "endLine": 733
         },
         {
           "name": "dispose_invalid_admission_request",
@@ -16165,8 +16190,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 729,
-          "endLine": 786
+          "line": 736,
+          "endLine": 793
         },
         {
           "name": "_validate_invalid_admission_disposition",
@@ -16242,8 +16267,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 789,
-          "endLine": 839
+          "line": 796,
+          "endLine": 846
         },
         {
           "name": "_validate_admission_disposition",
@@ -16284,8 +16309,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 842,
-          "endLine": 961
+          "line": 849,
+          "endLine": 968
         },
         {
           "name": "repair_rejected_admission_control",
@@ -16338,8 +16363,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 964,
-          "endLine": 1003
+          "line": 971,
+          "endLine": 1010
         },
         {
           "name": "_request_actor_attempt",
@@ -16364,8 +16389,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 1006,
-          "endLine": 1010
+          "line": 1013,
+          "endLine": 1017
         },
         {
           "name": "_canonical_json_bytes",
@@ -16397,8 +16422,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 1013,
-          "endLine": 1017
+          "line": 1020,
+          "endLine": 1024
         },
         {
           "name": "_publish_json",
@@ -16430,8 +16455,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 1020,
-          "endLine": 1021
+          "line": 1027,
+          "endLine": 1028
         },
         {
           "name": "_require_nonnegative_integer",
@@ -16465,8 +16490,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 1024,
-          "endLine": 1026
+          "line": 1031,
+          "endLine": 1033
         },
         {
           "name": "_require_identity",
@@ -16500,8 +16525,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 1029,
-          "endLine": 1032
+          "line": 1036,
+          "endLine": 1039
         },
         {
           "name": "_require_optional_string",
@@ -16535,8 +16560,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 1035,
-          "endLine": 1037
+          "line": 1042,
+          "endLine": 1044
         },
         {
           "name": "_require_optional_identity",
@@ -16570,8 +16595,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 1040,
-          "endLine": 1044
+          "line": 1047,
+          "endLine": 1051
         },
         {
           "name": "_require_timestamp",
@@ -16605,8 +16630,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 1047,
-          "endLine": 1054
+          "line": 1054,
+          "endLine": 1061
         },
         {
           "name": "_read_hot_request",
@@ -16633,8 +16658,8 @@
             "OSError"
           ],
           "decorators": [],
-          "line": 1057,
-          "endLine": 1077
+          "line": 1064,
+          "endLine": 1084
         },
         {
           "name": "_remove_hot_request",
@@ -16668,8 +16693,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 1080,
-          "endLine": 1085
+          "line": 1087,
+          "endLine": 1092
         }
       ],
       "dependencies": [
@@ -16686,7 +16711,7 @@
         "fs_diloco.runtime.learner_entrypoint",
         "fs_diloco.runtime.syncer"
       ],
-      "lineCount": 1085
+      "lineCount": 1092
     },
     {
       "module": "fs_diloco.storage.artifact_policy",
@@ -18306,7 +18331,7 @@
       "module": "fs_diloco.storage.authority",
       "route": "/reference/fs_diloco/storage/authority",
       "sourcePath": "fs_diloco/storage/authority.py",
-      "sourceSha256": "19d703208de8cb1352f51c93ccc09feb70dcae2f6fd73c70ab9334ee695a9dfb",
+      "sourceSha256": "1e7e83c848c5ad05151119fc92b04082774cd0f9afde556dcef0a55db864184a",
       "isPackage": false,
       "visibility": "public",
       "summary": "初始化 SQLite authority，并提供类型化读取与显式 fenced command。",
@@ -18339,6 +18364,15 @@
           "default": "'bootstrap_complete.json'",
           "summary": "保存`BOOTSTRAP_MARKER_NAME` 对应的数据。默认值为 `'bootstrap_complete.json'`。",
           "line": 67
+        },
+        {
+          "name": "SQLITE_COMMAND_ATTEMPTS",
+          "kind": "module-variable",
+          "visibility": "public",
+          "type": "Any",
+          "default": "2",
+          "summary": "保存`SQLITE_COMMAND_ATTEMPTS` 对应的数据。默认值为 `2`。",
+          "line": 68
         }
       ],
       "classes": [
@@ -18355,8 +18389,8 @@
           "decorators": [],
           "fields": [],
           "methods": [],
-          "line": 74,
-          "endLine": 75
+          "line": 85,
+          "endLine": 86
         },
         {
           "name": "CommandConflictError",
@@ -18371,8 +18405,8 @@
           "decorators": [],
           "fields": [],
           "methods": [],
-          "line": 78,
-          "endLine": 79
+          "line": 89,
+          "endLine": 90
         },
         {
           "name": "MembershipFenceError",
@@ -18387,8 +18421,8 @@
           "decorators": [],
           "fields": [],
           "methods": [],
-          "line": 82,
-          "endLine": 83
+          "line": 93,
+          "endLine": 94
         },
         {
           "name": "ProposalPayloadError",
@@ -18409,7 +18443,7 @@
               "type": "Any",
               "default": "result",
               "summary": "保存`result` 对应的数据。默认值为 `result`。",
-              "line": 90
+              "line": 101
             }
           ],
           "methods": [
@@ -18436,12 +18470,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 89,
-              "endLine": 91
+              "line": 100,
+              "endLine": 102
             }
           ],
-          "line": 86,
-          "endLine": 91
+          "line": 97,
+          "endLine": 102
         },
         {
           "name": "AuthorityIdentity",
@@ -18462,7 +18496,7 @@
               "type": "str",
               "default": null,
               "summary": "保存运行的稳定标识。",
-              "line": 96
+              "line": 107
             },
             {
               "name": "source_fingerprint",
@@ -18471,7 +18505,7 @@
               "type": "str",
               "default": null,
               "summary": "保存源码。",
-              "line": 97
+              "line": 108
             },
             {
               "name": "config_sha256",
@@ -18480,7 +18514,7 @@
               "type": "str",
               "default": null,
               "summary": "保存配置的 SHA-256 内容身份。",
-              "line": 98
+              "line": 109
             }
           ],
           "methods": [
@@ -18501,8 +18535,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 100,
-              "endLine": 106
+              "line": 111,
+              "endLine": 117
             },
             {
               "name": "as_dict",
@@ -18519,12 +18553,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 108,
-              "endLine": 109
+              "line": 119,
+              "endLine": 120
             }
           ],
-          "line": 95,
-          "endLine": 109
+          "line": 106,
+          "endLine": 120
         },
         {
           "name": "AuthorityMetadata",
@@ -18545,7 +18579,7 @@
               "type": "int",
               "default": null,
               "summary": "保存版本的版本号。",
-              "line": 116
+              "line": 127
             },
             {
               "name": "protocol_version",
@@ -18554,7 +18588,7 @@
               "type": "int",
               "default": null,
               "summary": "保存版本的版本号。",
-              "line": 117
+              "line": 128
             },
             {
               "name": "ddl_sha256",
@@ -18563,7 +18597,7 @@
               "type": "str",
               "default": null,
               "summary": "保存`ddl_sha256` 对应的数据的 SHA-256 内容身份。",
-              "line": 118
+              "line": 129
             },
             {
               "name": "schema_fingerprint",
@@ -18572,12 +18606,12 @@
               "type": "str",
               "default": null,
               "summary": "保存`schema_fingerprint` 对应的数据。",
-              "line": 119
+              "line": 130
             }
           ],
           "methods": [],
-          "line": 113,
-          "endLine": 119
+          "line": 124,
+          "endLine": 130
         },
         {
           "name": "CommittedVersion",
@@ -18598,7 +18632,7 @@
               "type": "int",
               "default": null,
               "summary": "保存版本的版本号。",
-              "line": 124
+              "line": 135
             },
             {
               "name": "predecessor_version",
@@ -18607,7 +18641,7 @@
               "type": "int | None",
               "default": null,
               "summary": "保存版本的版本号。",
-              "line": 125
+              "line": 136
             },
             {
               "name": "publication_id",
@@ -18616,7 +18650,7 @@
               "type": "str",
               "default": null,
               "summary": "保存发布的稳定标识。",
-              "line": 126
+              "line": 137
             },
             {
               "name": "weight_relative_path",
@@ -18625,7 +18659,7 @@
               "type": "str",
               "default": null,
               "summary": "保存权重、路径的路径。",
-              "line": 127
+              "line": 138
             },
             {
               "name": "weight_size",
@@ -18634,7 +18668,7 @@
               "type": "int",
               "default": null,
               "summary": "保存权重。",
-              "line": 128
+              "line": 139
             },
             {
               "name": "weight_sha256",
@@ -18643,7 +18677,7 @@
               "type": "str",
               "default": null,
               "summary": "保存权重的 SHA-256 内容身份。",
-              "line": 129
+              "line": 140
             },
             {
               "name": "optim_relative_path",
@@ -18652,7 +18686,7 @@
               "type": "str",
               "default": null,
               "summary": "保存优化器状态、路径的路径。",
-              "line": 130
+              "line": 141
             },
             {
               "name": "optim_size",
@@ -18661,7 +18695,7 @@
               "type": "int",
               "default": null,
               "summary": "保存优化器状态。",
-              "line": 131
+              "line": 142
             },
             {
               "name": "optim_sha256",
@@ -18670,7 +18704,7 @@
               "type": "str",
               "default": null,
               "summary": "保存优化器状态的 SHA-256 内容身份。",
-              "line": 132
+              "line": 143
             },
             {
               "name": "theta_sha256",
@@ -18679,7 +18713,7 @@
               "type": "str",
               "default": null,
               "summary": "保存`theta_sha256` 对应的数据的 SHA-256 内容身份。",
-              "line": 133
+              "line": 144
             },
             {
               "name": "committed_by_epoch",
@@ -18688,7 +18722,7 @@
               "type": "int",
               "default": null,
               "summary": "保存已提交版本、Epoch。",
-              "line": 134
+              "line": 145
             },
             {
               "name": "committed_by_owner_id",
@@ -18697,7 +18731,7 @@
               "type": "str",
               "default": null,
               "summary": "保存已提交版本的稳定标识。",
-              "line": 135
+              "line": 146
             },
             {
               "name": "committed_at",
@@ -18706,7 +18740,7 @@
               "type": "float",
               "default": null,
               "summary": "保存已提交版本。",
-              "line": 136
+              "line": 147
             },
             {
               "name": "direct_weight_tokens_applied",
@@ -18715,12 +18749,12 @@
               "type": "int",
               "default": null,
               "summary": "保存权重、Token。",
-              "line": 137
+              "line": 148
             }
           ],
           "methods": [],
-          "line": 123,
-          "endLine": 137
+          "line": 134,
+          "endLine": 148
         },
         {
           "name": "AuthorityReadModel",
@@ -18739,7 +18773,7 @@
               "type": "Any",
               "default": "authority",
               "summary": "保存权威状态。默认值为 `authority`。",
-              "line": 427
+              "line": 438
             }
           ],
           "methods": [
@@ -18766,8 +18800,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 426,
-              "endLine": 427
+              "line": 437,
+              "endLine": 438
             },
             {
               "name": "metadata",
@@ -18784,8 +18818,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 429,
-              "endLine": 430
+              "line": 440,
+              "endLine": 441
             },
             {
               "name": "authority_created_at",
@@ -18804,8 +18838,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 432,
-              "endLine": 436
+              "line": 443,
+              "endLine": 447
             },
             {
               "name": "latest_committed_version",
@@ -18822,8 +18856,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 438,
-              "endLine": 442
+              "line": 449,
+              "endLine": 453
             },
             {
               "name": "committed_version",
@@ -18850,8 +18884,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 444,
-              "endLine": 450
+              "line": 455,
+              "endLine": 461
             },
             {
               "name": "contributor_progress",
@@ -18876,8 +18910,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 452,
-              "endLine": 457
+              "line": 463,
+              "endLine": 468
             },
             {
               "name": "update_status",
@@ -18902,8 +18936,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 459,
-              "endLine": 464
+              "line": 470,
+              "endLine": 475
             },
             {
               "name": "controller_status",
@@ -18922,8 +18956,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 466,
-              "endLine": 470
+              "line": 477,
+              "endLine": 481
             },
             {
               "name": "terminal_record",
@@ -18940,8 +18974,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 472,
-              "endLine": 474
+              "line": 483,
+              "endLine": 485
             },
             {
               "name": "terminal_contributor_fences",
@@ -18960,8 +18994,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 476,
-              "endLine": 489
+              "line": 487,
+              "endLine": 500
             },
             {
               "name": "current_contributor_fences",
@@ -18978,8 +19012,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 491,
-              "endLine": 500
+              "line": 502,
+              "endLine": 511
             },
             {
               "name": "pending_update_contributor_keys",
@@ -18996,8 +19030,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 502,
-              "endLine": 511
+              "line": 513,
+              "endLine": 522
             },
             {
               "name": "token_ledger_summary",
@@ -19014,8 +19048,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 513,
-              "endLine": 544
+              "line": 524,
+              "endLine": 555
             },
             {
               "name": "integrity_check",
@@ -19032,8 +19066,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 546,
-              "endLine": 547
+              "line": 557,
+              "endLine": 558
             },
             {
               "name": "table_names",
@@ -19050,8 +19084,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 549,
-              "endLine": 553
+              "line": 560,
+              "endLine": 564
             },
             {
               "name": "syncer_epochs",
@@ -19068,8 +19102,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 555,
-              "endLine": 557
+              "line": 566,
+              "endLine": 568
             },
             {
               "name": "streams",
@@ -19086,8 +19120,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 559,
-              "endLine": 565
+              "line": 570,
+              "endLine": 576
             },
             {
               "name": "instances",
@@ -19104,8 +19138,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 567,
-              "endLine": 575
+              "line": 578,
+              "endLine": 586
             },
             {
               "name": "launch_requests",
@@ -19122,8 +19156,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 577,
-              "endLine": 585
+              "line": 588,
+              "endLine": 596
             },
             {
               "name": "capacity_observations",
@@ -19140,8 +19174,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 587,
-              "endLine": 595
+              "line": 598,
+              "endLine": 606
             },
             {
               "name": "scheduler_operator_file_disposition",
@@ -19173,8 +19207,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 597,
-              "endLine": 609
+              "line": 608,
+              "endLine": 620
             },
             {
               "name": "genesis_committed_at",
@@ -19191,8 +19225,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 611,
-              "endLine": 613
+              "line": 622,
+              "endLine": 624
             },
             {
               "name": "audit_history_records",
@@ -19219,8 +19253,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 615,
-              "endLine": 620
+              "line": 626,
+              "endLine": 631
             },
             {
               "name": "audit_archive_summary",
@@ -19237,8 +19271,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 622,
-              "endLine": 636
+              "line": 633,
+              "endLine": 647
             },
             {
               "name": "audit_hot_batches",
@@ -19255,8 +19289,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 638,
-              "endLine": 643
+              "line": 649,
+              "endLine": 654
             },
             {
               "name": "artifact_gc_ready",
@@ -19281,8 +19315,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 645,
-              "endLine": 655
+              "line": 656,
+              "endLine": 666
             },
             {
               "name": "audit_gc_ready",
@@ -19307,12 +19341,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 657,
-              "endLine": 665
+              "line": 668,
+              "endLine": 676
             }
           ],
-          "line": 423,
-          "endLine": 665
+          "line": 434,
+          "endLine": 676
         },
         {
           "name": "AuthorityReader",
@@ -19331,7 +19365,7 @@
               "type": "Any",
               "default": "AuthorityReadModel(self)",
               "summary": "保存`read` 对应的数据。默认值为 `AuthorityReadModel(self)`。",
-              "line": 718
+              "line": 729
             },
             {
               "name": "metadata",
@@ -19340,7 +19374,7 @@
               "type": "Any",
               "default": "metadata",
               "summary": "保存`metadata` 对应的数据。默认值为 `metadata`。",
-              "line": 717
+              "line": 728
             },
             {
               "name": "_wall_clock",
@@ -19349,7 +19383,7 @@
               "type": "Any",
               "default": "wall_clock",
               "summary": "保存`wall_clock` 对应的数据。默认值为 `wall_clock`。",
-              "line": 716
+              "line": 727
             },
             {
               "name": "_scope",
@@ -19358,7 +19392,7 @@
               "type": "Any",
               "default": "membership_scope",
               "summary": "保存`scope` 对应的数据。默认值为 `membership_scope`。",
-              "line": 715
+              "line": 726
             },
             {
               "name": "_connection",
@@ -19367,7 +19401,7 @@
               "type": "Any",
               "default": "connection",
               "summary": "保存`connection` 对应的数据。默认值为 `connection`。",
-              "line": 714
+              "line": 725
             }
           ],
           "methods": [
@@ -19433,8 +19467,8 @@
                 "TypeError"
               ],
               "decorators": [],
-              "line": 671,
-              "endLine": 718
+              "line": 682,
+              "endLine": 729
             },
             {
               "name": "close",
@@ -19451,8 +19485,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 720,
-              "endLine": 721
+              "line": 731,
+              "endLine": 732
             },
             {
               "name": "__enter__",
@@ -19469,8 +19503,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 723,
-              "endLine": 724
+              "line": 734,
+              "endLine": 735
             },
             {
               "name": "__exit__",
@@ -19495,8 +19529,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 726,
-              "endLine": 727
+              "line": 737,
+              "endLine": 738
             },
             {
               "name": "_fetchone",
@@ -19528,8 +19562,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 729,
-              "endLine": 730
+              "line": 740,
+              "endLine": 741
             },
             {
               "name": "_fetchall",
@@ -19561,12 +19595,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 732,
-              "endLine": 733
+              "line": 743,
+              "endLine": 744
             }
           ],
-          "line": 668,
-          "endLine": 733
+          "line": 679,
+          "endLine": 744
         },
         {
           "name": "LeaderAuthority",
@@ -19585,7 +19619,7 @@
               "type": "Any",
               "default": "AuthorityReadModel(self)",
               "summary": "保存`read` 对应的数据。默认值为 `AuthorityReadModel(self)`。",
-              "line": 803
+              "line": 814
             },
             {
               "name": "metadata",
@@ -19594,7 +19628,7 @@
               "type": "Any",
               "default": "metadata",
               "summary": "保存`metadata` 对应的数据。默认值为 `metadata`。",
-              "line": 802
+              "line": 813
             },
             {
               "name": "_max_quarantine_records_per_contributor",
@@ -19603,7 +19637,7 @@
               "type": "Any",
               "default": "max_quarantine_records_per_contributor",
               "summary": "保存Contributor。默认值为 `max_quarantine_records_per_contributor`。",
-              "line": 801
+              "line": 812
             },
             {
               "name": "_orphan_grace_seconds",
@@ -19612,7 +19646,7 @@
               "type": "Any",
               "default": "minimum_orphan_grace if orphan_grace_seconds is None else float(orphan_grace_seconds)",
               "summary": "保存`orphan_grace_seconds` 对应的数据的时间边界，单位为秒。",
-              "line": 788
+              "line": 799
             },
             {
               "name": "_max_clock_skew_seconds",
@@ -19621,7 +19655,7 @@
               "type": "Any",
               "default": "float(max_clock_skew_seconds)",
               "summary": "保存`max_clock_skew_seconds` 对应的数据的时间边界，单位为秒。",
-              "line": 786
+              "line": 797
             },
             {
               "name": "_lease_duration_seconds",
@@ -19630,7 +19664,7 @@
               "type": "Any",
               "default": "float(lease_duration_seconds)",
               "summary": "保存Lease的时间边界，单位为秒。",
-              "line": 785
+              "line": 796
             },
             {
               "name": "_wall_clock",
@@ -19639,7 +19673,7 @@
               "type": "Any",
               "default": "wall_clock",
               "summary": "保存`wall_clock` 对应的数据。默认值为 `wall_clock`。",
-              "line": 784
+              "line": 795
             },
             {
               "name": "_connection",
@@ -19648,7 +19682,7 @@
               "type": "Any",
               "default": "connection",
               "summary": "保存`connection` 对应的数据。默认值为 `connection`。",
-              "line": 783
+              "line": 794
             },
             {
               "name": "_scope",
@@ -19657,7 +19691,7 @@
               "type": "Any",
               "default": "membership_scope",
               "summary": "保存`scope` 对应的数据。默认值为 `membership_scope`。",
-              "line": 782
+              "line": 793
             },
             {
               "name": "_identity",
@@ -19666,7 +19700,7 @@
               "type": "Any",
               "default": "identity",
               "summary": "保存身份。默认值为 `identity`。",
-              "line": 781
+              "line": 792
             },
             {
               "name": "_run_root",
@@ -19675,7 +19709,7 @@
               "type": "Any",
               "default": "(Path(run_root) if run_root is not None else path.parent.parent if path.parent.name == 'control' else path.parent).resolve()",
               "summary": "保存运行的路径。",
-              "line": 776
+              "line": 787
             },
             {
               "name": "_path",
@@ -19684,7 +19718,7 @@
               "type": "Any",
               "default": "path",
               "summary": "保存路径。默认值为 `path`。",
-              "line": 775
+              "line": 786
             }
           ],
           "methods": [
@@ -19785,8 +19819,8 @@
                 "TypeError"
               ],
               "decorators": [],
-              "line": 739,
-              "endLine": 803
+              "line": 750,
+              "endLine": 814
             },
             {
               "name": "close",
@@ -19803,8 +19837,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 805,
-              "endLine": 806
+              "line": 816,
+              "endLine": 817
             },
             {
               "name": "assert_outside_transaction",
@@ -19823,8 +19857,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 808,
-              "endLine": 812
+              "line": 819,
+              "endLine": 823
             },
             {
               "name": "__enter__",
@@ -19841,8 +19875,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 814,
-              "endLine": 815
+              "line": 825,
+              "endLine": 826
             },
             {
               "name": "__exit__",
@@ -19867,8 +19901,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 817,
-              "endLine": 818
+              "line": 828,
+              "endLine": 829
             },
             {
               "name": "acquire_leader",
@@ -19918,8 +19952,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 820,
-              "endLine": 897
+              "line": 831,
+              "endLine": 908
             },
             {
               "name": "committed_leader_lease",
@@ -19944,8 +19978,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 899,
-              "endLine": 903
+              "line": 910,
+              "endLine": 914
             },
             {
               "name": "renew_leader",
@@ -19973,8 +20007,8 @@
                 "StaleLeaderTokenError"
               ],
               "decorators": [],
-              "line": 905,
-              "endLine": 938
+              "line": 916,
+              "endLine": 949
             },
             {
               "name": "release_leader",
@@ -20001,8 +20035,8 @@
                 "当前异常"
               ],
               "decorators": [],
-              "line": 940,
-              "endLine": 962
+              "line": 951,
+              "endLine": 973
             },
             {
               "name": "fail_leader",
@@ -20029,8 +20063,8 @@
                 "当前异常"
               ],
               "decorators": [],
-              "line": 964,
-              "endLine": 988
+              "line": 975,
+              "endLine": 999
             },
             {
               "name": "open_leader",
@@ -20055,8 +20089,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 990,
-              "endLine": 992
+              "line": 1001,
+              "endLine": 1003
             },
             {
               "name": "_verify_token",
@@ -20090,8 +20124,8 @@
                 "StaleLeaderTokenError"
               ],
               "decorators": [],
-              "line": 994,
-              "endLine": 1010
+              "line": 1005,
+              "endLine": 1021
             },
             {
               "name": "_fetchone",
@@ -20123,8 +20157,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1012,
-              "endLine": 1013
+              "line": 1023,
+              "endLine": 1024
             },
             {
               "name": "_fetchall",
@@ -20156,12 +20190,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1015,
-              "endLine": 1016
+              "line": 1026,
+              "endLine": 1027
             }
           ],
-          "line": 736,
-          "endLine": 1016
+          "line": 747,
+          "endLine": 1027
         },
         {
           "name": "LeaderSession",
@@ -20180,7 +20214,7 @@
               "type": "Any",
               "default": "token",
               "summary": "保存Token。默认值为 `token`。",
-              "line": 1024
+              "line": 1035
             },
             {
               "name": "_authority",
@@ -20189,7 +20223,7 @@
               "type": "Any",
               "default": "authority",
               "summary": "保存权威状态。默认值为 `authority`。",
-              "line": 1023
+              "line": 1034
             }
           ],
           "methods": [
@@ -20223,8 +20257,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1022,
-              "endLine": 1024
+              "line": 1033,
+              "endLine": 1035
             },
             {
               "name": "ingest_cycle_receipt",
@@ -20256,8 +20290,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1026,
-              "endLine": 1156
+              "line": 1037,
+              "endLine": 1167
             },
             {
               "name": "ingest_proposal",
@@ -20291,8 +20325,8 @@
                 "ProposalPayloadError"
               ],
               "decorators": [],
-              "line": 1158,
-              "endLine": 1391
+              "line": 1169,
+              "endLine": 1402
             },
             {
               "name": "initialize_genesis",
@@ -20382,8 +20416,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 1393,
-              "endLine": 1428
+              "line": 1404,
+              "endLine": 1439
             },
             {
               "name": "initialize_membership",
@@ -20408,8 +20442,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1430,
-              "endLine": 1457
+              "line": 1441,
+              "endLine": 1468
             },
             {
               "name": "record_capacity_observation",
@@ -20499,8 +20533,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1459,
-              "endLine": 1551
+              "line": 1470,
+              "endLine": 1562
             },
             {
               "name": "plan_launch_request",
@@ -20590,8 +20624,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1553,
-              "endLine": 1708
+              "line": 1564,
+              "endLine": 1719
             },
             {
               "name": "transition_launch_request",
@@ -20681,8 +20715,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1710,
-              "endLine": 1846
+              "line": 1721,
+              "endLine": 1857
             },
             {
               "name": "apply_scheduler_operator_request",
@@ -20714,8 +20748,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1848,
-              "endLine": 1981
+              "line": 1859,
+              "endLine": 1992
             },
             {
               "name": "record_scheduler_operator_file_disposition",
@@ -20770,8 +20804,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1983,
-              "endLine": 2047
+              "line": 1994,
+              "endLine": 2058
             },
             {
               "name": "admit_incarnation",
@@ -20882,8 +20916,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2049,
-              "endLine": 2410
+              "line": 2060,
+              "endLine": 2421
             },
             {
               "name": "retire_incarnation",
@@ -20938,8 +20972,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2412,
-              "endLine": 2451
+              "line": 2423,
+              "endLine": 2462
             },
             {
               "name": "try_select_batch",
@@ -20980,8 +21014,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2453,
-              "endLine": 2569
+              "line": 2464,
+              "endLine": 2580
             },
             {
               "name": "prepare_publication",
@@ -21085,8 +21119,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2571,
-              "endLine": 2697
+              "line": 2582,
+              "endLine": 2708
             },
             {
               "name": "commit_merge",
@@ -21134,8 +21168,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2699,
-              "endLine": 2934
+              "line": 2710,
+              "endLine": 2945
             },
             {
               "name": "abandon_publication",
@@ -21174,8 +21208,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 2936,
-              "endLine": 2967
+              "line": 2947,
+              "endLine": 2978
             },
             {
               "name": "abandon_unprepared_batch",
@@ -21223,8 +21257,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2969,
-              "endLine": 3018
+              "line": 2980,
+              "endLine": 3029
             },
             {
               "name": "reconcile_merge_attempts",
@@ -21249,8 +21283,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 3020,
-              "endLine": 3076
+              "line": 3031,
+              "endLine": 3087
             },
             {
               "name": "claim_orphan_gc",
@@ -21284,8 +21318,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3078,
-              "endLine": 3124
+              "line": 3089,
+              "endLine": 3135
             },
             {
               "name": "complete_artifact_gc",
@@ -21320,8 +21354,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3126,
-              "endLine": 3161
+              "line": 3137,
+              "endLine": 3172
             },
             {
               "name": "archive_audit_batch",
@@ -21378,8 +21412,8 @@
                 "当前异常"
               ],
               "decorators": [],
-              "line": 3163,
-              "endLine": 3403
+              "line": 3174,
+              "endLine": 3414
             },
             {
               "name": "_immutable_audit_object",
@@ -21420,8 +21454,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3405,
-              "endLine": 3420
+              "line": 3416,
+              "endLine": 3431
             },
             {
               "name": "_find_compacted_audit_source",
@@ -21446,8 +21480,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 3422,
-              "endLine": 3450
+              "line": 3433,
+              "endLine": 3461
             },
             {
               "name": "compact_audit_batches",
@@ -21524,8 +21558,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3452,
-              "endLine": 3644
+              "line": 3463,
+              "endLine": 3655
             },
             {
               "name": "claim_audit_gc",
@@ -21559,8 +21593,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3646,
-              "endLine": 3678
+              "line": 3657,
+              "endLine": 3689
             },
             {
               "name": "complete_audit_gc",
@@ -21595,8 +21629,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3680,
-              "endLine": 3720
+              "line": 3691,
+              "endLine": 3731
             },
             {
               "name": "begin_terminal_preclose",
@@ -21644,8 +21678,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3722,
-              "endLine": 3782
+              "line": 3733,
+              "endLine": 3793
             },
             {
               "name": "begin_terminal_close",
@@ -21693,8 +21727,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3784,
-              "endLine": 3895
+              "line": 3795,
+              "endLine": 3906
             },
             {
               "name": "begin_terminal_proposal_visibility",
@@ -21735,8 +21769,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3897,
-              "endLine": 3946
+              "line": 3908,
+              "endLine": 3957
             },
             {
               "name": "acknowledge_terminal_contributor",
@@ -21791,8 +21825,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3948,
-              "endLine": 4120
+              "line": 3959,
+              "endLine": 4131
             },
             {
               "name": "finalize_terminal",
@@ -21831,8 +21865,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4122,
-              "endLine": 4224
+              "line": 4133,
+              "endLine": 4235
             },
             {
               "name": "_require_proposal_receipt",
@@ -21866,8 +21900,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 4226,
-              "endLine": 4255
+              "line": 4237,
+              "endLine": 4266
             },
             {
               "name": "_require_visibility_receipt",
@@ -21915,8 +21949,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 4257,
-              "endLine": 4280
+              "line": 4268,
+              "endLine": 4291
             },
             {
               "name": "_record_observation",
@@ -21955,8 +21989,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4282,
-              "endLine": 4306
+              "line": 4293,
+              "endLine": 4317
             },
             {
               "name": "_record_visibility_terminal",
@@ -22037,8 +22071,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4308,
-              "endLine": 4379
+              "line": 4319,
+              "endLine": 4390
             },
             {
               "name": "_record_quarantine",
@@ -22098,8 +22132,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4381,
-              "endLine": 4412
+              "line": 4392,
+              "endLine": 4423
             },
             {
               "name": "_prune_quarantine",
@@ -22131,8 +22165,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4414,
-              "endLine": 4432
+              "line": 4425,
+              "endLine": 4443
             },
             {
               "name": "_advance_proposal_frontier",
@@ -22171,8 +22205,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4434,
-              "endLine": 4445
+              "line": 4445,
+              "endLine": 4456
             },
             {
               "name": "_advance_frontier_values",
@@ -22220,8 +22254,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 4447,
-              "endLine": 4483
+              "line": 4458,
+              "endLine": 4494
             },
             {
               "name": "_terminalize_fenced_updates",
@@ -22267,8 +22301,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4485,
-              "endLine": 4549
+              "line": 4496,
+              "endLine": 4560
             },
             {
               "name": "_drop_active_update",
@@ -22307,8 +22341,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4551,
-              "endLine": 4572
+              "line": 4562,
+              "endLine": 4583
             },
             {
               "name": "_token_rollup_column",
@@ -22337,8 +22371,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 4575,
-              "endLine": 4587
+              "line": 4586,
+              "endLine": 4598
             },
             {
               "name": "_ensure_token_rollup",
@@ -22370,8 +22404,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4589,
-              "endLine": 4601
+              "line": 4600,
+              "endLine": 4612
             },
             {
               "name": "_record_token_receipt",
@@ -22410,8 +22444,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4603,
-              "endLine": 4632
+              "line": 4614,
+              "endLine": 4643
             },
             {
               "name": "_transition_token_fate",
@@ -22473,8 +22507,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 4634,
-              "endLine": 4677
+              "line": 4645,
+              "endLine": 4688
             },
             {
               "name": "_reconcile_invalid_batch",
@@ -22520,8 +22554,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4679,
-              "endLine": 4747
+              "line": 4690,
+              "endLine": 4758
             },
             {
               "name": "_abandon_publication_artifacts",
@@ -22567,8 +22601,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4749,
-              "endLine": 4798
+              "line": 4760,
+              "endLine": 4809
             },
             {
               "name": "_retire_in_transaction",
@@ -22621,8 +22655,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4800,
-              "endLine": 4878
+              "line": 4811,
+              "endLine": 4889
             },
             {
               "name": "_fence_from_instance",
@@ -22649,8 +22683,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 4881,
-              "endLine": 4892
+              "line": 4892,
+              "endLine": 4903
             },
             {
               "name": "_admission_result",
@@ -22684,8 +22718,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 4895,
-              "endLine": 4913
+              "line": 4906,
+              "endLine": 4924
             },
             {
               "name": "_require_current_fence",
@@ -22733,8 +22767,8 @@
                 "MembershipFenceError"
               ],
               "decorators": [],
-              "line": 4915,
-              "endLine": 4954
+              "line": 4926,
+              "endLine": 4965
             },
             {
               "name": "_require_terminal_input_allowed",
@@ -22783,8 +22817,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 4956,
-              "endLine": 4994
+              "line": 4967,
+              "endLine": 5005
             },
             {
               "name": "_require_current_fence_json",
@@ -22830,8 +22864,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4996,
-              "endLine": 5009
+              "line": 5007,
+              "endLine": 5020
             },
             {
               "name": "_fence_is_current_json",
@@ -22870,8 +22904,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 5011,
-              "endLine": 5022
+              "line": 5022,
+              "endLine": 5033
             },
             {
               "name": "_verify_prepared_publication_artifacts",
@@ -22898,8 +22932,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 5024,
-              "endLine": 5045
+              "line": 5035,
+              "endLine": 5056
             },
             {
               "name": "_command_replay",
@@ -22940,8 +22974,8 @@
                 "CommandConflictError"
               ],
               "decorators": [],
-              "line": 5047,
-              "endLine": 5071
+              "line": 5058,
+              "endLine": 5082
             },
             {
               "name": "_command",
@@ -22986,12 +23020,13 @@
                 "description": "返回 `dict[str, Any]` 类型的结果。"
               },
               "raises": [
+                "AssertionError",
                 "当前异常",
                 "CommandConflictError"
               ],
               "decorators": [],
-              "line": 5073,
-              "endLine": 5126
+              "line": 5084,
+              "endLine": 5149
             },
             {
               "name": "_load_selection_batch",
@@ -23018,15 +23053,41 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 5128,
-              "endLine": 5159
+              "line": 5151,
+              "endLine": 5182
             }
           ],
-          "line": 1019,
-          "endLine": 5159
+          "line": 1030,
+          "endLine": 5182
         }
       ],
       "functions": [
+        {
+          "name": "is_retryable_sqlite_contention",
+          "qualifiedName": "is_retryable_sqlite_contention",
+          "kind": "function",
+          "visibility": "public",
+          "signature": "is_retryable_sqlite_contention(exc: sqlite3.OperationalError) -> bool",
+          "summary": "返回`is_retryable_sqlite_contention` 对应的数据的布尔判定。",
+          "docstring": "Return whether SQLite reported transient writer contention.",
+          "parameters": [
+            {
+              "name": "exc",
+              "type": "sqlite3.OperationalError",
+              "default": null,
+              "kind": "positional-or-keyword",
+              "description": "输入的`exc` 对应的数据。"
+            }
+          ],
+          "returns": {
+            "type": "bool",
+            "description": "返回布尔判定结果。"
+          },
+          "raises": [],
+          "decorators": [],
+          "line": 71,
+          "endLine": 78
+        },
         {
           "name": "_publication_commit_boundary",
           "qualifiedName": "_publication_commit_boundary",
@@ -23050,8 +23111,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 70,
-          "endLine": 71
+          "line": 81,
+          "endLine": 82
         },
         {
           "name": "_schema_dir",
@@ -23068,8 +23129,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 140,
-          "endLine": 141
+          "line": 151,
+          "endLine": 152
         },
         {
           "name": "_schema_text",
@@ -23086,8 +23147,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 144,
-          "endLine": 147
+          "line": 155,
+          "endLine": 158
         },
         {
           "name": "ddl_bundle_sha256",
@@ -23104,8 +23165,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 150,
-          "endLine": 160
+          "line": 161,
+          "endLine": 171
         },
         {
           "name": "_schema_fingerprint",
@@ -23130,8 +23191,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 163,
-          "endLine": 174
+          "line": 174,
+          "endLine": 185
         },
         {
           "name": "_marker_path",
@@ -23163,8 +23224,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 177,
-          "endLine": 182
+          "line": 188,
+          "endLine": 193
         },
         {
           "name": "_path_entry_exists",
@@ -23189,8 +23250,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 185,
-          "endLine": 190
+          "line": 196,
+          "endLine": 201
         },
         {
           "name": "_same_regular_inode",
@@ -23222,8 +23283,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 193,
-          "endLine": 203
+          "line": 204,
+          "endLine": 214
         },
         {
           "name": "_lexical_protocol_path",
@@ -23257,8 +23318,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 206,
-          "endLine": 223
+          "line": 217,
+          "endLine": 234
         },
         {
           "name": "_configure_connection",
@@ -23290,8 +23351,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 226,
-          "endLine": 231
+          "line": 237,
+          "endLine": 242
         },
         {
           "name": "_configure_read_connection",
@@ -23323,8 +23384,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 234,
-          "endLine": 239
+          "line": 245,
+          "endLine": 250
         },
         {
           "name": "initialize_authority",
@@ -23388,8 +23449,8 @@
             "FileExistsError"
           ],
           "decorators": [],
-          "line": 242,
-          "endLine": 343
+          "line": 253,
+          "endLine": 354
         },
         {
           "name": "_validate_open",
@@ -23451,8 +23512,8 @@
             "AuthoritySchemaError"
           ],
           "decorators": [],
-          "line": 346,
-          "endLine": 420
+          "line": 357,
+          "endLine": 431
         },
         {
           "name": "_audit_history_records",
@@ -23484,8 +23545,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5162,
-          "endLine": 5346
+          "line": 5185,
+          "endLine": 5369
         },
         {
           "name": "_canonical_json",
@@ -23510,8 +23571,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5349,
-          "endLine": 5350
+          "line": 5372,
+          "endLine": 5373
         },
         {
           "name": "_decode_committed_leader_lease",
@@ -23543,8 +23604,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5353,
-          "endLine": 5361
+          "line": 5376,
+          "endLine": 5384
         },
         {
           "name": "_decode_progress",
@@ -23569,8 +23630,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5364,
-          "endLine": 5375
+          "line": 5387,
+          "endLine": 5398
         },
         {
           "name": "_decode_publication_intent",
@@ -23595,8 +23656,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5378,
-          "endLine": 5398
+          "line": 5401,
+          "endLine": 5421
         },
         {
           "name": "_decode_committed_version",
@@ -23621,8 +23682,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5401,
-          "endLine": 5419
+          "line": 5424,
+          "endLine": 5442
         },
         {
           "name": "_decode_proposal",
@@ -23647,8 +23708,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5422,
-          "endLine": 5454
+          "line": 5445,
+          "endLine": 5477
         }
       ],
       "dependencies": [
@@ -23678,13 +23739,13 @@
         "fs_diloco.tools.analysis",
         "fs_diloco.tools.init_run"
       ],
-      "lineCount": 5454
+      "lineCount": 5477
     },
     {
       "module": "fs_diloco.storage.control",
       "route": "/reference/fs_diloco/storage/control",
       "sourcePath": "fs_diloco/storage/control.py",
-      "sourceSha256": "21ede83ba62b38ac1ade3c71352e293ae238e1d3a7b025bfa8522d4dbea4f794",
+      "sourceSha256": "a7b5697390f722b627dd909b4fa46e5f8981e934b0cbf878dd78bc220e6e6c84",
       "isPackage": false,
       "visibility": "public",
       "summary": "发布 epoch-scoped 控制对象；固定路径只作为可修复缓存。",
@@ -24129,6 +24190,32 @@
           "endLine": 249
         },
         {
+          "name": "latest_cache_signature",
+          "qualifiedName": "latest_cache_signature",
+          "kind": "function",
+          "visibility": "public",
+          "signature": "latest_cache_signature(paths: RunPaths) -> tuple[int, int, int, int] | None",
+          "summary": "实现 `latest_cache_signature` 对应的模块内操作。",
+          "docstring": "Return a cheap change signature for the repairable fixed latest cache.",
+          "parameters": [
+            {
+              "name": "paths",
+              "type": "RunPaths",
+              "default": null,
+              "kind": "positional-or-keyword",
+              "description": "输入的`paths` 对应的数据。"
+            }
+          ],
+          "returns": {
+            "type": "tuple[int, int, int, int] | None",
+            "description": "返回 `tuple[int, int, int, int] | None` 类型的结果。"
+          },
+          "raises": [],
+          "decorators": [],
+          "line": 252,
+          "endLine": 266
+        },
+        {
           "name": "wait_for_current_latest",
           "qualifiedName": "wait_for_current_latest",
           "kind": "function",
@@ -24188,8 +24275,8 @@
             "TimeoutError"
           ],
           "decorators": [],
-          "line": 252,
-          "endLine": 276
+          "line": 269,
+          "endLine": 293
         },
         {
           "name": "current_latest_if_newer",
@@ -24235,8 +24322,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 279,
-          "endLine": 295
+          "line": 296,
+          "endLine": 312
         },
         {
           "name": "wait_for_receipt_barrier",
@@ -24305,8 +24392,8 @@
             "TimeoutError"
           ],
           "decorators": [],
-          "line": 298,
-          "endLine": 350
+          "line": 315,
+          "endLine": 367
         },
         {
           "name": "_read_latest",
@@ -24359,8 +24446,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 353,
-          "endLine": 390
+          "line": 370,
+          "endLine": 407
         },
         {
           "name": "_valid_heartbeat",
@@ -24420,8 +24507,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 393,
-          "endLine": 446
+          "line": 410,
+          "endLine": 463
         },
         {
           "name": "_valid_latest_head",
@@ -24467,8 +24554,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 449,
-          "endLine": 474
+          "line": 466,
+          "endLine": 491
         },
         {
           "name": "_valid_latest_payload",
@@ -24521,8 +24608,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 477,
-          "endLine": 544
+          "line": 494,
+          "endLine": 561
         },
         {
           "name": "_read_anchored_regular_file",
@@ -24557,8 +24644,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 547,
-          "endLine": 585
+          "line": 564,
+          "endLine": 602
         },
         {
           "name": "_is_sha256",
@@ -24583,8 +24670,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 588,
-          "endLine": 593
+          "line": 605,
+          "endLine": 610
         },
         {
           "name": "_is_canonical_relative_path",
@@ -24609,8 +24696,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 596,
-          "endLine": 600
+          "line": 613,
+          "endLine": 617
         },
         {
           "name": "_read_terminal",
@@ -24656,8 +24743,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 603,
-          "endLine": 619
+          "line": 620,
+          "endLine": 636
         },
         {
           "name": "_read_drain",
@@ -24703,8 +24790,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 622,
-          "endLine": 639
+          "line": 639,
+          "endLine": 656
         },
         {
           "name": "publish_terminal_ack",
@@ -24785,8 +24872,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 642,
-          "endLine": 674
+          "line": 659,
+          "endLine": 691
         },
         {
           "name": "iter_terminal_acks",
@@ -24811,8 +24898,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 677,
-          "endLine": 695
+          "line": 694,
+          "endLine": 712
         },
         {
           "name": "_publish_json",
@@ -24844,8 +24931,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 698,
-          "endLine": 703
+          "line": 715,
+          "endLine": 720
         },
         {
           "name": "_payload_sha256",
@@ -24870,8 +24957,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 706,
-          "endLine": 709
+          "line": 723,
+          "endLine": 726
         }
       ],
       "dependencies": [
@@ -24891,7 +24978,7 @@
         "fs_diloco.runtime.syncer_entrypoint",
         "fs_diloco.storage.admission"
       ],
-      "lineCount": 709
+      "lineCount": 726
     },
     {
       "module": "fs_diloco.storage.leader_lease",

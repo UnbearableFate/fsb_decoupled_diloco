@@ -21,7 +21,7 @@ from tests.support.protocol import proposal_payload
 
 
 def test_token_staleness_weighting_and_average() -> None:
-    """Token weighting must prefer fresher work while preserving tensor shape."""
+    """Token weighting must prefer fresh work and accept one-pass tensor streams."""
 
     updates = [
         {"update_id": "a", "base_global_version": 4, "tokens_this_update": 100},
@@ -30,8 +30,8 @@ def test_token_staleness_weighting_and_average() -> None:
     weights = normalized_update_weights(updates, current_version=4, staleness_lambda=0.5)
     assert weights["a"] > weights["b"]
     result = weighted_average_tensors(
-        [torch.tensor([1.0, 3.0]), torch.tensor([3.0, 5.0])],
-        [weights["a"], weights["b"]],
+        (tensor for tensor in (torch.tensor([1.0, 3.0]), torch.tensor([3.0, 5.0]))),
+        (weight for weight in (weights["a"], weights["b"])),
     )
     assert result.shape == (2,)
     assert torch.all(result > torch.tensor([1.0, 3.0]))
@@ -85,6 +85,88 @@ class _Leader:
 
         self.abandon_calls.append(kwargs)
         return ()
+
+
+class _SuccessfulLeader(_Leader):
+    """Return one successful commit while retaining preparation metadata."""
+
+    def __init__(self, batch: SelectionBatch) -> None:
+        """Bind the batch and initialize the prepared publication record."""
+
+        super().__init__(batch, fail_prepare=False)
+        self.prepared: dict[str, object] = {}  # Publication identity passed to commit.
+
+    def prepare_publication(self, **kwargs: object) -> object:
+        """Retain the exact paths and hashes prepared by the merge service."""
+
+        self.prepared = kwargs
+        return SimpleNamespace()
+
+    def commit_merge(self, **_kwargs: object) -> object:
+        """Return the committed identity needed by the post-commit fast path."""
+
+        return SimpleNamespace(
+            version=1,
+            publication_id=self.prepared["publication_id"],
+        )
+
+
+def test_successful_same_dtype_merge_reuses_verified_in_memory_state(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A committed merge must not reread its just-written outer checkpoint."""
+
+    proposal = _published_proposal(tmp_path)
+    batch = SelectionBatch(
+        batch_id="batch-current",
+        command_id="select-current",
+        owner_epoch=1,
+        target_version=1,
+        candidates=(SelectionCandidate(proposal=proposal, selection_credit=0),),
+    )
+    leader = _SuccessfulLeader(batch)
+    config = Config()
+    loaded = SimpleNamespace(config=config, paths=RunPaths(tmp_path))
+    authority = SimpleNamespace(
+        read=SimpleNamespace(latest_committed_version=lambda: SimpleNamespace(version=0))
+    )
+    expected_theta = torch.tensor([2.0])
+    expected_outer = {"step": torch.tensor(1), "momentum": torch.tensor([3.0])}
+    published: list[int] = []
+    monkeypatch.setattr(
+        merge_module,
+        "outer_optimizer_step",
+        lambda *_args, **_kwargs: (expected_theta, expected_outer),
+    )
+
+    def reject_reload(*_args: object, **_kwargs: object) -> None:
+        """Fail if the same-dtype success path performs redundant checkpoint I/O."""
+
+        raise AssertionError("committed state was redundantly reloaded")
+
+    monkeypatch.setattr(merge_module, "load_outer_state", reject_reload)
+    service = MergeService(
+        loaded=loaded,
+        authority=authority,
+        leader=leader,
+        control=SimpleNamespace(publish_latest=lambda row: published.append(row.version)),
+        telemetry=SimpleNamespace(event=lambda *_args, **_kwargs: None),
+        theta=torch.tensor([0.0]),
+        outer_state={"step": torch.tensor(0), "momentum": torch.tensor([0.0])},
+        param_index={
+            "total_numel": 1,
+            "params": [{"name": "parameter", "shape": [1], "numel": 1, "offset": 0}],
+        },
+        device=torch.device("cpu"),
+    )
+
+    committed = service.merge_once(quorum_min=1, quorum_max=1, purpose="normal")
+
+    assert committed.version == 1
+    assert service.theta is expected_theta
+    assert service.outer_state is expected_outer
+    assert published == [1]
 
 
 @pytest.mark.parametrize(

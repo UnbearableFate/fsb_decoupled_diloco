@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from typing import Any
 
 
@@ -60,12 +61,30 @@ def normalized_update_weights(
     return {update_id: weight / total for update_id, weight in raw.items()}
 
 
-def weighted_average_tensors(tensors: list[Any], weights: list[float]) -> Any:
-    if not tensors:
+def weighted_average_tensors(tensors: Iterable[Any], weights: Iterable[float]) -> Any:
+    """Reduce weighted tensors in input order without retaining the full collection."""
+
+    tensor_iterator = iter(tensors)
+    weight_iterator = iter(weights)
+    try:
+        first_tensor = next(tensor_iterator)
+    except StopIteration:
         raise ValueError("cannot average zero tensors")
-    if len(tensors) != len(weights):
+    try:
+        first_weight = next(weight_iterator)
+    except StopIteration as exc:
+        raise ValueError("tensor and weight counts differ") from exc
+    result = first_tensor.mul(float(first_weight))
+    del first_tensor
+    for tensor in tensor_iterator:
+        try:
+            weight = next(weight_iterator)
+        except StopIteration as exc:
+            raise ValueError("tensor and weight counts differ") from exc
+        result.add_(tensor, alpha=float(weight))
+    try:
+        next(weight_iterator)
+    except StopIteration:
+        return result
+    else:
         raise ValueError("tensor and weight counts differ")
-    result = tensors[0].mul(float(weights[0]))
-    for tensor, weight in zip(tensors[1:], weights[1:]):
-        result = result.add(tensor, alpha=float(weight))
-    return result

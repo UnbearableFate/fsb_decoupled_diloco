@@ -296,8 +296,14 @@ class GlobalAdoptionStrategy(ABC):
         global_target = ctx.config.sync.stop_after_outer_steps
         return global_target is not None and ctx.last_loaded_global_version >= int(global_target)
 
-    def _poll_after_publish(self, ctx: AdoptionContext, update_id: str) -> dict[str, Any] | None:
-        """Read or wait for a successor unless the configured final horizon forbids one."""
+    def _poll_after_publish(
+        self,
+        ctx: AdoptionContext,
+        update_id: str,
+        *,
+        wait_for_successor: bool = True,
+    ) -> dict[str, Any] | None:
+        """Read and optionally wait for a successor before returning to local work."""
 
         maybe_latest = ctx.read_newer_latest()
         ctx.logger.event(
@@ -313,7 +319,13 @@ class GlobalAdoptionStrategy(ABC):
                 update_id=update_id,
             )
             return None
-        if maybe_latest is None and wait_seconds > 0.0:
+        if maybe_latest is None and wait_seconds > 0.0 and not wait_for_successor:
+            ctx.logger.event(
+                "post_publish_latest_wait_deferred_to_inner_poll",
+                current_version=ctx.last_loaded_global_version,
+                update_id=update_id,
+            )
+        if maybe_latest is None and wait_seconds > 0.0 and wait_for_successor:
             ctx.logger.event(
                 "post_publish_latest_wait_started",
                 current_version=ctx.last_loaded_global_version,
@@ -388,7 +400,11 @@ class ReplaceGlobalAdoptionStrategy(GlobalAdoptionStrategy):
     ) -> StrategyAction:
         """Adopt a successor when one is available before the final global horizon."""
 
-        maybe_latest = self._poll_after_publish(ctx, publish_result.update_id)
+        maybe_latest = self._poll_after_publish(
+            ctx,
+            publish_result.update_id,
+            wait_for_successor=not ctx.config.learner.poll_latest_during_inner_steps,
+        )
         if maybe_latest is None:
             return StrategyAction()
         return self._direct_adoption(ctx, maybe_latest, update_id=publish_result.update_id)
@@ -474,7 +490,11 @@ class RebaseGlobalAdoptionStrategy(GlobalAdoptionStrategy):
     ) -> StrategyAction:
         """Adopt a successor or retain a rebase anchor while another version is possible."""
 
-        maybe_latest = self._poll_after_publish(ctx, publish_result.update_id)
+        maybe_latest = self._poll_after_publish(
+            ctx,
+            publish_result.update_id,
+            wait_for_successor=not ctx.config.learner.poll_latest_during_inner_steps,
+        )
         if maybe_latest is not None:
             return self._direct_adoption(ctx, maybe_latest, update_id=publish_result.update_id)
         if self._global_horizon_reached(ctx):

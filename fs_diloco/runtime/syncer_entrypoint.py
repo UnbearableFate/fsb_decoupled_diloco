@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from ..core.run_descriptor import LoadedRunDescriptor, load_run_descriptor
 from ..observability.logging_utils import ActorTelemetryWriter
+from ..storage.authority import is_retryable_sqlite_contention
 
 
 class _LeaseRenewer:
@@ -86,11 +87,7 @@ class _LeaseRenewer:
                         with self._renewal_lock:
                             lease = authority.renew_leader(self._token)
                     except sqlite3.OperationalError as exc:
-                        error_code = getattr(exc, "sqlite_errorcode", None)
-                        if not isinstance(error_code, int) or error_code & 0xFF not in {
-                            sqlite3.SQLITE_BUSY,
-                            sqlite3.SQLITE_LOCKED,
-                        }:
+                        if not is_retryable_sqlite_contention(exc):
                             raise
                         if self._stop.wait(min(0.1, self._interval)):
                             return

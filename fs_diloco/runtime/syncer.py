@@ -46,6 +46,7 @@ from ..storage.authority import (
     LeaderSession,
     MembershipFenceError,
     ProposalPayloadError,
+    is_retryable_sqlite_contention,
 )
 from ..storage.leader_lease import StaleLeaderTokenError
 from .pbs_scheduler import PBSScheduler
@@ -807,14 +808,6 @@ def _resume_from_progress(fence: ContributorFence, progress: Any) -> Contributor
     )
 
 
-def _is_retryable_sqlite_contention(exc: sqlite3.OperationalError) -> bool:
-    code = getattr(exc, "sqlite_errorcode", None)
-    return isinstance(code, int) and code & 0xFF in {
-        sqlite3.SQLITE_BUSY,
-        sqlite3.SQLITE_LOCKED,
-    }
-
-
 def _terminal_snapshot_allows_proposal(
     proposal: FullUpdateProposalV2,
     *,
@@ -883,7 +876,7 @@ def _ingest_proposals(
             except (AuthoritySchemaError, CommandConflictError, StaleLeaderTokenError):
                 raise
             except sqlite3.OperationalError as exc:
-                if not _is_retryable_sqlite_contention(exc):
+                if not is_retryable_sqlite_contention(exc):
                     raise
                 telemetry.event(
                     "receipt_ingest_rejected",
@@ -956,7 +949,7 @@ def _ingest_proposals(
             except (AuthoritySchemaError, CommandConflictError, StaleLeaderTokenError):
                 raise
             except sqlite3.OperationalError as exc:
-                if not _is_retryable_sqlite_contention(exc):
+                if not is_retryable_sqlite_contention(exc):
                     raise
                 telemetry.event(
                     "proposal_ingest_rejected",

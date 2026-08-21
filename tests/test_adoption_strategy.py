@@ -334,6 +334,36 @@ def test_rebase_without_inner_poll_reconciles_once_at_cycle_end() -> None:
     assert [event for event, _payload in logger.events][-1] == "global_rebased"
 
 
+def test_rebase_with_inner_poll_does_not_block_before_local_training() -> None:
+    """Inner polling must replace the redundant post-publish blocking wait."""
+
+    config = _config("rebase_post_publish_delta", inner_poll=True)
+    config.learner.post_publish_latest_wait_seconds = 2.0
+    waits: list[float] = []
+
+    def wait_latest(*, wait_seconds: float, **_kwargs):
+        """Record a wait that the inner-polling path must not perform."""
+
+        waits.append(wait_seconds)
+        return None, wait_seconds
+
+    logger = RecordingLogger()
+    strategy = RebaseGlobalAdoptionStrategy()
+    action = strategy.on_after_publish(
+        _context(config, logger=logger, wait_latest=wait_latest),
+        PublishResult(update_id="u1", base_global_version=1),
+    )
+
+    assert action.adoption is None
+    assert waits == []
+    assert strategy.wants_inner_poll(config)
+    assert [event for event, _payload in logger.events] == [
+        "latest_polled",
+        "post_publish_latest_wait_deferred_to_inner_poll",
+        "local_rebase_anchor_saved",
+    ]
+
+
 def test_prediction_still_requires_inner_step_polling() -> None:
     """Prediction cannot disable the polling needed to reconcile its ephemeral state."""
 

@@ -98,22 +98,27 @@ class MergeService:
                 current_version=latest.version,
                 staleness_lambda=config.sync.staleness_lambda,
             )
-            vectors: list[torch.Tensor] = []
-            for item in batch.candidates:
-                try:
-                    vector = load_update_vector(
-                        paths.shared_root,
-                        item.proposal,
-                        device=self.device,
-                        dtype=dtype_from_name(config.syncer.compute_dtype),
-                    )
-                except (ArtifactIdentityError, ValueError):
-                    invalid_update_ids = (item.proposal.update_id,)
-                    raise
-                vectors.append(vector)
+            compute_dtype = dtype_from_name(config.syncer.compute_dtype)
+
+            def selected_vectors() -> Any:
+                """Load and release proposal vectors in deterministic reduction order."""
+
+                nonlocal invalid_update_ids
+                for item in batch.candidates:
+                    try:
+                        yield load_update_vector(
+                            paths.shared_root,
+                            item.proposal,
+                            device=self.device,
+                            dtype=compute_dtype,
+                        )
+                    except (ArtifactIdentityError, ValueError):
+                        invalid_update_ids = (item.proposal.update_id,)
+                        raise
+
             p_bar = weighted_average_tensors(
-                vectors,
-                [weights_by_id[item.proposal.update_id] for item in batch.candidates],
+                selected_vectors(),
+                (weights_by_id[item.proposal.update_id] for item in batch.candidates),
             )
             next_theta, next_outer = outer_optimizer_step(
                 self.theta, self.theta - p_bar, self.outer_state, config.outer_optimizer
@@ -196,15 +201,19 @@ class MergeService:
                 dtype=dtype_from_name(config.syncer.compute_dtype),
             )
             return MergeAttemptStatus.FENCE_CONFLICT
-        self.theta, self.outer_state = load_outer_state(
-            paths.shared_root,
-            committed.optim_relative_path,
-            expected_size=committed.optim_size,
-            expected_sha256=committed.optim_sha256,
-            expected_theta_sha256=committed.theta_sha256,
-            device=self.device,
-            dtype=dtype_from_name(config.syncer.compute_dtype),
-        )
+        publish_dtype = dtype_from_name(config.syncer.publish_dtype)
+        if compute_dtype == publish_dtype:
+            self.theta, self.outer_state = next_theta, next_outer
+        else:
+            self.theta, self.outer_state = load_outer_state(
+                paths.shared_root,
+                committed.optim_relative_path,
+                expected_size=committed.optim_size,
+                expected_sha256=committed.optim_sha256,
+                expected_theta_sha256=committed.theta_sha256,
+                device=self.device,
+                dtype=compute_dtype,
+            )
         self.control.publish_latest(committed)
         self.telemetry.event(
             "version_committed",

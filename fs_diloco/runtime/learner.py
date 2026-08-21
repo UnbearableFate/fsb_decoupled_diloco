@@ -32,6 +32,7 @@ from ..observability.logging_utils import ActorTelemetryWriter
 from ..storage.admission import AdmissionContext
 from ..storage.control import (
     current_latest_if_newer,
+    latest_cache_signature,
     publish_terminal_ack,
     read_current_control,
     wait_for_current_latest,
@@ -212,15 +213,24 @@ def run_admitted_learner(
         completed_local_steps=resumed_local_steps,
     )
     latest_metadata = latest
+    observed_latest_cache = latest_cache_signature(paths)
     tokens_since_global_load = 0
 
     def read_newer(_paths: Any, version: int) -> dict[str, Any] | None:
-        return current_latest_if_newer(
+        """Verify fenced control state only after the fixed latest cache changes."""
+
+        nonlocal observed_latest_cache
+        current_signature = latest_cache_signature(paths)
+        if current_signature is not None and current_signature == observed_latest_cache:
+            return None
+        newer = current_latest_if_newer(
             paths,
             run_id=str(config.run.run_id),
             newer_than=version,
             max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
         )
+        observed_latest_cache = current_signature
+        return newer
 
     def wait_newer(
         _paths: Any,

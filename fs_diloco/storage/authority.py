@@ -65,6 +65,17 @@ from .paths import RunPaths
 AUTHORITY_APPLICATION_ID = 0x46534450  # "FSDP"
 BASE_SCHEMA_NAME = "schema.sql"
 BOOTSTRAP_MARKER_NAME = "bootstrap_complete.json"
+SQLITE_COMMAND_ATTEMPTS = 2  # One retry recovers a transient competing writer.
+
+
+def is_retryable_sqlite_contention(exc: sqlite3.OperationalError) -> bool:
+    """Return whether SQLite reported transient writer contention."""
+
+    code = getattr(exc, "sqlite_errorcode", None)
+    return isinstance(code, int) and code & 0xFF in {
+        sqlite3.SQLITE_BUSY,
+        sqlite3.SQLITE_LOCKED,
+    }
 
 
 def _publication_commit_boundary(_name: str) -> None:
@@ -5081,49 +5092,61 @@ class LeaderSession:
         request_json = _canonical_json(dict(request))
         request_sha = hashlib.sha256(request_json.encode("utf-8")).hexdigest()
         connection = self._authority._connection
-        archived = self._command_replay(command_id, kind, request)
-        if archived is not None:
-            return archived
-        started_transaction = False
-        try:
-            connection.execute("BEGIN IMMEDIATE")
-            started_transaction = True
-            self._authority._verify_token(self.token)
-            existing = connection.execute(
-                "SELECT * FROM command_records WHERE command_id=?", (command_id,)
-            ).fetchone()
-            if existing is not None:
-                if existing["command_kind"] != kind or existing["request_sha256"] != request_sha:
-                    raise CommandConflictError(
-                        "command ID was replayed with a different kind or request"
-                    )
-                result = json.loads(str(existing["result_json"]))
+        for attempt in range(SQLITE_COMMAND_ATTEMPTS):
+            started_transaction = False
+            try:
+                archived = self._command_replay(command_id, kind, request)
+                if archived is not None:
+                    return archived
+                connection.execute("BEGIN IMMEDIATE")
+                started_transaction = True
+                self._authority._verify_token(self.token)
+                existing = connection.execute(
+                    "SELECT * FROM command_records WHERE command_id=?", (command_id,)
+                ).fetchone()
+                if existing is not None:
+                    if (
+                        existing["command_kind"] != kind
+                        or existing["request_sha256"] != request_sha
+                    ):
+                        raise CommandConflictError(
+                            "command ID was replayed with a different kind or request"
+                        )
+                    result = json.loads(str(existing["result_json"]))
+                    connection.commit()
+                    return result
+                result = operation(connection)
+                self._authority._verify_token(self.token)
+                connection.execute(
+                    """
+                    INSERT INTO command_records(
+                        command_id, command_kind, request_sha256, owner_epoch,
+                        result_json, committed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        command_id,
+                        kind,
+                        request_sha,
+                        self.token.epoch,
+                        _canonical_json(result),
+                        float(self._authority._wall_clock()),
+                    ),
+                )
                 connection.commit()
                 return result
-            result = operation(connection)
-            self._authority._verify_token(self.token)
-            connection.execute(
-                """
-                INSERT INTO command_records(
-                    command_id, command_kind, request_sha256, owner_epoch,
-                    result_json, committed_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    command_id,
-                    kind,
-                    request_sha,
-                    self.token.epoch,
-                    _canonical_json(result),
-                    float(self._authority._wall_clock()),
-                ),
-            )
-            connection.commit()
-            return result
-        except Exception:
-            if started_transaction and connection.in_transaction:
-                connection.rollback()
-            raise
+            except sqlite3.OperationalError as exc:
+                if started_transaction and connection.in_transaction:
+                    connection.rollback()
+                if attempt + 1 == SQLITE_COMMAND_ATTEMPTS or not is_retryable_sqlite_contention(
+                    exc
+                ):
+                    raise
+            except Exception:
+                if started_transaction and connection.in_transaction:
+                    connection.rollback()
+                raise
+        raise AssertionError("SQLite command retry loop exhausted without a result")
 
     def _load_selection_batch(self, batch_id: str) -> SelectionBatch:
         batch = self._authority._fetchone(

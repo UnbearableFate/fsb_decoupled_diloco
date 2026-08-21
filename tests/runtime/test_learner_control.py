@@ -11,6 +11,8 @@ from fs_diloco.runtime.learner_control import (
     configured_global_work_target_reached,
 )
 from fs_diloco.storage import control as control_module
+from fs_diloco.storage.atomic_io import atomic_write_json
+from fs_diloco.storage.paths import RunPaths
 
 
 def _config(
@@ -63,3 +65,18 @@ def test_initial_latest_wait_returns_terminal_as_normal_control_flow(
 
     assert result.kind == "terminal"
     assert result.payload == terminal
+
+
+def test_latest_cache_signature_tracks_atomic_publication(tmp_path) -> None:
+    """Inner polling may skip full authority reads only while the cache inode is unchanged."""
+
+    paths = RunPaths(tmp_path)
+    assert control_module.latest_cache_signature(paths) is None
+    atomic_write_json(paths.latest_json, {"version": 1})
+    first = control_module.latest_cache_signature(paths)
+    atomic_write_json(paths.latest_json, {"version": 2})
+    second = control_module.latest_cache_signature(paths)
+
+    assert first is not None
+    assert second is not None
+    assert first != second

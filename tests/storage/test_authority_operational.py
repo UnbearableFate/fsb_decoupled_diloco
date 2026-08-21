@@ -115,6 +115,40 @@ def _current_fence(leader) -> dict[str, object]:
     return admit_contributor(leader).as_dict()
 
 
+def test_named_command_retries_one_transient_sqlite_collision(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A transient renewer collision must not terminate the authority owner."""
+
+    clock = Clock()
+    with _open_authority(tmp_path, clock) as authority:
+        leader = authority.open_leader(
+            authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
+        )
+        leader_type = type(leader)
+        original = leader_type._command_replay
+        attempts = 0
+
+        def collide_once(self, *args, **kwargs):
+            """Inject one SQLite busy result before delegating to the real replay check."""
+
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                collision = sqlite3.OperationalError("database is locked")
+                collision.sqlite_errorcode = sqlite3.SQLITE_BUSY
+                raise collision
+            return original(self, *args, **kwargs)
+
+        monkeypatch.setattr(leader_type, "_command_replay", collide_once)
+
+        streams = leader.initialize_membership(command_id="initialize-membership")
+
+        assert attempts == 2
+        assert len(streams) == 1
+
+
 def _replace_fence(leader, old_fence: ContributorFence) -> ContributorFence:
     """Authorize and admit one replacement for an existing stream incarnation."""
 
