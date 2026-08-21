@@ -344,7 +344,7 @@ def test_registry_and_configs_are_the_exact_current_plan04_matrix() -> None:
     assert baseline.distributed.periodic_average_interval == 200
     assert experiment.scaling.enabled is False
     assert experiment.learner.poll_latest_during_inner_steps is True
-    assert experiment.learner.global_adoption_strategy == "rebase_post_publish_delta"
+    assert experiment.learner.global_adoption_strategy == "predict_post_publish_global"
     assert experiment.learner.post_publish_latest_wait_seconds == 3.0
     assert fault.scaling.enabled is True
     assert fault.scaling.learner_queue == "debug-g"

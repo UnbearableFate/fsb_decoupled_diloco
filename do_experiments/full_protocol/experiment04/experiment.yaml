@@ -64,7 +64,7 @@ io:
 learner:
   poll_latest_during_inner_steps: true
   adopt_global_after_upload: true
-  global_adoption_strategy: rebase_post_publish_delta
+  global_adoption_strategy: predict_post_publish_global
   post_publish_latest_wait_seconds: 3.0
   post_publish_latest_poll_seconds: 0.2
 leader:
