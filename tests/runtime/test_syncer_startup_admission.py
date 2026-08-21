@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import sqlite3
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -156,6 +157,54 @@ def test_syncer_admission_modules_load_without_torch() -> None:
     )
 
     assert probe.returncode == 0, probe.stdout + probe.stderr
+
+
+def test_lease_renewer_retries_a_transient_sqlite_writer_collision() -> None:
+    """A busy authority writer must delay one heartbeat instead of killing the Syncer."""
+
+    attempts = 0
+    published: list[object] = []
+    waits: list[float] = []
+    closed: list[bool] = []
+    lease = object()
+
+    def renew_leader(_token: object) -> object:
+        """Fail once with SQLite busy before committing the next renewal."""
+
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            collision = sqlite3.OperationalError("database is locked")
+            collision.sqlite_errorcode = sqlite3.SQLITE_BUSY
+            raise collision
+        return lease
+
+    wait_results = iter((False, False, True))
+
+    def wait(seconds: float) -> bool:
+        """Drive one renewal, one retry, and deterministic shutdown."""
+
+        waits.append(seconds)
+        return next(wait_results)
+
+    renewer = syncer_entrypoint._LeaseRenewer(
+        authority_factory=lambda: SimpleNamespace(
+            renew_leader=renew_leader,
+            close=lambda: closed.append(True),
+        ),
+        token=object(),
+        control=SimpleNamespace(publish_heartbeat=published.append),
+        interval_seconds=2.0,
+    )
+    renewer._stop = SimpleNamespace(wait=wait, set=lambda: None)
+
+    renewer._run()
+    renewer.raise_if_failed()
+
+    assert attempts == 2
+    assert published == [lease]
+    assert waits == [2.0, 0.1, 2.0]
+    assert closed == [True]
 
 
 @pytest.mark.parametrize("body_failure", [False, True])

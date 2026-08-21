@@ -14403,7 +14403,7 @@
       "module": "fs_diloco.runtime.syncer_entrypoint",
       "route": "/reference/fs_diloco/runtime/syncer_entrypoint",
       "sourcePath": "fs_diloco/runtime/syncer_entrypoint.py",
-      "sourceSha256": "ad4291649b4c062f7724a39a6a76ea0ab4eacf6af5b8e9ea69ccecc91f2009f4",
+      "sourceSha256": "c7a85b7d57ba8cdc3d5a770b14a3fa00abfde19f9285269339d7b152a4546ed4",
       "isPackage": false,
       "visibility": "public",
       "summary": "验证候选身份、获取 leader lease 并启动 Syncer。",
@@ -14417,7 +14417,7 @@
           "visibility": "internal",
           "signature": "class _LeaseRenewer",
           "summary": "封装 `_LeaseRenewer` 的状态与操作。",
-          "docstring": null,
+          "docstring": "Renew one leader lease without failing on a transient SQLite writer collision.",
           "bases": [],
           "decorators": [],
           "fields": [
@@ -14428,7 +14428,7 @@
               "type": "Any",
               "default": "threading.Thread(target=self._run, name='lease-renewer', daemon=True)",
               "summary": "保存`thread` 对应的数据。默认值为 `threading.Thread(target=self._run, name='lease-renewer', daemon=True)`。",
-              "line": 34
+              "line": 39
             },
             {
               "name": "_renewal_lock",
@@ -14437,7 +14437,7 @@
               "type": "Any",
               "default": "threading.Lock()",
               "summary": "保存`renewal_lock` 对应的数据。默认值为 `threading.Lock()`。",
-              "line": 33
+              "line": 38
             },
             {
               "name": "_failed",
@@ -14446,7 +14446,7 @@
               "type": "BaseException | None",
               "default": "None",
               "summary": "保存`failed` 对应的数据。默认值为 `None`。",
-              "line": 32
+              "line": 37
             },
             {
               "name": "_stop",
@@ -14455,7 +14455,7 @@
               "type": "Any",
               "default": "threading.Event()",
               "summary": "保存`stop` 对应的数据。默认值为 `threading.Event()`。",
-              "line": 31
+              "line": 36
             },
             {
               "name": "_interval",
@@ -14464,7 +14464,7 @@
               "type": "Any",
               "default": "float(interval_seconds)",
               "summary": "保存`interval` 对应的数据。默认值为 `float(interval_seconds)`。",
-              "line": 30
+              "line": 35
             },
             {
               "name": "_control",
@@ -14473,7 +14473,7 @@
               "type": "Any",
               "default": "control",
               "summary": "保存控制发布。默认值为 `control`。",
-              "line": 29
+              "line": 34
             },
             {
               "name": "_token",
@@ -14482,7 +14482,7 @@
               "type": "Any",
               "default": "token",
               "summary": "保存Token。默认值为 `token`。",
-              "line": 28
+              "line": 33
             },
             {
               "name": "_factory",
@@ -14491,7 +14491,7 @@
               "type": "Any",
               "default": "authority_factory",
               "summary": "保存`factory` 对应的数据。默认值为 `authority_factory`。",
-              "line": 27
+              "line": 32
             }
           ],
           "methods": [
@@ -14502,7 +14502,7 @@
               "visibility": "dunder",
               "signature": "__init__(self, *, authority_factory: Callable[[], Any], token: Any, control: Any, interval_seconds: float) -> None",
               "summary": "初始化实例及其运行期状态。",
-              "docstring": null,
+              "docstring": "Prepare the isolated authority connection and background renewal lifecycle.",
               "parameters": [
                 {
                   "name": "authority_factory",
@@ -14539,8 +14539,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 19,
-              "endLine": 34
+              "line": 22,
+              "endLine": 43
             },
             {
               "name": "start",
@@ -14549,7 +14549,7 @@
               "visibility": "public",
               "signature": "start(self) -> None",
               "summary": "实现 `start` 对应的模块内操作。",
-              "docstring": null,
+              "docstring": "Start renewing the lease in the background.",
               "parameters": [],
               "returns": {
                 "type": "None",
@@ -14557,8 +14557,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 36,
-              "endLine": 37
+              "line": 45,
+              "endLine": 48
             },
             {
               "name": "stop",
@@ -14567,7 +14567,7 @@
               "visibility": "public",
               "signature": "stop(self) -> None",
               "summary": "实现 `stop` 对应的模块内操作。",
-              "docstring": null,
+              "docstring": "Stop the renewal thread and fail if it cannot leave promptly.",
               "parameters": [],
               "returns": {
                 "type": "None",
@@ -14577,8 +14577,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 39,
-              "endLine": 43
+              "line": 50,
+              "endLine": 56
             },
             {
               "name": "raise_if_failed",
@@ -14587,7 +14587,7 @@
               "visibility": "public",
               "signature": "raise_if_failed(self) -> None",
               "summary": "实现 `raise_if_failed` 对应的模块内操作。",
-              "docstring": null,
+              "docstring": "Surface a terminal background renewal failure on the main thread.",
               "parameters": [],
               "returns": {
                 "type": "None",
@@ -14597,8 +14597,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 45,
-              "endLine": 47
+              "line": 58,
+              "endLine": 62
             },
             {
               "name": "quiesce_for_fault_injection",
@@ -14617,8 +14617,8 @@
               "decorators": [
                 "contextmanager"
               ],
-              "line": 50,
-              "endLine": 60
+              "line": 65,
+              "endLine": 75
             },
             {
               "name": "_run",
@@ -14627,20 +14627,22 @@
               "visibility": "internal",
               "signature": "_run(self) -> None",
               "summary": "运行运行对应的流程。",
-              "docstring": null,
+              "docstring": "Renew until stopped, retrying only SQLite busy and locked collisions.",
               "parameters": [],
               "returns": {
                 "type": "None",
                 "description": "无返回值；成功时仅完成对应状态变更。"
               },
-              "raises": [],
+              "raises": [
+                "当前异常"
+              ],
               "decorators": [],
-              "line": 62,
-              "endLine": 75
+              "line": 77,
+              "endLine": 105
             }
           ],
-          "line": 18,
-          "endLine": 75
+          "line": 19,
+          "endLine": 105
         }
       ],
       "functions": [
@@ -14659,8 +14661,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 78,
-          "endLine": 82
+          "line": 108,
+          "endLine": 112
         },
         {
           "name": "_scope",
@@ -14685,8 +14687,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 85,
-          "endLine": 90
+          "line": 115,
+          "endLine": 120
         },
         {
           "name": "_initial_admission_ready",
@@ -14718,8 +14720,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 93,
-          "endLine": 97
+          "line": 123,
+          "endLine": 127
         },
         {
           "name": "_admit_before_runtime_import",
@@ -14786,8 +14788,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 100,
-          "endLine": 141
+          "line": 130,
+          "endLine": 171
         },
         {
           "name": "main",
@@ -14816,8 +14818,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 144,
-          "endLine": 261
+          "line": 174,
+          "endLine": 291
         }
       ],
       "dependencies": [
@@ -14832,7 +14834,7 @@
       "usedBy": [
         "fs_diloco.syncer"
       ],
-      "lineCount": 261
+      "lineCount": 291
     },
     {
       "module": "fs_diloco.storage",

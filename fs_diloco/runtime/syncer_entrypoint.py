@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 import os
+import sqlite3
 import threading
 import time
 import uuid
@@ -16,6 +17,8 @@ from ..observability.logging_utils import ActorTelemetryWriter
 
 
 class _LeaseRenewer:
+    """Renew one leader lease without failing on a transient SQLite writer collision."""
+
     def __init__(
         self,
         *,
@@ -24,25 +27,37 @@ class _LeaseRenewer:
         control: Any,
         interval_seconds: float,
     ) -> None:
-        self._factory = authority_factory
-        self._token = token
-        self._control = control
-        self._interval = float(interval_seconds)
-        self._stop = threading.Event()
-        self._failed: BaseException | None = None
-        self._renewal_lock = threading.Lock()
-        self._thread = threading.Thread(target=self._run, name="lease-renewer", daemon=True)
+        """Prepare the isolated authority connection and background renewal lifecycle."""
+
+        self._factory = authority_factory  # Opens the renewer-owned SQLite connection.
+        self._token = token  # Identifies the immutable leader epoch being renewed.
+        self._control = control  # Publishes each committed lease heartbeat.
+        self._interval = float(interval_seconds)  # Delay between successful renewals.
+        self._stop = threading.Event()  # Coordinates shutdown and interruptible waits.
+        self._failed: BaseException | None = None  # Retains the first terminal renewal error.
+        self._renewal_lock = threading.Lock()  # Excludes explicit fault-boundary pauses.
+        self._thread = threading.Thread(  # Owns the only background renewal loop.
+            target=self._run,
+            name="lease-renewer",
+            daemon=True,
+        )
 
     def start(self) -> None:
+        """Start renewing the lease in the background."""
+
         self._thread.start()
 
     def stop(self) -> None:
+        """Stop the renewal thread and fail if it cannot leave promptly."""
+
         self._stop.set()
         self._thread.join(timeout=max(5.0, self._interval * 2.0))
         if self._thread.is_alive():
             raise RuntimeError("lease renewer did not stop")
 
     def raise_if_failed(self) -> None:
+        """Surface a terminal background renewal failure on the main thread."""
+
         if self._failed is not None:
             raise RuntimeError("leader lease renewal failed") from self._failed
 
@@ -60,12 +75,27 @@ class _LeaseRenewer:
             yield
 
     def _run(self) -> None:
+        """Renew until stopped, retrying only SQLite busy and locked collisions."""
+
         authority = None
         try:
             authority = self._factory()
             while not self._stop.wait(self._interval):
-                with self._renewal_lock:
-                    lease = authority.renew_leader(self._token)
+                while True:
+                    try:
+                        with self._renewal_lock:
+                            lease = authority.renew_leader(self._token)
+                    except sqlite3.OperationalError as exc:
+                        error_code = getattr(exc, "sqlite_errorcode", None)
+                        if not isinstance(error_code, int) or error_code & 0xFF not in {
+                            sqlite3.SQLITE_BUSY,
+                            sqlite3.SQLITE_LOCKED,
+                        }:
+                            raise
+                        if self._stop.wait(min(0.1, self._interval)):
+                            return
+                        continue
+                    break
                 self._control.publish_heartbeat(lease)
         except BaseException as exc:
             self._failed = exc
