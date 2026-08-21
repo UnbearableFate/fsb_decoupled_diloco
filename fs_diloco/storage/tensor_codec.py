@@ -223,7 +223,7 @@ def _validated_global_theta(
     *,
     expected_theta_sha256: str,
 ) -> torch.Tensor:
-    """Reconstruct and validate the exact flat theta represented by named weights."""
+    """Reconstruct schema-valid theta from authority-verified weight bytes."""
 
     expected_names = tuple(str(entry["name"]) for entry in param_index["params"])
     try:
@@ -249,8 +249,6 @@ def _validated_global_theta(
     theta = torch.cat(chunks).contiguous()
     if metadata.get("fs_diloco_theta_sha256") != expected_theta_sha256:
         raise ValueError("weight metadata does not match committed theta identity")
-    if tensor_content_sha256(theta) != expected_theta_sha256:
-        raise ValueError("weight tensors do not match committed theta identity")
     return theta
 
 

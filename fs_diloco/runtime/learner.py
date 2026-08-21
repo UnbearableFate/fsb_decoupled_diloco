@@ -631,13 +631,17 @@ def run_admitted_learner(
         local_theta = None
         if proposal_expected:
             strategy.before_publish(adoption_context())
-            local_theta = flatten_trainable_params(model, param_index, dtype=torch.float32)
+            local_theta = flatten_trainable_params(
+                model,
+                param_index,
+                dtype=dtype_from_name(config.io.tensor_dtype),
+            )
             payload_relative = canonical_update_relative_path(
                 fence.stable_contributor_key, update_id
             )
             payload_publication = publish_safetensors_immutable(
                 paths.shared_root / payload_relative,
-                {"local_params": local_theta.to(dtype=dtype_from_name(config.io.tensor_dtype))},
+                {"local_params": local_theta},
             )
             schema_digest = tensor_schema_sha256(
                 [

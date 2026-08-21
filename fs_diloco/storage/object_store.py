@@ -110,7 +110,7 @@ def read_verified_artifact_bytes(
                 f"artifact size mismatch: expected {expected_size}, got {opened.st_size}"
             )
         digest = hashlib.sha256()
-        payload = bytearray(opened.st_size)
+        chunks: list[bytes] = []
         offset = 0
         while offset < opened.st_size:
             chunk = os.pread(
@@ -120,7 +120,7 @@ def read_verified_artifact_bytes(
             )
             if not chunk:
                 raise ArtifactIdentityError("artifact became truncated while it was read")
-            payload[offset : offset + len(chunk)] = chunk
+            chunks.append(chunk)
             digest.update(chunk)
             offset += len(chunk)
         final = os.fstat(descriptor)
@@ -146,7 +146,7 @@ def read_verified_artifact_bytes(
             raise ArtifactIdentityError("artifact identity changed while it was read")
         if digest.hexdigest() != expected_sha256:
             raise ArtifactIdentityError("artifact SHA-256 mismatch")
-        return bytes(payload)
+        return b"".join(chunks)
     finally:
         os.close(descriptor)
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "f4c9e15acb0dfe481bcf77dd760dfcbf99c4774f",
+  "sourceRevision": "d3052d2d0c91ec8d3ac35b2fa812e58e21cbe80d",
   "stats": {
     "modules": 63,
     "packages": 9,
@@ -10921,7 +10921,7 @@
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "6fa422265cb4d208ed638483529a50e3efbd409c87972c6fd420b606cbd35b4e",
+      "sourceSha256": "38e4b1570370f7a1400dc3a2059abfe3487ae1278388ddbc9dde0281bdf47e79",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -11085,7 +11085,7 @@
           ],
           "decorators": [],
           "line": 140,
-          "endLine": 787
+          "endLine": 791
         }
       ],
       "dependencies": [
@@ -11112,7 +11112,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 787
+      "lineCount": 791
     },
     {
       "module": "fs_diloco.runtime.learner_control",
@@ -25088,7 +25088,7 @@
       "module": "fs_diloco.storage.object_store",
       "route": "/reference/fs_diloco/storage/object_store",
       "sourcePath": "fs_diloco/storage/object_store.py",
-      "sourceSha256": "3da45069ded0953b580b07cf86fef6ccdd49b9d80929c25bea0f8264a640acbe",
+      "sourceSha256": "d7a73e4a7c739cb1bcfb8b91f74dba5d533b83d0e897f7e249a441ee272d596d",
       "isPackage": false,
       "visibility": "public",
       "summary": "按 authority 内容身份消费不可变制品。",
@@ -28014,7 +28014,7 @@
       "module": "fs_diloco.storage.tensor_codec",
       "route": "/reference/fs_diloco/storage/tensor_codec",
       "sourcePath": "fs_diloco/storage/tensor_codec.py",
-      "sourceSha256": "99eefacededccf4ba08f298d97d7d337ade9ae0451ea2bca850598b0fb9e6c18",
+      "sourceSha256": "05fbefa072cbb985613b92659223af7dc76c758f154e9b86bd02dbdb791e6674",
       "isPackage": false,
       "visibility": "public",
       "summary": "使用 Safetensors 编码并按内容身份读取全局权重、更新向量与外层优化器状态。",
@@ -28491,7 +28491,7 @@
           "visibility": "internal",
           "signature": "_validated_global_theta(tensors: dict[str, torch.Tensor], metadata: dict[str, str], param_index: dict[str, Any], *, expected_theta_sha256: str) -> torch.Tensor",
           "summary": "实现 `_validated_global_theta` 对应的模块内操作。",
-          "docstring": "Reconstruct and validate the exact flat theta represented by named weights.",
+          "docstring": "Reconstruct schema-valid theta from authority-verified weight bytes.",
           "parameters": [
             {
               "name": "tensors",
@@ -28531,7 +28531,7 @@
           ],
           "decorators": [],
           "line": 219,
-          "endLine": 254
+          "endLine": 252
         },
         {
           "name": "_protocol_dtype_name",
@@ -28558,8 +28558,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 257,
-          "endLine": 267
+          "line": 255,
+          "endLine": 265
         }
       ],
       "dependencies": [
@@ -28575,13 +28575,13 @@
         "fs_diloco.runtime.services.merge",
         "fs_diloco.runtime.syncer"
       ],
-      "lineCount": 267
+      "lineCount": 265
     },
     {
       "module": "fs_diloco.storage.tensor_identity",
       "route": "/reference/fs_diloco/storage/tensor_identity",
       "sourcePath": "fs_diloco/storage/tensor_identity.py",
-      "sourceSha256": "3688670b2c1dd4a867f5e74bc74920cb2ccc0c6fe529cce55cd73ffac59dad99",
+      "sourceSha256": "d414f268c0d2701300608b19bd1c84190a3319acd16d18e977dd9caf1955f461",
       "isPackage": false,
       "visibility": "public",
       "summary": "提供不依赖存储和建模层的底层张量身份计算。",

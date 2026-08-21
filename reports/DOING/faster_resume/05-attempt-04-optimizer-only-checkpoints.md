@@ -29,4 +29,16 @@
 ## 完整实验
 
 - 计数：`4/10`。
-- 状态：待提交。
+- source commit：`d3052d2d0c91ec8d3ac35b2fa812e58e21cbe80d`。
+- Supervisor job：`2561140.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260822_042025`。
+- evidence：`reports/DOING/plan04/artifacts/20260822_042025_e4_learner_failure_simultaneous.json`。
+- 状态：`PASS`。
+- 训练时间：`1086.603410243988 s`。
+- 最终 mean loss：`3.090974852219224`。
+- Merge contributor 数：最小 `7`，平均 `7.8`，最大 `8`。
+- 195 个完整 proposal acknowledgement 样本：平均 `5.20 s`，中位数 `5.03 s`，最大值 `12.13 s`。
+- 故障 `qdel` 到 replacement launch request 为 `31.29 s`，到 replacement admission 为 `41.29 s`。
+- 实际 optimizer-only artifact 大小为 `497759496 bytes`；上一轮为 `995518808 bytes`。
+
+相比第 3 次实验，训练时间减少 `7.61 s`（`0.70%`）。可配对的 merge collection finish 到 version commit 时间从约 `6.31 s` 降至约 `4.54 s`，但 replacement admission 受调度波动影响，比第 3 次慢 `8.65 s`。最终 loss 比第 3 次高 `0.01554`，但仍比 `normal` 低 `0.02641`，未出现明显质量回退。相比 `normal` 参考，训练时间仍慢 `257.21 s`（`31.01%`）。

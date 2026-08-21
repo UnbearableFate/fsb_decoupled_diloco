@@ -17,5 +17,5 @@ def tensor_content_sha256(tensor: torch.Tensor) -> str:
     digest.update(b"\0")
     digest.update(json.dumps(list(value.shape), separators=(",", ":")).encode("ascii"))
     digest.update(b"\0")
-    digest.update(value.view(torch.uint8).numpy().tobytes())
+    digest.update(value.view(torch.uint8).numpy())
     return digest.hexdigest()
