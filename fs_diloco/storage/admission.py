@@ -33,6 +33,8 @@ ADMISSION_RESPONSE_FORMAT_VERSION = 3
 ADMISSION_REJECTION_FORMAT_VERSION = 2
 ADMISSION_CURRENT_FORMAT_VERSION = 2
 ADMISSION_DISPOSITION_FORMAT_VERSION = 2
+_ADMISSION_PUBLICATION_VISIBILITY_GRACE_SECONDS = 2.0
+_ADMISSION_PUBLICATION_VISIBILITY_POLL_SECONDS = 0.05
 
 
 class AdmissionRejectedError(RuntimeError):
@@ -558,7 +560,7 @@ def _raise_durable_admission_rejection(
     attempt_id: str,
     request_sha256: str,
 ) -> None:
-    """Consume a permanent rejection without depending on current-epoch repair."""
+    """Consume a durable disposition after tolerating publication visibility lag."""
 
     disposition_path = paths.registration_disposition_path(request_sha256)
     disposition = safe_read_json(disposition_path)
@@ -567,9 +569,14 @@ def _raise_durable_admission_rejection(
             disposition_path.lstat()
         except FileNotFoundError:
             return
-        except OSError as exc:
-            raise RuntimeError(f"malformed admission disposition: {disposition_path}") from exc
-        raise RuntimeError(f"malformed admission disposition: {disposition_path}")
+        except OSError:
+            pass
+        deadline = time.monotonic() + _ADMISSION_PUBLICATION_VISIBILITY_GRACE_SECONDS
+        while disposition is None and time.monotonic() < deadline:
+            time.sleep(_ADMISSION_PUBLICATION_VISIBILITY_POLL_SECONDS)
+            disposition = safe_read_json(disposition_path)
+        if disposition is None:
+            raise RuntimeError(f"malformed admission disposition: {disposition_path}")
     expected = {
         "format_version": ADMISSION_DISPOSITION_FORMAT_VERSION,
         "request_sha256": request_sha256,

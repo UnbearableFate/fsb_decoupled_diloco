@@ -4,12 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+import fs_diloco.storage.admission as admission_module
 from fs_diloco.protocol.contributor import ContributorFence
 from fs_diloco.protocol.data_cursor import ContributorResumeState
 from fs_diloco.storage.admission import (
     ADMISSION_RESPONSE_FORMAT_VERSION,
     admission_request_error,
+    admission_request_sha256,
     publish_admission_request_with_sha256,
+    publish_admission_disposition,
     publish_admission_response,
 )
 from fs_diloco.storage.atomic_io import read_json
@@ -110,3 +115,51 @@ def test_admission_response_carries_last_planned_update_identity(tmp_path: Path)
     assert response["format_version"] == ADMISSION_RESPONSE_FORMAT_VERSION == 3
     assert response["fence"] == fence.as_dict()
     assert response["resume"]["last_update_id"] == last_update_id
+
+
+def test_durable_disposition_retries_transient_cross_node_visibility(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An observed immutable disposition may become readable after a visibility delay."""
+
+    paths = RunPaths(tmp_path)
+    request = {
+        "run_id": "run-current",
+        "descriptor_sha256": "d" * 64,
+        "instance_id": "instance-1",
+        "stream_id": 0,
+    }
+    disposition_path = publish_admission_disposition(
+        paths,
+        request=request,
+        epoch=1,
+        owner_id="owner-1",
+        outcome="admitted",
+        control_path=tmp_path / "control" / "response.json",
+    )
+    original_safe_read_json = admission_module.safe_read_json
+    read_attempts = 0
+
+    def transient_safe_read_json(path: str | Path) -> dict[str, object] | None:
+        """Hide the first disposition read to model cross-node visibility lag."""
+
+        nonlocal read_attempts
+        if Path(path) == disposition_path:
+            read_attempts += 1
+            if read_attempts == 1:
+                return None
+        return original_safe_read_json(path)
+
+    monkeypatch.setattr(admission_module, "safe_read_json", transient_safe_read_json)
+
+    admission_module._raise_durable_admission_rejection(
+        paths,
+        run_id="run-current",
+        descriptor_sha256="d" * 64,
+        actor_id="instance-1",
+        attempt_id="instance-1",
+        request_sha256=admission_request_sha256(request),
+    )
+
+    assert read_attempts == 2
