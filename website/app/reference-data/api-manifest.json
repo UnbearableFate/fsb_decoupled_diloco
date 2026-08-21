@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "d3052d2d0c91ec8d3ac35b2fa812e58e21cbe80d",
+  "sourceRevision": "7393583a58dac5fba06a250d42958186c063b57c",
   "stats": {
     "modules": 63,
     "packages": 9,
     "classes": 103,
     "functions": 307,
-    "methods": 320,
+    "methods": 321,
     "fields": 553,
     "variables": 53,
-    "symbols": 1336
+    "symbols": 1337
   },
   "modules": [
     {
@@ -3874,7 +3874,7 @@
       "module": "fs_diloco.modeling.param_index",
       "route": "/reference/fs_diloco/modeling/param_index",
       "sourcePath": "fs_diloco/modeling/param_index.py",
-      "sourceSha256": "d8f276c8b6f48f37b4b9fc218cf17d9ef73386d676db76b999faf29b02d59fd1",
+      "sourceSha256": "a64b2590696b784b5136089a8cbb2e78275b3431c2b3b13b1640e3ead9f3ca5f",
       "isPackage": false,
       "visibility": "public",
       "summary": "建立确定性的可训练参数索引，并在模型参数与扁平向量之间转换。",
@@ -4008,9 +4008,9 @@
           "qualifiedName": "flatten_trainable_params",
           "kind": "function",
           "visibility": "public",
-          "signature": "flatten_trainable_params(model: torch.nn.Module, param_index: dict[str, Any], *, dtype: torch.dtype | None=torch.float32, device: torch.device | str='cpu') -> torch.Tensor",
+          "signature": "flatten_trainable_params(model: torch.nn.Module, param_index: dict[str, Any], *, dtype: torch.dtype=torch.float32, device: torch.device | str='cpu') -> torch.Tensor",
           "summary": "将`flatten_trainable_params` 对应的数据转换为确定性扁平表示。",
-          "docstring": null,
+          "docstring": "Copy indexed parameters directly into one contiguous destination tensor.",
           "parameters": [
             {
               "name": "model",
@@ -4028,7 +4028,7 @@
             },
             {
               "name": "dtype",
-              "type": "torch.dtype | None",
+              "type": "torch.dtype",
               "default": "torch.float32",
               "kind": "keyword-only",
               "description": "输入的`dtype` 对应的数据。省略时使用 `torch.float32`。"
@@ -4048,7 +4048,7 @@
           "raises": [],
           "decorators": [],
           "line": 57,
-          "endLine": 78
+          "endLine": 76
         },
         {
           "name": "trainable_params_l2_norm",
@@ -4080,8 +4080,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 81,
-          "endLine": 94
+          "line": 79,
+          "endLine": 92
         },
         {
           "name": "load_flat_into_model",
@@ -4131,8 +4131,8 @@
           "decorators": [
             "torch.no_grad()"
           ],
-          "line": 98,
-          "endLine": 122
+          "line": 96,
+          "endLine": 120
         },
         {
           "name": "flat_to_named_tensors",
@@ -4166,8 +4166,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 125,
-          "endLine": 141
+          "line": 123,
+          "endLine": 139
         },
         {
           "name": "validate_matching_index",
@@ -4201,8 +4201,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 144,
-          "endLine": 152
+          "line": 142,
+          "endLine": 150
         }
       ],
       "dependencies": [
@@ -4214,7 +4214,7 @@
         "fs_diloco.runtime.syncer",
         "fs_diloco.storage.tensor_codec"
       ],
-      "lineCount": 152
+      "lineCount": 150
     },
     {
       "module": "fs_diloco.modeling.training",
@@ -8983,7 +8983,7 @@
       "module": "fs_diloco.runtime.adoption",
       "route": "/reference/fs_diloco/runtime/adoption",
       "sourcePath": "fs_diloco/runtime/adoption.py",
-      "sourceSha256": "003d9a56182726e71e73371eba8218cc3832e2621a2650e66c67c1cd6114e77c",
+      "sourceSha256": "d48481c07c9f5b22c7b60c82463a9b40427c758c4a15ec90aa621ec55c3d9076",
       "isPackage": false,
       "visibility": "public",
       "summary": "实现 Full Learner 的全局版本采纳状态机。",
@@ -8997,7 +8997,7 @@
           "type": "dict[str, type[GlobalAdoptionStrategy]]",
           "default": "{strategy_type.name: strategy_type for strategy_type in (ReplaceGlobalAdoptionStrategy, RebaseGlobalAdoptionStrategy, PredictGlobalAdoptionStrategy)}",
           "summary": "保存`STRATEGY_TYPES` 对应的数据。默认值为 `{strategy_type.name: strategy_type for strategy_type in (ReplaceGlobalAdoptionStrategy, RebaseGlobalAdoptionStrategy, PredictGlobalAdoptionStrategy)}`。",
-          "line": 695
+          "line": 701
         }
       ],
       "classes": [
@@ -10460,6 +10460,39 @@
               "endLine": 484
             },
             {
+              "name": "_save_anchor",
+              "qualifiedName": "RebaseGlobalAdoptionStrategy._save_anchor",
+              "kind": "method",
+              "visibility": "internal",
+              "signature": "_save_anchor(self, ctx: AdoptionContext, publish_result: PublishResult) -> None",
+              "summary": "保存`save_anchor` 对应的数据。",
+              "docstring": "Bind the exact published model to the next local-delta reconciliation.",
+              "parameters": [
+                {
+                  "name": "ctx",
+                  "type": "AdoptionContext",
+                  "default": null,
+                  "kind": "positional-or-keyword",
+                  "description": "输入的`ctx` 对应的数据。"
+                },
+                {
+                  "name": "publish_result",
+                  "type": "PublishResult",
+                  "default": null,
+                  "kind": "positional-or-keyword",
+                  "description": "输入的`publish_result` 对应的数据。"
+                }
+              ],
+              "returns": {
+                "type": "None",
+                "description": "无返回值；成功时仅完成对应状态变更。"
+              },
+              "raises": [],
+              "decorators": [],
+              "line": 486,
+              "endLine": 498
+            },
+            {
               "name": "on_after_publish",
               "qualifiedName": "RebaseGlobalAdoptionStrategy.on_after_publish",
               "kind": "method",
@@ -10489,8 +10522,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 486,
-              "endLine": 524
+              "line": 500,
+              "endLine": 530
             },
             {
               "name": "_clear_anchor",
@@ -10507,12 +10540,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 526,
-              "endLine": 529
+              "line": 532,
+              "endLine": 535
             }
           ],
           "line": 413,
-          "endLine": 529
+          "endLine": 535
         },
         {
           "name": "PredictGlobalAdoptionStrategy",
@@ -10533,7 +10566,7 @@
               "type": "Any",
               "default": "'predict_post_publish_global'",
               "summary": "保存`name` 对应的数据。默认值为 `'predict_post_publish_global'`。",
-              "line": 535
+              "line": 541
             },
             {
               "name": "_state",
@@ -10542,7 +10575,7 @@
               "type": "Any",
               "default": "PredictionState()",
               "summary": "保存状态的当前状态。",
-              "line": 538
+              "line": 544
             }
           ],
           "methods": [
@@ -10561,8 +10594,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 537,
-              "endLine": 538
+              "line": 543,
+              "endLine": 544
             },
             {
               "name": "validate",
@@ -10589,8 +10622,8 @@
               "decorators": [
                 "classmethod"
               ],
-              "line": 541,
-              "endLine": 542
+              "line": 547,
+              "endLine": 548
             },
             {
               "name": "wants_inner_poll",
@@ -10615,8 +10648,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 544,
-              "endLine": 545
+              "line": 550,
+              "endLine": 551
             },
             {
               "name": "on_local_tokens",
@@ -10641,8 +10674,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 547,
-              "endLine": 549
+              "line": 553,
+              "endLine": 555
             },
             {
               "name": "on_newer_latest",
@@ -10674,8 +10707,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 551,
-              "endLine": 574
+              "line": 557,
+              "endLine": 580
             },
             {
               "name": "on_cycle_end",
@@ -10702,8 +10735,8 @@
                 "TimeoutError"
               ],
               "decorators": [],
-              "line": 576,
-              "endLine": 614
+              "line": 582,
+              "endLine": 620
             },
             {
               "name": "before_publish",
@@ -10730,8 +10763,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 616,
-              "endLine": 619
+              "line": 622,
+              "endLine": 625
             },
             {
               "name": "on_after_publish",
@@ -10765,8 +10798,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 621,
-              "endLine": 679
+              "line": 627,
+              "endLine": 685
             },
             {
               "name": "on_stop",
@@ -10791,12 +10824,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 681,
-              "endLine": 692
+              "line": 687,
+              "endLine": 698
             }
           ],
-          "line": 532,
-          "endLine": 692
+          "line": 538,
+          "endLine": 698
         }
       ],
       "functions": [
@@ -10879,8 +10912,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 705,
-          "endLine": 710
+          "line": 711,
+          "endLine": 716
         },
         {
           "name": "make_global_adoption_strategy",
@@ -10905,8 +10938,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 713,
-          "endLine": 716
+          "line": 719,
+          "endLine": 722
         }
       ],
       "dependencies": [
@@ -10915,13 +10948,13 @@
       "usedBy": [
         "fs_diloco.runtime.learner"
       ],
-      "lineCount": 716
+      "lineCount": 722
     },
     {
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "38e4b1570370f7a1400dc3a2059abfe3487ae1278388ddbc9dde0281bdf47e79",
+      "sourceSha256": "80b08e93b909460411f1fea2111386c012327ed674033c03a0f027998591d626",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -11085,7 +11118,7 @@
           ],
           "decorators": [],
           "line": 140,
-          "endLine": 791
+          "endLine": 794
         }
       ],
       "dependencies": [
@@ -11112,7 +11145,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 791
+      "lineCount": 794
     },
     {
       "module": "fs_diloco.runtime.learner_control",
@@ -28014,7 +28047,7 @@
       "module": "fs_diloco.storage.tensor_codec",
       "route": "/reference/fs_diloco/storage/tensor_codec",
       "sourcePath": "fs_diloco/storage/tensor_codec.py",
-      "sourceSha256": "05fbefa072cbb985613b92659223af7dc76c758f154e9b86bd02dbdb791e6674",
+      "sourceSha256": "c834f0a59869fbcf9239bc1b5934d4cd432836c1fbe00f1e8be4ab8a2a555bf7",
       "isPackage": false,
       "visibility": "public",
       "summary": "使用 Safetensors 编码并按内容身份读取全局权重、更新向量与外层优化器状态。",
@@ -28295,7 +28328,7 @@
           "raises": [],
           "decorators": [],
           "line": 122,
-          "endLine": 147
+          "endLine": 149
         },
         {
           "name": "load_global_weights_into_model",
@@ -28360,12 +28393,14 @@
             "type": "None",
             "description": "无返回值；成功时仅完成对应状态变更。"
           },
-          "raises": [],
+          "raises": [
+            "ValueError"
+          ],
           "decorators": [
             "torch.no_grad()"
           ],
-          "line": 151,
-          "endLine": 175
+          "line": 153,
+          "endLine": 182
         },
         {
           "name": "load_outer_state",
@@ -28434,8 +28469,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 178,
-          "endLine": 198
+          "line": 185,
+          "endLine": 205
         },
         {
           "name": "_load_verified_tensors",
@@ -28481,17 +28516,17 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 201,
-          "endLine": 216
+          "line": 208,
+          "endLine": 223
         },
         {
           "name": "_validated_global_theta",
           "qualifiedName": "_validated_global_theta",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_validated_global_theta(tensors: dict[str, torch.Tensor], metadata: dict[str, str], param_index: dict[str, Any], *, expected_theta_sha256: str) -> torch.Tensor",
+          "signature": "_validated_global_theta(tensors: dict[str, torch.Tensor], metadata: dict[str, str], param_index: dict[str, Any], *, expected_theta_sha256: str, device: str | torch.device, dtype: torch.dtype) -> torch.Tensor",
           "summary": "实现 `_validated_global_theta` 对应的模块内操作。",
-          "docstring": "Reconstruct schema-valid theta from authority-verified weight bytes.",
+          "docstring": "Copy schema-valid named weights directly into one target flat tensor.",
           "parameters": [
             {
               "name": "tensors",
@@ -28520,6 +28555,20 @@
               "default": null,
               "kind": "keyword-only",
               "description": "输入的`expected_theta_sha256` 对应的数据。"
+            },
+            {
+              "name": "device",
+              "type": "str | torch.device",
+              "default": null,
+              "kind": "keyword-only",
+              "description": "输入的`device` 对应的数据。"
+            },
+            {
+              "name": "dtype",
+              "type": "torch.dtype",
+              "default": null,
+              "kind": "keyword-only",
+              "description": "输入的`dtype` 对应的数据。"
             }
           ],
           "returns": {
@@ -28530,8 +28579,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 219,
-          "endLine": 252
+          "line": 226,
+          "endLine": 265
         },
         {
           "name": "_protocol_dtype_name",
@@ -28558,8 +28607,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 255,
-          "endLine": 265
+          "line": 268,
+          "endLine": 278
         }
       ],
       "dependencies": [
@@ -28575,7 +28624,7 @@
         "fs_diloco.runtime.services.merge",
         "fs_diloco.runtime.syncer"
       ],
-      "lineCount": 265
+      "lineCount": 278
     },
     {
       "module": "fs_diloco.storage.tensor_identity",
