@@ -429,15 +429,15 @@ def test_one_line_submitter_freezes_current_baseline_and_full_protocol_jobs() ->
     ).read_text(encoding="utf-8")
 
     assert "QUEUE=debug-g" in submitter
-    assert "WALLTIME=00:20:00" in submitter
-    assert "TIMEOUT_SECONDS=1080" in submitter
+    assert "WALLTIME=00:25:00" in submitter
+    assert "TIMEOUT_SECONDS=1380" in submitter
     assert "submit_5000steps.sh" in submitter
     assert 'CONFIG="$SCRIPT_DIR/experiment.yaml"' in submitter
     assert 'bash -n "$PROJECT_ROOT"/scripts/miyabi/agent/*.pbs' in submitter
     assert "#PBS -q debug-g" in wrapper
     assert "#PBS -W group_list=xg24i002" in wrapper
-    assert "#PBS -l walltime=00:20:00" in wrapper
-    assert 'TIMEOUT_SECONDS="${TIMEOUT_SECONDS:-1080}"' in wrapper
+    assert "#PBS -l walltime=00:25:00" in wrapper
+    assert 'TIMEOUT_SECONDS="${TIMEOUT_SECONDS:-1380}"' in wrapper
     assert "scenario_supervisor.py" in wrapper
     assert "#PBS -q debug-g" in baseline_wrapper
     assert "#PBS -W group_list=xg24i002" in baseline_wrapper

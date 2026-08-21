@@ -33,7 +33,7 @@ from fs_diloco.tools.launch_independent_run import launch
 
 
 ACTOR_QUEUE = "debug-g"
-ACTOR_WALLTIME = "00:20:00"
+ACTOR_WALLTIME = "00:25:00"
 FAULT_DELAY_SECONDS = 60.0
 BATCH_DELAY_SECONDS = 30.0
 SYNCER_RESTART_DELAY_SECONDS = 30.0
@@ -1389,7 +1389,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-root", type=Path, required=True)
     parser.add_argument("--log-root", type=Path, required=True)
     parser.add_argument("--evidence-output", type=Path, required=True)
-    parser.add_argument("--timeout-seconds", type=float, default=1080.0)
+    parser.add_argument("--timeout-seconds", type=float, default=1380.0)
     return parser
 
 
