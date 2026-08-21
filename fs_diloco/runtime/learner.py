@@ -215,6 +215,8 @@ def run_admitted_learner(
     latest_metadata = latest
     observed_latest_cache = latest_cache_signature(paths)
     tokens_since_global_load = 0
+    # The exact proposal tensor doubles as the post-publication rebase anchor.
+    proposal_rebase_reference: torch.Tensor | None = None
 
     def read_newer(_paths: Any, version: int) -> dict[str, Any] | None:
         """Verify fenced control state only after the fixed latest cache changes."""
@@ -266,13 +268,11 @@ def run_admitted_learner(
         return int(latest["version"])
 
     def snapshot_model(**_kwargs: Any) -> tuple[torch.Tensor, dict[str, Any]]:
-        snapshot = flatten_trainable_params(
-            model,
-            param_index,
-            device=device,
-            dtype=dtype_from_name(config.syncer.compute_dtype),
-        )
-        return snapshot, {"compute_device": str(device)}
+        """Reuse the exact cycle-boundary proposal tensor as the rebase anchor."""
+
+        if proposal_rebase_reference is None:
+            raise RuntimeError("proposal rebase reference is unavailable")
+        return proposal_rebase_reference, {"compute_device": str(proposal_rebase_reference.device)}
 
     def rebase_local_delta(
         *,
@@ -636,6 +636,7 @@ def run_admitted_learner(
                 param_index,
                 dtype=dtype_from_name(config.io.tensor_dtype),
             )
+            proposal_rebase_reference = local_theta
             payload_relative = canonical_update_relative_path(
                 fence.stable_contributor_key, update_id
             )
@@ -789,3 +790,5 @@ def run_admitted_learner(
                 latest_metadata = adopted_latest
             if adopted_tokens is not None:
                 tokens_since_global_load = adopted_tokens
+        proposal_rebase_reference = None
+        local_theta = None
