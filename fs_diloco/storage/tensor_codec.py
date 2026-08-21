@@ -7,14 +7,18 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from safetensors import safe_open
-from safetensors.torch import save, save_file
+from safetensors import SafetensorError
+from safetensors.torch import load, save, save_file
 
 from ..modeling.outer_optim import state_from_tensors, state_to_tensors
 from ..modeling.param_index import flat_to_named_tensors, load_flat_into_model
 from ..protocol.proposal import FullUpdateProposalV2
 from .atomic_io import ImmutablePublication, publish_immutable_with_writer
-from .object_store import consume_verified_artifact, tensor_schema_sha256
+from .object_store import (
+    ArtifactIdentityError,
+    read_verified_artifact_bytes,
+    tensor_schema_sha256,
+)
 from .tensor_identity import tensor_content_sha256
 
 
@@ -213,25 +217,31 @@ def _load_verified_tensors(
     expected_size: int,
     expected_sha256: str,
 ) -> tuple[dict[str, torch.Tensor], dict[str, str]]:
-    """Deserialize tensors only through the descriptor whose bytes were verified."""
+    """Deserialize a verified in-memory snapshot after one artifact read."""
 
-    def consume(descriptor_path: str) -> tuple[dict[str, torch.Tensor], dict[str, str]]:
-        """Copy all tensors and metadata from the already verified descriptor."""
-
-        with safe_open(descriptor_path, framework="pt", device="cpu") as checkpoint:
-            metadata = checkpoint.metadata() or {}
-            tensors = {key: checkpoint.get_tensor(key) for key in checkpoint.keys()}
-        if not tensors:
-            raise ValueError("safetensors artifact contains no tensors")
-        return tensors, metadata
-
-    return consume_verified_artifact(
+    payload = read_verified_artifact_bytes(
         run_root,
         relative_path,
         expected_size=expected_size,
         expected_sha256=expected_sha256,
-        consumer=consume,
     )
+    try:
+        tensors = load(payload)
+        header_size = int.from_bytes(payload[:8], byteorder="little", signed=False)
+        header = json.loads(payload[8 : 8 + header_size])
+    except (SafetensorError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ArtifactIdentityError("artifact safetensors payload is malformed") from exc
+    if not isinstance(header, dict):
+        raise ArtifactIdentityError("artifact safetensors header must be an object")
+    raw_metadata = header.get("__metadata__", {})
+    if not isinstance(raw_metadata, dict) or any(
+        not isinstance(key, str) or not isinstance(value, str)
+        for key, value in raw_metadata.items()
+    ):
+        raise ArtifactIdentityError("artifact safetensors metadata is malformed")
+    if not tensors:
+        raise ValueError("safetensors artifact contains no tensors")
+    return tensors, dict(raw_metadata)
 
 
 def _validated_global_theta(

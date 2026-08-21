@@ -516,7 +516,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 1,
-      "functions": 12,
+      "functions": 13,
       "methods": 0
     }
   },
@@ -606,9 +606,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
-      "classes": 11,
+      "classes": 10,
       "functions": 21,
-      "methods": 108
+      "methods": 107
     }
   },
   {
@@ -645,8 +645,8 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
-      "classes": 4,
-      "functions": 8,
+      "classes": 3,
+      "functions": 6,
       "methods": 0
     }
   },
@@ -824,10 +824,10 @@ export const apiModuleIndex = [
 export const apiReferenceStats = {
   "modules": 63,
   "packages": 9,
-  "classes": 106,
-  "functions": 310,
-  "methods": 321,
-  "fields": 561,
-  "variables": 54,
-  "symbols": 1352
+  "classes": 104,
+  "functions": 309,
+  "methods": 320,
+  "fields": 555,
+  "variables": 53,
+  "symbols": 1341
 } as const;

@@ -12,9 +12,11 @@ import pytest
 
 from fs_diloco.core.config import Config
 from fs_diloco.core.run_descriptor import DescriptorAuthorityIdentity, LoadedRunDescriptor
+from fs_diloco.core.versions import PROPOSAL_POINTER_FORMAT_VERSION
 from fs_diloco.protocol.authority import ProposalDisposition
 from fs_diloco.protocol.contributor import ContributorFence, MembershipScope
 from fs_diloco.protocol.cycle_receipt import CycleReceiptV1, canonical_receipt_relative_path
+from fs_diloco.protocol.proposal import FullUpdateProposalV2
 from fs_diloco.runtime.syncer import (
     _admit_requests,
     _finish_terminal_maintenance,
@@ -24,7 +26,7 @@ from fs_diloco.runtime.syncer import (
 from fs_diloco.storage.admission import (
     publish_admission_request_with_sha256,
 )
-from fs_diloco.storage.atomic_io import read_json
+from fs_diloco.storage.atomic_io import atomic_write_json, read_json
 from fs_diloco.storage.authority import (
     AuthoritySchemaError,
     AuthorityIdentity,
@@ -186,6 +188,30 @@ def _loaded(paths: RunPaths, *, config_sha256: str) -> LoadedRunDescriptor:
             source_fingerprint="source",
             config_sha256=config_sha256,
         ),
+    )
+
+
+def _publish_proposal_pointer(paths: RunPaths, candidate: FullUpdateProposalV2) -> None:
+    """Publish one immutable proposal and make it current for its contributor."""
+
+    relative_path = (
+        f"updates/proposals/{candidate.stable_contributor_key}/{candidate.update_id}.json"
+    )
+    proposal_path = paths.shared_root / relative_path
+    proposal_path.parent.mkdir(parents=True, exist_ok=True)
+    proposal_path.write_bytes(candidate.canonical_bytes())
+    atomic_write_json(
+        paths.update_pointer_path(candidate.stable_contributor_key),
+        {
+            "format_version": PROPOSAL_POINTER_FORMAT_VERSION,
+            "run_id": candidate.run_id,
+            "stable_contributor_key": candidate.stable_contributor_key,
+            "cycle_seq": candidate.cycle_seq,
+            "update_id": candidate.update_id,
+            "proposal_path": relative_path,
+            "proposal_sha256": candidate.immutable_sha256(),
+            "fence": candidate.contributor_fence.as_dict(),
+        },
     )
 
 
@@ -413,9 +439,7 @@ def test_proposal_ingest_propagates_integrity_failures(
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
     candidate = proposal()
-    proposal_path = paths.shared_root / "updates/proposals/0/proposal.json"
-    proposal_path.parent.mkdir(parents=True, exist_ok=True)
-    proposal_path.write_bytes(candidate.canonical_bytes())
+    _publish_proposal_pointer(paths, candidate)
     authority = SimpleNamespace(
         read=SimpleNamespace(
             current_contributor_fences=lambda: (candidate.contributor_fence,),
@@ -440,26 +464,31 @@ def test_proposal_ingest_propagates_integrity_failures(
         )
 
 
-def test_proposal_ingest_reconsiders_merge_after_each_new_payload(tmp_path: Path) -> None:
-    """Expensive payload verification must not run past the next quorum opportunity."""
+def test_proposal_ingest_reconsiders_merge_after_each_new_pointer(tmp_path: Path) -> None:
+    """One newly accepted pointer must return control to the merge loop immediately."""
 
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
-    candidates = [proposal(cycle_seq=sequence) for sequence in (1, 2)]
-    for candidate in candidates:
-        proposal_path = (
-            paths.shared_root
-            / "updates"
-            / "proposals"
-            / candidate.stable_contributor_key
-            / f"{candidate.update_id}.json"
+    fences = tuple(
+        ContributorFence.from_dict(
+            contributor_fence(stream_id=stream_id, instance_id=f"instance-{stream_id}")
         )
-        proposal_path.parent.mkdir(parents=True, exist_ok=True)
-        proposal_path.write_bytes(candidate.canonical_bytes())
+        for stream_id in range(2)
+    )
+    candidates = (
+        proposal(fence=fences[0].as_dict()),
+        proposal(
+            fence=fences[1].as_dict(),
+            stable_contributor_key="1",
+            update_id="10000000-0000-4000-8000-000000000001",
+        ),
+    )
+    for candidate in candidates:
+        _publish_proposal_pointer(paths, candidate)
     ingested: list[str] = []
 
     def ingest_proposal(**kwargs: object) -> ProposalDisposition:
-        """Record the proposal that reached the expensive authority boundary."""
+        """Record the proposal reached through the first current pointer."""
 
         candidate = kwargs["proposal"]
         assert hasattr(candidate, "update_id")
@@ -468,7 +497,7 @@ def test_proposal_ingest_reconsiders_merge_after_each_new_payload(tmp_path: Path
 
     authority = SimpleNamespace(
         read=SimpleNamespace(
-            current_contributor_fences=lambda: (candidates[0].contributor_fence,),
+            current_contributor_fences=lambda: fences,
             contributor_progress=lambda _key: None,
             controller_status=lambda: {"state": "open"},
             pending_update_contributor_keys=lambda: (),
@@ -502,15 +531,7 @@ def test_proposal_receipt_ack_waits_for_proposal_ingestion(tmp_path: Path) -> No
         fence=fence.as_dict(),
         update_id=receipt.planned_update_id,
     )
-    proposal_path = (
-        paths.shared_root
-        / "updates"
-        / "proposals"
-        / candidate.stable_contributor_key
-        / f"{candidate.update_id}.json"
-    )
-    proposal_path.parent.mkdir(parents=True, exist_ok=True)
-    proposal_path.write_bytes(candidate.canonical_bytes())
+    _publish_proposal_pointer(paths, candidate)
     operations: list[str] = []
 
     def ingest_receipt(**_kwargs: object) -> None:
@@ -552,34 +573,20 @@ def test_proposal_receipt_ack_waits_for_proposal_ingestion(tmp_path: Path) -> No
     assert operations == ["receipt", "proposal", "ack"]
 
 
-def test_proposal_ingest_scans_past_exact_command_replays(tmp_path: Path) -> None:
-    """A persistent accepted proposal must not hide later proposal objects forever."""
+def test_proposal_ingest_follows_pointer_replacement_without_history_scan(tmp_path: Path) -> None:
+    """Replacing the current pointer must expose only the new proposal metadata."""
 
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
     candidates = [proposal(cycle_seq=sequence) for sequence in (1, 2)]
-    for candidate in candidates:
-        proposal_path = (
-            paths.shared_root
-            / "updates"
-            / "proposals"
-            / candidate.stable_contributor_key
-            / f"{candidate.update_id}.json"
-        )
-        proposal_path.parent.mkdir(parents=True, exist_ok=True)
-        proposal_path.write_bytes(candidate.canonical_bytes())
-    accepted: set[str] = set()
     inspected: list[str] = []
 
     def ingest_proposal(**kwargs: object) -> ProposalDisposition:
-        """Model durable command replay semantics across repeated directory scans."""
+        """Record proposal metadata reached through the current pointer."""
 
         candidate = kwargs["proposal"]
         assert hasattr(candidate, "update_id")
         inspected.append(candidate.update_id)
-        if candidate.update_id in accepted:
-            return ProposalDisposition.EXACT_REPLAY
-        accepted.add(candidate.update_id)
         return ProposalDisposition.ACCEPTED
 
     authority = SimpleNamespace(
@@ -593,14 +600,12 @@ def test_proposal_ingest_scans_past_exact_command_replays(tmp_path: Path) -> Non
     leader = SimpleNamespace(ingest_proposal=ingest_proposal)
     loaded = _loaded(paths, config_sha256=hashlib.sha256(b"config").hexdigest())
 
+    _publish_proposal_pointer(paths, candidates[0])
     _ingest_proposals(loaded, authority, leader, SimpleNamespace(), _Telemetry())
+    _publish_proposal_pointer(paths, candidates[1])
     _ingest_proposals(loaded, authority, leader, SimpleNamespace(), _Telemetry())
 
-    assert inspected == [
-        candidates[0].update_id,
-        candidates[0].update_id,
-        candidates[1].update_id,
-    ]
+    assert inspected == [candidates[0].update_id, candidates[1].update_id]
 
 
 def test_proposal_ingest_prioritizes_streams_missing_from_pending_quorum(
@@ -625,15 +630,7 @@ def test_proposal_ingest_prioritizes_streams_missing_from_pending_quorum(
         ),
     )
     for candidate in candidates:
-        proposal_path = (
-            paths.shared_root
-            / "updates"
-            / "proposals"
-            / candidate.stable_contributor_key
-            / f"{candidate.update_id}.json"
-        )
-        proposal_path.parent.mkdir(parents=True, exist_ok=True)
-        proposal_path.write_bytes(candidate.canonical_bytes())
+        _publish_proposal_pointer(paths, candidate)
     ingested: list[str] = []
 
     def ingest_proposal(**kwargs: object) -> ProposalDisposition:
@@ -664,21 +661,15 @@ def test_proposal_ingest_prioritizes_streams_missing_from_pending_quorum(
     assert ingested == ["1"]
 
 
-def test_proposal_ingest_skips_stale_fence_before_payload_verification(tmp_path: Path) -> None:
-    """A terminalized fence must not trigger repeated reads of its large payloads."""
+def test_proposal_ingest_skips_terminal_stale_pointer_before_authority(
+    tmp_path: Path,
+) -> None:
+    """A terminalized proposal must not reach authority metadata ingestion."""
 
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
     candidate = proposal()
-    proposal_path = (
-        paths.shared_root
-        / "updates"
-        / "proposals"
-        / candidate.stable_contributor_key
-        / f"{candidate.update_id}.json"
-    )
-    proposal_path.parent.mkdir(parents=True, exist_ok=True)
-    proposal_path.write_bytes(candidate.canonical_bytes())
+    _publish_proposal_pointer(paths, candidate)
     telemetry = _Telemetry()
     authority = SimpleNamespace(
         read=SimpleNamespace(
@@ -698,7 +689,7 @@ def test_proposal_ingest_skips_stale_fence_before_payload_verification(tmp_path:
     )
     leader = SimpleNamespace(
         ingest_proposal=lambda **_kwargs: (_ for _ in ()).throw(
-            AssertionError("stale proposal reached payload verification")
+            AssertionError("stale proposal reached authority ingestion")
         )
     )
 

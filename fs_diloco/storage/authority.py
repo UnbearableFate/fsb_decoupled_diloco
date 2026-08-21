@@ -28,7 +28,6 @@ from ..protocol.authority import (
     MergeFenceConflict,
     ProposalDisposition,
     PublicationIntent,
-    ReadResult,
     ReadStatus,
     SelectionBatch,
     SelectionAttempt,
@@ -92,14 +91,6 @@ class CommandConflictError(RuntimeError):
 
 class MembershipFenceError(RuntimeError):
     """A contributor fence is not current."""
-
-
-class ProposalPayloadError(RuntimeError):
-    """A proposal payload is not currently safe to ingest."""
-
-    def __init__(self, result: ReadResult[Any]) -> None:
-        self.result = result
-        super().__init__(f"{result.status.value}: {result.diagnostic}")
 
 
 @dataclass(frozen=True)
@@ -1169,7 +1160,7 @@ class LeaderSession:
     def ingest_proposal(
         self, *, command_id: str, proposal: FullUpdateProposalV2
     ) -> ProposalDisposition:
-        """Verify and ingest one proposal whose promised receipt and fence are current."""
+        """Ingest proposal metadata whose promised receipt and fence are current."""
 
         request = proposal.as_dict()
         replay = self._command_replay(command_id, "ingest_proposal", request)
@@ -1180,15 +1171,9 @@ class LeaderSession:
                 if disposition is ProposalDisposition.ACCEPTED
                 else disposition
             )
-        from .object_store import verify_proposal_payload
-
-        verification = verify_proposal_payload(self._authority._run_root, proposal)
-        if verification.status is not ReadStatus.OK or verification.value is None:
-            raise ProposalPayloadError(verification)
-        verified_payload = verification.value
 
         def operation(connection: sqlite3.Connection) -> dict[str, Any]:
-            """Commit proposal identity and token fate after out-of-transaction payload proof."""
+            """Commit metadata; selected merges verify payload bytes at point of use."""
 
             if proposal.run_id != self._authority._identity.run_id:
                 raise MembershipFenceError("proposal belongs to another run")
@@ -1283,12 +1268,6 @@ class LeaderSession:
                 or receipt["planned_payload_sha256"] != proposal.payload_sha256
             ):
                 raise ValueError("proposal does not match its cycle receipt plan")
-            if (
-                verified_payload.relative_path != proposal.payload_relative_path
-                or verified_payload.size_bytes != proposal.payload_size
-                or verified_payload.sha256 != proposal.payload_sha256
-            ):
-                raise ValueError("verified payload identity does not match proposal metadata")
             now = float(self._authority._wall_clock())
             connection.execute(
                 """

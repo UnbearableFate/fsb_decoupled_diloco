@@ -148,27 +148,24 @@ def test_replay_collision_and_logical_conflict_are_explicit_and_audited(
         authority.close()
 
 
-def test_conflict_cannot_cross_receipt_gap_and_command_replay_needs_no_object(
+def test_metadata_ingest_and_command_replay_need_no_payload_object(
     tmp_path: Path,
 ) -> None:
-    """An accepted command replay is identified without rereading its payload."""
-
-    """Logical conflicts cannot jump a receipt gap or depend on replayed objects."""
+    """Payload bytes are deferred to merge while receipt and replay checks stay authoritative."""
 
     authority, leader, fence = open_authority(tmp_path)
     database = tmp_path / "authority.sqlite3"
     try:
         _receipt, proposal = build_cycle(leader, tmp_path, fence, cycle_seq=1)
+        (tmp_path / proposal.payload_relative_path).unlink()
         assert (
             leader.ingest_proposal(command_id="accept", proposal=proposal)
             is ProposalDisposition.ACCEPTED
         )
-        (tmp_path / proposal.payload_relative_path).unlink()
         assert (
             leader.ingest_proposal(command_id="accept", proposal=proposal)
             is ProposalDisposition.EXACT_REPLAY
         )
-        publish_proposal_payload(tmp_path, proposal)
 
         missing_receipt_collision = replace(
             proposal,

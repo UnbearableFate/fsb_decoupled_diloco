@@ -1,4 +1,4 @@
-"""Identity-bound reads for immutable payload objects."""
+"""Identity-bound point-of-use reads for immutable artifacts."""
 
 from __future__ import annotations
 
@@ -10,13 +10,11 @@ import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Callable, TypeVar
 
 import torch
 from safetensors import SafetensorError, safe_open
 
 from ..protocol.authority import ReadResult, ReadStatus
-from ..protocol.proposal import FullUpdateProposalV2, canonical_update_relative_path
 from .tensor_identity import tensor_content_sha256
 
 
@@ -29,20 +27,9 @@ _TRANSIENT_ERRNOS = {
     errno.ETIMEDOUT,
 }
 
-_T = TypeVar("_T")
-
 
 class ArtifactIdentityError(ValueError):
     """Report that an artifact no longer matches its authority-owned identity."""
-
-
-@dataclass(frozen=True)
-class VerifiedPayload:
-    relative_path: str
-    size_bytes: int
-    sha256: str
-    device: int
-    inode: int
 
 
 @dataclass(frozen=True)
@@ -91,22 +78,15 @@ def resolve_run_relative_path(run_root: str | Path, relative_path: str) -> Path:
     return candidate
 
 
-def consume_verified_artifact(
+def read_verified_artifact_bytes(
     run_root: str | Path,
     relative_path: str,
     *,
     expected_size: int,
     expected_sha256: str,
-    consumer: Callable[[str], _T],
     chunk_size: int = 1024 * 1024,
-) -> _T:
-    """Consume exact authority-bound bytes through one stable open descriptor.
-
-    The callback receives a ``/proc/self/fd`` path naming the already verified
-    descriptor. The artifact is rehashed and its directory entry is rechecked
-    before the callback result is released, so path replacement or in-place
-    mutation fails closed at the point of use.
-    """
+) -> bytes:
+    """Read exact authority-bound bytes once through a stable file descriptor."""
 
     if expected_size < 1:
         raise ValueError("expected artifact size must be positive")
@@ -136,15 +116,20 @@ def consume_verified_artifact(
             raise ArtifactIdentityError(
                 f"artifact size mismatch: expected {expected_size}, got {opened.st_size}"
             )
-        digest = _hash_open_file(descriptor, file_size=opened.st_size, chunk_size=chunk_size)
-        if digest != expected_sha256:
-            raise ArtifactIdentityError("artifact SHA-256 mismatch")
-        result = consumer(f"/proc/self/fd/{descriptor}")
-        verification_digest = _hash_open_file(
-            descriptor,
-            file_size=opened.st_size,
-            chunk_size=chunk_size,
-        )
+        digest = hashlib.sha256()
+        payload = bytearray(opened.st_size)
+        offset = 0
+        while offset < opened.st_size:
+            chunk = os.pread(
+                descriptor,
+                min(chunk_size, opened.st_size - offset),
+                offset,
+            )
+            if not chunk:
+                raise ArtifactIdentityError("artifact became truncated while it was read")
+            payload[offset : offset + len(chunk)] = chunk
+            digest.update(chunk)
+            offset += len(chunk)
         final = os.fstat(descriptor)
         named = path.lstat()
         identity_before = (
@@ -161,200 +146,16 @@ def consume_verified_artifact(
             final.st_mtime_ns,
             final.st_ctime_ns,
         )
-        if verification_digest != digest:
-            raise ArtifactIdentityError("artifact content changed while it was consumed")
         if identity_before != identity_after or (named.st_dev, named.st_ino) != (
             final.st_dev,
             final.st_ino,
         ):
-            raise ArtifactIdentityError("artifact identity changed while it was consumed")
-        return result
+            raise ArtifactIdentityError("artifact identity changed while it was read")
+        if digest.hexdigest() != expected_sha256:
+            raise ArtifactIdentityError("artifact SHA-256 mismatch")
+        return bytes(payload)
     finally:
         os.close(descriptor)
-
-
-def _hash_open_file(descriptor: int, *, file_size: int, chunk_size: int) -> str:
-    """Hash exactly one stable open-file extent without changing its offset."""
-
-    digest = hashlib.sha256()
-    offset = 0
-    while offset < file_size:
-        chunk = os.pread(descriptor, min(chunk_size, file_size - offset), offset)
-        if not chunk:
-            raise ArtifactIdentityError("artifact became truncated while it was consumed")
-        digest.update(chunk)
-        offset += len(chunk)
-    return digest.hexdigest()
-
-
-def verify_proposal_payload(
-    run_root: str | Path,
-    proposal: FullUpdateProposalV2,
-    *,
-    chunk_size: int = 1024 * 1024,
-) -> ReadResult[VerifiedPayload]:
-    expected = canonical_update_relative_path(proposal.stable_contributor_key, proposal.update_id)
-    if proposal.payload_relative_path != expected:
-        return ReadResult(
-            ReadStatus.IDENTITY_MISMATCH,
-            diagnostic="proposal path does not match its contributor/update identity",
-        )
-    try:
-        path = resolve_run_relative_path(run_root, proposal.payload_relative_path)
-        before = path.lstat()
-        if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode):
-            return ReadResult(
-                ReadStatus.IDENTITY_MISMATCH,
-                diagnostic="payload must be a regular non-symlink file",
-            )
-        flags = (
-            os.O_RDONLY
-            | getattr(os, "O_CLOEXEC", 0)
-            | getattr(os, "O_NOFOLLOW", 0)
-            | getattr(os, "O_NONBLOCK", 0)
-        )
-        descriptor = os.open(path, flags)
-        try:
-            opened = os.fstat(descriptor)
-            if not stat.S_ISREG(opened.st_mode):
-                return ReadResult(
-                    ReadStatus.IDENTITY_MISMATCH,
-                    diagnostic="opened payload is not a regular file",
-                )
-            if (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino):
-                return ReadResult(
-                    ReadStatus.IDENTITY_MISMATCH,
-                    diagnostic="payload identity changed between lstat and open",
-                )
-            digest = hashlib.sha256()
-            size = 0
-            while True:
-                chunk = os.read(descriptor, chunk_size)
-                if not chunk:
-                    break
-                digest.update(chunk)
-                size += len(chunk)
-            after = os.fstat(descriptor)
-            if (
-                opened.st_dev,
-                opened.st_ino,
-                opened.st_size,
-                opened.st_mtime_ns,
-                opened.st_ctime_ns,
-            ) != (
-                after.st_dev,
-                after.st_ino,
-                after.st_size,
-                after.st_mtime_ns,
-                after.st_ctime_ns,
-            ):
-                return ReadResult(
-                    ReadStatus.IDENTITY_MISMATCH,
-                    diagnostic="payload changed while it was being verified",
-                )
-            try:
-                tensor_schema = _inspect_safetensors(descriptor, file_size=size)
-            except ValueError as exc:
-                return ReadResult(ReadStatus.MALFORMED, diagnostic=str(exc))
-            verification_digest = hashlib.sha256()
-            offset = 0
-            while offset < size:
-                chunk = os.pread(descriptor, min(chunk_size, size - offset), offset)
-                if not chunk:
-                    return ReadResult(
-                        ReadStatus.IDENTITY_MISMATCH,
-                        diagnostic="payload became truncated during identity recheck",
-                    )
-                verification_digest.update(chunk)
-                offset += len(chunk)
-            if verification_digest.digest() != digest.digest():
-                return ReadResult(
-                    ReadStatus.IDENTITY_MISMATCH,
-                    diagnostic="payload content changed during tensor schema inspection",
-                    fingerprint=verification_digest.hexdigest(),
-                )
-            final = os.fstat(descriptor)
-            if (
-                opened.st_dev,
-                opened.st_ino,
-                opened.st_size,
-                opened.st_mtime_ns,
-                opened.st_ctime_ns,
-            ) != (
-                final.st_dev,
-                final.st_ino,
-                final.st_size,
-                final.st_mtime_ns,
-                final.st_ctime_ns,
-            ):
-                return ReadResult(
-                    ReadStatus.IDENTITY_MISMATCH,
-                    diagnostic="payload changed while its tensor schema was being inspected",
-                )
-            current_name = path.lstat()
-            if (current_name.st_dev, current_name.st_ino) != (
-                final.st_dev,
-                final.st_ino,
-            ):
-                return ReadResult(
-                    ReadStatus.IDENTITY_MISMATCH,
-                    diagnostic="payload name changed while it was being verified",
-                )
-        finally:
-            os.close(descriptor)
-    except FileNotFoundError as exc:
-        return ReadResult(ReadStatus.NOT_FOUND, diagnostic=str(exc))
-    except OSError as exc:
-        status = (
-            ReadStatus.TRANSIENT_IO
-            if exc.errno in _TRANSIENT_ERRNOS
-            else ReadStatus.IDENTITY_MISMATCH
-        )
-        return ReadResult(status, diagnostic=str(exc))
-    except ValueError as exc:
-        return ReadResult(ReadStatus.IDENTITY_MISMATCH, diagnostic=str(exc))
-    digest_value = digest.hexdigest()
-    if size != proposal.payload_size:
-        return ReadResult(
-            ReadStatus.IDENTITY_MISMATCH,
-            diagnostic=f"payload size mismatch: expected {proposal.payload_size}, got {size}",
-            fingerprint=digest_value,
-        )
-    if digest_value != proposal.payload_sha256:
-        return ReadResult(
-            ReadStatus.IDENTITY_MISMATCH,
-            diagnostic="payload SHA-256 mismatch",
-            fingerprint=digest_value,
-        )
-    if tensor_schema.sha256 != proposal.tensor_schema_sha256:
-        return ReadResult(
-            ReadStatus.IDENTITY_MISMATCH,
-            diagnostic="tensor schema SHA-256 mismatch",
-            fingerprint=tensor_schema.sha256,
-        )
-    if tensor_schema.dtype != proposal.tensor_dtype:
-        return ReadResult(
-            ReadStatus.IDENTITY_MISMATCH,
-            diagnostic="tensor dtype mismatch",
-            fingerprint=tensor_schema.sha256,
-        )
-    if tensor_schema.total_numel != proposal.tensor_numel:
-        return ReadResult(
-            ReadStatus.IDENTITY_MISMATCH,
-            diagnostic="tensor numel mismatch",
-            fingerprint=tensor_schema.sha256,
-        )
-    return ReadResult(
-        ReadStatus.OK,
-        value=VerifiedPayload(
-            relative_path=proposal.payload_relative_path,
-            size_bytes=size,
-            sha256=digest_value,
-            device=int(final.st_dev),
-            inode=int(final.st_ino),
-        ),
-        fingerprint=digest_value,
-    )
 
 
 def verify_publication_artifact(

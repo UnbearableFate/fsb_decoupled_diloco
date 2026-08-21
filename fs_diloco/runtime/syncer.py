@@ -13,6 +13,7 @@ import uuid
 from typing import TYPE_CHECKING, Any, Callable
 
 from ..core.run_descriptor import LoadedRunDescriptor, write_actor_attestation
+from ..core.versions import PROPOSAL_POINTER_FORMAT_VERSION
 from ..observability.logging_utils import ActorTelemetryWriter
 from ..storage.admission import (
     ADMISSION_CURRENT_FORMAT_VERSION,
@@ -45,7 +46,6 @@ from ..storage.authority import (
     LeaderAuthority,
     LeaderSession,
     MembershipFenceError,
-    ProposalPayloadError,
     is_retryable_sqlite_contention,
 )
 from ..storage.leader_lease import StaleLeaderTokenError
@@ -814,7 +814,7 @@ def _terminal_snapshot_allows_proposal(
     controller: dict[str, Any],
     terminal_fences: tuple[dict[str, Any], ...],
 ) -> bool:
-    """Apply the terminal fence snapshot before any proposal payload read."""
+    """Apply the terminal fence snapshot before proposal metadata ingestion."""
 
     state = controller.get("state")
     if state in {"open", "preclosing"}:
@@ -835,6 +835,67 @@ def _terminal_snapshot_allows_proposal(
             terminal_state == "acked" and row.get("final_update_id") == proposal.update_id
         )
     return False
+
+
+def _current_proposal_from_pointer(
+    loaded: LoadedRunDescriptor,
+    fence: ContributorFence,
+) -> FullUpdateProposalV2 | None:
+    """Read the single current proposal named by a contributor's repairable pointer."""
+
+    pointer = safe_read_json(loaded.paths.update_pointer_path(fence.stable_contributor_key))
+    if pointer is None:
+        return None
+    fields = {
+        "format_version",
+        "run_id",
+        "stable_contributor_key",
+        "cycle_seq",
+        "update_id",
+        "proposal_path",
+        "proposal_sha256",
+        "fence",
+    }
+    if set(pointer) != fields:
+        raise ValueError("proposal pointer fields do not match the current schema")
+    pointer_fence = ContributorFence.from_dict(pointer["fence"])
+    if pointer_fence != fence:
+        return None
+    update_id = pointer["update_id"]
+    cycle_seq = pointer["cycle_seq"]
+    if not isinstance(update_id, str):
+        raise ValueError("proposal pointer update_id must be a string")
+    if isinstance(cycle_seq, bool) or not isinstance(cycle_seq, int) or cycle_seq < 1:
+        raise ValueError("proposal pointer cycle_seq must be a positive integer")
+    proposal_sha256 = pointer["proposal_sha256"]
+    if (
+        not isinstance(proposal_sha256, str)
+        or len(proposal_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in proposal_sha256)
+    ):
+        raise ValueError("proposal pointer SHA-256 must be a lowercase digest")
+    expected_path = f"updates/proposals/{fence.stable_contributor_key}/{update_id}.json"
+    if (
+        pointer["format_version"] != PROPOSAL_POINTER_FORMAT_VERSION
+        or pointer["run_id"] != loaded.descriptor["run_id"]
+        or pointer["stable_contributor_key"] != fence.stable_contributor_key
+        or pointer["proposal_path"] != expected_path
+    ):
+        raise ValueError("proposal pointer identity is invalid")
+    raw_proposal = safe_read_json(loaded.paths.shared_root / expected_path)
+    if raw_proposal is None:
+        raise ValueError("proposal pointer target is missing or malformed")
+    proposal = FullUpdateProposalV2.from_dict(raw_proposal)
+    if (
+        proposal.run_id != loaded.descriptor["run_id"]
+        or proposal.stable_contributor_key != fence.stable_contributor_key
+        or proposal.contributor_fence != fence
+        or proposal.cycle_seq != cycle_seq
+        or proposal.update_id != update_id
+        or proposal.immutable_sha256() != proposal_sha256
+    ):
+        raise ValueError("proposal pointer target identity is invalid")
+    return proposal
 
 
 def _ingest_proposals(
@@ -891,34 +952,36 @@ def _ingest_proposals(
                     error_type=type(exc).__name__,
                     error=str(exc),
                 )
-    proposals_root = loaded.paths.shared_root / "updates" / "proposals"
-    if proposals_root.is_dir():
+    pointer_fences = tuple(
+        fence
+        for fence in current_fences
+        if loaded.paths.update_pointer_path(fence.stable_contributor_key).exists()
+    )
+    if pointer_fences:
         controller = authority.read.controller_status()
         pending_keys = set(authority.read.pending_update_contributor_keys())
-        current_keys = {fence.stable_contributor_key for fence in current_fences}
         terminal_fences = (
             authority.read.terminal_contributor_fences()
             if controller.get("state") not in {"open", "preclosing"}
             else ()
         )
-        proposal_paths = sorted(
-            proposals_root.glob("*/*.json"),
-            key=lambda path: (
-                path.parent.name not in current_keys,
-                path.parent.name in pending_keys,
-                path.parent.name,
-                path.name,
+        ordered_fences = sorted(
+            pointer_fences,
+            key=lambda fence: (
+                fence.stable_contributor_key in pending_keys,
+                fence.stable_contributor_key,
             ),
         )
-        for path in proposal_paths:
+        for fence in ordered_fences:
+            pointer_path = loaded.paths.update_pointer_path(fence.stable_contributor_key)
             try:
-                proposal = FullUpdateProposalV2.from_json(path.read_bytes())
-                if proposal.contributor_fence not in current_fences or not (
-                    _terminal_snapshot_allows_proposal(
-                        proposal,
-                        controller=controller,
-                        terminal_fences=terminal_fences,
-                    )
+                proposal = _current_proposal_from_pointer(loaded, fence)
+                if proposal is None:
+                    continue
+                if not _terminal_snapshot_allows_proposal(
+                    proposal,
+                    controller=controller,
+                    terminal_fences=terminal_fences,
                 ):
                     telemetry.event(
                         "proposal_disposition",
@@ -953,14 +1016,14 @@ def _ingest_proposals(
                     raise
                 telemetry.event(
                     "proposal_ingest_rejected",
-                    path=str(path),
+                    path=str(pointer_path),
                     error_type=type(exc).__name__,
                     error=str(exc),
                 )
-            except (MembershipFenceError, ProposalPayloadError, OSError, ValueError) as exc:
+            except (MembershipFenceError, OSError, ValueError) as exc:
                 telemetry.event(
                     "proposal_ingest_rejected",
-                    path=str(path),
+                    path=str(pointer_path),
                     error_type=type(exc).__name__,
                     error=str(exc),
                 )

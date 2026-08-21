@@ -112,7 +112,7 @@ class MergeService:
                             device=self.device,
                             dtype=compute_dtype,
                         )
-                    except (ArtifactIdentityError, ValueError):
+                    except (ArtifactIdentityError, OSError, ValueError):
                         invalid_update_ids = (item.proposal.update_id,)
                         raise
 

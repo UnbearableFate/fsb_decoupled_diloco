@@ -171,7 +171,15 @@ def test_successful_same_dtype_merge_reuses_verified_in_memory_state(
 
 @pytest.mark.parametrize(
     "failure_phase",
-    ("load", "reduction", "optimizer", "weight_encode", "outer_encode", "prepare"),
+    (
+        "load",
+        "missing_payload",
+        "reduction",
+        "optimizer",
+        "weight_encode",
+        "outer_encode",
+        "prepare",
+    ),
 )
 def test_every_selected_to_prepared_failure_releases_the_batch(
     tmp_path: Path,
@@ -223,6 +231,14 @@ def test_every_selected_to_prepared_failure_releases_the_batch(
                 ArtifactIdentityError("injected identity mismatch")
             ),
         )
+    elif failure_phase == "missing_payload":
+        monkeypatch.setattr(
+            merge_module,
+            "load_update_vector",
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(
+                FileNotFoundError("injected missing payload")
+            ),
+        )
     elif failure_phase == "reduction":
         monkeypatch.setattr(merge_module, "weighted_average_tensors", fail)
     elif failure_phase == "optimizer":
@@ -232,11 +248,11 @@ def test_every_selected_to_prepared_failure_releases_the_batch(
     elif failure_phase == "outer_encode":
         monkeypatch.setattr(merge_module, "encode_outer_state", fail)
 
-    with pytest.raises((ArtifactIdentityError, RuntimeError), match="injected"):
+    with pytest.raises((ArtifactIdentityError, OSError, RuntimeError), match="injected"):
         service.merge_once(quorum_min=1, quorum_max=1, purpose="normal")
 
     assert len(leader.abandon_calls) == 1
     assert leader.abandon_calls[0]["batch_id"] == batch.batch_id
     assert leader.abandon_calls[0]["invalid_update_ids"] == (
-        (proposal.update_id,) if failure_phase == "load" else ()
+        (proposal.update_id,) if failure_phase in {"load", "missing_payload"} else ()
     )

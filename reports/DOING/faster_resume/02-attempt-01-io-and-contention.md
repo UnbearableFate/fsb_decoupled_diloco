@@ -24,4 +24,19 @@
 ## 完整实验
 
 - 计数：`1/10`。
-- 状态：待提交。
+- source commit：`8353c2c92cf2378e446e4766c4ed310458d1abaa`。
+- Supervisor job：`2559737.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260822_022037`。
+- evidence：`reports/DOING/plan04/artifacts/20260822_022037_e4_learner_failure_simultaneous.json`。
+- 状态：`PASS`。
+
+## 结果
+
+- 训练时间：`1192.2882840633392 s`，比 `normal` 慢约 `362.89 s`（`43.76%`）。
+- 最终 mean loss：`3.076959753781557`，比 `normal` 低约 `0.04043`，未出现质量回退。
+- 最终全局版本：25。
+- merge contributor 数：最小 7，平均 7.92，最大 8。
+- 故障 Learner 的 `qdel` 请求到 replacement admission 用时约 `18.92 s`。
+- Syncer 未再出现 SQLite contention 或其他运行时错误。
+
+本次修改恢复了运行正确性并降低了 loss，但速度仍不合格。Telemetry 显示，198 次 proposal 发布到 receipt acknowledgement 的平均等待时间为 `8.25 s`，中位数为 `8.58 s`，最大值为 `25.66 s`。Syncer 在 ingest 阶段对每个约 238 MiB 的 proposal payload 执行两次完整哈希；merge 消费时又执行两次完整哈希。故障 Learner 的旧 proposal 还产生了 778 次 `stale_fence` 扫描。下一轮应删除 ingest 阶段的重复 payload 读取，并只从每个当前 contributor 的 latest pointer 获取待 ingest proposal。
