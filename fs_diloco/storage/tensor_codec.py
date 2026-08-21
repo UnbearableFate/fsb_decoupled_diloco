@@ -7,15 +7,14 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from safetensors import SafetensorError
-from safetensors.torch import load, save, save_file
+from safetensors.torch import save
 
 from ..modeling.outer_optim import state_from_tensors, state_to_tensors
 from ..modeling.param_index import flat_to_named_tensors, load_flat_into_model
 from ..protocol.proposal import FullUpdateProposalV2
-from .atomic_io import ImmutablePublication, publish_immutable_with_writer
+from .atomic_io import ImmutablePublication, publish_immutable_bytes
 from .object_store import (
-    ArtifactIdentityError,
+    decode_safetensors_bytes,
     read_verified_artifact_bytes,
     tensor_schema_sha256,
 )
@@ -43,13 +42,7 @@ def publish_safetensors_immutable(
     """Publish one create-no-replace safetensors object from contiguous CPU tensors."""
 
     cpu_tensors = {key: value.detach().cpu().contiguous() for key, value in tensors.items()}
-
-    def writer(temporary: Path) -> None:
-        """Serialize the prepared tensors into the publication temporary file."""
-
-        save_file(cpu_tensors, str(temporary), metadata=metadata)
-
-    return publish_immutable_with_writer(path, writer)
+    return publish_immutable_bytes(path, save(cpu_tensors, metadata=metadata))
 
 
 def encode_global_weights(
@@ -225,23 +218,7 @@ def _load_verified_tensors(
         expected_size=expected_size,
         expected_sha256=expected_sha256,
     )
-    try:
-        tensors = load(payload)
-        header_size = int.from_bytes(payload[:8], byteorder="little", signed=False)
-        header = json.loads(payload[8 : 8 + header_size])
-    except (SafetensorError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
-        raise ArtifactIdentityError("artifact safetensors payload is malformed") from exc
-    if not isinstance(header, dict):
-        raise ArtifactIdentityError("artifact safetensors header must be an object")
-    raw_metadata = header.get("__metadata__", {})
-    if not isinstance(raw_metadata, dict) or any(
-        not isinstance(key, str) or not isinstance(value, str)
-        for key, value in raw_metadata.items()
-    ):
-        raise ArtifactIdentityError("artifact safetensors metadata is malformed")
-    if not tensors:
-        raise ValueError("safetensors artifact contains no tensors")
-    return tensors, dict(raw_metadata)
+    return decode_safetensors_bytes(payload)
 
 
 def _validated_global_theta(

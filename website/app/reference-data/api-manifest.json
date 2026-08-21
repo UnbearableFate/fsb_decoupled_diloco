@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "8353c2c92cf2378e446e4766c4ed310458d1abaa",
+  "sourceRevision": "cd2033a64dfe4683316afc37fc497183d2aaec71",
   "stats": {
     "modules": 63,
     "packages": 9,
-    "classes": 104,
-    "functions": 309,
+    "classes": 103,
+    "functions": 307,
     "methods": 320,
-    "fields": 555,
+    "fields": 552,
     "variables": 53,
-    "symbols": 1341
+    "symbols": 1335
   },
   "modules": [
     {
@@ -13716,7 +13716,7 @@
       "module": "fs_diloco.runtime.syncer",
       "route": "/reference/fs_diloco/runtime/syncer",
       "sourcePath": "fs_diloco/runtime/syncer.py",
-      "sourceSha256": "6b7cbbcdef20e23b9480864d4ce2f8681a4df73b7398667cf525ea3911ddb594",
+      "sourceSha256": "23991dbf10486138ac1666b023fb2fc516421d55e8e5edb2c7300105aff1d735",
       "isPackage": false,
       "visibility": "public",
       "summary": "组合 fenced Syncer 的服务、合并循环和终态流程。",
@@ -14364,7 +14364,7 @@
           "visibility": "internal",
           "signature": "_ingest_proposals(loaded: LoadedRunDescriptor, authority: LeaderAuthority, leader: LeaderSession, control: ControlPublisher, telemetry: ActorTelemetryWriter) -> None",
           "summary": "摄取并校验`ingest_proposals` 对应的数据。",
-          "docstring": "Ingest receipts, then acknowledge at most one proposal before reconsidering a merge.",
+          "docstring": "Ingest receipts and every current proposal before reconsidering a merge.",
           "parameters": [
             {
               "name": "loaded",
@@ -14412,7 +14412,7 @@
           ],
           "decorators": [],
           "line": 901,
-          "endLine": 1029
+          "endLine": 1027
         }
       ],
       "dependencies": [
@@ -14440,7 +14440,7 @@
       "usedBy": [
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 1029
+      "lineCount": 1027
     },
     {
       "module": "fs_diloco.runtime.syncer_entrypoint",
@@ -17138,7 +17138,7 @@
       "module": "fs_diloco.storage.atomic_io",
       "route": "/reference/fs_diloco/storage/atomic_io",
       "sourcePath": "fs_diloco/storage/atomic_io.py",
-      "sourceSha256": "094bc7906c2d366fde6184c151e28e343a8b3afff10644fba896f17c0ec3f552",
+      "sourceSha256": "57bfd2deeef5a0036c4d1efdda7e49c45a15737caf4d3609e0e880e3997e24bd",
       "isPackage": false,
       "visibility": "public",
       "summary": "提供原子写入、不可变发布和安全读取的文件系统原语。",
@@ -17428,13 +17428,13 @@
           "endLine": 78
         },
         {
-          "name": "publish_immutable_with_writer",
-          "qualifiedName": "publish_immutable_with_writer",
+          "name": "publish_immutable_bytes",
+          "qualifiedName": "publish_immutable_bytes",
           "kind": "function",
           "visibility": "public",
-          "signature": "publish_immutable_with_writer(path: str | Path, writer: Callable[[Path], None], *, mode: int=292, chunk_size: int=1024 * 1024) -> ImmutablePublication",
-          "summary": "发布`publish_immutable_with_writer` 对应的数据。",
-          "docstring": "Publish a same-directory immutable object without ever replacing its name.\n\nAn exact existing object is an idempotent replay.  Any different object at\nthe destination is an identity collision and fails closed.",
+          "signature": "publish_immutable_bytes(path: str | Path, data: bytes, *, mode: int=292, chunk_size: int=1024 * 1024) -> ImmutablePublication",
+          "summary": "发布`publish_immutable_bytes` 对应的数据。",
+          "docstring": "Publish a same-directory immutable object without ever replacing its name.\n\nAn exact existing object is an idempotent replay.  Any different object at\nthe destination is an identity collision and fails closed. The immutable\ninput is hashed in memory while the temporary file is written only once.",
           "parameters": [
             {
               "name": "path",
@@ -17444,11 +17444,11 @@
               "description": "输入的路径。"
             },
             {
-              "name": "writer",
-              "type": "Callable[[Path], None]",
+              "name": "data",
+              "type": "bytes",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的`writer` 对应的数据。"
+              "description": "输入的数据。"
             },
             {
               "name": "mode",
@@ -17475,47 +17475,7 @@
           ],
           "decorators": [],
           "line": 81,
-          "endLine": 151
-        },
-        {
-          "name": "publish_immutable_bytes",
-          "qualifiedName": "publish_immutable_bytes",
-          "kind": "function",
-          "visibility": "public",
-          "signature": "publish_immutable_bytes(path: str | Path, data: bytes, *, mode: int=292) -> ImmutablePublication",
-          "summary": "发布`publish_immutable_bytes` 对应的数据。",
-          "docstring": null,
-          "parameters": [
-            {
-              "name": "path",
-              "type": "str | Path",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的路径。"
-            },
-            {
-              "name": "data",
-              "type": "bytes",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的数据。"
-            },
-            {
-              "name": "mode",
-              "type": "int",
-              "default": "292",
-              "kind": "keyword-only",
-              "description": "输入的`mode` 对应的数据。省略时使用 `292`。"
-            }
-          ],
-          "returns": {
-            "type": "ImmutablePublication",
-            "description": "返回 `ImmutablePublication` 类型的结果。"
-          },
-          "raises": [],
-          "decorators": [],
-          "line": 154,
-          "endLine": 163
+          "endLine": 152
         },
         {
           "name": "read_json",
@@ -17540,8 +17500,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 166,
-          "endLine": 168
+          "line": 155,
+          "endLine": 157
         },
         {
           "name": "safe_read_json",
@@ -17566,8 +17526,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 171,
-          "endLine": 175
+          "line": 160,
+          "endLine": 164
         },
         {
           "name": "sha256_file",
@@ -17599,8 +17559,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 178,
-          "endLine": 186
+          "line": 167,
+          "endLine": 175
         },
         {
           "name": "file_size",
@@ -17625,8 +17585,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 189,
-          "endLine": 190
+          "line": 178,
+          "endLine": 179
         }
       ],
       "dependencies": [],
@@ -17651,7 +17611,7 @@
         "fs_diloco.tools.init_run",
         "fs_diloco.tools.resolve_scheduler_uncertainty"
       ],
-      "lineCount": 190
+      "lineCount": 179
     },
     {
       "module": "fs_diloco.storage.audit_archive",
@@ -25138,7 +25098,7 @@
       "module": "fs_diloco.storage.object_store",
       "route": "/reference/fs_diloco/storage/object_store",
       "sourcePath": "fs_diloco/storage/object_store.py",
-      "sourceSha256": "9b81b04a924205d84b4ba0b32f820b804e6bc6fd49c048a4a16605a85efe559a",
+      "sourceSha256": "866f56b77c491c7903aceb12dbbaa2406140620b5f0ce97c28272d5999a64caf",
       "isPackage": false,
       "visibility": "public",
       "summary": "按 authority 内容身份消费不可变制品。",
@@ -25173,50 +25133,6 @@
           "endLine": 32
         },
         {
-          "name": "TensorSchema",
-          "kind": "class",
-          "visibility": "public",
-          "signature": "class TensorSchema",
-          "summary": "封装 `TensorSchema` 的状态与操作。",
-          "docstring": null,
-          "bases": [],
-          "decorators": [
-            "dataclass(frozen=True)"
-          ],
-          "fields": [
-            {
-              "name": "sha256",
-              "kind": "class-field",
-              "visibility": "public",
-              "type": "str",
-              "default": null,
-              "summary": "保存`sha256` 对应的数据的 SHA-256 内容身份。",
-              "line": 37
-            },
-            {
-              "name": "dtype",
-              "kind": "class-field",
-              "visibility": "public",
-              "type": "str",
-              "default": null,
-              "summary": "保存`dtype` 对应的数据。",
-              "line": 38
-            },
-            {
-              "name": "total_numel",
-              "kind": "class-field",
-              "visibility": "public",
-              "type": "int",
-              "default": null,
-              "summary": "保存`total_numel` 对应的数据。",
-              "line": 39
-            }
-          ],
-          "methods": [],
-          "line": 36,
-          "endLine": 39
-        },
-        {
           "name": "VerifiedArtifact",
           "kind": "class",
           "visibility": "public",
@@ -25235,7 +25151,7 @@
               "type": "str",
               "default": null,
               "summary": "保存路径的路径。",
-              "line": 44
+              "line": 37
             },
             {
               "name": "size_bytes",
@@ -25244,7 +25160,7 @@
               "type": "int",
               "default": null,
               "summary": "保存`size_bytes` 对应的数据。",
-              "line": 45
+              "line": 38
             },
             {
               "name": "sha256",
@@ -25253,7 +25169,7 @@
               "type": "str",
               "default": null,
               "summary": "保存`sha256` 对应的数据的 SHA-256 内容身份。",
-              "line": 46
+              "line": 39
             },
             {
               "name": "theta_sha256",
@@ -25262,7 +25178,7 @@
               "type": "str",
               "default": null,
               "summary": "保存`theta_sha256` 对应的数据的 SHA-256 内容身份。",
-              "line": 47
+              "line": 40
             },
             {
               "name": "device",
@@ -25271,7 +25187,7 @@
               "type": "int",
               "default": null,
               "summary": "保存`device` 对应的数据。",
-              "line": 48
+              "line": 41
             },
             {
               "name": "inode",
@@ -25280,12 +25196,12 @@
               "type": "int",
               "default": null,
               "summary": "保存`inode` 对应的数据。",
-              "line": 49
+              "line": 42
             }
           ],
           "methods": [],
-          "line": 43,
-          "endLine": 49
+          "line": 36,
+          "endLine": 42
         }
       ],
       "functions": [
@@ -25321,8 +25237,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 52,
-          "endLine": 78
+          "line": 45,
+          "endLine": 71
         },
         {
           "name": "read_verified_artifact_bytes",
@@ -25378,8 +25294,36 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 81,
-          "endLine": 158
+          "line": 74,
+          "endLine": 151
+        },
+        {
+          "name": "decode_safetensors_bytes",
+          "qualifiedName": "decode_safetensors_bytes",
+          "kind": "function",
+          "visibility": "public",
+          "signature": "decode_safetensors_bytes(payload: bytes) -> tuple[dict[str, torch.Tensor], dict[str, str]]",
+          "summary": "从边界表示解码并校验`decode_safetensors_bytes` 对应的数据。",
+          "docstring": "Decode tensors and string metadata from one verified in-memory snapshot.",
+          "parameters": [
+            {
+              "name": "payload",
+              "type": "bytes",
+              "default": null,
+              "kind": "positional-or-keyword",
+              "description": "输入的Payload。"
+            }
+          ],
+          "returns": {
+            "type": "tuple[dict[str, torch.Tensor], dict[str, str]]",
+            "description": "返回 `tuple[dict[str, torch.Tensor], dict[str, str]]` 类型的结果。"
+          },
+          "raises": [
+            "ValueError"
+          ],
+          "decorators": [],
+          "line": 154,
+          "endLine": 184
         },
         {
           "name": "verify_publication_artifact",
@@ -25388,7 +25332,7 @@
           "visibility": "public",
           "signature": "verify_publication_artifact(run_root: str | Path, relative_path: str, *, expected_size: int, expected_sha256: str, expected_theta_sha256: str, theta_tensor_key: str | None, chunk_size: int=1024 * 1024) -> ReadResult[VerifiedArtifact]",
           "summary": "实现 `verify_publication_artifact` 对应的模块内操作。",
-          "docstring": "Verify an immutable safetensors checkpoint and its bound theta digest.",
+          "docstring": "Verify a checkpoint and its theta from one exact in-memory snapshot.",
           "parameters": [
             {
               "name": "run_root",
@@ -25445,11 +25389,12 @@
             "description": "返回 `ReadResult[VerifiedArtifact]` 类型的结果。"
           },
           "raises": [
+            "ArtifactIdentityError",
             "ValueError"
           ],
           "decorators": [],
-          "line": 161,
-          "endLine": 324
+          "line": 187,
+          "endLine": 269
         },
         {
           "name": "tensor_schema_sha256",
@@ -25474,76 +25419,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 327,
-          "endLine": 333
-        },
-        {
-          "name": "_tensor_bytes_are_finite",
-          "qualifiedName": "_tensor_bytes_are_finite",
-          "kind": "function",
-          "visibility": "internal",
-          "signature": "_tensor_bytes_are_finite(raw: bytes, *, dtype: str) -> bool",
-          "summary": "实现 `_tensor_bytes_are_finite` 对应的模块内操作。",
-          "docstring": "Check one homogeneous tensor region with vectorized CPU kernels.",
-          "parameters": [
-            {
-              "name": "raw",
-              "type": "bytes",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的`raw` 对应的数据。"
-            },
-            {
-              "name": "dtype",
-              "type": "str",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的`dtype` 对应的数据。"
-            }
-          ],
-          "returns": {
-            "type": "bool",
-            "description": "返回布尔判定结果。"
-          },
-          "raises": [],
-          "decorators": [],
-          "line": 336,
-          "endLine": 343
-        },
-        {
-          "name": "_inspect_safetensors",
-          "qualifiedName": "_inspect_safetensors",
-          "kind": "function",
-          "visibility": "internal",
-          "signature": "_inspect_safetensors(descriptor: int, *, file_size: int) -> TensorSchema",
-          "summary": "实现 `_inspect_safetensors` 对应的模块内操作。",
-          "docstring": "Validate safetensors structure and finite tensor values from an open file.",
-          "parameters": [
-            {
-              "name": "descriptor",
-              "type": "int",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的运行描述符。"
-            },
-            {
-              "name": "file_size",
-              "type": "int",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的文件。"
-            }
-          ],
-          "returns": {
-            "type": "TensorSchema",
-            "description": "返回 `TensorSchema` 类型的结果。"
-          },
-          "raises": [
-            "ValueError"
-          ],
-          "decorators": [],
-          "line": 346,
-          "endLine": 434
+          "line": 272,
+          "endLine": 278
         }
       ],
       "dependencies": [
@@ -25556,7 +25433,7 @@
         "fs_diloco.storage.authority",
         "fs_diloco.storage.tensor_codec"
       ],
-      "lineCount": 434
+      "lineCount": 278
     },
     {
       "module": "fs_diloco.storage.paths",
@@ -28147,7 +28024,7 @@
       "module": "fs_diloco.storage.tensor_codec",
       "route": "/reference/fs_diloco/storage/tensor_codec",
       "sourcePath": "fs_diloco/storage/tensor_codec.py",
-      "sourceSha256": "d4e8d486e5ecdb99538676dab93f20faa240a4892460ed7df3af2d8613f6a591",
+      "sourceSha256": "854f37b73999323f174cf294ef991369bb78a0ed3de11119589caee59557208b",
       "isPackage": false,
       "visibility": "public",
       "summary": "使用 Safetensors 编码并按内容身份读取全局权重、更新向量与外层优化器状态。",
@@ -28181,8 +28058,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 25,
-          "endLine": 34
+          "line": 24,
+          "endLine": 33
         },
         {
           "name": "publish_safetensors_immutable",
@@ -28221,8 +28098,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 37,
-          "endLine": 52
+          "line": 36,
+          "endLine": 45
         },
         {
           "name": "encode_global_weights",
@@ -28261,8 +28138,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 55,
-          "endLine": 75
+          "line": 48,
+          "endLine": 68
         },
         {
           "name": "encode_outer_state",
@@ -28301,8 +28178,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 78,
-          "endLine": 94
+          "line": 71,
+          "endLine": 87
         },
         {
           "name": "load_update_vector",
@@ -28350,8 +28227,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 97,
-          "endLine": 127
+          "line": 90,
+          "endLine": 120
         },
         {
           "name": "load_global_weights_flat",
@@ -28425,8 +28302,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 130,
-          "endLine": 155
+          "line": 123,
+          "endLine": 148
         },
         {
           "name": "load_global_weights_into_model",
@@ -28495,8 +28372,8 @@
           "decorators": [
             "torch.no_grad()"
           ],
-          "line": 159,
-          "endLine": 183
+          "line": 152,
+          "endLine": 176
         },
         {
           "name": "load_outer_state",
@@ -28565,8 +28442,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 186,
-          "endLine": 210
+          "line": 179,
+          "endLine": 203
         },
         {
           "name": "_load_verified_tensors",
@@ -28610,13 +28487,10 @@
             "type": "tuple[dict[str, torch.Tensor], dict[str, str]]",
             "description": "返回 `tuple[dict[str, torch.Tensor], dict[str, str]]` 类型的结果。"
           },
-          "raises": [
-            "ValueError",
-            "ArtifactIdentityError"
-          ],
+          "raises": [],
           "decorators": [],
-          "line": 213,
-          "endLine": 244
+          "line": 206,
+          "endLine": 221
         },
         {
           "name": "_validated_global_theta",
@@ -28664,8 +28538,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 247,
-          "endLine": 282
+          "line": 224,
+          "endLine": 259
         },
         {
           "name": "_protocol_dtype_name",
@@ -28692,8 +28566,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 285,
-          "endLine": 295
+          "line": 262,
+          "endLine": 272
         }
       ],
       "dependencies": [
@@ -28709,7 +28583,7 @@
         "fs_diloco.runtime.services.merge",
         "fs_diloco.runtime.syncer"
       ],
-      "lineCount": 295
+      "lineCount": 272
     },
     {
       "module": "fs_diloco.storage.tensor_identity",

@@ -905,7 +905,7 @@ def _ingest_proposals(
     control: ControlPublisher,
     telemetry: ActorTelemetryWriter,
 ) -> None:
-    """Ingest receipts, then acknowledge at most one proposal before reconsidering a merge."""
+    """Ingest receipts and every current proposal before reconsidering a merge."""
 
     current_fences = authority.read.current_contributor_fences()
     observed_receipts: dict[str, CycleReceiptV1] = {}
@@ -1001,8 +1001,6 @@ def _ingest_proposals(
                             receipt,
                             descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),
                         )
-                if disposition.value == "accepted":
-                    return
                 if disposition.value not in {"accepted", "exact_replay"}:
                     telemetry.event(
                         "proposal_disposition",

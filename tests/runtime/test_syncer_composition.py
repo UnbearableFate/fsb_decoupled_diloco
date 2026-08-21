@@ -464,8 +464,8 @@ def test_proposal_ingest_propagates_integrity_failures(
         )
 
 
-def test_proposal_ingest_reconsiders_merge_after_each_new_pointer(tmp_path: Path) -> None:
-    """One newly accepted pointer must return control to the merge loop immediately."""
+def test_proposal_ingest_accepts_every_current_pointer_before_merge(tmp_path: Path) -> None:
+    """Cheap metadata ingestion must release all current learners in one scan."""
 
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
@@ -488,7 +488,7 @@ def test_proposal_ingest_reconsiders_merge_after_each_new_pointer(tmp_path: Path
     ingested: list[str] = []
 
     def ingest_proposal(**kwargs: object) -> ProposalDisposition:
-        """Record the proposal reached through the first current pointer."""
+        """Record each proposal reached through a current pointer."""
 
         candidate = kwargs["proposal"]
         assert hasattr(candidate, "update_id")
@@ -513,7 +513,7 @@ def test_proposal_ingest_reconsiders_merge_after_each_new_pointer(tmp_path: Path
         _Telemetry(),
     )
 
-    assert ingested == [candidates[0].update_id]
+    assert ingested == [candidates[0].update_id, candidates[1].update_id]
 
 
 def test_proposal_receipt_ack_waits_for_proposal_ingestion(tmp_path: Path) -> None:
@@ -658,7 +658,7 @@ def test_proposal_ingest_prioritizes_streams_missing_from_pending_quorum(
         _Telemetry(),
     )
 
-    assert ingested == ["1"]
+    assert ingested == ["1", "0"]
 
 
 def test_proposal_ingest_skips_terminal_stale_pointer_before_authority(

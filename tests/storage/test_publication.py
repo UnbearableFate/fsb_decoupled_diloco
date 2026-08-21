@@ -111,6 +111,24 @@ def test_immutable_publication_is_create_no_replace_and_exact_replay_is_idempote
         publish_immutable_bytes(tmp_path / "bad-mode", b"first", mode=0o644)
 
 
+def test_new_immutable_bytes_are_hashed_without_rereading_the_temporary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Large byte snapshots must use their in-memory digest after one file write."""
+
+    monkeypatch.setattr(
+        atomic_io_module,
+        "sha256_file",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("new immutable bytes were reread")
+        ),
+    )
+    publication = publish_immutable_bytes(tmp_path / "object.bin", b"current")
+
+    assert publication.sha256 == hashlib.sha256(b"current").hexdigest()
+
+
 def test_concurrent_immutable_publishers_never_overwrite_the_winner(tmp_path: Path) -> None:
     """Concurrent publishers preserve exactly one complete create-once winner."""
 

@@ -7,9 +7,16 @@ import os
 from pathlib import Path
 
 import pytest
+import torch
+from safetensors.torch import save
 
 from fs_diloco.storage import object_store
-from fs_diloco.storage.object_store import ArtifactIdentityError, read_verified_artifact_bytes
+from fs_diloco.storage.object_store import (
+    ArtifactIdentityError,
+    read_verified_artifact_bytes,
+    verify_publication_artifact,
+)
+from fs_diloco.storage.tensor_identity import tensor_content_sha256
 
 
 def _publish_artifact(tmp_path: Path, content: bytes = b"accepted") -> tuple[str, Path]:
@@ -50,6 +57,44 @@ def test_verified_reader_hashes_each_extent_once(
 
     assert result == content
     assert offsets == [0, 3, 6]
+
+
+def test_publication_verifier_decodes_after_one_checkpoint_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Commit verification must decode its exact snapshot without rereading the file."""
+
+    theta = torch.tensor([1.0, 2.0], dtype=torch.float32)
+    theta_sha256 = tensor_content_sha256(theta)
+    payload = save(
+        {"theta": theta},
+        metadata={"fs_diloco_theta_sha256": theta_sha256},
+    )
+    relative_path, _path = _publish_artifact(tmp_path, payload)
+    real_pread = object_store.os.pread
+    bytes_read = 0
+
+    def record_pread(descriptor: int, size: int, offset: int) -> bytes:
+        """Measure bytes returned by the single stable-descriptor pass."""
+
+        nonlocal bytes_read
+        chunk = real_pread(descriptor, size, offset)
+        bytes_read += len(chunk)
+        return chunk
+
+    monkeypatch.setattr(object_store.os, "pread", record_pread)
+    result = verify_publication_artifact(
+        tmp_path,
+        relative_path,
+        expected_size=len(payload),
+        expected_sha256=hashlib.sha256(payload).hexdigest(),
+        expected_theta_sha256=theta_sha256,
+        theta_tensor_key="theta",
+    )
+
+    assert result.value is not None
+    assert bytes_read == len(payload)
 
 
 def test_verified_reader_rejects_symlinks_and_digest_mismatches(tmp_path: Path) -> None:

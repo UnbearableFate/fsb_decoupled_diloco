@@ -13,7 +13,7 @@ import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -78,9 +78,9 @@ def atomic_write_json(path: str | Path, payload: dict[str, Any], mode: int = 0o6
     return atomic_write_text(path, text, mode=mode)
 
 
-def publish_immutable_with_writer(
+def publish_immutable_bytes(
     path: str | Path,
-    writer: Callable[[Path], None],
+    data: bytes,
     *,
     mode: int = 0o444,
     chunk_size: int = 1024 * 1024,
@@ -88,26 +88,27 @@ def publish_immutable_with_writer(
     """Publish a same-directory immutable object without ever replacing its name.
 
     An exact existing object is an idempotent replay.  Any different object at
-    the destination is an identity collision and fails closed.
+    the destination is an identity collision and fails closed. The immutable
+    input is hashed in memory while the temporary file is written only once.
     """
 
     if mode & 0o222:
         raise ValueError("immutable publication mode must not contain write bits")
+    size = len(data)
+    digest = hashlib.sha256(data).hexdigest()
     target = Path(path)
     ensure_dir(target.parent)
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{target.name}.", suffix=".immutable", dir=target.parent
     )
-    os.close(descriptor)
     temporary = Path(temporary_name)
     try:
-        writer(temporary)
-        os.chmod(temporary, mode)
-        with temporary.open("rb") as handle:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
             os.fsync(handle.fileno())
+        os.chmod(temporary, mode)
         _immutable_publication_boundary("temporary_fsync")
-        size = temporary.stat().st_size
-        digest = sha256_file(temporary, chunk_size=chunk_size)
         try:
             os.link(temporary, target, follow_symlinks=False)
         except FileExistsError:
@@ -149,18 +150,6 @@ def publish_immutable_with_writer(
         return ImmutablePublication(target, size, digest, True)
     finally:
         temporary.unlink(missing_ok=True)
-
-
-def publish_immutable_bytes(
-    path: str | Path, data: bytes, *, mode: int = 0o444
-) -> ImmutablePublication:
-    def writer(temporary: Path) -> None:
-        with temporary.open("wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-
-    return publish_immutable_with_writer(path, writer, mode=mode)
 
 
 def read_json(path: str | Path) -> dict[str, Any]:

@@ -27,4 +27,20 @@
 ## 完整实验
 
 - 计数：`2/10`。
-- 状态：待提交。
+- source commit：`cd2033a64dfe4683316afc37fc497183d2aaec71`。
+- Supervisor job：`2560349.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260822_030258`。
+- evidence：`reports/DOING/plan04/artifacts/20260822_030258_e4_learner_failure_simultaneous.json`。
+- 状态：`PASS`。
+
+## 结果
+
+- 训练时间：`1158.8006238937378 s`，比第 1 次实验快约 `33.49 s`（`2.81%`），比 `normal` 慢约 `329.41 s`（`39.72%`）。
+- 最终 mean loss：`3.077849073242396`，比 `normal` 低约 `0.03954`，未出现质量回退。
+- 最终全局版本：25。
+- merge contributor 数：最小 7，平均 7.92，最大 8。
+- 故障 Learner 的 `qdel` 请求到 replacement admission 用时约 `42.84 s`。该调度恢复时间比第 1 次实验增加约 `23.92 s`。
+- 198 次 proposal 发布到 receipt acknowledgement 的平均等待时间降至 `7.19 s`，中位数为 `7.07 s`，最大值为 `17.66 s`。
+- 历史 proposal 扫描及其 778 次 `stale_fence` 事件已消失。
+
+结果证明单次 artifact 读取有效，但 Syncer 每次调用仍只接收一个 current pointer。其间主循环会执行 capacity 检查并可能等待 scan interval，使同一批 8 个 Learner 的 acknowledgement 被串行化。下一轮应在一次 ingest 中接收全部 current pointer，并消除 immutable byte publication 写入后的重复文件哈希。
