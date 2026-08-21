@@ -217,6 +217,9 @@ def run_admitted_learner(
     tokens_since_global_load = 0
     # The exact proposal tensor doubles as the post-publication rebase anchor.
     proposal_rebase_reference: torch.Tensor | None = None
+    # Inner polling uses the configured bounded cadence instead of probing the
+    # shared inode after every optimizer step.
+    next_inner_latest_poll_at = 0.0
 
     def read_newer(_paths: Any, version: int) -> dict[str, Any] | None:
         """Verify fenced control state only after the fixed latest cache changes."""
@@ -569,34 +572,39 @@ def run_admitted_learner(
             tokens_since_global_load += step_tokens
             strategy.on_local_tokens(step_tokens)
             if strategy.wants_inner_poll(config):
-                newer = read_newer(paths, base_version)
-                if newer is not None:
-                    action = strategy.on_newer_latest(adoption_context(), newer)
-                    if action.adoption is not None:
-                        accounting.replace_base(
-                            new_base_global_version=action.adoption.version,
-                            retain_effective_work=action.adoption.preserve_inner_state,
-                        )
-                    (
-                        optimizer,
-                        scheduler,
-                        base_version,
-                        adopted_latest,
-                        adopted_tokens,
-                    ) = _apply_strategy_action(
-                        action,
-                        model=model,
-                        config=config,
-                        telemetry=telemetry,
-                        optimizer=optimizer,
-                        scheduler=scheduler,
-                        completed_local_steps=local_step,
-                        current_version=base_version,
+                poll_now = time.monotonic()
+                if poll_now >= next_inner_latest_poll_at:
+                    next_inner_latest_poll_at = (
+                        poll_now + config.learner.post_publish_latest_poll_seconds
                     )
-                    if adopted_latest is not None:
-                        latest_metadata = adopted_latest
-                    if adopted_tokens is not None:
-                        tokens_since_global_load = adopted_tokens
+                    newer = read_newer(paths, base_version)
+                    if newer is not None:
+                        action = strategy.on_newer_latest(adoption_context(), newer)
+                        if action.adoption is not None:
+                            accounting.replace_base(
+                                new_base_global_version=action.adoption.version,
+                                retain_effective_work=action.adoption.preserve_inner_state,
+                            )
+                        (
+                            optimizer,
+                            scheduler,
+                            base_version,
+                            adopted_latest,
+                            adopted_tokens,
+                        ) = _apply_strategy_action(
+                            action,
+                            model=model,
+                            config=config,
+                            telemetry=telemetry,
+                            optimizer=optimizer,
+                            scheduler=scheduler,
+                            completed_local_steps=local_step,
+                            current_version=base_version,
+                        )
+                        if adopted_latest is not None:
+                            latest_metadata = adopted_latest
+                        if adopted_tokens is not None:
+                            tokens_since_global_load = adopted_tokens
         cycle_end_action = strategy.on_cycle_end(adoption_context())
         if cycle_end_action.adoption is not None:
             accounting.replace_base(
