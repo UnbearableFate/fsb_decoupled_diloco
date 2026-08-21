@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "7393583a58dac5fba06a250d42958186c063b57c",
+  "sourceRevision": "53dc6533c4905ad2e188c801e298e34f4f78eb2a",
   "stats": {
     "modules": 63,
     "packages": 9,
@@ -3688,7 +3688,7 @@
       "module": "fs_diloco.modeling.outer_optim",
       "route": "/reference/fs_diloco/modeling/outer_optim",
       "sourcePath": "fs_diloco/modeling/outer_optim.py",
-      "sourceSha256": "ffddd944eab787e077aca6c4267b2094142d7f26cd99321e02e01ca42888199d",
+      "sourceSha256": "a1aad426e0480c8848eccd4799ab12a6ff017f821e02ba937414f8970b8f962f",
       "isPackage": false,
       "visibility": "public",
       "summary": "对扁平全局参数执行显式外层优化器更新。",
@@ -3739,7 +3739,7 @@
           "visibility": "public",
           "signature": "outer_optimizer_step(theta: torch.Tensor, grad: torch.Tensor, state: dict[str, torch.Tensor], config: OuterOptimizerSection) -> tuple[torch.Tensor, dict[str, torch.Tensor]]",
           "summary": "实现 `outer_optimizer_step` 对应的模块内操作。",
-          "docstring": null,
+          "docstring": "Advance one flat optimizer step without mutating caller-owned inputs.",
           "parameters": [
             {
               "name": "theta",
@@ -3779,7 +3779,7 @@
           ],
           "decorators": [],
           "line": 23,
-          "endLine": 79
+          "endLine": 81
         },
         {
           "name": "state_to_tensors",
@@ -3813,8 +3813,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 82,
-          "endLine": 100
+          "line": 84,
+          "endLine": 102
         },
         {
           "name": "state_from_tensors",
@@ -3855,8 +3855,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 103,
-          "endLine": 122
+          "line": 105,
+          "endLine": 124
         }
       ],
       "dependencies": [
@@ -3868,7 +3868,7 @@
         "fs_diloco.runtime.syncer",
         "fs_diloco.storage.tensor_codec"
       ],
-      "lineCount": 122
+      "lineCount": 124
     },
     {
       "module": "fs_diloco.modeling.param_index",
@@ -10954,7 +10954,7 @@
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "80b08e93b909460411f1fea2111386c012327ed674033c03a0f027998591d626",
+      "sourceSha256": "b49e40d007bcac54f5befffb051cde484e94a21aee6a66119c3e1458cf228026",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -11118,7 +11118,7 @@
           ],
           "decorators": [],
           "line": 140,
-          "endLine": 794
+          "endLine": 802
         }
       ],
       "dependencies": [
@@ -11145,7 +11145,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 794
+      "lineCount": 802
     },
     {
       "module": "fs_diloco.runtime.learner_control",
@@ -13028,7 +13028,7 @@
       "module": "fs_diloco.runtime.services.merge",
       "route": "/reference/fs_diloco/runtime/services/merge",
       "sourcePath": "fs_diloco/runtime/services/merge.py",
-      "sourceSha256": "3598510234d80330c016cd8c07675767ee5d41adc115e6a51922d1ec68b9055f",
+      "sourceSha256": "79a20935f8ad31467e24b34cbf3c2473eb86781770a90f9387b45212651c28ba",
       "isPackage": false,
       "visibility": "public",
       "summary": "为正常路径与终态路径提供唯一的合并和发布实现。",
@@ -13306,11 +13306,11 @@
               ],
               "decorators": [],
               "line": 65,
-              "endLine": 245
+              "endLine": 247
             }
           ],
           "line": 35,
-          "endLine": 245
+          "endLine": 247
         }
       ],
       "functions": [],
@@ -13329,7 +13329,7 @@
         "fs_diloco.runtime.services",
         "fs_diloco.runtime.services.terminal"
       ],
-      "lineCount": 245
+      "lineCount": 247
     },
     {
       "module": "fs_diloco.runtime.services.terminal",
@@ -13755,7 +13755,7 @@
       "module": "fs_diloco.runtime.syncer",
       "route": "/reference/fs_diloco/runtime/syncer",
       "sourcePath": "fs_diloco/runtime/syncer.py",
-      "sourceSha256": "7ec2a7a49e22312cb5abb1cfb7ae3aa56a46d3b61b535bc3ea349fb9b27b1560",
+      "sourceSha256": "f4be601c3686d043ac8b51f45cd2a95f60661b012d160ea3577e3c885f4f4537",
       "isPackage": false,
       "visibility": "public",
       "summary": "组合 fenced Syncer 的服务、合并循环和终态流程。",
@@ -14074,7 +14074,7 @@
           ],
           "decorators": [],
           "line": 400,
-          "endLine": 495
+          "endLine": 497
         },
         {
           "name": "_admit_requests",
@@ -14130,8 +14130,8 @@
             "AdmissionInvariantError"
           ],
           "decorators": [],
-          "line": 498,
-          "endLine": 536
+          "line": 500,
+          "endLine": 538
         },
         {
           "name": "_admit_observations_unprotected",
@@ -14187,8 +14187,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 539,
-          "endLine": 705
+          "line": 541,
+          "endLine": 707
         },
         {
           "name": "_repair_current_admission_controls",
@@ -14227,8 +14227,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 708,
-          "endLine": 761
+          "line": 710,
+          "endLine": 763
         },
         {
           "name": "_existing_admission_resume",
@@ -14283,8 +14283,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 764,
-          "endLine": 821
+          "line": 766,
+          "endLine": 823
         },
         {
           "name": "_resume_from_progress",
@@ -14316,8 +14316,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 824,
-          "endLine": 834
+          "line": 826,
+          "endLine": 836
         },
         {
           "name": "_terminal_snapshot_allows_proposal",
@@ -14358,8 +14358,8 @@
             "AuthoritySchemaError"
           ],
           "decorators": [],
-          "line": 837,
-          "endLine": 863
+          "line": 839,
+          "endLine": 865
         },
         {
           "name": "_current_proposal_from_pointer",
@@ -14393,8 +14393,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 866,
-          "endLine": 924
+          "line": 868,
+          "endLine": 926
         },
         {
           "name": "_ingest_proposals",
@@ -14450,8 +14450,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 927,
-          "endLine": 1053
+          "line": 929,
+          "endLine": 1055
         }
       ],
       "dependencies": [
@@ -14479,7 +14479,7 @@
       "usedBy": [
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 1053
+      "lineCount": 1055
     },
     {
       "module": "fs_diloco.runtime.syncer_entrypoint",
@@ -17177,7 +17177,7 @@
       "module": "fs_diloco.storage.atomic_io",
       "route": "/reference/fs_diloco/storage/atomic_io",
       "sourcePath": "fs_diloco/storage/atomic_io.py",
-      "sourceSha256": "57bfd2deeef5a0036c4d1efdda7e49c45a15737caf4d3609e0e880e3997e24bd",
+      "sourceSha256": "fe3ec0e67a8b02c46f7794f997952bac80a163b41f60eafe97728584898d5bf1",
       "isPackage": false,
       "visibility": "public",
       "summary": "提供原子写入、不可变发布和安全读取的文件系统原语。",
@@ -17471,9 +17471,9 @@
           "qualifiedName": "publish_immutable_bytes",
           "kind": "function",
           "visibility": "public",
-          "signature": "publish_immutable_bytes(path: str | Path, data: bytes, *, mode: int=292, chunk_size: int=1024 * 1024) -> ImmutablePublication",
+          "signature": "publish_immutable_bytes(path: str | Path, data: bytes, *, mode: int=292, chunk_size: int=1024 * 1024, known_sha256: str | None=None) -> ImmutablePublication",
           "summary": "发布`publish_immutable_bytes` 对应的数据。",
-          "docstring": "Publish a same-directory immutable object without ever replacing its name.\n\nAn exact existing object is an idempotent replay.  Any different object at\nthe destination is an identity collision and fails closed. The immutable\ninput is hashed in memory while the temporary file is written only once.",
+          "docstring": "Publish a same-directory immutable object without ever replacing its name.\n\nAn exact existing object is an idempotent replay.  Any different object at\nthe destination is an identity collision and fails closed. The immutable\ninput is hashed in memory while the temporary file is written only once.\nAuthority workflows may reuse a digest already computed from the same\nimmutable ``bytes`` object before preparing its publication intent.",
           "parameters": [
             {
               "name": "path",
@@ -17502,6 +17502,13 @@
               "default": "1024 * 1024",
               "kind": "keyword-only",
               "description": "输入的`chunk_size` 对应的数据。省略时使用 `1024 * 1024`。"
+            },
+            {
+              "name": "known_sha256",
+              "type": "str | None",
+              "default": "None",
+              "kind": "keyword-only",
+              "description": "输入的`known_sha256` 对应的数据。省略时使用 `None`。"
             }
           ],
           "returns": {
@@ -17514,7 +17521,7 @@
           ],
           "decorators": [],
           "line": 81,
-          "endLine": 152
+          "endLine": 160
         },
         {
           "name": "read_json",
@@ -17539,8 +17546,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 155,
-          "endLine": 157
+          "line": 163,
+          "endLine": 165
         },
         {
           "name": "safe_read_json",
@@ -17565,8 +17572,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 160,
-          "endLine": 164
+          "line": 168,
+          "endLine": 172
         },
         {
           "name": "sha256_file",
@@ -17598,8 +17605,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 167,
-          "endLine": 175
+          "line": 175,
+          "endLine": 183
         },
         {
           "name": "file_size",
@@ -17624,8 +17631,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 178,
-          "endLine": 179
+          "line": 186,
+          "endLine": 187
         }
       ],
       "dependencies": [],
@@ -17650,7 +17657,7 @@
         "fs_diloco.tools.init_run",
         "fs_diloco.tools.resolve_scheduler_uncertainty"
       ],
-      "lineCount": 179
+      "lineCount": 187
     },
     {
       "module": "fs_diloco.storage.audit_archive",
