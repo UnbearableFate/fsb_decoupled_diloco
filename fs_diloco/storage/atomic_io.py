@@ -84,18 +84,26 @@ def publish_immutable_bytes(
     *,
     mode: int = 0o444,
     chunk_size: int = 1024 * 1024,
+    known_sha256: str | None = None,
 ) -> ImmutablePublication:
     """Publish a same-directory immutable object without ever replacing its name.
 
     An exact existing object is an idempotent replay.  Any different object at
     the destination is an identity collision and fails closed. The immutable
     input is hashed in memory while the temporary file is written only once.
+    Authority workflows may reuse a digest already computed from the same
+    immutable ``bytes`` object before preparing its publication intent.
     """
 
     if mode & 0o222:
         raise ValueError("immutable publication mode must not contain write bits")
     size = len(data)
-    digest = hashlib.sha256(data).hexdigest()
+    if known_sha256 is not None and (
+        len(known_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in known_sha256)
+    ):
+        raise ValueError("known_sha256 must be a lowercase SHA-256 digest")
+    digest = known_sha256 or hashlib.sha256(data).hexdigest()
     target = Path(path)
     ensure_dir(target.parent)
     descriptor, temporary_name = tempfile.mkstemp(

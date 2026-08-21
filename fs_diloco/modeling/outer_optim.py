@@ -26,6 +26,8 @@ def outer_optimizer_step(
     state: dict[str, torch.Tensor],
     config: OuterOptimizerSection,
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    """Advance one flat optimizer step without mutating caller-owned inputs."""
+
     name = config.name
     theta = theta.detach().clone()
     grad = grad.detach().to(theta.dtype).clone()
@@ -35,7 +37,7 @@ def outer_optimizer_step(
 
     if name in {"sgd", "momentum", "nesterov"}:
         if config.weight_decay:
-            grad = grad.add(theta, alpha=config.weight_decay)
+            grad.add_(theta, alpha=config.weight_decay)
         momentum_buffer = state.get("momentum")
         if momentum_buffer is None:
             momentum_buffer = torch.zeros_like(theta)
@@ -45,10 +47,10 @@ def outer_optimizer_step(
         else:
             momentum_buffer = momentum_buffer.mul(config.momentum).add(grad)
             if name == "nesterov":
-                update = grad.add(momentum_buffer, alpha=config.momentum)
+                update = grad.add_(momentum_buffer, alpha=config.momentum)
             else:
                 update = momentum_buffer
-        theta = theta.add(update, alpha=-config.lr)
+        theta.add_(update, alpha=-config.lr)
         new_state = {"step": step_tensor, "momentum": momentum_buffer}
         return theta, new_state
 
@@ -61,14 +63,14 @@ def outer_optimizer_step(
         if exp_avg_sq is None:
             exp_avg_sq = torch.zeros_like(theta)
         if config.weight_decay:
-            theta = theta.mul(1.0 - config.lr * config.weight_decay)
+            theta.mul_(1.0 - config.lr * config.weight_decay)
         exp_avg = exp_avg.mul(beta1).add(grad, alpha=1.0 - beta1)
         exp_avg_sq = exp_avg_sq.mul(beta2).addcmul(grad, grad, value=1.0 - beta2)
         bias_correction1 = 1.0 - beta1**step
         bias_correction2 = 1.0 - beta2**step
         m_hat = exp_avg / bias_correction1
         v_hat = exp_avg_sq / bias_correction2
-        theta = theta.addcdiv(m_hat, v_hat.sqrt().add(config.eps), value=-config.lr)
+        theta.addcdiv_(m_hat, v_hat.sqrt().add(config.eps), value=-config.lr)
         new_state = {
             "step": step_tensor,
             "exp_avg": exp_avg,

@@ -148,6 +148,8 @@ class MergeService:
                 theta_sha256=weight_theta_sha,
                 dtype=dtype_from_name(config.syncer.publish_dtype),
             )
+            weight_sha256 = hashlib.sha256(weight_payload).hexdigest()
+            optim_sha256 = hashlib.sha256(optim_payload).hexdigest()
             self.leader.prepare_publication(
                 command_id=f"prepare-{publication_id}",
                 publication_id=publication_id,
@@ -155,10 +157,10 @@ class MergeService:
                 selection_batch_id=batch.batch_id,
                 weight_relative_path=paths.relative(weight_path),
                 weight_size=len(weight_payload),
-                weight_sha256=hashlib.sha256(weight_payload).hexdigest(),
+                weight_sha256=weight_sha256,
                 optim_relative_path=paths.relative(optim_path),
                 optim_size=len(optim_payload),
-                optim_sha256=hashlib.sha256(optim_payload).hexdigest(),
+                optim_sha256=optim_sha256,
                 theta_sha256=weight_theta_sha,
             )
         except Exception:
@@ -169,8 +171,8 @@ class MergeService:
                 invalid_update_ids=invalid_update_ids,
             )
             raise
-        publish_immutable_bytes(weight_path, weight_payload)
-        publish_immutable_bytes(optim_path, optim_payload)
+        publish_immutable_bytes(weight_path, weight_payload, known_sha256=weight_sha256)
+        publish_immutable_bytes(optim_path, optim_payload, known_sha256=optim_sha256)
         terminal_arguments: dict[str, int] = {}
         if purpose == "terminal":
             controller = self.authority.read.controller_status()

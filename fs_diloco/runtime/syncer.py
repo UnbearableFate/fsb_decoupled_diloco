@@ -450,6 +450,8 @@ def _initialize_genesis(
         theta_sha256=weight_theta_sha,
         dtype=publish_dtype,
     )
+    weight_sha256 = hashlib.sha256(weight_payload).hexdigest()
+    optim_sha256 = hashlib.sha256(optim_payload).hexdigest()
     leader.prepare_publication(
         command_id=f"initialize-genesis-{publication_id}-prepare",
         publication_id=publication_id,
@@ -457,14 +459,14 @@ def _initialize_genesis(
         selection_batch_id=None,
         weight_relative_path=loaded.paths.relative(weight_path),
         weight_size=len(weight_payload),
-        weight_sha256=hashlib.sha256(weight_payload).hexdigest(),
+        weight_sha256=weight_sha256,
         optim_relative_path=loaded.paths.relative(optim_path),
         optim_size=len(optim_payload),
-        optim_sha256=hashlib.sha256(optim_payload).hexdigest(),
+        optim_sha256=optim_sha256,
         theta_sha256=weight_theta_sha,
     )
-    publish_immutable_bytes(weight_path, weight_payload)
-    publish_immutable_bytes(optim_path, optim_payload)
+    publish_immutable_bytes(weight_path, weight_payload, known_sha256=weight_sha256)
+    publish_immutable_bytes(optim_path, optim_payload, known_sha256=optim_sha256)
     committed = leader.commit_merge(
         command_id=f"initialize-genesis-{publication_id}-commit",
         publication_id=publication_id,

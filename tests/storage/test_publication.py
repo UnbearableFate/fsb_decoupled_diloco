@@ -128,6 +128,31 @@ def test_new_immutable_bytes_are_hashed_without_rereading_the_temporary(
     assert publication.sha256 == hashlib.sha256(b"current").hexdigest()
 
 
+def test_immutable_publish_reuses_authority_bound_digest(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Prepared publication bytes must not be hashed a second time before linking."""
+
+    payload = b"authority-bound-payload"
+    digest = hashlib.sha256(payload).hexdigest()
+
+    def unexpected_hash(*_args: object, **_kwargs: object) -> object:
+        """Fail if first publication ignores the digest already bound by authority."""
+
+        raise AssertionError("payload was hashed twice")
+
+    monkeypatch.setattr(atomic_io_module.hashlib, "sha256", unexpected_hash)
+    publication = publish_immutable_bytes(
+        tmp_path / "known.bin",
+        payload,
+        known_sha256=digest,
+    )
+
+    assert publication.sha256 == digest
+    assert publication.created is True
+
+
 def test_concurrent_immutable_publishers_never_overwrite_the_winner(tmp_path: Path) -> None:
     """Concurrent publishers preserve exactly one complete create-once winner."""
 
