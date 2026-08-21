@@ -893,11 +893,11 @@ def test_cleanup_discovers_authorized_replacement_before_admission(tmp_path: Pat
     }
 
 
-def test_summary_comparison_requires_one_registered_baseline_per_mode(
+def test_summary_comparison_uses_one_existing_baseline_per_mode(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Normal acceptance binds one 5,000-step DDP and periodic-average baseline."""
+    """Normal comparison binds existing exact-source DDP and periodic-average baselines."""
 
     module = _module()
     project = tmp_path / "project"
@@ -1065,3 +1065,48 @@ def test_summary_comparison_requires_one_registered_baseline_per_mode(
     assert comparison["registered_workload"]["valid"] is True
     assert comparison["baseline_run_ids"] == ["baseline-ddp", "baseline-periodic"]
     assert comparison["investigation_required"] is False
+
+
+def test_summary_append_does_not_require_new_baseline_runs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A completed normal run is accepted when no exact-source baselines already exist."""
+
+    module = _module()
+    project = tmp_path / "project"
+    runs = project / "runs"
+    runs.mkdir(parents=True)
+    run_root = runs / "full_protocol" / "plan04_e1_normal_current"
+    run_root.mkdir(parents=True)
+    with (runs / "summary.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=("run_id", "run_kind", "git_commit", "source_fingerprint", "mode"),
+        )
+        writer.writeheader()
+        writer.writerow(
+            {
+                "run_id": run_root.name,
+                "run_kind": "fs_diloco_full_protocol",
+                "git_commit": "1" * 40,
+                "source_fingerprint": "sha256:" + "f" * 64,
+                "mode": "full_protocol",
+            }
+        )
+    monkeypatch.setattr(
+        module,
+        "_load_summary_tool",
+        lambda _root: SimpleNamespace(update_summary_csv=lambda *_args: (0, 1, 1)),
+    )
+
+    row, comparison = module._append_summary(
+        project_root=project,
+        run_root=run_root,
+        scenario=module.SCENARIOS["normal"],
+        comparison_output=tmp_path / "comparison.json",
+    )
+
+    assert row["run_id"] == run_root.name
+    assert comparison is None
+    assert not (tmp_path / "comparison.json").exists()

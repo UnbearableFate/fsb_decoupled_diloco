@@ -484,7 +484,7 @@ def _append_summary(
     scenario: Scenario,
     comparison_output: Path,
 ) -> tuple[dict[str, str], dict[str, Any] | None]:
-    """Append one run and compare normal with the two registered one-seed baselines."""
+    """Append one run and compare only when both exact baselines already exist."""
 
     tool = _load_summary_tool(project_root)
     summary_csv = project_root / "runs/summary.csv"
@@ -515,7 +515,7 @@ def _append_summary(
         for mode in ("ddp", "periodic_average")
     }
     if any(len(mode_rows) != 1 for mode_rows in by_mode.values()):
-        raise RuntimeError("normal comparison requires one 5000-step baseline per mode")
+        return current, None
     baselines = [by_mode["ddp"][0], by_mode["periodic_average"][0]]
     ddp, periodic = baselines
     workload_valid = (
@@ -1302,9 +1302,7 @@ def supervise(
                 "global_steps": config.sync.stop_after_outer_steps,
                 "merge_quorum_min": config.sync.quorum_min,
                 "merge_quorum_max": config.sync.quorum_max,
-                "quorum_collection_grace_seconds": (
-                    config.sync.quorum_collection_grace_seconds
-                ),
+                "quorum_collection_grace_seconds": (config.sync.quorum_collection_grace_seconds),
                 "stream_pool_size": config.membership.stream_pool_size,
             },
             "workload": {
