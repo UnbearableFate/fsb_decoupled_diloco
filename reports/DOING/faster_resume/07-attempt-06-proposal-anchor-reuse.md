@@ -23,4 +23,16 @@
 ## 完整实验
 
 - 计数：`6/10`。
-- 状态：待提交。
+- source commit：`a8e1b6c6f3ac8981b603a4973f5fa44e25549ae4`。
+- Supervisor job：`2561757.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260822_051227`。
+- evidence：`reports/DOING/plan04/artifacts/20260822_051227_e4_learner_failure_simultaneous.json`。
+- 状态：`PASS`。
+- 训练时间：`1027.8980762958527 s`。
+- 最终 mean loss：`3.073945663608611`。
+- Merge contributor 数：最小 `7`，平均 `7.88`，最大 `8`。
+- 197 个完整 proposal acknowledgement 样本：平均 `2.72 s`，中位数 `2.53 s`，最大值 `10.61 s`。
+- 故障 `qdel` 到 replacement launch request 为 `17.77 s`，到 replacement admission 为 `30.99 s`。
+- Rebase anchor 从 GPU float32 的 `497759232` bytes 降为 CPU bfloat16 的 `248879616` bytes。
+
+相比第 5 次实验，训练时间减少 `23.61 s`（`2.25%`），平均版本提交间隔从 `38.88 s` 降至 `38.22 s`。最终 loss 降低 `0.01307`，且比 `normal` 低 `0.04344`，未出现质量回退。相比 `normal` 参考，训练时间仍慢 `198.50 s`（`23.93%`）。

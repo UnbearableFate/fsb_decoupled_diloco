@@ -143,8 +143,10 @@ def load_global_weights_flat(
         metadata,
         param_index,
         expected_theta_sha256=expected_theta_sha256,
+        device=device,
+        dtype=dtype,
     )
-    return theta.to(device=device, dtype=dtype)
+    return theta
 
 
 @torch.no_grad()
@@ -166,11 +168,16 @@ def load_global_weights_into_model(
         expected_size=expected_size,
         expected_sha256=expected_sha256,
     )
+    reference_param = next(model.parameters(), None)
+    if reference_param is None:
+        raise ValueError("global weights cannot be loaded into a parameterless model")
     theta = _validated_global_theta(
         tensors,
         metadata,
         param_index,
         expected_theta_sha256=expected_theta_sha256,
+        device=reference_param.device,
+        dtype=reference_param.dtype,
     )
     load_flat_into_model(model, theta, param_index)
 
@@ -222,8 +229,10 @@ def _validated_global_theta(
     param_index: dict[str, Any],
     *,
     expected_theta_sha256: str,
+    device: str | torch.device,
+    dtype: torch.dtype,
 ) -> torch.Tensor:
-    """Reconstruct schema-valid theta from authority-verified weight bytes."""
+    """Copy schema-valid named weights directly into one target flat tensor."""
 
     expected_names = tuple(str(entry["name"]) for entry in param_index["params"])
     try:
@@ -232,7 +241,9 @@ def _validated_global_theta(
         raise ValueError("weight artifact lacks valid theta order metadata") from exc
     if stored_order != list(expected_names) or set(tensors) != set(expected_names):
         raise ValueError("weight artifact tensor names or order do not match the parameter index")
-    chunks: list[torch.Tensor] = []
+    if metadata.get("fs_diloco_theta_sha256") != expected_theta_sha256:
+        raise ValueError("weight metadata does not match committed theta identity")
+    ordered_tensors: list[torch.Tensor] = []
     published_dtype: torch.dtype | None = None
     for entry in param_index["params"]:
         tensor = tensors[str(entry["name"])]
@@ -243,12 +254,14 @@ def _validated_global_theta(
         if published_dtype is not None and tensor.dtype != published_dtype:
             raise ValueError("weight artifact contains mixed tensor dtypes")
         published_dtype = tensor.dtype
-        chunks.append(tensor.reshape(-1))
-    if not chunks:
+        ordered_tensors.append(tensor.reshape(-1))
+    if not ordered_tensors:
         raise ValueError("weight artifact cannot represent an empty parameter index")
-    theta = torch.cat(chunks).contiguous()
-    if metadata.get("fs_diloco_theta_sha256") != expected_theta_sha256:
-        raise ValueError("weight metadata does not match committed theta identity")
+    theta = torch.empty(int(param_index["total_numel"]), dtype=dtype, device=device)
+    for entry, tensor in zip(param_index["params"], ordered_tensors, strict=True):
+        offset = int(entry["offset"])
+        numel = int(entry["numel"])
+        theta[offset : offset + numel].copy_(tensor, non_blocking=False)
     return theta
 
 

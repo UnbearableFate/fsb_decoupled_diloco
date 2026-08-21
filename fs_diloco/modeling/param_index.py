@@ -58,24 +58,22 @@ def flatten_trainable_params(
     model: torch.nn.Module,
     param_index: dict[str, Any],
     *,
-    dtype: torch.dtype | None = torch.float32,
+    dtype: torch.dtype = torch.float32,
     device: torch.device | str = "cpu",
 ) -> torch.Tensor:
+    """Copy indexed parameters directly into one contiguous destination tensor."""
+
     named_params = _named_param_map(model)
-    chunks = []
+    flat = torch.empty(int(param_index["total_numel"]), dtype=dtype, device=device)
     for entry in param_index["params"]:
         param = named_params[entry["name"]]
-        tensor = param.detach().reshape(-1)
-        chunks.append(
-            tensor.to(
-                device=device,
-                dtype=dtype if dtype is not None else tensor.dtype,
-                non_blocking=False,
-            )
+        offset = int(entry["offset"])
+        numel = int(entry["numel"])
+        flat[offset : offset + numel].copy_(
+            param.detach().reshape(-1),
+            non_blocking=False,
         )
-    if not chunks:
-        return torch.empty(0, dtype=dtype or torch.float32, device=device)
-    return torch.cat(chunks, dim=0).contiguous()
+    return flat
 
 
 def trainable_params_l2_norm(
