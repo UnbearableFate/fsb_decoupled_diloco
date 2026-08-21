@@ -423,7 +423,7 @@ def test_aggregate_checker_accepts_adjudicated_terminal_overshoot(tmp_path: Path
     assert artifact["status"] == "PASS"
     assert artifact["errors"] == []
     assert artifact["source_identity"]["dirty"] is False
-    assert artifact["config_schema_identity"]["version"] == 3
+    assert artifact["config_schema_identity"]["version"] == 4
     assert set(artifact["protocol_schema_identity"]) == {"version", "ddl_sha256"}
     assert artifact["environment"]["pbs_job_id"] == "fixture.opbs"
     assert artifact["environment"]["packages"]["torch"] != "not-installed"
