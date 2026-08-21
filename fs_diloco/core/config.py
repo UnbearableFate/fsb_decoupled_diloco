@@ -131,6 +131,7 @@ class SyncSection(ConfigSection):
 
     quorum_min: int = 4
     quorum_max: int = 8
+    quorum_collection_grace_seconds: float = 2.0  # Bounded wait after reaching quorum_min.
     staleness_lambda: float = 0.25
     scan_interval_seconds: float = 2.0
     stop_after_outer_steps: int | None = 20
@@ -462,6 +463,8 @@ def _normalize_and_validate(config: Config) -> Config:
         raise ValueError(f"unsupported io.tensor_dtype: {config.io.tensor_dtype}")
     if config.sync.scan_interval_seconds <= 0.0:
         raise ValueError("sync.scan_interval_seconds must be > 0")
+    if config.sync.quorum_collection_grace_seconds <= 0.0:
+        raise ValueError("sync.quorum_collection_grace_seconds must be > 0")
     if config.sync.staleness_lambda < 0.0:
         raise ValueError("sync.staleness_lambda must be >= 0")
     if config.syncer.device not in {"auto", "cpu", "cuda"}:

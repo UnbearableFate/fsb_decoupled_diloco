@@ -151,9 +151,13 @@ def _write_full_protocol_run(
     crash_before_first_receipt: bool = False,
     ack_before_first_cycle_stream: int | None = None,
     terminal_contributors: int = 8,
+    merge_counts: tuple[int, ...] | None = None,
 ) -> Path:
     """Create a finalized Full Protocol authority with optional terminal edge cases."""
 
+    counts = merge_counts or (4,) * 10
+    if len(counts) != 10:
+        raise ValueError("fixture merge counts must cover ten global versions")
     run = runs_root / "full_protocol" / run_id
     control = run / "control"
     control.mkdir(parents=True)
@@ -175,8 +179,8 @@ def _write_full_protocol_run(
     config = {
         **_shared_config(),
         "sync": {
-            "quorum_min": 4,
-            "quorum_max": 4,
+            "quorum_min": min(counts),
+            "quorum_max": max(counts),
             "stop_after_outer_steps": 10,
         },
         "membership": {"stream_pool_size": 8, "bootstrap_instances": 8},
@@ -281,8 +285,8 @@ def _write_full_protocol_run(
             encoding="utf-8",
         )
     local_steps = [0] * terminal_contributors
-    for version in range(1, 11):
-        for offset in range(4):
+    for version, merge_count in enumerate(counts, start=1):
+        for offset in range(merge_count):
             stream = (version * 4 + offset) % terminal_contributors
             if stream == hard_crash_stream and (
                 crash_before_first_receipt or local_steps[stream] >= 600
@@ -344,10 +348,10 @@ def test_parse_baseline_extracts_unified_loss_workload_and_timing(tmp_path: Path
     assert row["synchronization_time_fraction"] == pytest.approx(0.1)
 
 
-def test_parse_full_protocol_uses_terminal_fences_and_exact_merge_counts(
+def test_parse_full_protocol_uses_terminal_fences_and_bounded_merge_counts(
     tmp_path: Path,
 ) -> None:
-    """Full Protocol rows use final fence telemetry and ten exact four-update merges."""
+    """Full Protocol rows use final fence telemetry and bounded per-version merges."""
 
     module = _module()
     run = _write_full_protocol_run(tmp_path / "runs", "full-protocol-run")
@@ -357,11 +361,30 @@ def test_parse_full_protocol_uses_terminal_fences_and_exact_merge_counts(
     assert row["run_kind"] == "fs_diloco_full_protocol"
     assert row["terminal_contributors"] == 8
     assert row["global_steps"] == 10
-    assert row["merge_contributors"] == 4
+    assert row["merge_contributors_min"] == 4
+    assert row["merge_contributors_max"] == 4
+    assert row["merge_contributors_mean"] == pytest.approx(4.0)
     assert row["optimizer_steps_min"] == 2000
     assert row["optimizer_steps_max"] == 2000
     assert row["final_report_count"] == 8
     assert row["final_mean_loss"] == pytest.approx(2.35)
+
+
+def test_parse_full_protocol_reports_variable_merge_counts(tmp_path: Path) -> None:
+    """Variable quorum runs retain observed minimum, maximum, and mean merge widths."""
+
+    module = _module()
+    run = _write_full_protocol_run(
+        tmp_path / "runs",
+        "variable-quorum-run",
+        merge_counts=(4, 8, 4, 8, 4, 8, 4, 8, 4, 8),
+    )
+
+    row = module.parse_completed_run(run)
+
+    assert row["merge_contributors_min"] == 4
+    assert row["merge_contributors_max"] == 8
+    assert row["merge_contributors_mean"] == pytest.approx(6.0)
 
 
 def test_parse_full_protocol_accepts_an_admitted_quorum_below_the_stream_pool(

@@ -1,4 +1,4 @@
-config_schema_version: 3
+config_schema_version: 4
 run:
   name: full_protocol_functional
 model:
@@ -13,6 +13,7 @@ data:
 sync:
   quorum_min: 3
   quorum_max: 4
+  quorum_collection_grace_seconds: 2.0
   staleness_lambda: 0.0
   scan_interval_seconds: 0.2
   stop_after_outer_steps: 4

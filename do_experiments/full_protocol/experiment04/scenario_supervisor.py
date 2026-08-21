@@ -33,7 +33,7 @@ from fs_diloco.tools.launch_independent_run import launch
 
 
 ACTOR_QUEUE = "debug-g"
-ACTOR_WALLTIME = "00:30:00"
+ACTOR_WALLTIME = "00:20:00"
 FAULT_DELAY_SECONDS = 60.0
 BATCH_DELAY_SECONDS = 30.0
 SYNCER_RESTART_DELAY_SECONDS = 30.0
@@ -55,17 +55,18 @@ class Scenario:
     learner_fault: bool  # Whether one admitted bootstrap learner is deleted.
     syncer_fault: str  # One of none, restart, or dual.
     expected_inner_steps: int  # Optimizer steps represented by one proposal.
-    expected_merge_width: int  # Exact proposals committed per global version.
+    expected_quorum_min: int  # Minimum proposals committed per global version.
+    expected_quorum_max: int  # Maximum proposals committed per global version.
 
 
 SCENARIOS: dict[str, Scenario] = {
-    "normal": Scenario(1, (8,), False, "none", INNER_STEPS, 4),
-    "stagger_4_4": Scenario(2, (4, 4), False, "none", INNER_STEPS, 4),
-    "stagger_3_3_2": Scenario(3, (3, 3, 2), False, "none", INNER_STEPS, 4),
-    "learner_failure_simultaneous": Scenario(4, (8,), True, "none", INNER_STEPS, 4),
-    "learner_failure_staggered": Scenario(5, (4, 4), True, "none", INNER_STEPS, 4),
-    "syncer_failure": Scenario(6, (8,), False, "restart", INNER_STEPS, 4),
-    "dual_syncer": Scenario(7, (8,), False, "dual", INNER_STEPS, 4),
+    "normal": Scenario(1, (8,), False, "none", INNER_STEPS, 4, 8),
+    "stagger_4_4": Scenario(2, (4, 4), False, "none", INNER_STEPS, 4, 8),
+    "stagger_3_3_2": Scenario(3, (3, 3, 2), False, "none", INNER_STEPS, 4, 8),
+    "learner_failure_simultaneous": Scenario(4, (8,), True, "none", INNER_STEPS, 4, 4),
+    "learner_failure_staggered": Scenario(5, (4, 4), True, "none", INNER_STEPS, 4, 4),
+    "syncer_failure": Scenario(6, (8,), False, "restart", INNER_STEPS, 4, 4),
+    "dual_syncer": Scenario(7, (8,), False, "dual", INNER_STEPS, 4, 4),
 }
 
 
@@ -525,7 +526,8 @@ def _append_summary(
         and periodic.get("synchronization_interval") == str(INNER_STEPS)
         and periodic.get("synchronization_count") == str(GLOBAL_STEPS)
         and current.get("expected_contributors") == "8"
-        and current.get("merge_contributors") == "4"
+        and int(current.get("merge_contributors_min", "0")) >= scenario.expected_quorum_min
+        and int(current.get("merge_contributors_max", "0")) <= scenario.expected_quorum_max
         and current.get("synchronization_interval") == str(INNER_STEPS)
         and current.get("synchronization_count") == str(GLOBAL_STEPS)
     )
@@ -673,17 +675,17 @@ def _authority_evidence(
         if update["status"] == "applied":
             version = int(update["applied_version"])
             applied_counts[version] = applied_counts.get(version, 0) + 1
-    expected_counts = {
-        version: scenario.expected_merge_width for version in range(1, GLOBAL_STEPS + 1)
-    }
-    if applied_counts != expected_counts:
-        raise RuntimeError("applied updates do not form 25 exact merge thresholds")
+    if set(applied_counts) != set(range(1, GLOBAL_STEPS + 1)) or any(
+        not scenario.expected_quorum_min <= count <= scenario.expected_quorum_max
+        for count in applied_counts.values()
+    ):
+        raise RuntimeError("applied updates do not form 25 valid merge quorums")
     if config.training.inner_steps != scenario.expected_inner_steps:
         raise RuntimeError("resolved config has the wrong local-step workload")
     if (
         config.sync.stop_after_outer_steps != GLOBAL_STEPS
-        or config.sync.quorum_min != scenario.expected_merge_width
-        or config.sync.quorum_max != scenario.expected_merge_width
+        or config.sync.quorum_min != scenario.expected_quorum_min
+        or config.sync.quorum_max != scenario.expected_quorum_max
         or config.membership.stream_pool_size != 8
         or config.membership.bootstrap_instances != 8
     ):
@@ -875,6 +877,7 @@ def _authority_evidence(
         "controller": controller,
         "terminal": terminal,
         "merge_counts": applied_counts,
+        "applied_proposal_count": sum(applied_counts.values()),
         "versions": versions,
         "syncer_epochs": epochs,
         "latest_weight_relative_path": expected_latest_weight,
@@ -1297,7 +1300,11 @@ def supervise(
                 "path": str(config_path),
                 "inner_steps": config.training.inner_steps,
                 "global_steps": config.sync.stop_after_outer_steps,
-                "merge_threshold": config.sync.quorum_min,
+                "merge_quorum_min": config.sync.quorum_min,
+                "merge_quorum_max": config.sync.quorum_max,
+                "quorum_collection_grace_seconds": (
+                    config.sync.quorum_collection_grace_seconds
+                ),
                 "stream_pool_size": config.membership.stream_pool_size,
             },
             "workload": {
@@ -1305,9 +1312,8 @@ def supervise(
                 "initial_syncer_jobs": 1,
                 "successor_syncer_jobs": 0 if successor_syncer is None else 1,
                 "replacement_learner_jobs": 0 if replacement is None else 1,
-                "applied_local_steps": (
-                    scenario.expected_inner_steps * scenario.expected_merge_width * GLOBAL_STEPS
-                ),
+                "applied_local_steps": scenario.expected_inner_steps
+                * int(authority.get("applied_proposal_count", 0)),
             },
             "timeline": {**timeline_evidence, "events": timeline["events"]},
             "authority": authority,
@@ -1383,7 +1389,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-root", type=Path, required=True)
     parser.add_argument("--log-root", type=Path, required=True)
     parser.add_argument("--evidence-output", type=Path, required=True)
-    parser.add_argument("--timeout-seconds", type=float, default=1800.0)
+    parser.add_argument("--timeout-seconds", type=float, default=1080.0)
     return parser
 
 

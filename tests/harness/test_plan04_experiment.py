@@ -323,7 +323,8 @@ def test_registry_and_configs_are_the_exact_current_plan04_matrix() -> None:
         assert config.data.block_size == 1024
         assert config.training.inner_steps == 200
         assert config.sync.stop_after_outer_steps == 25
-        assert config.sync.quorum_min == config.sync.quorum_max == 4
+        assert config.sync.quorum_min == 4
+        assert config.sync.quorum_collection_grace_seconds == 2.0
         assert config.membership.stream_pool_size == config.membership.bootstrap_instances == 8
         assert config.training.micro_batch_size == 2
         assert config.training.gradient_accumulation_steps == 8
@@ -336,13 +337,15 @@ def test_registry_and_configs_are_the_exact_current_plan04_matrix() -> None:
         assert config.inner_optimizer.weight_decay == baseline.optimizer.weight_decay
         assert config.inner_optimizer.warmup_steps == baseline.optimizer.warmup_steps
         assert config.inner_optimizer.min_lr_ratio == baseline.optimizer.min_lr_ratio
+    assert experiment.sync.quorum_max == 8
+    assert fault.sync.quorum_max == 4
     assert baseline.training.max_steps == 5000
     assert baseline.distributed.world_size == 8
     assert baseline.distributed.periodic_average_interval == 200
     assert experiment.scaling.enabled is False
     assert fault.scaling.enabled is True
     assert fault.scaling.learner_queue == "debug-g"
-    assert fault.scaling.learner_walltime == "00:30:00"
+    assert fault.scaling.learner_walltime == "00:20:00"
 
 
 def test_terminal_acceptance_uses_only_syncer_version_and_loss(tmp_path: Path) -> None:
@@ -413,7 +416,7 @@ def test_terminal_acceptance_uses_the_successor_syncer_after_takeover(tmp_path: 
 
 
 def test_one_line_submitter_freezes_current_baseline_and_full_protocol_jobs() -> None:
-    """One command must route the two baselines and 30-minute Full Protocol jobs."""
+    """One command routes baselines and evidence-sized Full Protocol jobs."""
 
     submitter = (PACKAGE / "submit.sh").read_text(encoding="utf-8")
     wrapper = (PACKAGE / "run_experiment.pbs").read_text(encoding="utf-8")
@@ -425,15 +428,15 @@ def test_one_line_submitter_freezes_current_baseline_and_full_protocol_jobs() ->
     ).read_text(encoding="utf-8")
 
     assert "QUEUE=debug-g" in submitter
-    assert "WALLTIME=00:30:00" in submitter
-    assert "TIMEOUT_SECONDS=1800" in submitter
+    assert "WALLTIME=00:20:00" in submitter
+    assert "TIMEOUT_SECONDS=1080" in submitter
     assert "submit_5000steps.sh" in submitter
     assert 'CONFIG="$SCRIPT_DIR/experiment.yaml"' in submitter
     assert 'bash -n "$PROJECT_ROOT"/scripts/miyabi/agent/*.pbs' in submitter
     assert "#PBS -q debug-g" in wrapper
     assert "#PBS -W group_list=xg24i002" in wrapper
-    assert "#PBS -l walltime=00:30:00" in wrapper
-    assert 'TIMEOUT_SECONDS="${TIMEOUT_SECONDS:-1800}"' in wrapper
+    assert "#PBS -l walltime=00:20:00" in wrapper
+    assert 'TIMEOUT_SECONDS="${TIMEOUT_SECONDS:-1080}"' in wrapper
     assert "scenario_supervisor.py" in wrapper
     assert "#PBS -q debug-g" in baseline_wrapper
     assert "#PBS -W group_list=xg24i002" in baseline_wrapper
@@ -935,7 +938,9 @@ def test_summary_comparison_requires_one_registered_baseline_per_mode(
         "optimizer_steps_min",
         "optimizer_steps_max",
         "global_steps",
-        "merge_contributors",
+        "merge_contributors_min",
+        "merge_contributors_max",
+        "merge_contributors_mean",
         "synchronization_interval",
         "synchronization_count",
         "final_mean_loss",
@@ -973,7 +978,9 @@ def test_summary_comparison_requires_one_registered_baseline_per_mode(
             "run_kind": "torch_ddp_baseline",
             "mode": "ddp",
             "global_steps": "",
-            "merge_contributors": "8",
+            "merge_contributors_min": "8",
+            "merge_contributors_max": "8",
+            "merge_contributors_mean": "8",
             "synchronization_interval": "1",
             "synchronization_count": "5000",
             "final_mean_loss": "3.0",
@@ -985,7 +992,9 @@ def test_summary_comparison_requires_one_registered_baseline_per_mode(
             "run_kind": "torch_ddp_baseline",
             "mode": "periodic_average",
             "global_steps": "",
-            "merge_contributors": "8",
+            "merge_contributors_min": "8",
+            "merge_contributors_max": "8",
+            "merge_contributors_mean": "8",
             "synchronization_interval": "200",
             "synchronization_count": "25",
             "final_mean_loss": "3.1",
@@ -997,7 +1006,9 @@ def test_summary_comparison_requires_one_registered_baseline_per_mode(
             "run_kind": "fs_diloco_full_protocol",
             "mode": "full_protocol",
             "global_steps": "25",
-            "merge_contributors": "4",
+            "merge_contributors_min": "4",
+            "merge_contributors_max": "8",
+            "merge_contributors_mean": "6",
             "synchronization_interval": "200",
             "synchronization_count": "25",
             "final_mean_loss": "3.2",

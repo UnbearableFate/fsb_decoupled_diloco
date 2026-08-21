@@ -59,7 +59,9 @@ CSV_FIELDS = (
     "weight_decay",
     "warmup_steps",
     "min_lr_ratio",
-    "merge_contributors",
+    "merge_contributors_min",
+    "merge_contributors_max",
+    "merge_contributors_mean",
     "synchronization_interval",
     "synchronization_count",
     "final_report_count",
@@ -328,7 +330,9 @@ def _parse_baseline_run(run_dir: Path) -> dict[str, Any]:
         "weight_decay": _number(optimizer, "weight_decay", path=config_path),
         "warmup_steps": _integer(optimizer, "warmup_steps", path=config_path),
         "min_lr_ratio": _number(optimizer, "min_lr_ratio", path=config_path),
-        "merge_contributors": world_size,
+        "merge_contributors_min": world_size,
+        "merge_contributors_max": world_size,
+        "merge_contributors_mean": world_size,
         "synchronization_interval": 1 if mode == "ddp" else interval,
         "synchronization_count": synchronization_count,
         "final_report_count": FINAL_BASELINE_REPORT_COUNT * world_size,
@@ -474,9 +478,8 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
     membership = _mapping(config, "membership", path=config_path)
     training = _mapping(config, "training", path=config_path)
     optimizer = _mapping(config, "inner_optimizer", path=config_path)
-    merge_contributors = _integer(sync, "quorum_min", path=config_path)
-    if _integer(sync, "quorum_max", path=config_path) != merge_contributors:
-        raise RunParseError(f"{run_dir}: Full Protocol comparison requires one merge threshold")
+    quorum_min = _integer(sync, "quorum_min", path=config_path)
+    quorum_max = _integer(sync, "quorum_max", path=config_path)
     final_version = _integer(summary, "final_version", path=summary_path)
     configured_version = _integer(sync, "stop_after_outer_steps", path=config_path)
     if final_version != configured_version:
@@ -491,9 +494,9 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
     try:
         fences = _terminal_fences(connection, path=authority_path)
         expected = _integer(membership, "stream_pool_size", path=config_path)
-        if not merge_contributors <= len(fences) <= expected:
+        if not quorum_min <= len(fences) <= expected:
             raise RunParseError(
-                f"{run_dir}: terminal contributors must be within the merge threshold "
+                f"{run_dir}: terminal contributors must be within the minimum quorum "
                 f"and configured stream pool, found {len(fences)}"
             )
         logical_updates = read_logical_authority_rows(
@@ -543,10 +546,12 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
         raise RunParseError(f"cannot summarize Full Protocol authority: {authority_path}") from exc
     finally:
         connection.close()
-    expected_counts = [(version, merge_contributors) for version in range(1, final_version + 1)]
-    actual_counts = sorted(counts_by_version.items())
-    if actual_counts != expected_counts:
-        raise RunParseError(f"{run_dir}: applied updates do not match every exact merge threshold")
+    expected_versions = set(range(1, final_version + 1))
+    if set(counts_by_version) != expected_versions or any(
+        not quorum_min <= count <= quorum_max for count in counts_by_version.values()
+    ):
+        raise RunParseError(f"{run_dir}: applied updates do not satisfy every merge quorum")
+    merge_counts = list(counts_by_version.values())
 
     loss_reports = [
         (
@@ -601,7 +606,9 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
         "weight_decay": _number(optimizer, "weight_decay", path=config_path),
         "warmup_steps": _integer(optimizer, "warmup_steps", path=config_path),
         "min_lr_ratio": _number(optimizer, "min_lr_ratio", path=config_path),
-        "merge_contributors": merge_contributors,
+        "merge_contributors_min": min(merge_counts),
+        "merge_contributors_max": max(merge_counts),
+        "merge_contributors_mean": math.fsum(merge_counts) / len(merge_counts),
         "synchronization_interval": inner_steps,
         "synchronization_count": final_version,
         "final_report_count": len(available_losses),

@@ -226,8 +226,8 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>sync</code></td>
-                <td><code>quorum_min=4</code>、<code>quorum_max=8</code>、<code>staleness_lambda=0.25</code>、停止目标。</td>
-                <td><code>1 ≤ min ≤ max ≤ membership.stream_pool_size</code>；至少存在一个可达停止条件。</td>
+                <td><code>quorum_min=4</code>、<code>quorum_max=8</code>、<code>quorum_collection_grace_seconds=2.0</code>、<code>staleness_lambda=0.25</code>、停止目标。</td>
+                <td><code>1 ≤ min ≤ max ≤ membership.stream_pool_size</code>；达到 min 后在有剩余容量时短暂收集更多 proposal；至少存在一个可达停止条件。</td>
               </tr>
               <tr>
                 <td><code>syncer</code></td>

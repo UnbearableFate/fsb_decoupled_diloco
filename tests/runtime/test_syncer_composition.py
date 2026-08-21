@@ -19,6 +19,7 @@ from fs_diloco.runtime.syncer import (
     _admit_requests,
     _finish_terminal_maintenance,
     _ingest_proposals,
+    _wait_for_merge_candidates,
 )
 from fs_diloco.storage.admission import (
     publish_admission_request_with_sha256,
@@ -48,6 +49,129 @@ class _Telemetry:
         """Append one structured syncer event."""
 
         self.events.append((name, fields))
+
+
+class _PendingAuthority:
+    """Expose a mutable pending-contributor set through the syncer read interface."""
+
+    def __init__(self, pending: set[str]) -> None:
+        """Bind the mutable pending set used by deterministic collection tests."""
+
+        self.pending = pending  # Pending contributor identities visible to the helper.
+        self.read = self  # Match the production authority read-model boundary.
+
+    def pending_update_contributor_keys(self) -> tuple[str, ...]:
+        """Return the currently visible pending contributor identities."""
+
+        return tuple(sorted(self.pending))
+
+
+def test_merge_collection_waits_after_quorum_and_stops_at_quorum_max() -> None:
+    """A partial valid quorum gets one bounded opportunity to collect every contributor."""
+
+    authority = _PendingAuthority({"0", "1", "2", "3"})
+    telemetry = _Telemetry()
+    clock = [10.0]
+    sleeps: list[float] = []
+    renewals: list[bool] = []
+
+    def sleep(seconds: float) -> None:
+        """Advance deterministic time by one configured polling interval."""
+
+        sleeps.append(seconds)
+        clock[0] += seconds
+
+    def ingest() -> None:
+        """Expose two additional contributors after each filesystem rescan."""
+
+        next_key = len(authority.pending)
+        authority.pending.update({str(next_key), str(next_key + 1)})
+
+    final_count = _wait_for_merge_candidates(
+        authority,
+        SimpleNamespace(raise_if_failed=lambda: renewals.append(True)),
+        telemetry,
+        quorum_min=4,
+        quorum_max=8,
+        grace_seconds=2.0,
+        poll_seconds=0.5,
+        ingest=ingest,
+        monotonic=lambda: clock[0],
+        sleep=sleep,
+    )
+
+    assert final_count == 8
+    assert sleeps == [0.5, 0.5]
+    assert renewals == [True, True]
+    assert [name for name, _fields in telemetry.events] == [
+        "merge_collection_started",
+        "merge_collection_finished",
+    ]
+    assert telemetry.events[-1][1]["reason"] == "quorum_max_reached"
+
+
+def test_merge_collection_expires_without_busy_waiting() -> None:
+    """The grace deadline bounds waiting when no additional proposal becomes visible."""
+
+    authority = _PendingAuthority({"0", "1", "2", "3"})
+    telemetry = _Telemetry()
+    clock = [0.0]
+    sleeps: list[float] = []
+    ingests: list[bool] = []
+
+    def sleep(seconds: float) -> None:
+        """Advance deterministic time while preserving the exact final partial sleep."""
+
+        sleeps.append(seconds)
+        clock[0] += seconds
+
+    final_count = _wait_for_merge_candidates(
+        authority,
+        SimpleNamespace(raise_if_failed=lambda: None),
+        telemetry,
+        quorum_min=4,
+        quorum_max=8,
+        grace_seconds=1.1,
+        poll_seconds=0.5,
+        ingest=lambda: ingests.append(True),
+        monotonic=lambda: clock[0],
+        sleep=sleep,
+    )
+
+    assert final_count == 4
+    assert sleeps == pytest.approx([0.5, 0.5, 0.1])
+    assert len(ingests) == 3
+    assert telemetry.events[-1][1]["reason"] == "grace_expired"
+    assert telemetry.events[-1][1]["elapsed_seconds"] == pytest.approx(1.1)
+
+
+@pytest.mark.parametrize(
+    ("pending", "quorum_min", "quorum_max"),
+    [({"0", "1", "2"}, 4, 8), ({"0", "1", "2", "3"}, 4, 4)],
+)
+def test_merge_collection_skips_inapplicable_candidate_sets(
+    pending: set[str], quorum_min: int, quorum_max: int
+) -> None:
+    """Below-minimum and fixed-width quorums proceed without starting a grace window."""
+
+    telemetry = _Telemetry()
+    side_effects: list[str] = []
+
+    final_count = _wait_for_merge_candidates(
+        _PendingAuthority(pending),
+        SimpleNamespace(raise_if_failed=lambda: side_effects.append("renew")),
+        telemetry,
+        quorum_min=quorum_min,
+        quorum_max=quorum_max,
+        grace_seconds=2.0,
+        poll_seconds=0.5,
+        ingest=lambda: side_effects.append("ingest"),
+        sleep=lambda _seconds: side_effects.append("sleep"),
+    )
+
+    assert final_count == len(pending)
+    assert side_effects == []
+    assert telemetry.events == []
 
 
 def _loaded(paths: RunPaths, *, config_sha256: str) -> LoadedRunDescriptor:

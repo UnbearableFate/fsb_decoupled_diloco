@@ -2,7 +2,7 @@
 
 本目录用于在 Miyabi 上手动提交 plan04 的 Baseline 和 Full Protocol 场景。用户只需选择场景并运行统一提交脚本；Learner 分批启动、故障注入、Syncer 接管、终态等待和验收均由 Supervisor 自动完成。
 
-实验统一使用固定版本的 GPT-2 和 WikiText-2，训练规模为 `200 local steps × 25 global steps`，merge 阈值为 4。Supervisor 和 actor 默认提交到 `debug-g`，wall-time 为 `00:30:00`。
+实验统一使用固定版本的 GPT-2 和 WikiText-2，训练规模为 `200 local steps × 25 global steps`，merge quorum 范围为 4～8。Syncer 达到最小 quorum 后默认等待 2 秒，以收集更多已到达的 proposal。Supervisor 和 actor 默认提交到 `debug-g`，wall-time 为 `00:20:00`。
 
 ## 前置条件
 
@@ -147,4 +147,3 @@ runs/summary.csv
 4. 确认队列中没有上一次 run 遗留的 owned job，然后使用同一条场景提交命令。脚本会创建全新的 run、log 和 evidence 路径。
 
 Supervisor 在自身捕获到异常时会尝试终止已记录的 owned job。如果 Supervisor 被人工 `qdel`、超时或受到不可捕获的终止，该清理不一定执行。此时必须先从 `submission_receipt.json` 和 `scenario_state.json` 解析该 run 的精确 job ID，只处理该 run 拥有的 job，并通过 `qstat` 确认已无遗留。不要使用模糊匹配或批量终止其他 run。
-

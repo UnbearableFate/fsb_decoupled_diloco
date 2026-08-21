@@ -58,6 +58,60 @@ class AdmissionInvariantError(RuntimeError):
     """An internal admission invariant failed and must terminate this candidate."""
 
 
+def _wait_for_merge_candidates(
+    authority: LeaderAuthority,
+    renewer: Any,
+    telemetry: ActorTelemetryWriter,
+    *,
+    quorum_min: int,
+    quorum_max: int,
+    grace_seconds: float,
+    poll_seconds: float,
+    ingest: Callable[[], None],
+    monotonic: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Collect extra pending contributors for one bounded post-quorum grace window."""
+
+    initial_count = len(authority.read.pending_update_contributor_keys())
+    if initial_count < quorum_min or initial_count >= quorum_max:
+        return initial_count
+
+    started_at = monotonic()
+    deadline = started_at + grace_seconds
+    current_count = initial_count
+    telemetry.event(
+        "merge_collection_started",
+        initial_contributors=initial_count,
+        quorum_min=quorum_min,
+        quorum_max=quorum_max,
+        grace_seconds=grace_seconds,
+    )
+    reason = "grace_expired"
+    while current_count < quorum_max:
+        remaining = deadline - monotonic()
+        if remaining <= 0.0:
+            break
+        sleep(min(poll_seconds, remaining))
+        renewer.raise_if_failed()
+        ingest()
+        current_count = len(authority.read.pending_update_contributor_keys())
+        if current_count >= quorum_max:
+            reason = "quorum_max_reached"
+            break
+    telemetry.event(
+        "merge_collection_finished",
+        initial_contributors=initial_count,
+        final_contributors=current_count,
+        quorum_min=quorum_min,
+        quorum_max=quorum_max,
+        grace_seconds=grace_seconds,
+        elapsed_seconds=monotonic() - started_at,
+        reason=reason,
+    )
+    return current_count
+
+
 def _finish_terminal_maintenance(
     maintenance_service: Any,
     renewer: Any,
@@ -277,6 +331,23 @@ def run_fenced_syncer(
             config.terminal.admission_close_policy == "manual"
             and configured_global_work_target_reached(config, latest.version)
         )
+        if not manual_horizon_wait:
+            _wait_for_merge_candidates(
+                authority,
+                renewer,
+                telemetry,
+                quorum_min=config.sync.quorum_min,
+                quorum_max=config.sync.quorum_max,
+                grace_seconds=float(config.sync.quorum_collection_grace_seconds),
+                poll_seconds=poll_seconds,
+                ingest=lambda: _ingest_proposals(
+                    loaded,
+                    authority,
+                    leader,
+                    control,
+                    telemetry,
+                ),
+            )
         outcome = (
             MergeAttemptStatus.NO_BATCH
             if manual_horizon_wait

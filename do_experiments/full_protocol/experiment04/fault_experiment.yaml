@@ -1,4 +1,4 @@
-config_schema_version: 3
+config_schema_version: 4
 run:
   name: plan04_full_protocol_fault
 model:
@@ -15,6 +15,7 @@ data:
 sync:
   quorum_min: 4
   quorum_max: 4
+  quorum_collection_grace_seconds: 2.0
   staleness_lambda: 0.0
   scan_interval_seconds: 0.5
   stop_after_outer_steps: 25
@@ -48,7 +49,7 @@ scaling:
   scheduler_uncertainty_timeout_seconds: 30.0
   starvation_observation_seconds: 10.0
   learner_pbs_script: scripts/miyabi/agent/run_learner.pbs
-  learner_walltime: "00:30:00"
+  learner_walltime: "00:20:00"
   learner_queue: debug-g
 terminal:
   admission_close_policy: global_target

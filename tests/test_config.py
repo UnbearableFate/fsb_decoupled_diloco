@@ -49,6 +49,23 @@ def test_repository_configs_use_the_one_strict_schema(path: Path) -> None:
     assert config.membership.bootstrap_instances <= config.membership.stream_pool_size
 
 
+def test_merge_collection_grace_defaults_to_two_seconds() -> None:
+    """Every current config gets the bounded post-quorum collection window by default."""
+
+    assert Config().sync.quorum_collection_grace_seconds == 2.0
+
+
+@pytest.mark.parametrize("seconds", [0.0, -1.0])
+def test_merge_collection_grace_must_be_positive(seconds: float) -> None:
+    """A non-positive grace would silently remove the required collection mechanism."""
+
+    config = synthetic_config()
+    config.sync.quorum_collection_grace_seconds = seconds
+
+    with pytest.raises(ValueError, match="quorum_collection_grace_seconds must be > 0"):
+        config.validate()
+
+
 @pytest.mark.parametrize(
     ("content", "unknown_field"),
     [
