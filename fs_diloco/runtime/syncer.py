@@ -92,13 +92,19 @@ def _wait_for_merge_candidates(
         remaining = deadline - monotonic()
         if remaining <= 0.0:
             break
-        sleep(min(poll_seconds, remaining))
         renewer.raise_if_failed()
+        previous_count = current_count
         ingest()
         current_count = len(authority.read.pending_update_contributor_keys())
         if current_count >= quorum_max:
             reason = "quorum_max_reached"
             break
+        if current_count > previous_count:
+            continue
+        remaining = deadline - monotonic()
+        if remaining <= 0.0:
+            break
+        sleep(min(poll_seconds, remaining))
     telemetry.event(
         "merge_collection_finished",
         initial_contributors=initial_count,

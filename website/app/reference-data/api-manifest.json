@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "8803192c3f7c8b5e7f7990efad3344a918f9c0c7",
+  "sourceRevision": "a72be928f852eb3da9e81c5551685a9451a3801f",
   "stats": {
     "modules": 63,
     "packages": 9,
@@ -13683,7 +13683,7 @@
       "module": "fs_diloco.runtime.syncer",
       "route": "/reference/fs_diloco/runtime/syncer",
       "sourcePath": "fs_diloco/runtime/syncer.py",
-      "sourceSha256": "ea49f2d5efd6626c578ca99961ebec2affc5916aba70235687dd5a2d7911dc45",
+      "sourceSha256": "3b62af9b4bc654ffbd865996a5764d3ead0bb23c06a94fd829a62235989301bc",
       "isPackage": false,
       "visibility": "public",
       "summary": "组合 fenced Syncer 的服务、合并循环和终态流程。",
@@ -13796,7 +13796,7 @@
           "raises": [],
           "decorators": [],
           "line": 61,
-          "endLine": 112
+          "endLine": 118
         },
         {
           "name": "_finish_terminal_maintenance",
@@ -13842,8 +13842,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 115,
-          "endLine": 127
+          "line": 121,
+          "endLine": 133
         },
         {
           "name": "_pause_candidate_at_fault_boundary",
@@ -13891,8 +13891,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 130,
-          "endLine": 175
+          "line": 136,
+          "endLine": 181
         },
         {
           "name": "run_fenced_syncer",
@@ -13959,8 +13959,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 178,
-          "endLine": 380
+          "line": 184,
+          "endLine": 386
         },
         {
           "name": "_initialize_genesis",
@@ -14001,8 +14001,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 383,
-          "endLine": 462
+          "line": 389,
+          "endLine": 468
         },
         {
           "name": "_admit_requests",
@@ -14058,8 +14058,8 @@
             "AdmissionInvariantError"
           ],
           "decorators": [],
-          "line": 465,
-          "endLine": 503
+          "line": 471,
+          "endLine": 509
         },
         {
           "name": "_admit_observations_unprotected",
@@ -14115,8 +14115,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 506,
-          "endLine": 672
+          "line": 512,
+          "endLine": 678
         },
         {
           "name": "_repair_current_admission_controls",
@@ -14155,8 +14155,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 675,
-          "endLine": 728
+          "line": 681,
+          "endLine": 734
         },
         {
           "name": "_existing_admission_resume",
@@ -14211,8 +14211,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 731,
-          "endLine": 788
+          "line": 737,
+          "endLine": 794
         },
         {
           "name": "_resume_from_progress",
@@ -14244,8 +14244,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 791,
-          "endLine": 801
+          "line": 797,
+          "endLine": 807
         },
         {
           "name": "_is_retryable_sqlite_contention",
@@ -14270,8 +14270,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 804,
-          "endLine": 809
+          "line": 810,
+          "endLine": 815
         },
         {
           "name": "_terminal_snapshot_allows_proposal",
@@ -14312,8 +14312,8 @@
             "AuthoritySchemaError"
           ],
           "decorators": [],
-          "line": 812,
-          "endLine": 838
+          "line": 818,
+          "endLine": 844
         },
         {
           "name": "_ingest_proposals",
@@ -14369,8 +14369,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 841,
-          "endLine": 967
+          "line": 847,
+          "endLine": 973
         }
       ],
       "dependencies": [
@@ -14397,7 +14397,7 @@
       "usedBy": [
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 967
+      "lineCount": 973
     },
     {
       "module": "fs_diloco.runtime.syncer_entrypoint",

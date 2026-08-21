@@ -65,7 +65,7 @@ learner:
   poll_latest_during_inner_steps: false
   adopt_global_after_upload: true
   global_adoption_strategy: replace
-  post_publish_latest_wait_seconds: 0.0
+  post_publish_latest_wait_seconds: 15.0
   post_publish_latest_poll_seconds: 0.2
 leader:
   lease_duration_seconds: 15.0

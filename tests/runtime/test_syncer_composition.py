@@ -101,7 +101,7 @@ def test_merge_collection_waits_after_quorum_and_stops_at_quorum_max() -> None:
     )
 
     assert final_count == 8
-    assert sleeps == [0.5, 0.5]
+    assert sleeps == []
     assert renewals == [True, True]
     assert [name for name, _fields in telemetry.events] == [
         "merge_collection_started",
