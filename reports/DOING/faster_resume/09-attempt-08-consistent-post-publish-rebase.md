@@ -26,4 +26,10 @@
 ## 完整实验
 
 - 计数：`8/10`。
-- 状态：待提交。
+- source commit：`c6456f802bc675b8d6fd807caf291775e97a6532`。
+- supervisor job：`2562200.opbs`。
+- run：`plan04_e4_learner_failure_simultaneous_20260822_055813`。
+- evidence：`reports/DOING/plan04/artifacts/20260822_055813_e4_learner_failure_simultaneous.json`。
+- 状态：`FAIL`，没有进入有效 workload，未产生训练时间或 final loss。
+- 失败原因：supervisor 获得节点后提交的 8 个 Learner 和 1 个 Syncer 未能在故障边界前进入 admitted 状态，触发 `RuntimeError: learner fault boundary has no admitted bootstrap learner`。这是 `debug-g` 调度容量不足导致的启动失败，不是本轮 rebase 代码的运行结果。
+- 清理：supervisor 已成功取消它拥有的全部 9 个子任务；复核时没有遗留未完成任务。
