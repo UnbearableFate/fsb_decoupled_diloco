@@ -21,6 +21,7 @@ from ...storage.tensor_codec import (
     dtype_from_name,
     encode_global_weights,
     encode_outer_state,
+    load_global_weights_flat,
     load_outer_state,
     load_update_vector,
 )
@@ -142,9 +143,9 @@ class MergeService:
                 self.param_index,
                 dtype=dtype_from_name(config.syncer.publish_dtype),
             )
-            optim_payload, optim_theta_sha = encode_outer_state(
-                next_theta,
+            optim_payload = encode_outer_state(
                 next_outer,
+                theta_sha256=weight_theta_sha,
                 dtype=dtype_from_name(config.syncer.publish_dtype),
             )
             self.leader.prepare_publication(
@@ -158,8 +159,7 @@ class MergeService:
                 optim_relative_path=paths.relative(optim_path),
                 optim_size=len(optim_payload),
                 optim_sha256=hashlib.sha256(optim_payload).hexdigest(),
-                weight_theta_sha256=weight_theta_sha,
-                optim_theta_sha256=optim_theta_sha,
+                theta_sha256=weight_theta_sha,
             )
         except Exception:
             self.leader.abandon_unprepared_batch(
@@ -191,7 +191,17 @@ class MergeService:
             )
             latest = self.authority.read.latest_committed_version()
             assert latest is not None
-            self.theta, self.outer_state = load_outer_state(
+            self.theta = load_global_weights_flat(
+                paths.shared_root,
+                latest.weight_relative_path,
+                self.param_index,
+                expected_size=latest.weight_size,
+                expected_sha256=latest.weight_sha256,
+                expected_theta_sha256=latest.theta_sha256,
+                device=self.device,
+                dtype=dtype_from_name(config.syncer.compute_dtype),
+            )
+            self.outer_state = load_outer_state(
                 paths.shared_root,
                 latest.optim_relative_path,
                 expected_size=latest.optim_size,
@@ -205,7 +215,17 @@ class MergeService:
         if compute_dtype == publish_dtype:
             self.theta, self.outer_state = next_theta, next_outer
         else:
-            self.theta, self.outer_state = load_outer_state(
+            self.theta = load_global_weights_flat(
+                paths.shared_root,
+                committed.weight_relative_path,
+                self.param_index,
+                expected_size=committed.weight_size,
+                expected_sha256=committed.weight_sha256,
+                expected_theta_sha256=committed.theta_sha256,
+                device=self.device,
+                dtype=compute_dtype,
+            )
+            self.outer_state = load_outer_state(
                 paths.shared_root,
                 committed.optim_relative_path,
                 expected_size=committed.optim_size,

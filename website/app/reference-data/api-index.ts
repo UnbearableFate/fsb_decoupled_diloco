@@ -827,7 +827,7 @@ export const apiReferenceStats = {
   "classes": 103,
   "functions": 307,
   "methods": 320,
-  "fields": 552,
+  "fields": 553,
   "variables": 53,
-  "symbols": 1335
+  "symbols": 1336
 } as const;

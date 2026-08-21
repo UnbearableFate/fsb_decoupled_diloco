@@ -196,7 +196,7 @@ def run_fenced_syncer(
 
     import torch
 
-    from ..storage.tensor_codec import dtype_from_name, load_outer_state
+    from ..storage.tensor_codec import dtype_from_name, load_global_weights_flat, load_outer_state
     from .learner_control import configured_global_work_target_reached
     from .services import (
         DynamicCapacityService,
@@ -248,7 +248,17 @@ def run_fenced_syncer(
         telemetry.event("genesis_initialized", publication_id=latest.publication_id)
     else:
         param_index = json.loads(paths.param_index_json.read_text(encoding="utf-8"))
-        theta, outer_state = load_outer_state(
+        theta = load_global_weights_flat(
+            paths.shared_root,
+            latest.weight_relative_path,
+            param_index,
+            expected_size=latest.weight_size,
+            expected_sha256=latest.weight_sha256,
+            expected_theta_sha256=latest.theta_sha256,
+            device=device,
+            dtype=dtype_from_name(config.syncer.compute_dtype),
+        )
+        outer_state = load_outer_state(
             paths.shared_root,
             latest.optim_relative_path,
             expected_size=latest.optim_size,
@@ -393,6 +403,8 @@ def _initialize_genesis(
     *,
     device: torch.device,
 ) -> tuple[Any, torch.Tensor, dict[str, torch.Tensor], dict[str, Any]]:
+    """Publish and commit the initial model and optimizer-only checkpoint pair."""
+
     from ..modeling.hf_model import load_causal_lm_and_tokenizer
     from ..modeling.outer_optim import init_outer_state
     from ..modeling.param_index import build_param_index, flatten_trainable_params
@@ -400,6 +412,7 @@ def _initialize_genesis(
         dtype_from_name,
         encode_global_weights,
         encode_outer_state,
+        load_global_weights_flat,
         load_outer_state,
     )
 
@@ -425,15 +438,17 @@ def _initialize_genesis(
     optim_path = loaded.paths.epoch_outer_optim_path(
         leader.token.epoch, leader.token.owner_id, 0, publication_id
     )
+    compute_dtype = dtype_from_name(config.syncer.compute_dtype)
+    publish_dtype = dtype_from_name(config.syncer.publish_dtype)
     weight_payload, weight_theta_sha = encode_global_weights(
         theta,
         param_index,
-        dtype=dtype_from_name(config.syncer.publish_dtype),
+        dtype=publish_dtype,
     )
-    optim_payload, optim_theta_sha = encode_outer_state(
-        theta,
+    optim_payload = encode_outer_state(
         outer_state,
-        dtype=dtype_from_name(config.syncer.publish_dtype),
+        theta_sha256=weight_theta_sha,
+        dtype=publish_dtype,
     )
     leader.prepare_publication(
         command_id=f"initialize-genesis-{publication_id}-prepare",
@@ -446,8 +461,7 @@ def _initialize_genesis(
         optim_relative_path=loaded.paths.relative(optim_path),
         optim_size=len(optim_payload),
         optim_sha256=hashlib.sha256(optim_payload).hexdigest(),
-        weight_theta_sha256=weight_theta_sha,
-        optim_theta_sha256=optim_theta_sha,
+        theta_sha256=weight_theta_sha,
     )
     publish_immutable_bytes(weight_path, weight_payload)
     publish_immutable_bytes(optim_path, optim_payload)
@@ -457,14 +471,26 @@ def _initialize_genesis(
     )
     if isinstance(committed, MergeFenceConflict):
         raise RuntimeError("genesis unexpectedly encountered a membership fence conflict")
-    committed_theta, committed_outer_state = load_outer_state(
+    if compute_dtype == publish_dtype:
+        return committed, theta, outer_state, param_index
+    committed_theta = load_global_weights_flat(
+        loaded.paths.shared_root,
+        committed.weight_relative_path,
+        param_index,
+        expected_size=committed.weight_size,
+        expected_sha256=committed.weight_sha256,
+        expected_theta_sha256=committed.theta_sha256,
+        device=device,
+        dtype=compute_dtype,
+    )
+    committed_outer_state = load_outer_state(
         loaded.paths.shared_root,
         committed.optim_relative_path,
         expected_size=committed.optim_size,
         expected_sha256=committed.optim_sha256,
         expected_theta_sha256=committed.theta_sha256,
         device=device,
-        dtype=dtype_from_name(config.syncer.compute_dtype),
+        dtype=compute_dtype,
     )
     return committed, committed_theta, committed_outer_state, param_index
 

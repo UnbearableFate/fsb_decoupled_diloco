@@ -69,22 +69,21 @@ def encode_global_weights(
 
 
 def encode_outer_state(
-    theta: torch.Tensor,
     state: dict[str, torch.Tensor],
     *,
+    theta_sha256: str,
     dtype: torch.dtype | None = None,
-) -> tuple[bytes, str]:
-    """Serialize deterministic outer-state bytes bound to their exact theta."""
+) -> bytes:
+    """Serialize optimizer-only state bound to the separately published theta."""
 
-    published = theta.detach().cpu().contiguous()
-    if dtype is not None:
-        published = published.to(dtype=dtype)
-    theta_sha256 = tensor_content_sha256(published)
-    payload = save(
-        state_to_tensors(published, state, dtype=dtype),
+    if len(theta_sha256) != 64 or any(
+        character not in "0123456789abcdef" for character in theta_sha256
+    ):
+        raise ValueError("theta_sha256 must be a lowercase SHA-256 digest")
+    return save(
+        state_to_tensors(state, dtype=dtype),
         metadata={"fs_diloco_theta_sha256": theta_sha256},
     )
-    return payload, theta_sha256
 
 
 def load_update_vector(
@@ -185,8 +184,8 @@ def load_outer_state(
     expected_theta_sha256: str,
     device: str | torch.device = "cpu",
     dtype: torch.dtype | None = None,
-) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-    """Load one exact committed outer state and verify its bound theta."""
+) -> dict[str, torch.Tensor]:
+    """Load optimizer-only state bound to the committed weight identity."""
 
     tensors, metadata = _load_verified_tensors(
         run_root,
@@ -196,10 +195,6 @@ def load_outer_state(
     )
     if metadata.get("fs_diloco_theta_sha256") != expected_theta_sha256:
         raise ValueError("outer-state metadata does not match committed theta identity")
-    if "theta" not in tensors:
-        raise ValueError("outer-state artifact does not contain theta")
-    if tensor_content_sha256(tensors["theta"]) != expected_theta_sha256:
-        raise ValueError("outer-state tensor does not match committed theta identity")
     return state_from_tensors(tensors, device=device, dtype=dtype)
 
 

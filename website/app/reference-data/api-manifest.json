@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "cd2033a64dfe4683316afc37fc497183d2aaec71",
+  "sourceRevision": "f4c9e15acb0dfe481bcf77dd760dfcbf99c4774f",
   "stats": {
     "modules": 63,
     "packages": 9,
     "classes": 103,
     "functions": 307,
     "methods": 320,
-    "fields": 552,
+    "fields": 553,
     "variables": 53,
-    "symbols": 1335
+    "symbols": 1336
   },
   "modules": [
     {
@@ -3688,7 +3688,7 @@
       "module": "fs_diloco.modeling.outer_optim",
       "route": "/reference/fs_diloco/modeling/outer_optim",
       "sourcePath": "fs_diloco/modeling/outer_optim.py",
-      "sourceSha256": "dfe71ab0560c77aca135e75d934ac22c88023bb8d491b6241f50b94c354b0c69",
+      "sourceSha256": "ffddd944eab787e077aca6c4267b2094142d7f26cd99321e02e01ca42888199d",
       "isPackage": false,
       "visibility": "public",
       "summary": "对扁平全局参数执行显式外层优化器更新。",
@@ -3786,17 +3786,10 @@
           "qualifiedName": "state_to_tensors",
           "kind": "function",
           "visibility": "public",
-          "signature": "state_to_tensors(theta: torch.Tensor, state: dict[str, torch.Tensor], *, dtype: torch.dtype | None=None) -> dict[str, torch.Tensor]",
+          "signature": "state_to_tensors(state: dict[str, torch.Tensor], *, dtype: torch.dtype | None=None) -> dict[str, torch.Tensor]",
           "summary": "实现 `state_to_tensors` 对应的模块内操作。",
-          "docstring": null,
+          "docstring": "Prepare only optimizer tensors for immutable checkpoint serialization.",
           "parameters": [
-            {
-              "name": "theta",
-              "type": "torch.Tensor",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的`theta` 对应的数据。"
-            },
             {
               "name": "state",
               "type": "dict[str, torch.Tensor]",
@@ -3816,19 +3809,21 @@
             "type": "dict[str, torch.Tensor]",
             "description": "返回 `dict[str, torch.Tensor]` 类型的结果。"
           },
-          "raises": [],
+          "raises": [
+            "ValueError"
+          ],
           "decorators": [],
           "line": 82,
-          "endLine": 97
+          "endLine": 100
         },
         {
           "name": "state_from_tensors",
           "qualifiedName": "state_from_tensors",
           "kind": "function",
           "visibility": "public",
-          "signature": "state_from_tensors(tensors: dict[str, torch.Tensor], *, device: torch.device | str='cpu', dtype: torch.dtype | None=None) -> tuple[torch.Tensor, dict[str, torch.Tensor]]",
+          "signature": "state_from_tensors(tensors: dict[str, torch.Tensor], *, device: torch.device | str='cpu', dtype: torch.dtype | None=None) -> dict[str, torch.Tensor]",
           "summary": "实现 `state_from_tensors` 对应的模块内操作。",
-          "docstring": null,
+          "docstring": "Restore optimizer-only tensors while rejecting obsolete theta copies.",
           "parameters": [
             {
               "name": "tensors",
@@ -3853,13 +3848,15 @@
             }
           ],
           "returns": {
-            "type": "tuple[torch.Tensor, dict[str, torch.Tensor]]",
-            "description": "返回 `tuple[torch.Tensor, dict[str, torch.Tensor]]` 类型的结果。"
+            "type": "dict[str, torch.Tensor]",
+            "description": "返回 `dict[str, torch.Tensor]` 类型的结果。"
           },
-          "raises": [],
+          "raises": [
+            "ValueError"
+          ],
           "decorators": [],
-          "line": 100,
-          "endLine": 119
+          "line": 103,
+          "endLine": 122
         }
       ],
       "dependencies": [
@@ -3871,7 +3868,7 @@
         "fs_diloco.runtime.syncer",
         "fs_diloco.storage.tensor_codec"
       ],
-      "lineCount": 119
+      "lineCount": 122
     },
     {
       "module": "fs_diloco.modeling.param_index",
@@ -10924,7 +10921,7 @@
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "418a382993c146a6d33881a18f93012c0a652be8d94c30ab74f5f7a06af7cb97",
+      "sourceSha256": "6fa422265cb4d208ed638483529a50e3efbd409c87972c6fd420b606cbd35b4e",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -11088,7 +11085,7 @@
           ],
           "decorators": [],
           "line": 140,
-          "endLine": 789
+          "endLine": 787
         }
       ],
       "dependencies": [
@@ -11115,7 +11112,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 789
+      "lineCount": 787
     },
     {
       "module": "fs_diloco.runtime.learner_control",
@@ -11859,7 +11856,7 @@
       "module": "fs_diloco.runtime.services.dynamic_capacity",
       "route": "/reference/fs_diloco/runtime/services/dynamic_capacity",
       "sourcePath": "fs_diloco/runtime/services/dynamic_capacity.py",
-      "sourceSha256": "3fcbe3d8199f9f4975b9d037ff6c5312e74f1ca7baaa65cfc6fdc66c04c55131",
+      "sourceSha256": "f51e560857b4dfe60a3fe5128a20649af23b889cded34705e65b2cd307b8da2d",
       "isPackage": false,
       "visibility": "public",
       "summary": "持久化 capacity 观测并与 PBS launch 状态对账。",
@@ -12050,13 +12047,22 @@
           "decorators": [],
           "fields": [
             {
+              "name": "_last_scheduler_reconcile_at",
+              "kind": "instance-field",
+              "visibility": "internal",
+              "type": "float | None",
+              "default": "None",
+              "summary": "保存调度器。默认值为 `None`。",
+              "line": 70
+            },
+            {
               "name": "wall_clock",
               "kind": "instance-field",
               "visibility": "public",
               "type": "Any",
               "default": "wall_clock",
               "summary": "保存`wall_clock` 对应的数据。默认值为 `wall_clock`。",
-              "line": 66
+              "line": 68
             },
             {
               "name": "descriptor_sha256",
@@ -12065,7 +12071,7 @@
               "type": "Any",
               "default": "descriptor_sha256",
               "summary": "保存运行描述符的 SHA-256 内容身份。",
-              "line": 65
+              "line": 67
             },
             {
               "name": "shared_root",
@@ -12074,7 +12080,7 @@
               "type": "Any",
               "default": "shared_root",
               "summary": "保存`shared_root` 对应的数据的路径。",
-              "line": 64
+              "line": 66
             },
             {
               "name": "membership",
@@ -12083,7 +12089,7 @@
               "type": "Any",
               "default": "membership",
               "summary": "保存成员资格。默认值为 `membership`。",
-              "line": 63
+              "line": 65
             },
             {
               "name": "scaling",
@@ -12092,7 +12098,7 @@
               "type": "Any",
               "default": "scaling",
               "summary": "保存`scaling` 对应的数据。默认值为 `scaling`。",
-              "line": 62
+              "line": 64
             },
             {
               "name": "scheduler",
@@ -12101,7 +12107,7 @@
               "type": "Any",
               "default": "scheduler",
               "summary": "保存调度器。默认值为 `scheduler`。",
-              "line": 61
+              "line": 63
             },
             {
               "name": "leader",
@@ -12110,7 +12116,7 @@
               "type": "Any",
               "default": "leader",
               "summary": "保存Leader。默认值为 `leader`。",
-              "line": 60
+              "line": 62
             },
             {
               "name": "authority",
@@ -12119,7 +12125,7 @@
               "type": "Any",
               "default": "authority",
               "summary": "保存权威状态。默认值为 `authority`。",
-              "line": 59
+              "line": 61
             }
           ],
           "methods": [
@@ -12130,7 +12136,7 @@
               "visibility": "dunder",
               "signature": "__init__(self, *, authority: LeaderAuthority, leader: LeaderSession, scheduler: SchedulerAdapter, scaling: ScalingSection, membership: MembershipSection, shared_root: Path, descriptor_sha256: str, wall_clock: Any=time.time) -> None",
               "summary": "初始化实例及其运行期状态。",
-              "docstring": null,
+              "docstring": "Bind durable capacity state and one process-local scheduler cadence.",
               "parameters": [
                 {
                   "name": "authority",
@@ -12196,7 +12202,7 @@
               "raises": [],
               "decorators": [],
               "line": 47,
-              "endLine": 66
+              "endLine": 70
             },
             {
               "name": "tick",
@@ -12235,8 +12241,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 68,
-              "endLine": 190
+              "line": 72,
+              "endLine": 200
             },
             {
               "name": "_productive_instance_count",
@@ -12268,8 +12274,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 192,
-              "endLine": 214
+              "line": 202,
+              "endLine": 224
             },
             {
               "name": "_confirmed_lost_instance",
@@ -12301,8 +12307,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 216,
-              "endLine": 237
+              "line": 226,
+              "endLine": 247
             },
             {
               "name": "_cooldown_elapsed",
@@ -12334,8 +12340,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 239,
-              "endLine": 241
+              "line": 249,
+              "endLine": 251
             },
             {
               "name": "_plan",
@@ -12397,8 +12403,8 @@
                 "当前异常"
               ],
               "decorators": [],
-              "line": 243,
-              "endLine": 276
+              "line": 253,
+              "endLine": 286
             },
             {
               "name": "_reconcile_launches",
@@ -12415,8 +12421,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 278,
-              "endLine": 434
+              "line": 288,
+              "endLine": 444
             },
             {
               "name": "_apply_operator_requests",
@@ -12435,8 +12441,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 436,
-              "endLine": 491
+              "line": 446,
+              "endLine": 501
             },
             {
               "name": "_file_identity",
@@ -12463,8 +12469,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 494,
-              "endLine": 501
+              "line": 504,
+              "endLine": 511
             },
             {
               "name": "_read_operator_file",
@@ -12494,8 +12500,8 @@
               "decorators": [
                 "classmethod"
               ],
-              "line": 504,
-              "endLine": 562
+              "line": 514,
+              "endLine": 572
             },
             {
               "name": "_remove_disposed_operator_file",
@@ -12529,8 +12535,8 @@
               "decorators": [
                 "classmethod"
               ],
-              "line": 565,
-              "endLine": 586
+              "line": 575,
+              "endLine": 596
             },
             {
               "name": "_record_operator_file_disposition",
@@ -12576,8 +12582,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 588,
-              "endLine": 603
+              "line": 598,
+              "endLine": 613
             },
             {
               "name": "_find_by_launch_request",
@@ -12602,8 +12608,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 605,
-              "endLine": 613
+              "line": 615,
+              "endLine": 623
             },
             {
               "name": "_transition_observation",
@@ -12642,8 +12648,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 615,
-              "endLine": 640
+              "line": 625,
+              "endLine": 650
             },
             {
               "name": "_transition",
@@ -12710,8 +12716,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 642,
-              "endLine": 685
+              "line": 652,
+              "endLine": 695
             },
             {
               "name": "_deadline_elapsed",
@@ -12736,12 +12742,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 687,
-              "endLine": 689
+              "line": 697,
+              "endLine": 699
             }
           ],
           "line": 44,
-          "endLine": 689
+          "endLine": 699
         }
       ],
       "functions": [],
@@ -12756,7 +12762,7 @@
       "usedBy": [
         "fs_diloco.runtime.services"
       ],
-      "lineCount": 689
+      "lineCount": 699
     },
     {
       "module": "fs_diloco.runtime.services.maintenance",
@@ -12989,7 +12995,7 @@
       "module": "fs_diloco.runtime.services.merge",
       "route": "/reference/fs_diloco/runtime/services/merge",
       "sourcePath": "fs_diloco/runtime/services/merge.py",
-      "sourceSha256": "6c6c06715230e8f1197b813b337f3d40a3f1ed2d534c027d929fb55b8974d30b",
+      "sourceSha256": "3598510234d80330c016cd8c07675767ee5d41adc115e6a51922d1ec68b9055f",
       "isPackage": false,
       "visibility": "public",
       "summary": "为正常路径与终态路径提供唯一的合并和发布实现。",
@@ -13017,7 +13023,7 @@
               "type": "Any",
               "default": "'no_batch'",
               "summary": "保存`NO_BATCH` 对应的数据。默认值为 `'no_batch'`。",
-              "line": 30
+              "line": 31
             },
             {
               "name": "FENCE_CONFLICT",
@@ -13026,12 +13032,12 @@
               "type": "Any",
               "default": "'fence_conflict'",
               "summary": "保存`FENCE_CONFLICT` 对应的数据。默认值为 `'fence_conflict'`。",
-              "line": 31
+              "line": 32
             }
           ],
           "methods": [],
-          "line": 29,
-          "endLine": 31
+          "line": 30,
+          "endLine": 32
         },
         {
           "name": "MergeService",
@@ -13050,7 +13056,7 @@
               "type": "Any",
               "default": "0",
               "summary": "保存`last_selected_contributors` 对应的数据。默认值为 `0`。",
-              "line": 62
+              "line": 63
             },
             {
               "name": "sequence",
@@ -13059,7 +13065,7 @@
               "type": "Any",
               "default": "0",
               "summary": "保存`sequence` 对应的数据。默认值为 `0`。",
-              "line": 61
+              "line": 62
             },
             {
               "name": "device",
@@ -13068,7 +13074,7 @@
               "type": "Any",
               "default": "device",
               "summary": "保存`device` 对应的数据。默认值为 `device`。",
-              "line": 60
+              "line": 61
             },
             {
               "name": "param_index",
@@ -13077,7 +13083,7 @@
               "type": "Any",
               "default": "param_index",
               "summary": "保存参数、索引。默认值为 `param_index`。",
-              "line": 59
+              "line": 60
             },
             {
               "name": "outer_state",
@@ -13086,7 +13092,7 @@
               "type": "Any",
               "default": "outer_state",
               "summary": "保存外层优化器、状态的当前状态。",
-              "line": 58
+              "line": 59
             },
             {
               "name": "theta",
@@ -13095,7 +13101,7 @@
               "type": "Any",
               "default": "theta",
               "summary": "保存`theta` 对应的数据。默认值为 `theta`。",
-              "line": 57
+              "line": 58
             },
             {
               "name": "telemetry",
@@ -13104,7 +13110,7 @@
               "type": "Any",
               "default": "telemetry",
               "summary": "保存`telemetry` 对应的数据。默认值为 `telemetry`。",
-              "line": 56
+              "line": 57
             },
             {
               "name": "control",
@@ -13113,7 +13119,7 @@
               "type": "Any",
               "default": "control",
               "summary": "保存控制发布。默认值为 `control`。",
-              "line": 55
+              "line": 56
             },
             {
               "name": "leader",
@@ -13122,7 +13128,7 @@
               "type": "Any",
               "default": "leader",
               "summary": "保存Leader。默认值为 `leader`。",
-              "line": 54
+              "line": 55
             },
             {
               "name": "authority",
@@ -13131,7 +13137,7 @@
               "type": "Any",
               "default": "authority",
               "summary": "保存权威状态。默认值为 `authority`。",
-              "line": 53
+              "line": 54
             },
             {
               "name": "loaded",
@@ -13140,7 +13146,7 @@
               "type": "Any",
               "default": "loaded",
               "summary": "保存`loaded` 对应的数据。默认值为 `loaded`。",
-              "line": 52
+              "line": 53
             }
           ],
           "methods": [
@@ -13223,8 +13229,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 37,
-              "endLine": 62
+              "line": 38,
+              "endLine": 63
             },
             {
               "name": "merge_once",
@@ -13266,12 +13272,12 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 64,
-              "endLine": 225
+              "line": 65,
+              "endLine": 245
             }
           ],
-          "line": 34,
-          "endLine": 225
+          "line": 35,
+          "endLine": 245
         }
       ],
       "functions": [],
@@ -13290,7 +13296,7 @@
         "fs_diloco.runtime.services",
         "fs_diloco.runtime.services.terminal"
       ],
-      "lineCount": 225
+      "lineCount": 245
     },
     {
       "module": "fs_diloco.runtime.services.terminal",
@@ -13716,7 +13722,7 @@
       "module": "fs_diloco.runtime.syncer",
       "route": "/reference/fs_diloco/runtime/syncer",
       "sourcePath": "fs_diloco/runtime/syncer.py",
-      "sourceSha256": "23991dbf10486138ac1666b023fb2fc516421d55e8e5edb2c7300105aff1d735",
+      "sourceSha256": "7ec2a7a49e22312cb5abb1cfb7ae3aa56a46d3b61b535bc3ea349fb9b27b1560",
       "isPackage": false,
       "visibility": "public",
       "summary": "组合 fenced Syncer 的服务、合并循环和终态流程。",
@@ -13993,7 +13999,7 @@
           "raises": [],
           "decorators": [],
           "line": 185,
-          "endLine": 387
+          "endLine": 397
         },
         {
           "name": "_initialize_genesis",
@@ -14002,7 +14008,7 @@
           "visibility": "internal",
           "signature": "_initialize_genesis(loaded: LoadedRunDescriptor, leader: LeaderSession, *, device: torch.device) -> tuple[Any, torch.Tensor, dict[str, torch.Tensor], dict[str, Any]]",
           "summary": "初始化`initialize_genesis` 对应的数据。",
-          "docstring": null,
+          "docstring": "Publish and commit the initial model and optimizer-only checkpoint pair.",
           "parameters": [
             {
               "name": "loaded",
@@ -14034,8 +14040,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 390,
-          "endLine": 469
+          "line": 400,
+          "endLine": 495
         },
         {
           "name": "_admit_requests",
@@ -14091,8 +14097,8 @@
             "AdmissionInvariantError"
           ],
           "decorators": [],
-          "line": 472,
-          "endLine": 510
+          "line": 498,
+          "endLine": 536
         },
         {
           "name": "_admit_observations_unprotected",
@@ -14148,8 +14154,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 513,
-          "endLine": 679
+          "line": 539,
+          "endLine": 705
         },
         {
           "name": "_repair_current_admission_controls",
@@ -14188,8 +14194,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 682,
-          "endLine": 735
+          "line": 708,
+          "endLine": 761
         },
         {
           "name": "_existing_admission_resume",
@@ -14244,8 +14250,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 738,
-          "endLine": 795
+          "line": 764,
+          "endLine": 821
         },
         {
           "name": "_resume_from_progress",
@@ -14277,8 +14283,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 798,
-          "endLine": 808
+          "line": 824,
+          "endLine": 834
         },
         {
           "name": "_terminal_snapshot_allows_proposal",
@@ -14319,8 +14325,8 @@
             "AuthoritySchemaError"
           ],
           "decorators": [],
-          "line": 811,
-          "endLine": 837
+          "line": 837,
+          "endLine": 863
         },
         {
           "name": "_current_proposal_from_pointer",
@@ -14354,8 +14360,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 840,
-          "endLine": 898
+          "line": 866,
+          "endLine": 924
         },
         {
           "name": "_ingest_proposals",
@@ -14411,8 +14417,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 901,
-          "endLine": 1027
+          "line": 927,
+          "endLine": 1053
         }
       ],
       "dependencies": [
@@ -14440,7 +14446,7 @@
       "usedBy": [
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 1027
+      "lineCount": 1053
     },
     {
       "module": "fs_diloco.runtime.syncer_entrypoint",
@@ -18327,7 +18333,7 @@
       "module": "fs_diloco.storage.authority",
       "route": "/reference/fs_diloco/storage/authority",
       "sourcePath": "fs_diloco/storage/authority.py",
-      "sourceSha256": "a89faf4c91fcadaaf3c9da3219c5f9a23e277d04e4324d6057e80a7c05959e42",
+      "sourceSha256": "79192faa6256f67b372d4ec7bb4e4feaf275d55333782a0e7bad3ae816aad5bc",
       "isPackage": false,
       "visibility": "public",
       "summary": "初始化 SQLite authority，并提供类型化读取与显式 fenced command。",
@@ -20274,7 +20280,7 @@
               "qualifiedName": "LeaderSession.initialize_genesis",
               "kind": "method",
               "visibility": "public",
-              "signature": "initialize_genesis(self, *, command_id: str, publication_id: str, weight_relative_path: str, weight_size: int, weight_sha256: str, optim_relative_path: str, optim_size: int, optim_sha256: str, weight_theta_sha256: str, optim_theta_sha256: str) -> CommittedVersion",
+              "signature": "initialize_genesis(self, *, command_id: str, publication_id: str, weight_relative_path: str, weight_size: int, weight_sha256: str, optim_relative_path: str, optim_size: int, optim_sha256: str, theta_sha256: str) -> CommittedVersion",
               "summary": "初始化`initialize_genesis` 对应的数据。",
               "docstring": "Commit the genesis version through the normal fenced publication chain.",
               "parameters": [
@@ -20335,18 +20341,11 @@
                   "description": "输入的优化器状态。"
                 },
                 {
-                  "name": "weight_theta_sha256",
+                  "name": "theta_sha256",
                   "type": "str",
                   "default": null,
                   "kind": "keyword-only",
-                  "description": "输入的权重。"
-                },
-                {
-                  "name": "optim_theta_sha256",
-                  "type": "str",
-                  "default": null,
-                  "kind": "keyword-only",
-                  "description": "输入的优化器状态。"
+                  "description": "输入的`theta_sha256` 对应的数据。"
                 }
               ],
               "returns": {
@@ -20358,7 +20357,7 @@
               ],
               "decorators": [],
               "line": 1383,
-              "endLine": 1418
+              "endLine": 1416
             },
             {
               "name": "initialize_membership",
@@ -20383,8 +20382,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1420,
-              "endLine": 1447
+              "line": 1418,
+              "endLine": 1445
             },
             {
               "name": "record_capacity_observation",
@@ -20474,8 +20473,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1449,
-              "endLine": 1541
+              "line": 1447,
+              "endLine": 1539
             },
             {
               "name": "plan_launch_request",
@@ -20565,8 +20564,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1543,
-              "endLine": 1698
+              "line": 1541,
+              "endLine": 1696
             },
             {
               "name": "transition_launch_request",
@@ -20656,8 +20655,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1700,
-              "endLine": 1836
+              "line": 1698,
+              "endLine": 1834
             },
             {
               "name": "apply_scheduler_operator_request",
@@ -20689,8 +20688,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1838,
-              "endLine": 1971
+              "line": 1836,
+              "endLine": 1969
             },
             {
               "name": "record_scheduler_operator_file_disposition",
@@ -20745,8 +20744,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1973,
-              "endLine": 2037
+              "line": 1971,
+              "endLine": 2035
             },
             {
               "name": "admit_incarnation",
@@ -20857,8 +20856,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2039,
-              "endLine": 2400
+              "line": 2037,
+              "endLine": 2398
             },
             {
               "name": "retire_incarnation",
@@ -20913,8 +20912,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2402,
-              "endLine": 2441
+              "line": 2400,
+              "endLine": 2439
             },
             {
               "name": "try_select_batch",
@@ -20955,17 +20954,17 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2443,
-              "endLine": 2559
+              "line": 2441,
+              "endLine": 2557
             },
             {
               "name": "prepare_publication",
               "qualifiedName": "LeaderSession.prepare_publication",
               "kind": "method",
               "visibility": "public",
-              "signature": "prepare_publication(self, *, command_id: str, publication_id: str, target_version: int, selection_batch_id: str | None, weight_relative_path: str, weight_size: int, weight_sha256: str, optim_relative_path: str, optim_size: int, optim_sha256: str, weight_theta_sha256: str, optim_theta_sha256: str) -> PublicationIntent",
+              "signature": "prepare_publication(self, *, command_id: str, publication_id: str, target_version: int, selection_batch_id: str | None, weight_relative_path: str, weight_size: int, weight_sha256: str, optim_relative_path: str, optim_size: int, optim_sha256: str, theta_sha256: str) -> PublicationIntent",
               "summary": "准备发布，但不将其视为已提交事实。",
-              "docstring": null,
+              "docstring": "Persist one atomic weight and optimizer-state publication intent.",
               "parameters": [
                 {
                   "name": "command_id",
@@ -21038,30 +21037,21 @@
                   "description": "输入的优化器状态。"
                 },
                 {
-                  "name": "weight_theta_sha256",
+                  "name": "theta_sha256",
                   "type": "str",
                   "default": null,
                   "kind": "keyword-only",
-                  "description": "输入的权重。"
-                },
-                {
-                  "name": "optim_theta_sha256",
-                  "type": "str",
-                  "default": null,
-                  "kind": "keyword-only",
-                  "description": "输入的优化器状态。"
+                  "description": "输入的`theta_sha256` 对应的数据。"
                 }
               ],
               "returns": {
                 "type": "PublicationIntent",
                 "description": "返回 `PublicationIntent` 类型的结果。"
               },
-              "raises": [
-                "ValueError"
-              ],
+              "raises": [],
               "decorators": [],
-              "line": 2561,
-              "endLine": 2687
+              "line": 2559,
+              "endLine": 2684
             },
             {
               "name": "commit_merge",
@@ -21109,8 +21099,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2689,
-              "endLine": 2924
+              "line": 2686,
+              "endLine": 2921
             },
             {
               "name": "abandon_publication",
@@ -21149,8 +21139,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 2926,
-              "endLine": 2957
+              "line": 2923,
+              "endLine": 2954
             },
             {
               "name": "abandon_unprepared_batch",
@@ -21198,8 +21188,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2959,
-              "endLine": 3008
+              "line": 2956,
+              "endLine": 3005
             },
             {
               "name": "reconcile_merge_attempts",
@@ -21224,8 +21214,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 3010,
-              "endLine": 3066
+              "line": 3007,
+              "endLine": 3063
             },
             {
               "name": "claim_orphan_gc",
@@ -21259,8 +21249,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3068,
-              "endLine": 3114
+              "line": 3065,
+              "endLine": 3111
             },
             {
               "name": "complete_artifact_gc",
@@ -21295,8 +21285,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3116,
-              "endLine": 3151
+              "line": 3113,
+              "endLine": 3148
             },
             {
               "name": "archive_audit_batch",
@@ -21353,8 +21343,8 @@
                 "当前异常"
               ],
               "decorators": [],
-              "line": 3153,
-              "endLine": 3393
+              "line": 3150,
+              "endLine": 3390
             },
             {
               "name": "_immutable_audit_object",
@@ -21395,8 +21385,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3395,
-              "endLine": 3410
+              "line": 3392,
+              "endLine": 3407
             },
             {
               "name": "_find_compacted_audit_source",
@@ -21421,8 +21411,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 3412,
-              "endLine": 3440
+              "line": 3409,
+              "endLine": 3437
             },
             {
               "name": "compact_audit_batches",
@@ -21499,8 +21489,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3442,
-              "endLine": 3634
+              "line": 3439,
+              "endLine": 3631
             },
             {
               "name": "claim_audit_gc",
@@ -21534,8 +21524,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3636,
-              "endLine": 3668
+              "line": 3633,
+              "endLine": 3665
             },
             {
               "name": "complete_audit_gc",
@@ -21570,8 +21560,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3670,
-              "endLine": 3710
+              "line": 3667,
+              "endLine": 3707
             },
             {
               "name": "begin_terminal_preclose",
@@ -21619,8 +21609,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3712,
-              "endLine": 3772
+              "line": 3709,
+              "endLine": 3769
             },
             {
               "name": "begin_terminal_close",
@@ -21668,8 +21658,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3774,
-              "endLine": 3885
+              "line": 3771,
+              "endLine": 3882
             },
             {
               "name": "begin_terminal_proposal_visibility",
@@ -21710,8 +21700,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3887,
-              "endLine": 3936
+              "line": 3884,
+              "endLine": 3933
             },
             {
               "name": "acknowledge_terminal_contributor",
@@ -21766,8 +21756,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 3938,
-              "endLine": 4110
+              "line": 3935,
+              "endLine": 4107
             },
             {
               "name": "finalize_terminal",
@@ -21806,8 +21796,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4112,
-              "endLine": 4214
+              "line": 4109,
+              "endLine": 4211
             },
             {
               "name": "_require_proposal_receipt",
@@ -21841,8 +21831,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 4216,
-              "endLine": 4245
+              "line": 4213,
+              "endLine": 4242
             },
             {
               "name": "_require_visibility_receipt",
@@ -21890,8 +21880,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 4247,
-              "endLine": 4270
+              "line": 4244,
+              "endLine": 4267
             },
             {
               "name": "_record_observation",
@@ -21930,8 +21920,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4272,
-              "endLine": 4296
+              "line": 4269,
+              "endLine": 4293
             },
             {
               "name": "_record_visibility_terminal",
@@ -22012,8 +22002,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4298,
-              "endLine": 4369
+              "line": 4295,
+              "endLine": 4366
             },
             {
               "name": "_record_quarantine",
@@ -22073,8 +22063,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4371,
-              "endLine": 4402
+              "line": 4368,
+              "endLine": 4399
             },
             {
               "name": "_prune_quarantine",
@@ -22106,8 +22096,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4404,
-              "endLine": 4422
+              "line": 4401,
+              "endLine": 4419
             },
             {
               "name": "_advance_proposal_frontier",
@@ -22146,8 +22136,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4424,
-              "endLine": 4435
+              "line": 4421,
+              "endLine": 4432
             },
             {
               "name": "_advance_frontier_values",
@@ -22195,8 +22185,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 4437,
-              "endLine": 4473
+              "line": 4434,
+              "endLine": 4470
             },
             {
               "name": "_terminalize_fenced_updates",
@@ -22242,8 +22232,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4475,
-              "endLine": 4539
+              "line": 4472,
+              "endLine": 4536
             },
             {
               "name": "_drop_active_update",
@@ -22282,8 +22272,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4541,
-              "endLine": 4562
+              "line": 4538,
+              "endLine": 4559
             },
             {
               "name": "_token_rollup_column",
@@ -22312,8 +22302,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 4565,
-              "endLine": 4577
+              "line": 4562,
+              "endLine": 4574
             },
             {
               "name": "_ensure_token_rollup",
@@ -22345,8 +22335,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4579,
-              "endLine": 4591
+              "line": 4576,
+              "endLine": 4588
             },
             {
               "name": "_record_token_receipt",
@@ -22385,8 +22375,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4593,
-              "endLine": 4622
+              "line": 4590,
+              "endLine": 4619
             },
             {
               "name": "_transition_token_fate",
@@ -22448,8 +22438,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 4624,
-              "endLine": 4667
+              "line": 4621,
+              "endLine": 4664
             },
             {
               "name": "_reconcile_invalid_batch",
@@ -22495,8 +22485,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4669,
-              "endLine": 4737
+              "line": 4666,
+              "endLine": 4734
             },
             {
               "name": "_abandon_publication_artifacts",
@@ -22542,8 +22532,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4739,
-              "endLine": 4788
+              "line": 4736,
+              "endLine": 4785
             },
             {
               "name": "_retire_in_transaction",
@@ -22596,8 +22586,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4790,
-              "endLine": 4868
+              "line": 4787,
+              "endLine": 4865
             },
             {
               "name": "_fence_from_instance",
@@ -22624,8 +22614,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 4871,
-              "endLine": 4882
+              "line": 4868,
+              "endLine": 4879
             },
             {
               "name": "_admission_result",
@@ -22659,8 +22649,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 4885,
-              "endLine": 4903
+              "line": 4882,
+              "endLine": 4900
             },
             {
               "name": "_require_current_fence",
@@ -22708,8 +22698,8 @@
                 "MembershipFenceError"
               ],
               "decorators": [],
-              "line": 4905,
-              "endLine": 4944
+              "line": 4902,
+              "endLine": 4941
             },
             {
               "name": "_require_terminal_input_allowed",
@@ -22758,8 +22748,8 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 4946,
-              "endLine": 4984
+              "line": 4943,
+              "endLine": 4981
             },
             {
               "name": "_require_current_fence_json",
@@ -22805,8 +22795,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 4986,
-              "endLine": 4999
+              "line": 4983,
+              "endLine": 4996
             },
             {
               "name": "_fence_is_current_json",
@@ -22845,8 +22835,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 5001,
-              "endLine": 5012
+              "line": 4998,
+              "endLine": 5009
             },
             {
               "name": "_verify_prepared_publication_artifacts",
@@ -22855,7 +22845,7 @@
               "visibility": "internal",
               "signature": "_verify_prepared_publication_artifacts(self, publication_id: str) -> None",
               "summary": "实现 `_verify_prepared_publication_artifacts` 对应的模块内操作。",
-              "docstring": null,
+              "docstring": "Verify both prepared artifacts and their shared theta binding once.",
               "parameters": [
                 {
                   "name": "publication_id",
@@ -22873,8 +22863,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 5014,
-              "endLine": 5035
+              "line": 5011,
+              "endLine": 5034
             },
             {
               "name": "_command_replay",
@@ -22915,8 +22905,8 @@
                 "CommandConflictError"
               ],
               "decorators": [],
-              "line": 5037,
-              "endLine": 5061
+              "line": 5036,
+              "endLine": 5060
             },
             {
               "name": "_command",
@@ -22966,8 +22956,8 @@
                 "CommandConflictError"
               ],
               "decorators": [],
-              "line": 5063,
-              "endLine": 5128
+              "line": 5062,
+              "endLine": 5127
             },
             {
               "name": "_load_selection_batch",
@@ -22994,12 +22984,12 @@
                 "AuthoritySchemaError"
               ],
               "decorators": [],
-              "line": 5130,
-              "endLine": 5161
+              "line": 5129,
+              "endLine": 5160
             }
           ],
           "line": 1021,
-          "endLine": 5161
+          "endLine": 5160
         }
       ],
       "functions": [
@@ -23486,8 +23476,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5164,
-          "endLine": 5348
+          "line": 5163,
+          "endLine": 5347
         },
         {
           "name": "_canonical_json",
@@ -23512,8 +23502,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5351,
-          "endLine": 5352
+          "line": 5350,
+          "endLine": 5351
         },
         {
           "name": "_decode_committed_leader_lease",
@@ -23545,8 +23535,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5355,
-          "endLine": 5363
+          "line": 5354,
+          "endLine": 5362
         },
         {
           "name": "_decode_progress",
@@ -23571,8 +23561,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5366,
-          "endLine": 5377
+          "line": 5365,
+          "endLine": 5376
         },
         {
           "name": "_decode_publication_intent",
@@ -23597,8 +23587,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5380,
-          "endLine": 5400
+          "line": 5379,
+          "endLine": 5399
         },
         {
           "name": "_decode_committed_version",
@@ -23623,8 +23613,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5403,
-          "endLine": 5421
+          "line": 5402,
+          "endLine": 5420
         },
         {
           "name": "_decode_proposal",
@@ -23649,8 +23639,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 5424,
-          "endLine": 5456
+          "line": 5423,
+          "endLine": 5455
         }
       ],
       "dependencies": [
@@ -23680,7 +23670,7 @@
         "fs_diloco.tools.analysis",
         "fs_diloco.tools.init_run"
       ],
-      "lineCount": 5456
+      "lineCount": 5455
     },
     {
       "module": "fs_diloco.storage.control",
@@ -25098,7 +25088,7 @@
       "module": "fs_diloco.storage.object_store",
       "route": "/reference/fs_diloco/storage/object_store",
       "sourcePath": "fs_diloco/storage/object_store.py",
-      "sourceSha256": "866f56b77c491c7903aceb12dbbaa2406140620b5f0ce97c28272d5999a64caf",
+      "sourceSha256": "3da45069ded0953b580b07cf86fef6ccdd49b9d80929c25bea0f8264a640acbe",
       "isPackage": false,
       "visibility": "public",
       "summary": "按 authority 内容身份消费不可变制品。",
@@ -25330,9 +25320,9 @@
           "qualifiedName": "verify_publication_artifact",
           "kind": "function",
           "visibility": "public",
-          "signature": "verify_publication_artifact(run_root: str | Path, relative_path: str, *, expected_size: int, expected_sha256: str, expected_theta_sha256: str, theta_tensor_key: str | None, chunk_size: int=1024 * 1024) -> ReadResult[VerifiedArtifact]",
+          "signature": "verify_publication_artifact(run_root: str | Path, relative_path: str, *, expected_size: int, expected_sha256: str, expected_theta_sha256: str, verify_theta_contents: bool, chunk_size: int=1024 * 1024) -> ReadResult[VerifiedArtifact]",
           "summary": "实现 `verify_publication_artifact` 对应的模块内操作。",
-          "docstring": "Verify a checkpoint and its theta from one exact in-memory snapshot.",
+          "docstring": "Verify one checkpoint snapshot and its binding to the committed theta.",
           "parameters": [
             {
               "name": "run_root",
@@ -25370,11 +25360,11 @@
               "description": "输入的`expected_theta_sha256` 对应的数据。"
             },
             {
-              "name": "theta_tensor_key",
-              "type": "str | None",
+              "name": "verify_theta_contents",
+              "type": "bool",
               "default": null,
               "kind": "keyword-only",
-              "description": "输入的张量。"
+              "description": "输入的`verify_theta_contents` 对应的数据。"
             },
             {
               "name": "chunk_size",
@@ -25394,7 +25384,7 @@
           ],
           "decorators": [],
           "line": 187,
-          "endLine": 269
+          "endLine": 265
         },
         {
           "name": "tensor_schema_sha256",
@@ -25419,8 +25409,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 272,
-          "endLine": 278
+          "line": 268,
+          "endLine": 274
         }
       ],
       "dependencies": [
@@ -25433,7 +25423,7 @@
         "fs_diloco.storage.authority",
         "fs_diloco.storage.tensor_codec"
       ],
-      "lineCount": 278
+      "lineCount": 274
     },
     {
       "module": "fs_diloco.storage.paths",
@@ -28024,7 +28014,7 @@
       "module": "fs_diloco.storage.tensor_codec",
       "route": "/reference/fs_diloco/storage/tensor_codec",
       "sourcePath": "fs_diloco/storage/tensor_codec.py",
-      "sourceSha256": "854f37b73999323f174cf294ef991369bb78a0ed3de11119589caee59557208b",
+      "sourceSha256": "99eefacededccf4ba08f298d97d7d337ade9ae0451ea2bca850598b0fb9e6c18",
       "isPackage": false,
       "visibility": "public",
       "summary": "使用 Safetensors 编码并按内容身份读取全局权重、更新向量与外层优化器状态。",
@@ -28146,23 +28136,23 @@
           "qualifiedName": "encode_outer_state",
           "kind": "function",
           "visibility": "public",
-          "signature": "encode_outer_state(theta: torch.Tensor, state: dict[str, torch.Tensor], *, dtype: torch.dtype | None=None) -> tuple[bytes, str]",
+          "signature": "encode_outer_state(state: dict[str, torch.Tensor], *, theta_sha256: str, dtype: torch.dtype | None=None) -> bytes",
           "summary": "将外层优化器、状态编码为存储或传输表示。",
-          "docstring": "Serialize deterministic outer-state bytes bound to their exact theta.",
+          "docstring": "Serialize optimizer-only state bound to the separately published theta.",
           "parameters": [
-            {
-              "name": "theta",
-              "type": "torch.Tensor",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的`theta` 对应的数据。"
-            },
             {
               "name": "state",
               "type": "dict[str, torch.Tensor]",
               "default": null,
               "kind": "positional-or-keyword",
               "description": "输入的状态。"
+            },
+            {
+              "name": "theta_sha256",
+              "type": "str",
+              "default": null,
+              "kind": "keyword-only",
+              "description": "输入的`theta_sha256` 对应的数据。"
             },
             {
               "name": "dtype",
@@ -28173,13 +28163,15 @@
             }
           ],
           "returns": {
-            "type": "tuple[bytes, str]",
-            "description": "返回 `tuple[bytes, str]` 类型的结果。"
+            "type": "bytes",
+            "description": "返回 `bytes` 类型的结果。"
           },
-          "raises": [],
+          "raises": [
+            "ValueError"
+          ],
           "decorators": [],
           "line": 71,
-          "endLine": 87
+          "endLine": 86
         },
         {
           "name": "load_update_vector",
@@ -28227,8 +28219,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 90,
-          "endLine": 120
+          "line": 89,
+          "endLine": 119
         },
         {
           "name": "load_global_weights_flat",
@@ -28302,8 +28294,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 123,
-          "endLine": 148
+          "line": 122,
+          "endLine": 147
         },
         {
           "name": "load_global_weights_into_model",
@@ -28372,17 +28364,17 @@
           "decorators": [
             "torch.no_grad()"
           ],
-          "line": 152,
-          "endLine": 176
+          "line": 151,
+          "endLine": 175
         },
         {
           "name": "load_outer_state",
           "qualifiedName": "load_outer_state",
           "kind": "function",
           "visibility": "public",
-          "signature": "load_outer_state(run_root: str | Path, relative_path: str, *, expected_size: int, expected_sha256: str, expected_theta_sha256: str, device: str | torch.device='cpu', dtype: torch.dtype | None=None) -> tuple[torch.Tensor, dict[str, torch.Tensor]]",
+          "signature": "load_outer_state(run_root: str | Path, relative_path: str, *, expected_size: int, expected_sha256: str, expected_theta_sha256: str, device: str | torch.device='cpu', dtype: torch.dtype | None=None) -> dict[str, torch.Tensor]",
           "summary": "读取并校验外层优化器、状态。",
-          "docstring": "Load one exact committed outer state and verify its bound theta.",
+          "docstring": "Load optimizer-only state bound to the committed weight identity.",
           "parameters": [
             {
               "name": "run_root",
@@ -28435,15 +28427,15 @@
             }
           ],
           "returns": {
-            "type": "tuple[torch.Tensor, dict[str, torch.Tensor]]",
-            "description": "返回 `tuple[torch.Tensor, dict[str, torch.Tensor]]` 类型的结果。"
+            "type": "dict[str, torch.Tensor]",
+            "description": "返回 `dict[str, torch.Tensor]` 类型的结果。"
           },
           "raises": [
             "ValueError"
           ],
           "decorators": [],
-          "line": 179,
-          "endLine": 203
+          "line": 178,
+          "endLine": 198
         },
         {
           "name": "_load_verified_tensors",
@@ -28489,8 +28481,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 206,
-          "endLine": 221
+          "line": 201,
+          "endLine": 216
         },
         {
           "name": "_validated_global_theta",
@@ -28538,8 +28530,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 224,
-          "endLine": 259
+          "line": 219,
+          "endLine": 254
         },
         {
           "name": "_protocol_dtype_name",
@@ -28566,8 +28558,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 262,
-          "endLine": 272
+          "line": 257,
+          "endLine": 267
         }
       ],
       "dependencies": [
@@ -28583,7 +28575,7 @@
         "fs_diloco.runtime.services.merge",
         "fs_diloco.runtime.syncer"
       ],
-      "lineCount": 272
+      "lineCount": 267
     },
     {
       "module": "fs_diloco.storage.tensor_identity",

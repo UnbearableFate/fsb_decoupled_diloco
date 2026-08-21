@@ -56,6 +56,8 @@ class DynamicCapacityService:
         descriptor_sha256: str,
         wall_clock: Any = time.time,
     ) -> None:
+        """Bind durable capacity state and one process-local scheduler cadence."""
+
         self.authority = authority
         self.leader = leader
         self.scheduler = scheduler
@@ -64,6 +66,8 @@ class DynamicCapacityService:
         self.shared_root = shared_root
         self.descriptor_sha256 = descriptor_sha256
         self.wall_clock = wall_clock
+        # A recreated service reconciles immediately, then limits scheduler subprocess traffic.
+        self._last_scheduler_reconcile_at: float | None = None
 
     def tick(
         self,
@@ -80,8 +84,14 @@ class DynamicCapacityService:
         if controller["state"] != "open":
             return ("controller_closed",)
         actions = list(self._apply_operator_requests())
-        actions.extend(self._reconcile_launches())
         now = float(self.wall_clock())
+        if (
+            self._last_scheduler_reconcile_at is None
+            or now - self._last_scheduler_reconcile_at
+            >= float(self.scaling.scheduler_reconcile_interval_seconds)
+        ):
+            actions.extend(self._reconcile_launches())
+            self._last_scheduler_reconcile_at = now
         prior = self.authority.read.capacity_observations()
         if prior and now - float(prior[-1]["observed_at"]) < float(
             self.scaling.scheduler_reconcile_interval_seconds

@@ -68,8 +68,11 @@ def test_publication_verifier_decodes_after_one_checkpoint_read(
     theta = torch.tensor([1.0, 2.0], dtype=torch.float32)
     theta_sha256 = tensor_content_sha256(theta)
     payload = save(
-        {"theta": theta},
-        metadata={"fs_diloco_theta_sha256": theta_sha256},
+        {"parameter": theta},
+        metadata={
+            "fs_diloco_theta_sha256": theta_sha256,
+            "fs_diloco_theta_order": '["parameter"]',
+        },
     )
     relative_path, _path = _publish_artifact(tmp_path, payload)
     real_pread = object_store.os.pread
@@ -90,7 +93,7 @@ def test_publication_verifier_decodes_after_one_checkpoint_read(
         expected_size=len(payload),
         expected_sha256=hashlib.sha256(payload).hexdigest(),
         expected_theta_sha256=theta_sha256,
-        theta_tensor_key="theta",
+        verify_theta_contents=True,
     )
 
     assert result.value is not None

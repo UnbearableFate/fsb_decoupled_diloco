@@ -191,10 +191,10 @@ def verify_publication_artifact(
     expected_size: int,
     expected_sha256: str,
     expected_theta_sha256: str,
-    theta_tensor_key: str | None,
+    verify_theta_contents: bool,
     chunk_size: int = 1024 * 1024,
 ) -> ReadResult[VerifiedArtifact]:
-    """Verify a checkpoint and its theta from one exact in-memory snapshot."""
+    """Verify one checkpoint snapshot and its binding to the committed theta."""
 
     try:
         payload = read_verified_artifact_bytes(
@@ -206,12 +206,12 @@ def verify_publication_artifact(
         )
         tensors, metadata = decode_safetensors_bytes(payload)
         theta_sha256 = metadata.get("fs_diloco_theta_sha256")
-        keys = tuple(tensors)
-        if theta_tensor_key is None:
+        if verify_theta_contents:
             try:
                 tensor_order = json.loads(metadata["fs_diloco_theta_order"])
             except (KeyError, TypeError, json.JSONDecodeError) as exc:
                 raise ValueError("weight artifact lacks valid theta order metadata") from exc
+            keys = tuple(tensors)
             if (
                 not isinstance(tensor_order, list)
                 or not tensor_order
@@ -221,26 +221,22 @@ def verify_publication_artifact(
             ):
                 raise ValueError("weight artifact theta order does not match tensor keys")
             actual_theta = torch.cat([tensors[item].reshape(-1) for item in tensor_order])
-        else:
-            if theta_tensor_key not in tensors:
-                return ReadResult(
-                    ReadStatus.MALFORMED,
-                    diagnostic=f"publication artifact lacks {theta_tensor_key!r}",
-                )
-            actual_theta = tensors[theta_tensor_key]
-        actual_theta_sha256 = tensor_content_sha256(actual_theta)
+        elif "theta" in tensors or "step" not in tensors:
+            raise ValueError("outer-state artifact must contain step and must not duplicate theta")
         if theta_sha256 != expected_theta_sha256:
             return ReadResult(
                 ReadStatus.IDENTITY_MISMATCH,
                 diagnostic="publication artifact theta identity mismatch",
                 fingerprint=theta_sha256,
             )
-        if actual_theta_sha256 != expected_theta_sha256:
-            return ReadResult(
-                ReadStatus.IDENTITY_MISMATCH,
-                diagnostic="publication artifact theta tensor digest mismatch",
-                fingerprint=actual_theta_sha256,
-            )
+        if verify_theta_contents:
+            actual_theta_sha256 = tensor_content_sha256(actual_theta)
+            if actual_theta_sha256 != expected_theta_sha256:
+                return ReadResult(
+                    ReadStatus.IDENTITY_MISMATCH,
+                    diagnostic="publication artifact theta tensor digest mismatch",
+                    fingerprint=actual_theta_sha256,
+                )
         path = resolve_run_relative_path(run_root, relative_path)
         final = path.lstat()
         if stat.S_ISLNK(final.st_mode) or not stat.S_ISREG(final.st_mode):

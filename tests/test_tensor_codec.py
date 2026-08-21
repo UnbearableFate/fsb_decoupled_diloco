@@ -97,12 +97,11 @@ def test_checkpoint_readers_bind_bytes_and_theta_before_model_mutation(tmp_path:
         param_index,
         dtype=torch.bfloat16,
     )
-    outer_bytes, outer_theta_sha256 = encode_outer_state(
-        theta,
+    outer_bytes = encode_outer_state(
         outer_state,
+        theta_sha256=theta_sha256,
         dtype=torch.bfloat16,
     )
-    assert outer_theta_sha256 == theta_sha256
     weight_relative = "weights/weight.safetensors"
     outer_relative = "optim/outer.safetensors"
     weight_publication = publish_immutable_bytes(tmp_path / weight_relative, weight_bytes)
@@ -121,7 +120,7 @@ def test_checkpoint_readers_bind_bytes_and_theta_before_model_mutation(tmp_path:
         expected_sha256=weight_publication.sha256,
         expected_theta_sha256=theta_sha256,
     )
-    loaded_theta, _loaded_state = load_outer_state(
+    loaded_state = load_outer_state(
         tmp_path,
         outer_relative,
         expected_size=outer_publication.size_bytes,
@@ -133,7 +132,8 @@ def test_checkpoint_readers_bind_bytes_and_theta_before_model_mutation(tmp_path:
         flatten_trainable_params(target_model, param_index, dtype=torch.bfloat16),
         theta,
     )
-    assert torch.equal(loaded_theta, theta)
+    assert "theta" not in loaded_state
+    assert torch.equal(loaded_state["momentum"], outer_state["momentum"])
 
     changed = theta.add(1)
     replacement_bytes, replacement_theta = encode_global_weights(

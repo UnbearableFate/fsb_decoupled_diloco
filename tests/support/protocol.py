@@ -207,7 +207,7 @@ def publish_checkpoint_pair(
     )
     optim = publish_safetensors_immutable(
         run_root / optim_relative_path,
-        {"theta": theta, "step": torch.tensor(version, dtype=torch.int64)},
+        {"step": torch.tensor(version, dtype=torch.int64)},
         metadata=metadata,
     )
     return {
@@ -217,6 +217,5 @@ def publish_checkpoint_pair(
         "optim_relative_path": optim_relative_path,
         "optim_size": optim.size_bytes,
         "optim_sha256": optim.sha256,
-        "weight_theta_sha256": theta_sha256,
-        "optim_theta_sha256": theta_sha256,
+        "theta_sha256": theta_sha256,
     }

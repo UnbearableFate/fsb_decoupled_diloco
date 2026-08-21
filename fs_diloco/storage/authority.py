@@ -1391,8 +1391,7 @@ class LeaderSession:
         optim_relative_path: str,
         optim_size: int,
         optim_sha256: str,
-        weight_theta_sha256: str,
-        optim_theta_sha256: str,
+        theta_sha256: str,
     ) -> CommittedVersion:
         """Commit the genesis version through the normal fenced publication chain."""
 
@@ -1407,8 +1406,7 @@ class LeaderSession:
             optim_relative_path=optim_relative_path,
             optim_size=optim_size,
             optim_sha256=optim_sha256,
-            weight_theta_sha256=weight_theta_sha256,
-            optim_theta_sha256=optim_theta_sha256,
+            theta_sha256=theta_sha256,
         )
         committed = self.commit_merge(
             command_id=f"{command_id}-commit", publication_id=publication_id
@@ -2571,11 +2569,10 @@ class LeaderSession:
         optim_relative_path: str,
         optim_size: int,
         optim_sha256: str,
-        weight_theta_sha256: str,
-        optim_theta_sha256: str,
+        theta_sha256: str,
     ) -> PublicationIntent:
-        if weight_theta_sha256 != optim_theta_sha256:
-            raise ValueError("weight and outer-state theta identities do not match")
+        """Persist one atomic weight and optimizer-state publication intent."""
+
         predecessor = None if target_version == 0 else target_version - 1
         intent = PublicationIntent(
             publication_id=publication_id,
@@ -2590,7 +2587,7 @@ class LeaderSession:
             optim_relative_path=optim_relative_path,
             optim_size=optim_size,
             optim_sha256=optim_sha256,
-            theta_sha256=weight_theta_sha256,
+            theta_sha256=theta_sha256,
         )
         request = asdict(intent)
 
@@ -2636,7 +2633,7 @@ class LeaderSession:
                     optim_relative_path,
                     optim_size,
                     optim_sha256,
-                    weight_theta_sha256,
+                    theta_sha256,
                     now,
                 ),
             )
@@ -5012,6 +5009,8 @@ class LeaderSession:
         return True
 
     def _verify_prepared_publication_artifacts(self, publication_id: str) -> None:
+        """Verify both prepared artifacts and their shared theta binding once."""
+
         from .object_store import verify_publication_artifact
 
         intent = self._authority._fetchone(
@@ -5026,7 +5025,7 @@ class LeaderSession:
                 expected_size=int(intent[f"{prefix}_size"]),
                 expected_sha256=str(intent[f"{prefix}_sha256"]),
                 expected_theta_sha256=str(intent["theta_sha256"]),
-                theta_tensor_key=(None if prefix == "weight" else "theta"),
+                verify_theta_contents=prefix == "weight",
             )
             if result.status is not ReadStatus.OK:
                 raise ValueError(

@@ -275,6 +275,30 @@ def test_scheduler_state_flapping_rearms_with_each_new_row_version(tmp_path: Pat
         authority.close()
 
 
+def test_scheduler_reconciliation_obeys_capacity_interval(tmp_path: Path) -> None:
+    """Repeated syncer passes must not query PBS inside one capacity interval."""
+
+    clock = Clock()
+    authority, _leader, scheduler, service = _runtime(tmp_path, clock)
+    try:
+        service.tick(global_version=0, eligible_contributors=0, selected_contributors=0)
+        clock.now += 1.1
+        service.tick(global_version=0, eligible_contributors=0, selected_contributors=0)
+        launch = [row for row in authority.read.launch_requests() if row["role"] != "bootstrap"][0]
+        job_id = str(launch["pbs_job_id"])
+        scheduler.queue_query(job_id, _observation(job_id, "running"))
+
+        clock.now += 0.1
+        service.tick(global_version=0, eligible_contributors=0, selected_contributors=0)
+        assert authority.read.launch_requests()[-1]["state"] == "submitted"
+
+        clock.now += 1.0
+        service.tick(global_version=0, eligible_contributors=0, selected_contributors=0)
+        assert authority.read.launch_requests()[-1]["state"] == "started"
+    finally:
+        authority.close()
+
+
 def test_lost_qsub_result_never_resubmits_and_ends_in_manual_review(tmp_path: Path) -> None:
     """Unknown qsub outcomes retain one reservation without duplicate submission."""
 

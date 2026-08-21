@@ -80,21 +80,24 @@ def outer_optimizer_step(
 
 
 def state_to_tensors(
-    theta: torch.Tensor,
     state: dict[str, torch.Tensor],
     *,
     dtype: torch.dtype | None = None,
 ) -> dict[str, torch.Tensor]:
+    """Prepare only optimizer tensors for immutable checkpoint serialization."""
+
+    if "theta" in state:
+        raise ValueError("outer optimizer state must not duplicate theta")
+
     def prepare(value: torch.Tensor) -> torch.Tensor:
+        """Move one optimizer tensor to its canonical publication representation."""
+
         result = value.detach().cpu()
         if dtype is not None and result.is_floating_point():
             result = result.to(dtype=dtype)
         return result
 
-    tensors = {"theta": prepare(theta)}
-    for key, value in state.items():
-        tensors[key] = prepare(value)
-    return tensors
+    return {key: prepare(value) for key, value in state.items()}
 
 
 def state_from_tensors(
@@ -102,18 +105,18 @@ def state_from_tensors(
     *,
     device: torch.device | str = "cpu",
     dtype: torch.dtype | None = None,
-) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-    target_dtype = dtype or torch.float32
-    theta = tensors["theta"].detach().to(device=device, dtype=target_dtype)
-    state = {}
+) -> dict[str, torch.Tensor]:
+    """Restore optimizer-only tensors while rejecting obsolete theta copies."""
+
+    if "theta" in tensors:
+        raise ValueError("outer optimizer checkpoint must not contain theta")
+    if "step" not in tensors:
+        raise ValueError("outer optimizer checkpoint must contain step")
+    state: dict[str, torch.Tensor] = {}
     for key, value in tensors.items():
-        if key == "theta":
-            continue
         target = value.detach().to(
             device=device,
             dtype=dtype if dtype is not None and value.is_floating_point() else value.dtype,
         )
         state[key] = target
-    if "step" not in state:
-        state["step"] = torch.tensor(0, dtype=torch.int64, device=device)
-    return theta, state
+    return state

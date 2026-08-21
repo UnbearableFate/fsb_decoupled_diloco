@@ -51,7 +51,7 @@ def checkpoint_bytes(version: int) -> tuple[bytes, bytes, str]:
         metadata={**metadata, "fs_diloco_theta_order": '["parameter"]'},
     )
     optim = save(
-        {"theta": theta, "step": torch.tensor(version, dtype=torch.int64)},
+        {"step": torch.tensor(version, dtype=torch.int64)},
         metadata=metadata,
     )
     return weight, optim, theta_sha256
@@ -67,8 +67,7 @@ def metadata_for_bytes(weight: bytes, optim: bytes, theta_sha256: str) -> dict[s
         "optim_relative_path": "optim/epochs/e1/v0.safetensors",
         "optim_size": len(optim),
         "optim_sha256": hashlib.sha256(optim).hexdigest(),
-        "weight_theta_sha256": theta_sha256,
-        "optim_theta_sha256": theta_sha256,
+        "theta_sha256": theta_sha256,
     }
 
 
@@ -231,8 +230,8 @@ def test_prepared_intent_precedes_io_and_commit_verifies_exact_theta_pair(
             connection.close()
 
 
-def test_mismatched_theta_identity_never_commits(tmp_path: Path) -> None:
-    """Model and optimizer checkpoints with different theta identities cannot commit."""
+def test_forged_theta_identity_never_commits(tmp_path: Path) -> None:
+    """A publication cannot commit under a forged shared theta identity."""
 
     clock = Clock()
     weight, optim, theta_sha256 = checkpoint_bytes(0)
@@ -240,16 +239,7 @@ def test_mismatched_theta_identity_never_commits(tmp_path: Path) -> None:
     with open_authority(tmp_path, clock) as authority:
         token = authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
         leader = authority.open_leader(token)
-        with pytest.raises(ValueError, match="theta identities"):
-            leader.prepare_publication(
-                command_id="mismatch-pair",
-                publication_id="publication-mismatch",
-                target_version=0,
-                selection_batch_id=None,
-                **{**metadata, "optim_theta_sha256": "f" * 64},
-            )
-
-        forged = {**metadata, "weight_theta_sha256": "f" * 64, "optim_theta_sha256": "f" * 64}
+        forged = {**metadata, "theta_sha256": "f" * 64}
         intent = leader.prepare_publication(
             command_id="forged-prepare",
             publication_id="publication-forged",

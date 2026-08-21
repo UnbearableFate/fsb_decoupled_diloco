@@ -28,4 +28,14 @@ Publication 路径仍有两类重复 I/O：新 immutable bytes 写入后会重�
 ## 完整实验
 
 - 计数：`3/10`。
-- 状态：待提交。
+- source commit：`f4c9e15acb0dfe481bcf77dd760dfcbf99c4774f`。
+- Supervisor job：`2560766.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260822_033528`。
+- evidence：`reports/DOING/plan04/artifacts/20260822_033528_e4_learner_failure_simultaneous.json`。
+- 状态：`PASS`。
+- 训练时间：`1094.2113423347473 s`。
+- 最终 mean loss：`3.075432458575815`。
+- 196 个完整 proposal acknowledgement 样本：平均 `3.90 s`，中位数 `3.54 s`，最大值 `16.61 s`。
+- 故障 `qdel` 到 replacement launch request 为 `22.82 s`，到 replacement admission 为 `32.64 s`。
+
+相比第 2 次实验，训练时间减少 `64.59 s`（`5.57%`），最终 loss 降低 `0.00242`。相比 `normal` 参考，仍慢 `264.82 s`（`31.93%`）。批量 ingest 和单次 publication 读取显著降低了 acknowledgement 延迟，但开启 scaling 后的 scheduler reconciliation 仍是故障场景特有的同步路径。

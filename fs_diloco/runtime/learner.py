@@ -336,7 +336,7 @@ def run_admitted_learner(
             device=device,
             dtype=compute_dtype,
         )
-        outer_theta, outer_state = load_outer_state(
+        outer_state = load_outer_state(
             paths.shared_root,
             str(cached_latest["optim_path"]),
             expected_size=int(cached_latest["optim_size_bytes"]),
@@ -345,8 +345,6 @@ def run_admitted_learner(
             device=device,
             dtype=compute_dtype,
         )
-        if not torch.equal(global_flat, outer_theta):
-            raise RuntimeError("prediction global and outer theta do not match")
         momentum = outer_state.get("momentum")
         if momentum is None:
             raise RuntimeError("prediction requires outer momentum")

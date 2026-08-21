@@ -180,8 +180,7 @@ def test_global_version_target_cannot_skip_or_duplicate(tmp_path: Path) -> None:
                 optim_relative_path="optim/epochs/e1/v2.safetensors",
                 optim_size=4,
                 optim_sha256="b" * 64,
-                weight_theta_sha256="e" * 64,
-                optim_theta_sha256="e" * 64,
+                theta_sha256="e" * 64,
             )
 
 
