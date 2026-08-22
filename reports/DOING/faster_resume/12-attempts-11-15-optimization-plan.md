@@ -1,0 +1,15 @@
+# 第 11–15 次实验：缩短故障恢复训练时间
+
+## 第 9、10 次耗时差异
+
+第 10 次实验比第 9 次慢 `163.68 s`。故障调度和 replacement 启动没有造成该差异：第 10 次从 `qdel` 到 replacement admission 的时间为 `19.31 s`，比第 9 次的 `34.54 s` 短 `15.23 s`；proposal acknowledgement 平均时间也从 `6.00 s` 降至 `4.60 s`。
+
+主要差异出现在全局版本提交节奏。第 9 次从 version 1 到 version 25 用时 `793.48 s`，第 10 次用时 `962.66 s`，差值为 `169.18 s`。该差值与总训练时间差 `163.68 s` 接近。第 9 次每个版本平均使用 `6.24` 个 contributor，version 12–23 多次以 `4–6` 个 contributor 提交；第 10 次平均使用 `7.92` 个 contributor，除前两个版本外均使用 `8` 个 contributor。第 10 次因此持续等待较慢的 proposal，平均版本提交间隔由 `33.06 s` 增至 `40.11 s`。
+
+以上证据能够确定直接耗时来源，但不能仅凭两次异步运行断言 `inner_poll_interval_steps=3` 是唯一原因。固定的 3-step 探测改变了 Learner 看到新版本的相位，并使 8 个 Learner 长时间保持同一提交节奏；节点和文件系统时序也可能影响 contributor 分组。
+
+## 受控尝试
+
+后续只运行 `learner_failure_simultaneous`。每次只调整 `learner.inner_poll_interval_steps` 或 `sync.quorum_collection_grace_seconds`，并在 `experiment.yaml` 与 `fault_experiment.yaml` 中保持相同值。训练工作量、优化器、quorum 边界、故障注入和 scaling 配置不变。
+
+第 11 次先将 `inner_poll_interval_steps` 从 `3` 调整为 `2`，恢复更频繁但仍以 optimizer step 为单位的探测。后续配置依据每次的训练时间、最终 mean loss、merge contributor 数和版本提交间隔确定。

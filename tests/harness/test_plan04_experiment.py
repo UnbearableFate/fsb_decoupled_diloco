@@ -353,14 +353,14 @@ def test_registry_and_configs_are_the_exact_current_plan04_matrix() -> None:
     assert baseline.distributed.periodic_average_interval == 200
     assert experiment.scaling.enabled is False
     assert experiment.learner.poll_latest_during_inner_steps is True
-    assert experiment.learner.inner_poll_interval_steps == 3
+    assert experiment.learner.inner_poll_interval_steps == 2
     assert experiment.learner.global_adoption_strategy == "rebase_post_publish_delta"
     assert experiment.learner.post_publish_latest_wait_seconds == 2.0
     assert fault.scaling.enabled is True
     assert fault.scaling.learner_queue == "debug-g"
     assert fault.scaling.learner_walltime == "00:20:00"
     assert fault.learner.poll_latest_during_inner_steps is True
-    assert fault.learner.inner_poll_interval_steps == 3
+    assert fault.learner.inner_poll_interval_steps == 2
     assert fault.learner.global_adoption_strategy == "rebase_post_publish_delta"
     assert fault.learner.post_publish_latest_wait_seconds == 2.0
 
