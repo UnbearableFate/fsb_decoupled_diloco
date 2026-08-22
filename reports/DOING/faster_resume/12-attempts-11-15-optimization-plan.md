@@ -51,3 +51,22 @@
 第 12 次比第 11 次慢 `32.52 s`（`3.06%`），Contributor 分布没有变化。1-step 和 2-step 两次结果均未形成第 9 次的较小 contributor 分组，因此继续缩短 inner-step 探测间隔不能消除主要耗时。
 
 第 13 次恢复当前较快的 `inner_poll_interval_steps=2`，并将 `quorum_collection_grace_seconds` 从 `2.0 s` 缩短到 `0.5 s`。该修改不改变 `quorum_min=4` 或 `quorum_max=8`，只缩短达到最小 quorum 后继续收集 proposal 的时间。
+
+## 第 13 次：0.5 秒 quorum 收集窗口
+
+- source commit：`ba6db9133194724a9b4c73deb2fbcc0cdc174fa6`。
+- Supervisor job：`2621216.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260823_021217`。
+- evidence：`reports/DOING/plan04/artifacts/20260823_021217_e4_learner_failure_simultaneous.json`。
+- 配置 SHA-256：`4dceb465310170eff9c0bf8555f2d1cf7f5f43e019b5b02561ec6d7491142674`。
+- 状态：`PASS`，evidence `errors=[]`。
+- 训练时间：`809.5115303993225 s`。
+- 最终 mean loss：`3.1613879104331137`。
+- Merge contributor 数：最小 `4`，平均 `5.52`，最大 `8`。
+- 平均版本提交间隔：`29.30 s`。
+- 139 个完整 proposal acknowledgement 样本：平均 `5.32 s`，中位数 `4.54 s`，最大值 `18.14 s`。
+- 故障 `qdel` 到 replacement launch request 为 `27.59 s`，到 replacement admission 为 `53.98 s`。
+
+第 13 次比第 12 次缩短 `285.91 s`（`26.10%`），比此前最快的第 9 次缩短 `101.53 s`（`11.14%`），也比 `normal` 参考缩短 `19.88 s`（`2.40%`）。最终 mean loss 比 `normal` 高 `0.04400`（`1.41%`），仍低于正式门禁 `3.5`。本次结果确认主要优化旋钮是 quorum 收集窗口，而不是 inner-step 探测频率。
+
+第 14 次保持 `inner_poll_interval_steps=2`，将 `quorum_collection_grace_seconds` 进一步缩短到 `0.1 s`，测试接近最小等待时的训练时间和 loss。
