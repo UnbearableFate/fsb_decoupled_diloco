@@ -13,3 +13,22 @@
 后续只运行 `learner_failure_simultaneous`。每次只调整 `learner.inner_poll_interval_steps` 或 `sync.quorum_collection_grace_seconds`，并在 `experiment.yaml` 与 `fault_experiment.yaml` 中保持相同值。训练工作量、优化器、quorum 边界、故障注入和 scaling 配置不变。
 
 第 11 次先将 `inner_poll_interval_steps` 从 `3` 调整为 `2`，恢复更频繁但仍以 optimizer step 为单位的探测。后续配置依据每次的训练时间、最终 mean loss、merge contributor 数和版本提交间隔确定。
+
+## 第 11 次：每 2 个 inner steps 探测
+
+- source commit：`694b5f8ebfcd5824e76cfbbec5efecce9e8458d2`。
+- Supervisor job：`2616430.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260823_010353`。
+- evidence：`reports/DOING/plan04/artifacts/20260823_010353_e4_learner_failure_simultaneous.json`。
+- 配置 SHA-256：`bff4b653d917a4f14e84a4dc162d137a07073293c5b2ae6e76c6f9fc708a6bf9`。
+- 状态：`PASS`，evidence `errors=[]`。
+- 训练时间：`1062.9042539596558 s`。
+- 最终 mean loss：`3.074637980051339`。
+- Merge contributor 数：最小 `7`，平均 `7.88`，最大 `8`。
+- 平均版本提交间隔：`39.36 s`。
+- 197 个完整 proposal acknowledgement 样本：平均 `3.79 s`，中位数 `3.54 s`，最大值 `12.61 s`。
+- 故障 `qdel` 到 replacement launch request 为 `25.75 s`，到 replacement admission 为 `37.89 s`。
+
+第 11 次比第 10 次缩短 `11.82 s`（`1.10%`），但仍比第 9 次慢 `151.86 s`。Contributor 仍接近 8，说明将探测间隔从 3 steps 缩短到 2 steps 没有恢复第 9 次在后半程形成的 4–6 contributor 分组。Evidence 同时记录非门禁诊断 `replacement does not prove exact expired-stream succession`；正式状态仍为 `PASS`，三个 acceptance 条件均通过。
+
+第 12 次将 `inner_poll_interval_steps` 调整为 `1`，验证每个 optimizer step 探测是否能改变 Learner 的版本观察相位。`quorum_collection_grace_seconds` 暂时保持 `2.0 s`，避免同时改变两个变量。
