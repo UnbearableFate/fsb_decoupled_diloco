@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "58a1be2278bdde18b101d742284b6f5d69d548fd",
+  "sourceRevision": "b354d2d195476e9268c3e415988d1a97fb8e1e77",
   "stats": {
     "modules": 63,
     "packages": 9,
@@ -71,7 +71,7 @@
       "module": "fs_diloco.core.adoption_rules",
       "route": "/reference/fs_diloco/core/adoption_rules",
       "sourcePath": "fs_diloco/core/adoption_rules.py",
-      "sourceSha256": "91e8d96077d775607e211bdb6fb6066e23dad815976bc55b474dbd28e40493c1",
+      "sourceSha256": "1eb3ad158052a6f349728e4837ae2da3f850fdf049f5894c76e588fb0a72361f",
       "isPackage": false,
       "visibility": "public",
       "summary": "为配置加载和运行期全局版本采纳策略提供不依赖 Torch 的校验。",
@@ -106,7 +106,7 @@
           ],
           "decorators": [],
           "line": 8,
-          "endLine": 31
+          "endLine": 28
         }
       ],
       "dependencies": [],
@@ -114,7 +114,7 @@
         "fs_diloco.core.config",
         "fs_diloco.runtime.adoption"
       ],
-      "lineCount": 31
+      "lineCount": 28
     },
     {
       "module": "fs_diloco.core.config",
