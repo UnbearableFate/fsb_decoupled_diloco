@@ -63,10 +63,10 @@ SCENARIOS: dict[str, Scenario] = {
     "normal": Scenario(1, (8,), False, "none", INNER_STEPS, 4, 8),
     "stagger_4_4": Scenario(2, (4, 4), False, "none", INNER_STEPS, 4, 8),
     "stagger_3_3_2": Scenario(3, (3, 3, 2), False, "none", INNER_STEPS, 4, 8),
-    "learner_failure_simultaneous": Scenario(4, (8,), True, "none", INNER_STEPS, 4, 4),
-    "learner_failure_staggered": Scenario(5, (4, 4), True, "none", INNER_STEPS, 4, 4),
-    "syncer_failure": Scenario(6, (8,), False, "restart", INNER_STEPS, 4, 4),
-    "dual_syncer": Scenario(7, (8,), False, "dual", INNER_STEPS, 4, 4),
+    "learner_failure_simultaneous": Scenario(4, (8,), True, "none", INNER_STEPS, 4, 8),
+    "learner_failure_staggered": Scenario(5, (4, 4), True, "none", INNER_STEPS, 4, 8),
+    "syncer_failure": Scenario(6, (8,), False, "restart", INNER_STEPS, 4, 8),
+    "dual_syncer": Scenario(7, (8,), False, "dual", INNER_STEPS, 4, 8),
 }
 
 

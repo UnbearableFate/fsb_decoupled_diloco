@@ -9,6 +9,7 @@ import pytest
 from fs_diloco.runtime.learner_control import (
     completed_local_steps_from_cycle,
     configured_global_work_target_reached,
+    should_poll_latest_after_inner_step,
 )
 from fs_diloco.storage import control as control_module
 from fs_diloco.storage.atomic_io import atomic_write_json
@@ -41,6 +42,27 @@ def test_replacement_resumes_the_stable_stream_local_step_coordinate() -> None:
     assert completed_local_steps_from_cycle(next_cycle_seq=1, inner_steps=200) == 0
     assert completed_local_steps_from_cycle(next_cycle_seq=4, inner_steps=200) == 600
     assert completed_local_steps_from_cycle(next_cycle_seq=11, inner_steps=200) == 2000
+
+
+def test_inner_poll_schedule_uses_three_step_intervals_and_one_cycle_end_check() -> None:
+    """Latest checks run every third step while the cycle-end path owns the final check."""
+
+    polled_steps = [
+        step
+        for step in range(1, 11)
+        if should_poll_latest_after_inner_step(
+            completed_inner_steps=step,
+            total_inner_steps=10,
+            interval_steps=3,
+        )
+    ]
+
+    assert polled_steps == [3, 6, 9]
+    assert not should_poll_latest_after_inner_step(
+        completed_inner_steps=9,
+        total_inner_steps=9,
+        interval_steps=3,
+    )
 
 
 def test_initial_latest_wait_returns_terminal_as_normal_control_flow(

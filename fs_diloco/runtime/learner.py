@@ -48,7 +48,10 @@ from .adoption import (
     StrategyAction,
     make_global_adoption_strategy,
 )
-from .learner_control import completed_local_steps_from_cycle
+from .learner_control import (
+    completed_local_steps_from_cycle,
+    should_poll_latest_after_inner_step,
+)
 from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes
 from ..storage.object_store import tensor_schema_sha256
 from ..storage.tensor_codec import (
@@ -217,9 +220,6 @@ def run_admitted_learner(
     tokens_since_global_load = 0
     # The exact proposal tensor doubles as the post-publication rebase anchor.
     proposal_rebase_reference: torch.Tensor | None = None
-    # Inner polling uses the configured bounded cadence instead of probing the
-    # shared inode after every optimizer step.
-    next_inner_latest_poll_at = 0.0
 
     def read_newer(_paths: Any, version: int) -> dict[str, Any] | None:
         """Verify fenced control state only after the fixed latest cache changes."""
@@ -535,7 +535,7 @@ def run_admitted_learner(
             interval_start_step=local_step,
         )
         model.train()
-        for _ in range(config.training.inner_steps):
+        for inner_step in range(1, config.training.inner_steps + 1):
             optimizer.zero_grad(set_to_none=True)
             step_tokens = 0
             step_examples = 0
@@ -571,40 +571,39 @@ def run_admitted_learner(
             )
             tokens_since_global_load += step_tokens
             strategy.on_local_tokens(step_tokens)
-            if strategy.wants_inner_poll(config):
-                poll_now = time.monotonic()
-                if poll_now >= next_inner_latest_poll_at:
-                    next_inner_latest_poll_at = (
-                        poll_now + config.learner.post_publish_latest_poll_seconds
-                    )
-                    newer = read_newer(paths, base_version)
-                    if newer is not None:
-                        action = strategy.on_newer_latest(adoption_context(), newer)
-                        if action.adoption is not None:
-                            accounting.replace_base(
-                                new_base_global_version=action.adoption.version,
-                                retain_effective_work=action.adoption.preserve_inner_state,
-                            )
-                        (
-                            optimizer,
-                            scheduler,
-                            base_version,
-                            adopted_latest,
-                            adopted_tokens,
-                        ) = _apply_strategy_action(
-                            action,
-                            model=model,
-                            config=config,
-                            telemetry=telemetry,
-                            optimizer=optimizer,
-                            scheduler=scheduler,
-                            completed_local_steps=local_step,
-                            current_version=base_version,
+            if strategy.wants_inner_poll(config) and should_poll_latest_after_inner_step(
+                completed_inner_steps=inner_step,
+                total_inner_steps=config.training.inner_steps,
+                interval_steps=config.learner.inner_poll_interval_steps,
+            ):
+                newer = read_newer(paths, base_version)
+                if newer is not None:
+                    action = strategy.on_newer_latest(adoption_context(), newer)
+                    if action.adoption is not None:
+                        accounting.replace_base(
+                            new_base_global_version=action.adoption.version,
+                            retain_effective_work=action.adoption.preserve_inner_state,
                         )
-                        if adopted_latest is not None:
-                            latest_metadata = adopted_latest
-                        if adopted_tokens is not None:
-                            tokens_since_global_load = adopted_tokens
+                    (
+                        optimizer,
+                        scheduler,
+                        base_version,
+                        adopted_latest,
+                        adopted_tokens,
+                    ) = _apply_strategy_action(
+                        action,
+                        model=model,
+                        config=config,
+                        telemetry=telemetry,
+                        optimizer=optimizer,
+                        scheduler=scheduler,
+                        completed_local_steps=local_step,
+                        current_version=base_version,
+                    )
+                    if adopted_latest is not None:
+                        latest_metadata = adopted_latest
+                    if adopted_tokens is not None:
+                        tokens_since_global_load = adopted_tokens
         cycle_end_action = strategy.on_cycle_end(adoption_context())
         if cycle_end_action.adoption is not None:
             accounting.replace_base(

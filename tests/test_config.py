@@ -55,6 +55,23 @@ def test_merge_collection_grace_defaults_to_two_seconds() -> None:
     assert Config().sync.quorum_collection_grace_seconds == 2.0
 
 
+def test_inner_poll_interval_defaults_to_three_optimizer_steps() -> None:
+    """Inner latest checks must use a deterministic three-step cadence by default."""
+
+    assert Config().learner.inner_poll_interval_steps == 3
+
+
+@pytest.mark.parametrize("interval_steps", [0, -1])
+def test_inner_poll_interval_must_be_positive(interval_steps: int) -> None:
+    """A non-positive interval cannot define an inner-step polling schedule."""
+
+    config = synthetic_config()
+    config.learner.inner_poll_interval_steps = interval_steps
+
+    with pytest.raises(ValueError, match="inner_poll_interval_steps must be > 0"):
+        config.validate()
+
+
 @pytest.mark.parametrize("seconds", [0.0, -1.0])
 def test_merge_collection_grace_must_be_positive(seconds: float) -> None:
     """A non-positive grace would silently remove the required collection mechanism."""

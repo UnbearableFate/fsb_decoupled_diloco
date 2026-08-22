@@ -237,6 +237,7 @@ class PredictionSection(ConfigSection):
 @dataclass
 class LearnerSection(ConfigSection):
     poll_latest_during_inner_steps: bool = False
+    inner_poll_interval_steps: int = 3  # Completed optimizer steps between latest checks.
     adopt_global_after_upload: bool = True
     global_adoption_strategy: str = "replace"
     post_publish_latest_wait_seconds: float = 0.0
@@ -661,6 +662,8 @@ def _normalize_and_validate(config: Config) -> Config:
         raise ValueError("learner.post_publish_latest_wait_seconds must be >= 0")
     if config.learner.post_publish_latest_poll_seconds <= 0.0:
         raise ValueError("learner.post_publish_latest_poll_seconds must be > 0")
+    if config.learner.inner_poll_interval_steps <= 0:
+        raise ValueError("learner.inner_poll_interval_steps must be > 0")
     outer = config.outer_optimizer
     if outer.name not in {"sgd", "momentum", "nesterov", "adamw"}:
         raise ValueError(f"unsupported outer_optimizer.name: {outer.name}")
