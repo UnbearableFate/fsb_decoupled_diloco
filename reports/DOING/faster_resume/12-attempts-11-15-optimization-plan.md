@@ -32,3 +32,22 @@
 第 11 次比第 10 次缩短 `11.82 s`（`1.10%`），但仍比第 9 次慢 `151.86 s`。Contributor 仍接近 8，说明将探测间隔从 3 steps 缩短到 2 steps 没有恢复第 9 次在后半程形成的 4–6 contributor 分组。Evidence 同时记录非门禁诊断 `replacement does not prove exact expired-stream succession`；正式状态仍为 `PASS`，三个 acceptance 条件均通过。
 
 第 12 次将 `inner_poll_interval_steps` 调整为 `1`，验证每个 optimizer step 探测是否能改变 Learner 的版本观察相位。`quorum_collection_grace_seconds` 暂时保持 `2.0 s`，避免同时改变两个变量。
+
+## 第 12 次：每个 inner step 探测
+
+- source commit：`b615ab5fad13b3c078efe2b44d709e1c3ba7061a`。
+- Supervisor job：`2617927.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260823_012835`。
+- evidence：`reports/DOING/plan04/artifacts/20260823_012835_e4_learner_failure_simultaneous.json`。
+- 配置 SHA-256：`7c70eb4e642cb88b32cec105ed19364cadeb489be5a5b79e8ecc4a6f8356b178`。
+- 状态：`PASS`，evidence `errors=[]`。
+- 训练时间：`1095.421309709549 s`。
+- 最终 mean loss：`3.070345714148134`。
+- Merge contributor 数：最小 `7`，平均 `7.88`，最大 `8`。
+- 平均版本提交间隔：`40.76 s`。
+- 198 个完整 proposal acknowledgement 样本：平均 `4.86 s`，中位数 `5.05 s`，最大值 `9.09 s`。
+- 故障 `qdel` 到 replacement launch request 为 `22.68 s`，到 replacement admission 为 `35.98 s`。
+
+第 12 次比第 11 次慢 `32.52 s`（`3.06%`），Contributor 分布没有变化。1-step 和 2-step 两次结果均未形成第 9 次的较小 contributor 分组，因此继续缩短 inner-step 探测间隔不能消除主要耗时。
+
+第 13 次恢复当前较快的 `inner_poll_interval_steps=2`，并将 `quorum_collection_grace_seconds` 从 `2.0 s` 缩短到 `0.5 s`。该修改不改变 `quorum_min=4` 或 `quorum_max=8`，只缩短达到最小 quorum 后继续收集 proposal 的时间。

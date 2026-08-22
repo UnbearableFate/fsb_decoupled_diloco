@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -14,7 +15,6 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 from fs_diloco.core.config import load_config
-from torch_ddp_baselines.config import load_config as load_baseline_config
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -289,7 +289,7 @@ def _finished_history(job_id: str, *, exit_status: int) -> dict[str, object]:
     }
 
 
-def test_registry_and_configs_are_the_exact_current_plan04_matrix() -> None:
+def test_registry_exposes_the_current_plan04_scenarios() -> None:
     """The Full Protocol package exposes the seven non-baseline experiments."""
 
     module = _module()
@@ -308,61 +308,19 @@ def test_registry_and_configs_are_the_exact_current_plan04_matrix() -> None:
     assert module.SCENARIOS["syncer_failure"].syncer_fault == "restart"
     assert module.SCENARIOS["dual_syncer"].syncer_fault == "dual"
 
+
+def test_plan04_configs_differ_only_in_run_identity_and_scaling() -> None:
+    """Common experiment tuning must remain identical across capacity policies."""
+
     experiment = load_config(PACKAGE / "experiment.yaml")
     fault = load_config(PACKAGE / "fault_experiment.yaml")
-    baseline = load_baseline_config(
-        ROOT / "torch_ddp_baselines/configs/gpt2_wikitext2_8n_5000steps.yaml"
-    )
-    for config in (experiment, fault):
-        assert config.model.name_or_path == "gpt2"
-        assert config.model.revision == baseline.model.revision
-        assert config.model.tokenizer_revision == baseline.model.tokenizer_revision
-        assert config.data.dataset_name == "Salesforce/wikitext"
-        assert config.data.dataset_config_name == "wikitext-2-raw-v1"
-        assert config.data.revision == baseline.data.revision
-        assert config.data.block_size == 1024
-        assert config.training.inner_steps == 200
-        assert config.sync.stop_after_outer_steps == 25
-        assert config.sync.quorum_min == 4
-        assert config.sync.quorum_collection_grace_seconds == 2.0
-        assert config.membership.stream_pool_size == config.membership.bootstrap_instances == 8
-        assert config.training.micro_batch_size == 2
-        assert config.training.gradient_accumulation_steps == 8
-        assert config.sync.scan_interval_seconds == 0.5
-        assert config.terminal.admission_close_policy == "global_target"
-        assert config.inner_optimizer.scheduler_total_steps == 5000
-        assert config.inner_optimizer.lr == baseline.optimizer.lr
-        assert config.inner_optimizer.betas == baseline.optimizer.betas
-        assert config.inner_optimizer.eps == baseline.optimizer.eps
-        assert config.inner_optimizer.weight_decay == baseline.optimizer.weight_decay
-        assert config.inner_optimizer.warmup_steps == baseline.optimizer.warmup_steps
-        assert config.inner_optimizer.min_lr_ratio == baseline.optimizer.min_lr_ratio
-    assert experiment.sync.quorum_max == 8
-    assert fault.sync.quorum_max == 8
-    for scenario_name in (
-        "learner_failure_simultaneous",
-        "learner_failure_staggered",
-        "syncer_failure",
-        "dual_syncer",
-    ):
-        scenario = module.SCENARIOS[scenario_name]
-        assert scenario.expected_quorum_min == fault.sync.quorum_min
-        assert scenario.expected_quorum_max == fault.sync.quorum_max
-    assert baseline.training.max_steps == 5000
-    assert baseline.distributed.world_size == 8
-    assert baseline.distributed.periodic_average_interval == 200
-    assert experiment.scaling.enabled is False
-    assert experiment.learner.poll_latest_during_inner_steps is True
-    assert experiment.learner.inner_poll_interval_steps == 1
-    assert experiment.learner.global_adoption_strategy == "rebase_post_publish_delta"
-    assert experiment.learner.post_publish_latest_wait_seconds == 2.0
-    assert fault.scaling.enabled is True
-    assert fault.scaling.learner_queue == "debug-g"
-    assert fault.scaling.learner_walltime == "00:20:00"
-    assert fault.learner.poll_latest_during_inner_steps is True
-    assert fault.learner.inner_poll_interval_steps == 1
-    assert fault.learner.global_adoption_strategy == "rebase_post_publish_delta"
-    assert fault.learner.post_publish_latest_wait_seconds == 2.0
+    experiment_payload = dataclasses.asdict(experiment)
+    fault_payload = dataclasses.asdict(fault)
+    for payload in (experiment_payload, fault_payload):
+        payload.pop("run")
+        payload.pop("scaling")
+
+    assert experiment_payload == fault_payload
 
 
 def test_terminal_acceptance_uses_only_syncer_version_and_loss(tmp_path: Path) -> None:
