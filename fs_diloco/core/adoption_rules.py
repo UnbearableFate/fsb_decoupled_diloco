@@ -14,14 +14,11 @@ def validate_global_adoption_config(config: Any) -> None:
     if strategy not in {"rebase_post_publish_delta", "predict_post_publish_global"}:
         raise ValueError(f"unsupported learner.global_adoption_strategy: {strategy}")
     if not config.learner.adopt_global_after_upload:
-        raise ValueError(
-            f"{strategy} requires learner.adopt_global_after_upload=true"
-        )
+        raise ValueError(f"{strategy} requires learner.adopt_global_after_upload=true")
     if strategy == "predict_post_publish_global":
         if not config.learner.poll_latest_during_inner_steps:
             raise ValueError(
-                "predict_post_publish_global requires "
-                "learner.poll_latest_during_inner_steps=true"
+                "predict_post_publish_global requires learner.poll_latest_during_inner_steps=true"
             )
         if config.outer_optimizer.name != "nesterov":
             raise ValueError("predict_post_publish_global currently requires outer nesterov")

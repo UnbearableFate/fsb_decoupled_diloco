@@ -259,7 +259,7 @@
     {
       "surface": "fs_diloco/storage/object_store.py",
       "boundary": "identity-bound artifact verification and point-of-use consumption",
-      "tests": ["tests/storage/test_object_store.py::test_point_of_use_consumer_rejects_name_replacement_during_deserialization"]
+      "tests": ["tests/storage/test_object_store.py::test_verified_reader_rejects_name_replacement_during_read"]
     },
     {
       "surface": "fs_diloco/storage/paths.py",
@@ -284,7 +284,7 @@
     {
       "surface": "fs_diloco/storage/tensor_identity.py",
       "boundary": "exact tensor dtype, shape and byte identity",
-      "tests": ["tests/storage/test_object_store.py::test_payload_digest_tensor_schema_and_nonfinite_values_fail_closed"]
+      "tests": ["tests/storage/test_object_store.py::test_tensor_content_digest_binds_dtype_shape_and_values"]
     },
     {
       "surface": "fs_diloco/storage/terminal_request.py",

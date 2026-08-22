@@ -89,3 +89,38 @@
 第 14 次比第 13 次慢 `125.18 s`（`15.46%`）。虽然配置窗口更短，但本次平均 contributor 从 `5.52` 增至 `6.68`，版本提交间隔也从 `29.30 s` 增至 `34.40 s`。这再次说明异步 proposal 到达相位会显著影响单次结果；更短的窗口不保证每次都选择更小的 batch。
 
 第 15 次恢复当前最佳配置：`inner_poll_interval_steps=2`、`quorum_collection_grace_seconds=0.5 s`。该次用于复测第 13 次结果，并决定最终保留配置。
+
+## 第 15 次：复测 0.5 秒 quorum 收集窗口
+
+- source commit：`341831d11c9c2ee1fceb88fee47750d1e6f3ab41`。
+- Supervisor job：`2624129.opbs`。
+- run ID：`plan04_e4_learner_failure_simultaneous_20260823_024656`。
+- evidence：`reports/DOING/plan04/artifacts/20260823_024656_e4_learner_failure_simultaneous.json`。
+- 配置 SHA-256：`4dceb465310170eff9c0bf8555f2d1cf7f5f43e019b5b02561ec6d7491142674`。
+- 状态：`PASS`，evidence `errors=[]`。
+- 训练时间：`864.689531326294 s`。
+- 最终 mean loss：`3.176732352040708`。
+- Merge contributor 数：最小 `4`，平均 `6.08`，最大 `8`。
+- 平均版本提交间隔：`30.98 s`。
+- 152 个完整 proposal acknowledgement 样本：平均 `4.56 s`，中位数 `4.53 s`，最大值 `15.14 s`。
+- 故障 `qdel` 到 replacement launch request 为 `26.41 s`，到 replacement admission 为 `48.85 s`。
+
+第 15 次比第 9 次缩短 `46.35 s`（`5.09%`），比第 10 次缩短 `210.04 s`（`19.54%`）。最终 mean loss 比 `normal` 高 `0.05935`（`1.90%`），正式门禁仍通过。两次 `0.5 s` 运行的平均训练时间为 `837.10 s`；第 13 次的 `809.51 s` 是全部 15 次实验中的最快结果。
+
+## 结论
+
+| 次数 | inner-step 探测间隔 | quorum 收集窗口 | 训练时间 | 最终 mean loss | 平均 contributor |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 11 | 2 steps | 2.0 s | 1062.90 s | 3.07464 | 7.88 |
+| 12 | 1 step | 2.0 s | 1095.42 s | 3.07035 | 7.88 |
+| 13 | 2 steps | 0.5 s | 809.51 s | 3.16139 | 5.52 |
+| 14 | 2 steps | 0.1 s | 934.69 s | 3.14430 | 6.68 |
+| 15 | 2 steps | 0.5 s | 864.69 s | 3.17673 | 6.08 |
+
+第 10 次变慢的直接原因是 version 1–25 提交跨度增加。第 9、10 次的该跨度分别为 `793.48 s` 和 `962.66 s`，差值 `169.18 s`，可以解释总训练时间差 `163.68 s`。第 10 次几乎每个版本都收集 8 个 contributor，因此持续等待较慢 proposal。故障 replacement 和 acknowledgement 反而更快，不是主要耗时来源。
+
+第 11、12 次进一步证明 inner-step 探测间隔不是主要旋钮：1-step、2-step 与 3-step 运行都接近 8 个 contributor。将 quorum 收集窗口缩短为 `0.5 s` 后，两次运行均形成较小 batch，并稳定快于第 9 次。`0.1 s` 没有继续改善，说明单次结果仍受异步到达相位影响，窗口并非越短越快。
+
+最终保留 `inner_poll_interval_steps=2` 和 `quorum_collection_grace_seconds=0.5`。代码默认值仍为 3 steps；Plan 04 配置显式覆盖为 2 steps。`experiment.yaml` 与 `fault_experiment.yaml` 的共同训练配置保持一致，差异仅限 run identity 和 scaling。
+
+第 11–15 次 evidence 均为 `PASS` 且 `errors=[]`。这些 evidence 均保留非门禁诊断 `replacement does not prove exact expired-stream succession`；该诊断没有改变三个正式 acceptance 条件，但需要在后续协议审计中单独处理。

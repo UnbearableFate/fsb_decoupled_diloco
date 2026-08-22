@@ -29,6 +29,20 @@ def _publish_artifact(tmp_path: Path, content: bytes = b"accepted") -> tuple[str
     return relative_path, path
 
 
+def test_tensor_content_digest_binds_dtype_shape_and_values() -> None:
+    """Tensor identity must distinguish every serialized semantic component."""
+
+    reference = torch.tensor([[1.0, 2.0]], dtype=torch.float32)
+    variants = (
+        reference,
+        reference.to(torch.float64),
+        reference.reshape(2, 1),
+        torch.tensor([[1.0, 3.0]], dtype=torch.float32),
+    )
+
+    assert len({tensor_content_sha256(value) for value in variants}) == len(variants)
+
+
 def test_verified_reader_hashes_each_extent_once(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
