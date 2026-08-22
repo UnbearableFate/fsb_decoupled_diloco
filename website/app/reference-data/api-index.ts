@@ -412,7 +412,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 0,
-      "functions": 2,
+      "functions": 3,
       "methods": 0
     }
   },
@@ -825,9 +825,9 @@ export const apiReferenceStats = {
   "modules": 63,
   "packages": 9,
   "classes": 103,
-  "functions": 307,
+  "functions": 308,
   "methods": 321,
-  "fields": 553,
+  "fields": 554,
   "variables": 53,
-  "symbols": 1337
+  "symbols": 1339
 } as const;

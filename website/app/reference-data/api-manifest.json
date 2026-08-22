@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "53dc6533c4905ad2e188c801e298e34f4f78eb2a",
+  "sourceRevision": "58a1be2278bdde18b101d742284b6f5d69d548fd",
   "stats": {
     "modules": 63,
     "packages": 9,
     "classes": 103,
-    "functions": 307,
+    "functions": 308,
     "methods": 321,
-    "fields": 553,
+    "fields": 554,
     "variables": 53,
-    "symbols": 1337
+    "symbols": 1339
   },
   "modules": [
     {
@@ -120,7 +120,7 @@
       "module": "fs_diloco.core.config",
       "route": "/reference/fs_diloco/core/config",
       "sourcePath": "fs_diloco/core/config.py",
-      "sourceSha256": "abdbe97ed24589335fb2ef2cbb669959d17a56b31c9137cfdd9b34172115e408",
+      "sourceSha256": "662598486f0b539fc2958637243641bc75500f6c0aef7b76cc306c19cd99c247",
       "isPackage": false,
       "visibility": "public",
       "summary": "定义 Full Protocol 的严格配置模型、加载、解析和跨字段校验。",
@@ -143,7 +143,7 @@
           "type": "Any",
           "default": "re.compile('[0-9a-f]{40}\\\\Z')",
           "summary": "保存`IMMUTABLE_HUB_REVISION` 对应的数据。默认值为 `re.compile('[0-9a-f]{40}\\\\Z')`。",
-          "line": 729
+          "line": 732
         },
         {
           "name": "_SYNTHETIC_MODEL",
@@ -152,7 +152,7 @@
           "type": "Any",
           "default": "'synthetic-tiny'",
           "summary": "保存`SYNTHETIC_MODEL` 对应的数据。默认值为 `'synthetic-tiny'`。",
-          "line": 730
+          "line": 733
         }
       ],
       "classes": [
@@ -1233,13 +1233,22 @@
               "line": 239
             },
             {
+              "name": "inner_poll_interval_steps",
+              "kind": "class-field",
+              "visibility": "public",
+              "type": "int",
+              "default": "3",
+              "summary": "保存`inner_poll_interval_steps` 对应的数据。默认值为 `3`。",
+              "line": 240
+            },
+            {
               "name": "adopt_global_after_upload",
               "kind": "class-field",
               "visibility": "public",
               "type": "bool",
               "default": "True",
               "summary": "控制或记录是否启用采纳、全局版本。",
-              "line": 240
+              "line": 241
             },
             {
               "name": "global_adoption_strategy",
@@ -1248,7 +1257,7 @@
               "type": "str",
               "default": "'replace'",
               "summary": "保存全局版本、采纳。默认值为 `'replace'`。",
-              "line": 241
+              "line": 242
             },
             {
               "name": "post_publish_latest_wait_seconds",
@@ -1257,7 +1266,7 @@
               "type": "float",
               "default": "0.0",
               "summary": "保存最新版本的时间边界，单位为秒。",
-              "line": 242
+              "line": 243
             },
             {
               "name": "post_publish_latest_poll_seconds",
@@ -1266,7 +1275,7 @@
               "type": "float",
               "default": "0.2",
               "summary": "保存最新版本的时间边界，单位为秒。",
-              "line": 243
+              "line": 244
             },
             {
               "name": "prediction",
@@ -1275,12 +1284,12 @@
               "type": "PredictionSection",
               "default": "field(default_factory=PredictionSection)",
               "summary": "保存预测状态。默认值为 `field(default_factory=PredictionSection)`。",
-              "line": 244
+              "line": 245
             }
           ],
           "methods": [],
           "line": 238,
-          "endLine": 244
+          "endLine": 245
         },
         {
           "name": "LeaderSection",
@@ -1303,7 +1312,7 @@
               "type": "float",
               "default": "90.0",
               "summary": "保存Lease的时间边界，单位为秒。",
-              "line": 249
+              "line": 250
             },
             {
               "name": "renew_interval_seconds",
@@ -1312,7 +1321,7 @@
               "type": "float",
               "default": "10.0",
               "summary": "保存`renew_interval_seconds` 对应的数据的时间边界，单位为秒。",
-              "line": 250
+              "line": 251
             },
             {
               "name": "max_clock_skew_seconds",
@@ -1321,7 +1330,7 @@
               "type": "float",
               "default": "2.0",
               "summary": "保存`max_clock_skew_seconds` 对应的数据的时间边界，单位为秒。",
-              "line": 251
+              "line": 252
             },
             {
               "name": "business_busy_timeout_ms",
@@ -1330,7 +1339,7 @@
               "type": "int",
               "default": "60000",
               "summary": "保存`business_busy_timeout_ms` 对应的数据的时间边界，单位为毫秒。",
-              "line": 252
+              "line": 253
             },
             {
               "name": "candidate_acquire_poll_seconds",
@@ -1339,7 +1348,7 @@
               "type": "float",
               "default": "5.0",
               "summary": "保存`candidate_acquire_poll_seconds` 对应的数据的时间边界，单位为秒。",
-              "line": 253
+              "line": 254
             },
             {
               "name": "candidate_wait_seconds",
@@ -1348,7 +1357,7 @@
               "type": "float",
               "default": "180.0",
               "summary": "保存`candidate_wait_seconds` 对应的数据的时间边界，单位为秒。",
-              "line": 254
+              "line": 255
             },
             {
               "name": "learner_recovery_wait_seconds",
@@ -1357,12 +1366,12 @@
               "type": "float",
               "default": "1800.0",
               "summary": "保存Learner的时间边界，单位为秒。",
-              "line": 255
+              "line": 256
             }
           ],
           "methods": [],
-          "line": 248,
-          "endLine": 255
+          "line": 249,
+          "endLine": 256
         },
         {
           "name": "MaintenanceSection",
@@ -1385,7 +1394,7 @@
               "type": "int",
               "default": "256",
               "summary": "保存批次。默认值为 `256`。",
-              "line": 260
+              "line": 261
             },
             {
               "name": "recent_batch_dedup_count",
@@ -1394,7 +1403,7 @@
               "type": "int",
               "default": "64",
               "summary": "保存批次。默认值为 `64`。",
-              "line": 261
+              "line": 262
             },
             {
               "name": "quarantine_records_per_contributor",
@@ -1403,7 +1412,7 @@
               "type": "int",
               "default": "64",
               "summary": "保存Contributor。默认值为 `64`。",
-              "line": 262
+              "line": 263
             },
             {
               "name": "publication_orphan_grace_seconds",
@@ -1412,12 +1421,12 @@
               "type": "float",
               "default": "120.0",
               "summary": "保存发布的时间边界，单位为秒。",
-              "line": 263
+              "line": 264
             }
           ],
           "methods": [],
-          "line": 259,
-          "endLine": 263
+          "line": 260,
+          "endLine": 264
         },
         {
           "name": "Config",
@@ -1440,7 +1449,7 @@
               "type": "int",
               "default": "CONFIG_SCHEMA_VERSION",
               "summary": "保存配置、版本的版本号。",
-              "line": 268
+              "line": 269
             },
             {
               "name": "run",
@@ -1449,7 +1458,7 @@
               "type": "RunSection",
               "default": "field(default_factory=RunSection)",
               "summary": "保存运行。默认值为 `field(default_factory=RunSection)`。",
-              "line": 269
+              "line": 270
             },
             {
               "name": "model",
@@ -1458,7 +1467,7 @@
               "type": "ModelSection",
               "default": "field(default_factory=ModelSection)",
               "summary": "保存模型。默认值为 `field(default_factory=ModelSection)`。",
-              "line": 270
+              "line": 271
             },
             {
               "name": "data",
@@ -1467,7 +1476,7 @@
               "type": "DataSection",
               "default": "field(default_factory=DataSection)",
               "summary": "保存数据。默认值为 `field(default_factory=DataSection)`。",
-              "line": 271
+              "line": 272
             },
             {
               "name": "sync",
@@ -1476,7 +1485,7 @@
               "type": "SyncSection",
               "default": "field(default_factory=SyncSection)",
               "summary": "保存`sync` 对应的数据。默认值为 `field(default_factory=SyncSection)`。",
-              "line": 272
+              "line": 273
             },
             {
               "name": "syncer",
@@ -1485,7 +1494,7 @@
               "type": "SyncerSection",
               "default": "field(default_factory=SyncerSection)",
               "summary": "保存Syncer。默认值为 `field(default_factory=SyncerSection)`。",
-              "line": 273
+              "line": 274
             },
             {
               "name": "membership",
@@ -1494,7 +1503,7 @@
               "type": "MembershipSection",
               "default": "field(default_factory=MembershipSection)",
               "summary": "保存成员资格。默认值为 `field(default_factory=MembershipSection)`。",
-              "line": 274
+              "line": 275
             },
             {
               "name": "scaling",
@@ -1503,7 +1512,7 @@
               "type": "ScalingSection",
               "default": "field(default_factory=ScalingSection)",
               "summary": "保存`scaling` 对应的数据。默认值为 `field(default_factory=ScalingSection)`。",
-              "line": 275
+              "line": 276
             },
             {
               "name": "terminal",
@@ -1512,7 +1521,7 @@
               "type": "TerminalSection",
               "default": "field(default_factory=TerminalSection)",
               "summary": "保存终态。默认值为 `field(default_factory=TerminalSection)`。",
-              "line": 276
+              "line": 277
             },
             {
               "name": "training",
@@ -1521,7 +1530,7 @@
               "type": "TrainingSection",
               "default": "field(default_factory=TrainingSection)",
               "summary": "保存训练。默认值为 `field(default_factory=TrainingSection)`。",
-              "line": 277
+              "line": 278
             },
             {
               "name": "inner_optimizer",
@@ -1530,7 +1539,7 @@
               "type": "InnerOptimizerSection",
               "default": "field(default_factory=InnerOptimizerSection)",
               "summary": "保存优化器。默认值为 `field(default_factory=InnerOptimizerSection)`。",
-              "line": 278
+              "line": 279
             },
             {
               "name": "outer_optimizer",
@@ -1539,7 +1548,7 @@
               "type": "OuterOptimizerSection",
               "default": "field(default_factory=OuterOptimizerSection)",
               "summary": "保存外层优化器、优化器。默认值为 `field(default_factory=OuterOptimizerSection)`。",
-              "line": 279
+              "line": 280
             },
             {
               "name": "io",
@@ -1548,7 +1557,7 @@
               "type": "IOSection",
               "default": "field(default_factory=IOSection)",
               "summary": "保存`io` 对应的数据。默认值为 `field(default_factory=IOSection)`。",
-              "line": 280
+              "line": 281
             },
             {
               "name": "learner",
@@ -1557,7 +1566,7 @@
               "type": "LearnerSection",
               "default": "field(default_factory=LearnerSection)",
               "summary": "保存Learner。默认值为 `field(default_factory=LearnerSection)`。",
-              "line": 281
+              "line": 282
             },
             {
               "name": "leader",
@@ -1566,7 +1575,7 @@
               "type": "LeaderSection",
               "default": "field(default_factory=LeaderSection)",
               "summary": "保存Leader。默认值为 `field(default_factory=LeaderSection)`。",
-              "line": 282
+              "line": 283
             },
             {
               "name": "maintenance",
@@ -1575,7 +1584,7 @@
               "type": "MaintenanceSection",
               "default": "field(default_factory=MaintenanceSection)",
               "summary": "保存`maintenance` 对应的数据。默认值为 `field(default_factory=MaintenanceSection)`。",
-              "line": 283
+              "line": 284
             }
           ],
           "methods": [
@@ -1602,8 +1611,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 285,
-              "endLine": 286
+              "line": 286,
+              "endLine": 287
             },
             {
               "name": "_validate_structure",
@@ -1622,12 +1631,12 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 288,
-              "endLine": 297
+              "line": 289,
+              "endLine": 298
             }
           ],
-          "line": 267,
-          "endLine": 297
+          "line": 268,
+          "endLine": 298
         }
       ],
       "functions": [
@@ -1703,8 +1712,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 300,
-          "endLine": 311
+          "line": 301,
+          "endLine": 312
         },
         {
           "name": "_from_dict",
@@ -1738,8 +1747,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 314,
-          "endLine": 340
+          "line": 315,
+          "endLine": 341
         },
         {
           "name": "config_to_dict",
@@ -1764,8 +1773,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 343,
-          "endLine": 346
+          "line": 344,
+          "endLine": 347
         },
         {
           "name": "_parse_config",
@@ -1792,8 +1801,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 349,
-          "endLine": 356
+          "line": 350,
+          "endLine": 357
         },
         {
           "name": "load_config",
@@ -1818,8 +1827,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 359,
-          "endLine": 362
+          "line": 360,
+          "endLine": 363
         },
         {
           "name": "_default_run_id",
@@ -1844,8 +1853,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 365,
-          "endLine": 366
+          "line": 366,
+          "endLine": 367
         },
         {
           "name": "_environment_flag",
@@ -1879,8 +1888,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 369,
-          "endLine": 378
+          "line": 370,
+          "endLine": 379
         },
         {
           "name": "resolve_config",
@@ -1928,8 +1937,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 381,
-          "endLine": 415
+          "line": 382,
+          "endLine": 416
         },
         {
           "name": "_normalize_and_validate",
@@ -1956,8 +1965,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 418,
-          "endLine": 680
+          "line": 419,
+          "endLine": 683
         },
         {
           "name": "_validate_leader",
@@ -1984,8 +1993,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 683,
-          "endLine": 710
+          "line": 686,
+          "endLine": 713
         },
         {
           "name": "_validate_maintenance",
@@ -2019,8 +2028,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 713,
-          "endLine": 726
+          "line": 716,
+          "endLine": 729
         },
         {
           "name": "_is_explicit_local_reference",
@@ -2045,8 +2054,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 733,
-          "endLine": 734
+          "line": 736,
+          "endLine": 737
         },
         {
           "name": "_require_immutable_hub_revision",
@@ -2080,8 +2089,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 737,
-          "endLine": 739
+          "line": 740,
+          "endLine": 742
         },
         {
           "name": "_validate_input_revisions",
@@ -2108,8 +2117,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 742,
-          "endLine": 756
+          "line": 745,
+          "endLine": 759
         },
         {
           "name": "resolved_config_bytes",
@@ -2134,8 +2143,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 759,
-          "endLine": 764
+          "line": 762,
+          "endLine": 767
         },
         {
           "name": "write_resolved_config",
@@ -2167,8 +2176,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 767,
-          "endLine": 770
+          "line": 770,
+          "endLine": 773
         }
       ],
       "dependencies": [
@@ -2186,7 +2195,7 @@
         "fs_diloco.tools.init_run",
         "fs_diloco.tools.launch_independent_run"
       ],
-      "lineCount": 770
+      "lineCount": 773
     },
     {
       "module": "fs_diloco.core.constants",
@@ -10954,7 +10963,7 @@
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "b49e40d007bcac54f5befffb051cde484e94a21aee6a66119c3e1458cf228026",
+      "sourceSha256": "372bd2b83c3f5fcab7674ed5c549bafc0cca9f9f3cc8fc3b673f7de6afa0ba37",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -11007,8 +11016,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 63,
-          "endLine": 86
+          "line": 66,
+          "endLine": 89
         },
         {
           "name": "_apply_strategy_action",
@@ -11082,8 +11091,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 89,
-          "endLine": 137
+          "line": 92,
+          "endLine": 140
         },
         {
           "name": "run_admitted_learner",
@@ -11117,8 +11126,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 140,
-          "endLine": 802
+          "line": 143,
+          "endLine": 801
         }
       ],
       "dependencies": [
@@ -11145,13 +11154,13 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 802
+      "lineCount": 801
     },
     {
       "module": "fs_diloco.runtime.learner_control",
       "route": "/reference/fs_diloco/runtime/learner_control",
       "sourcePath": "fs_diloco/runtime/learner_control.py",
-      "sourceSha256": "5f747f257d928106baab3316bbb4f69471346bcd2cb9db883cec39209179f347",
+      "sourceSha256": "82df9f45bc066ed63ca74cbf53f4dabd895bbd2d7355ec8270db46fe96123a1c",
       "isPackage": false,
       "visibility": "public",
       "summary": "在不导入 Torch 的阶段决定 Learner 循环控制行为。",
@@ -11196,6 +11205,48 @@
           "endLine": 13
         },
         {
+          "name": "should_poll_latest_after_inner_step",
+          "qualifiedName": "should_poll_latest_after_inner_step",
+          "kind": "function",
+          "visibility": "public",
+          "signature": "should_poll_latest_after_inner_step(*, completed_inner_steps: int, total_inner_steps: int, interval_steps: int) -> bool",
+          "summary": "实现 `should_poll_latest_after_inner_step` 对应的模块内操作。",
+          "docstring": "Schedule bounded latest checks without duplicating the cycle-end check.",
+          "parameters": [
+            {
+              "name": "completed_inner_steps",
+              "type": "int",
+              "default": null,
+              "kind": "keyword-only",
+              "description": "输入的`completed_inner_steps` 对应的数据。"
+            },
+            {
+              "name": "total_inner_steps",
+              "type": "int",
+              "default": null,
+              "kind": "keyword-only",
+              "description": "输入的`total_inner_steps` 对应的数据。"
+            },
+            {
+              "name": "interval_steps",
+              "type": "int",
+              "default": null,
+              "kind": "keyword-only",
+              "description": "输入的`interval_steps` 对应的数据。"
+            }
+          ],
+          "returns": {
+            "type": "bool",
+            "description": "返回布尔判定结果。"
+          },
+          "raises": [
+            "ValueError"
+          ],
+          "decorators": [],
+          "line": 16,
+          "endLine": 26
+        },
+        {
           "name": "configured_global_work_target_reached",
           "qualifiedName": "configured_global_work_target_reached",
           "kind": "function",
@@ -11225,8 +11276,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 16,
-          "endLine": 20
+          "line": 29,
+          "endLine": 33
         }
       ],
       "dependencies": [],
@@ -11234,7 +11285,7 @@
         "fs_diloco.runtime.learner",
         "fs_diloco.runtime.syncer"
       ],
-      "lineCount": 20
+      "lineCount": 33
     },
     {
       "module": "fs_diloco.runtime.learner_entrypoint",
