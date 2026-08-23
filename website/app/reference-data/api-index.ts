@@ -361,7 +361,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 3,
       "functions": 1,
-      "methods": 11
+      "methods": 12
     }
   },
   {
@@ -620,7 +620,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 4,
-      "functions": 18,
+      "functions": 17,
       "methods": 7
     }
   },
@@ -825,8 +825,8 @@ export const apiReferenceStats = {
   "modules": 63,
   "packages": 9,
   "classes": 103,
-  "functions": 308,
-  "methods": 321,
+  "functions": 307,
+  "methods": 322,
   "fields": 554,
   "variables": 53,
   "symbols": 1339

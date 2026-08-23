@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "24773a199d59a5540500530cf057e272e534e0f5",
+  "sourceRevision": "1c9607b54ee95913a3a49c91370471c7753fe6a6",
   "stats": {
     "modules": 63,
     "packages": 9,
     "classes": 103,
-    "functions": 308,
-    "methods": 321,
+    "functions": 307,
+    "methods": 322,
     "fields": 554,
     "variables": 53,
     "symbols": 1339
@@ -8344,7 +8344,7 @@
       "module": "fs_diloco.protocol.token_accounting",
       "route": "/reference/fs_diloco/protocol/token_accounting",
       "sourcePath": "fs_diloco/protocol/token_accounting.py",
-      "sourceSha256": "a1c66ddfd52f065269a3e09c1344740114bd92c1d770d6a14599eba297115ca3",
+      "sourceSha256": "ce6f0ea47b7cfb88a0a98fadfe4356dfe73e4e4d20548b71200165241355dfd6",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行 Learner segment 与 authority token 的确定性记账。",
@@ -8888,6 +8888,24 @@
               "endLine": 156
             },
             {
+              "name": "discard_effective_work",
+              "qualifiedName": "TrainingSegmentAccumulator.discard_effective_work",
+              "kind": "method",
+              "visibility": "public",
+              "signature": "discard_effective_work(self) -> SegmentSnapshot",
+              "summary": "实现 `discard_effective_work` 对应的模块内操作。",
+              "docstring": "Close the current segment as local-discarded without changing its global base.",
+              "parameters": [],
+              "returns": {
+                "type": "SegmentSnapshot",
+                "description": "返回 `SegmentSnapshot` 类型的结果。"
+              },
+              "raises": [],
+              "decorators": [],
+              "line": 158,
+              "endLine": 170
+            },
+            {
               "name": "finalize_cycle",
               "qualifiedName": "TrainingSegmentAccumulator.finalize_cycle",
               "kind": "method",
@@ -8902,8 +8920,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 158,
-              "endLine": 168
+              "line": 172,
+              "endLine": 182
             },
             {
               "name": "_snapshot",
@@ -8920,12 +8938,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 170,
-              "endLine": 180
+              "line": 184,
+              "endLine": 194
             }
           ],
           "line": 66,
-          "endLine": 180
+          "endLine": 194
         }
       ],
       "functions": [
@@ -8969,7 +8987,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner"
       ],
-      "lineCount": 180
+      "lineCount": 194
     },
     {
       "module": "fs_diloco.runtime",
@@ -10963,7 +10981,7 @@
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "372bd2b83c3f5fcab7674ed5c549bafc0cca9f9f3cc8fc3b673f7de6afa0ba37",
+      "sourceSha256": "5c16c1a557ad48a89ffb04874017050bbaacdf8d45412e2dd7bf138e58889e61",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -11016,8 +11034,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 66,
-          "endLine": 89
+          "line": 65,
+          "endLine": 88
         },
         {
           "name": "_apply_strategy_action",
@@ -11091,8 +11109,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 92,
-          "endLine": 140
+          "line": 91,
+          "endLine": 139
         },
         {
           "name": "run_admitted_learner",
@@ -11126,8 +11144,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 143,
-          "endLine": 801
+          "line": 142,
+          "endLine": 827
         }
       ],
       "dependencies": [
@@ -11154,7 +11172,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 801
+      "lineCount": 827
     },
     {
       "module": "fs_diloco.runtime.learner_control",
@@ -23760,7 +23778,7 @@
       "module": "fs_diloco.storage.control",
       "route": "/reference/fs_diloco/storage/control",
       "sourcePath": "fs_diloco/storage/control.py",
-      "sourceSha256": "a7b5697390f722b627dd909b4fa46e5f8981e934b0cbf878dd78bc220e6e6c84",
+      "sourceSha256": "e58083dabd506b0634edce239e835a379f434cb20e0c28a21ac71382e1312812",
       "isPackage": false,
       "visibility": "public",
       "summary": "发布 epoch-scoped 控制对象；固定路径只作为可修复缓存。",
@@ -24059,7 +24077,7 @@
               "visibility": "public",
               "signature": "publish_drain(self, payload: dict[str, Any]) -> Path",
               "summary": "发布drain 状态。",
-              "docstring": null,
+              "docstring": "Publish a fenced drain and wake learners polling the repairable latest cache.",
               "parameters": [
                 {
                   "name": "payload",
@@ -24076,7 +24094,7 @@
               "raises": [],
               "decorators": [],
               "line": 149,
-              "endLine": 163
+              "endLine": 169
             },
             {
               "name": "publish_error",
@@ -24115,8 +24133,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 165,
-              "endLine": 188
+              "line": 171,
+              "endLine": 194
             },
             {
               "name": "publish_receipt_ack",
@@ -24148,12 +24166,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 190,
-              "endLine": 216
+              "line": 196,
+              "endLine": 222
             }
           ],
           "line": 50,
-          "endLine": 216
+          "endLine": 222
         }
       ],
       "functions": [
@@ -24201,8 +24219,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 219,
-          "endLine": 249
+          "line": 225,
+          "endLine": 255
         },
         {
           "name": "latest_cache_signature",
@@ -24227,8 +24245,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 252,
-          "endLine": 266
+          "line": 258,
+          "endLine": 272
         },
         {
           "name": "wait_for_current_latest",
@@ -24290,55 +24308,8 @@
             "TimeoutError"
           ],
           "decorators": [],
-          "line": 269,
-          "endLine": 293
-        },
-        {
-          "name": "current_latest_if_newer",
-          "qualifiedName": "current_latest_if_newer",
-          "kind": "function",
-          "visibility": "public",
-          "signature": "current_latest_if_newer(paths: RunPaths, *, run_id: str, newer_than: int, max_clock_skew_seconds: float) -> dict[str, Any] | None",
-          "summary": "实现 `current_latest_if_newer` 对应的模块内操作。",
-          "docstring": null,
-          "parameters": [
-            {
-              "name": "paths",
-              "type": "RunPaths",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的`paths` 对应的数据。"
-            },
-            {
-              "name": "run_id",
-              "type": "str",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的运行。"
-            },
-            {
-              "name": "newer_than",
-              "type": "int",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的`newer_than` 对应的数据。"
-            },
-            {
-              "name": "max_clock_skew_seconds",
-              "type": "float",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的`max_clock_skew_seconds` 对应的数据。"
-            }
-          ],
-          "returns": {
-            "type": "dict[str, Any] | None",
-            "description": "返回 `dict[str, Any] | None` 类型的结果。"
-          },
-          "raises": [],
-          "decorators": [],
-          "line": 296,
-          "endLine": 312
+          "line": 275,
+          "endLine": 299
         },
         {
           "name": "wait_for_receipt_barrier",
@@ -24407,8 +24378,8 @@
             "TimeoutError"
           ],
           "decorators": [],
-          "line": 315,
-          "endLine": 367
+          "line": 302,
+          "endLine": 354
         },
         {
           "name": "_read_latest",
@@ -24461,8 +24432,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 370,
-          "endLine": 407
+          "line": 357,
+          "endLine": 394
         },
         {
           "name": "_valid_heartbeat",
@@ -24522,8 +24493,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 410,
-          "endLine": 463
+          "line": 397,
+          "endLine": 450
         },
         {
           "name": "_valid_latest_head",
@@ -24569,8 +24540,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 466,
-          "endLine": 491
+          "line": 453,
+          "endLine": 478
         },
         {
           "name": "_valid_latest_payload",
@@ -24623,8 +24594,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 494,
-          "endLine": 561
+          "line": 481,
+          "endLine": 548
         },
         {
           "name": "_read_anchored_regular_file",
@@ -24659,8 +24630,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 564,
-          "endLine": 602
+          "line": 551,
+          "endLine": 589
         },
         {
           "name": "_is_sha256",
@@ -24685,8 +24656,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 605,
-          "endLine": 610
+          "line": 592,
+          "endLine": 597
         },
         {
           "name": "_is_canonical_relative_path",
@@ -24711,8 +24682,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 613,
-          "endLine": 617
+          "line": 600,
+          "endLine": 604
         },
         {
           "name": "_read_terminal",
@@ -24758,8 +24729,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 620,
-          "endLine": 636
+          "line": 607,
+          "endLine": 623
         },
         {
           "name": "_read_drain",
@@ -24805,8 +24776,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 639,
-          "endLine": 656
+          "line": 626,
+          "endLine": 643
         },
         {
           "name": "publish_terminal_ack",
@@ -24887,8 +24858,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 659,
-          "endLine": 691
+          "line": 646,
+          "endLine": 678
         },
         {
           "name": "iter_terminal_acks",
@@ -24913,8 +24884,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 694,
-          "endLine": 712
+          "line": 681,
+          "endLine": 699
         },
         {
           "name": "_publish_json",
@@ -24946,8 +24917,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 715,
-          "endLine": 720
+          "line": 702,
+          "endLine": 707
         },
         {
           "name": "_payload_sha256",
@@ -24972,8 +24943,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 723,
-          "endLine": 726
+          "line": 710,
+          "endLine": 713
         }
       ],
       "dependencies": [
@@ -24993,7 +24964,7 @@
         "fs_diloco.runtime.syncer_entrypoint",
         "fs_diloco.storage.admission"
       ],
-      "lineCount": 726
+      "lineCount": 713
     },
     {
       "module": "fs_diloco.storage.leader_lease",
