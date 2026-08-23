@@ -80,7 +80,10 @@ def main(argv: list[str] | None = None) -> None:
     response_attempt_id = actor_id
     response_stable_key = str(stream_id)
     timeout = (
-        shared.membership.initial_membership_deadline_seconds
+        max(
+            shared.membership.initial_membership_deadline_seconds,
+            shared.leader.learner_recovery_wait_seconds,
+        )
         if args.bootstrap_slot is not None
         else shared.membership.registration_request_ttl_seconds
     )

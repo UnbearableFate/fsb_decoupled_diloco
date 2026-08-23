@@ -30,7 +30,10 @@ def _loaded(tmp_path: Path) -> SimpleNamespace:
                 registration_scan_interval_seconds=0.1,
             ),
             sync=SimpleNamespace(scan_interval_seconds=0.1),
-            leader=SimpleNamespace(max_clock_skew_seconds=1.0),
+            leader=SimpleNamespace(
+                max_clock_skew_seconds=1.0,
+                learner_recovery_wait_seconds=20.0,
+            ),
         ),
     )
 
@@ -104,6 +107,53 @@ def test_bootstrap_admission_is_revalidated_before_runtime_import(
     assert "expected_fence" not in response_calls[0]
     assert response_calls[1]["expected_fence"] == admission.fence
     assert runtime_calls == [(loaded, admission)]
+
+
+def test_bootstrap_admission_waits_through_leader_recovery(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bootstrap process survives the configured leader recovery window."""
+
+    loaded = _loaded(tmp_path)
+    admission = SimpleNamespace(fence={"stream_id": 0})
+    elapsed = [0.0]  # Mutable monotonic time controlled by the test.
+    fake_runtime = ModuleType("fs_diloco.runtime.learner")
+    fake_runtime.run_admitted_learner = lambda *_args: None  # type: ignore[attr-defined]
+
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    monkeypatch.setitem(sys.modules, "fs_diloco.runtime.learner", fake_runtime)
+    monkeypatch.setattr(learner_entrypoint, "load_run_descriptor", lambda *_a, **_kw: loaded)
+    monkeypatch.setattr(learner_entrypoint, "prepare_learner_instance_dir", lambda *_a: None)
+    monkeypatch.setattr(
+        learner_entrypoint,
+        "publish_admission_request_with_sha256",
+        lambda *_a, **_kw: (tmp_path / "request.json", "r" * 64),
+    )
+    monkeypatch.setattr(learner_entrypoint.time, "monotonic", lambda: elapsed[0])
+    monkeypatch.setattr(
+        learner_entrypoint.time,
+        "sleep",
+        lambda seconds: elapsed.__setitem__(0, elapsed[0] + seconds),
+    )
+    monkeypatch.setattr(
+        learner_entrypoint,
+        "read_admission_response",
+        lambda *_a, **_kw: admission if elapsed[0] >= 15.0 else None,
+    )
+
+    learner_entrypoint.main(
+        [
+            "--config",
+            str(loaded.paths.resolved_config_yaml),
+            "--shared-root",
+            str(tmp_path / "run"),
+            "--bootstrap-slot",
+            "0",
+        ]
+    )
+
+    assert elapsed[0] == pytest.approx(15.0)
 
 
 @pytest.mark.parametrize(
