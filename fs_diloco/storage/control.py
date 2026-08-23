@@ -147,7 +147,7 @@ class ControlPublisher:
         return path
 
     def publish_drain(self, payload: dict[str, Any]) -> Path:
-        """Publish a fenced drain and wake learners polling the repairable latest cache."""
+        """Publish a fenced drain and its repairable fixed polling cache."""
 
         drain = {
             "format_version": CONTROL_FORMAT_VERSION,
@@ -162,10 +162,7 @@ class ControlPublisher:
         path = self.paths.epoch_membership_dir(self.token.epoch, self.token.owner_id)
         path = path.parent / "terminal" / f"drain_g{drain['generation']:06d}.json"
         _publish_json(path, drain)
-        cached_latest = safe_read_json(self.paths.latest_json)
-        if cached_latest is not None:
-            # Replacing the unchanged cache gives inner-step pollers one cheap wake-up signal.
-            atomic_write_json(self.paths.latest_json, cached_latest)
+        atomic_write_json(self.paths.drain_json, drain)
         return path
 
     def publish_error(

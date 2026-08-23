@@ -104,12 +104,11 @@ def test_latest_cache_signature_tracks_atomic_publication(tmp_path) -> None:
     assert first != second
 
 
-def test_drain_publication_wakes_latest_cache_pollers(tmp_path) -> None:
-    """A drain must wake inner-step pollers even when the committed version is unchanged."""
+def test_drain_publication_exposes_a_dedicated_repairable_polling_cache(tmp_path) -> None:
+    """A drain cache lets learners avoid repeated fenced directory scans before close."""
 
     paths = RunPaths(tmp_path)
     atomic_write_json(paths.latest_json, {"kind": "latest", "version": 25})
-    before = control_module.latest_cache_signature(paths)
     publisher = control_module.ControlPublisher(
         paths,
         SimpleNamespace(run_id="run-current", epoch=2, owner_id="syncer-current"),
@@ -123,6 +122,14 @@ def test_drain_publication_wakes_latest_cache_pollers(tmp_path) -> None:
         }
     )
 
-    after = control_module.latest_cache_signature(paths)
-    assert before is not None and after is not None and before != after
+    assert read_json(paths.drain_json) == {
+        "format_version": 3,
+        "kind": "drain",
+        "run_id": "run-current",
+        "epoch": 2,
+        "owner_id": "syncer-current",
+        "generation": 1,
+        "reason": "configured_target",
+        "hard_crash_cycle_token_budget": 1,
+    }
     assert read_json(paths.latest_json) == {"kind": "latest", "version": 25}

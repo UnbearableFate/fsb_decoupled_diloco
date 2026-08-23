@@ -52,7 +52,7 @@ from .learner_control import (
     configured_global_work_target_reached,
     should_poll_latest_after_inner_step,
 )
-from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes
+from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes, safe_read_json
 from ..storage.object_store import tensor_schema_sha256
 from ..storage.tensor_codec import (
     dtype_from_name,
@@ -599,7 +599,7 @@ def run_admitted_learner(
                 terminal_poll_required = configured_global_work_target_reached(
                     config, base_version + 1
                 )
-                if terminal_poll_required:
+                if terminal_poll_required and safe_read_json(paths.drain_json) is not None:
                     current = read_current_control(
                         paths,
                         run_id=str(config.run.run_id),
