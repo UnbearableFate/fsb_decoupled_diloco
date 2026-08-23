@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "b354d2d195476e9268c3e415988d1a97fb8e1e77",
+  "sourceRevision": "fba3e6a2419107d046f7b6efda705051da261fa0",
   "stats": {
     "modules": 63,
     "packages": 9,
     "classes": 103,
-    "functions": 308,
+    "functions": 307,
     "methods": 321,
     "fields": 554,
     "variables": 53,
-    "symbols": 1339
+    "symbols": 1338
   },
   "modules": [
     {
@@ -13806,7 +13806,7 @@
       "module": "fs_diloco.runtime.syncer",
       "route": "/reference/fs_diloco/runtime/syncer",
       "sourcePath": "fs_diloco/runtime/syncer.py",
-      "sourceSha256": "f4be601c3686d043ac8b51f45cd2a95f60661b012d160ea3577e3c885f4f4537",
+      "sourceSha256": "89339c623daf6ebe3d13a074bcc06df6992389427d5e99b5f3cac2135ebf1c0c",
       "isPackage": false,
       "visibility": "public",
       "summary": "组合 fenced Syncer 的服务、合并循环和终态流程。",
@@ -13922,53 +13922,6 @@
           "endLine": 119
         },
         {
-          "name": "_finish_terminal_maintenance",
-          "qualifiedName": "_finish_terminal_maintenance",
-          "kind": "function",
-          "visibility": "internal",
-          "signature": "_finish_terminal_maintenance(maintenance_service: Any, renewer: Any, *, orphan_grace_seconds: float, sleep: Callable[[float], None]=time.sleep) -> None",
-          "summary": "实现 `_finish_terminal_maintenance` 对应的模块内操作。",
-          "docstring": "Archive terminal history, honor reader grace, and delete eligible old artifacts.",
-          "parameters": [
-            {
-              "name": "maintenance_service",
-              "type": "Any",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的`maintenance_service` 对应的数据。"
-            },
-            {
-              "name": "renewer",
-              "type": "Any",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的`renewer` 对应的数据。"
-            },
-            {
-              "name": "orphan_grace_seconds",
-              "type": "float",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的`orphan_grace_seconds` 对应的数据。"
-            },
-            {
-              "name": "sleep",
-              "type": "Callable[[float], None]",
-              "default": "time.sleep",
-              "kind": "keyword-only",
-              "description": "输入的`sleep` 对应的数据。省略时使用 `time.sleep`。"
-            }
-          ],
-          "returns": {
-            "type": "None",
-            "description": "无返回值；成功时仅完成对应状态变更。"
-          },
-          "raises": [],
-          "decorators": [],
-          "line": 122,
-          "endLine": 134
-        },
-        {
           "name": "_pause_candidate_at_fault_boundary",
           "qualifiedName": "_pause_candidate_at_fault_boundary",
           "kind": "function",
@@ -14014,8 +13967,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 137,
-          "endLine": 182
+          "line": 122,
+          "endLine": 167
         },
         {
           "name": "run_fenced_syncer",
@@ -14082,8 +14035,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 185,
-          "endLine": 397
+          "line": 170,
+          "endLine": 378
         },
         {
           "name": "_initialize_genesis",
@@ -14124,8 +14077,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 400,
-          "endLine": 497
+          "line": 381,
+          "endLine": 478
         },
         {
           "name": "_admit_requests",
@@ -14181,8 +14134,8 @@
             "AdmissionInvariantError"
           ],
           "decorators": [],
-          "line": 500,
-          "endLine": 538
+          "line": 481,
+          "endLine": 519
         },
         {
           "name": "_admit_observations_unprotected",
@@ -14238,8 +14191,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 541,
-          "endLine": 707
+          "line": 522,
+          "endLine": 688
         },
         {
           "name": "_repair_current_admission_controls",
@@ -14278,8 +14231,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 710,
-          "endLine": 763
+          "line": 691,
+          "endLine": 744
         },
         {
           "name": "_existing_admission_resume",
@@ -14334,8 +14287,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 766,
-          "endLine": 823
+          "line": 747,
+          "endLine": 804
         },
         {
           "name": "_resume_from_progress",
@@ -14367,8 +14320,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 826,
-          "endLine": 836
+          "line": 807,
+          "endLine": 817
         },
         {
           "name": "_terminal_snapshot_allows_proposal",
@@ -14409,8 +14362,8 @@
             "AuthoritySchemaError"
           ],
           "decorators": [],
-          "line": 839,
-          "endLine": 865
+          "line": 820,
+          "endLine": 846
         },
         {
           "name": "_current_proposal_from_pointer",
@@ -14444,8 +14397,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 868,
-          "endLine": 926
+          "line": 849,
+          "endLine": 907
         },
         {
           "name": "_ingest_proposals",
@@ -14501,8 +14454,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 929,
-          "endLine": 1055
+          "line": 910,
+          "endLine": 1036
         }
       ],
       "dependencies": [
@@ -14530,7 +14483,7 @@
       "usedBy": [
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 1055
+      "lineCount": 1036
     },
     {
       "module": "fs_diloco.runtime.syncer_entrypoint",
