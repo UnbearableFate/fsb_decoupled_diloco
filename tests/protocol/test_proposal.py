@@ -81,7 +81,7 @@ def test_proposal_v2_rejects_untrusted_payload_paths(path: str) -> None:
 
 
 def test_proposal_v2_rejects_unknown_fields_versions_and_duplicate_json_keys() -> None:
-    """Strict proposal decoding rejects legacy, ambiguous, and extended payloads."""
+    """Strict proposal decoding rejects unsupported, ambiguous, and extended payloads."""
 
     unknown = proposal_payload()
     unknown["future"] = 1

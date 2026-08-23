@@ -149,7 +149,7 @@ def test_query_reader_rejects_symlinked_authority_identity_files(tmp_path: Path)
 def test_noncurrent_authority_schema_revision_fails_with_explicit_diagnostic(
     tmp_path: Path,
 ) -> None:
-    """Legacy SQLite user versions are rejected instead of migrated."""
+    """Unsupported SQLite user versions fail with a clear schema diagnostic."""
 
     database = tmp_path / "authority.sqlite3"
     scope = MembershipScope(1)

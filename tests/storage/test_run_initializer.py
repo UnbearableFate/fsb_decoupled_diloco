@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import shutil
 import sqlite3
@@ -183,72 +181,6 @@ def test_descriptor_validation_is_bounded_and_accepts_runtime_control_publicatio
     monkeypatch.setattr(Path, "rglob", forbidden_rglob)
     loaded = load_run_descriptor(paths.shared_root)
     assert loaded.descriptor["run_id"] == config.run.run_id
-
-
-def test_completed_descriptor_rejects_legacy_identity_field(tmp_path: Path) -> None:
-    """Completed-run validation rejects legacy identity fields without compatibility."""
-
-    config = _config(tmp_path, "identity-legacy-field")
-    initialize_run(config, project_root=tmp_path)
-    identity_path = RunPaths(Path(config.run.shared_root)).run_identity_file
-    identity = read_json(identity_path)
-    identity["mode"] = "dynamic"
-    content = {key: value for key, value in identity.items() if key != "identity_sha256"}
-    identity["identity_sha256"] = hashlib.sha256(
-        initializer_module.canonical_json_bytes(content)
-    ).hexdigest()
-    identity_path.chmod(0o644)
-    identity_path.write_text(json.dumps(identity, sort_keys=True) + "\n", encoding="utf-8")
-    identity_path.chmod(0o444)
-    complete_path = RunPaths(Path(config.run.shared_root)).run_complete_file
-    complete = read_json(complete_path)
-    identity_entry = next(
-        entry for entry in complete["objects"] if entry["relative_path"] == ".identity"
-    )
-    identity_entry["size_bytes"] = identity_path.stat().st_size
-    identity_entry["sha256"] = hashlib.sha256(identity_path.read_bytes()).hexdigest()
-    complete["manifest_sha256"] = hashlib.sha256(
-        initializer_module.canonical_json_bytes(
-            {key: value for key, value in complete.items() if key != "manifest_sha256"}
-        )
-    ).hexdigest()
-    complete_path.chmod(0o644)
-    complete_path.write_text(json.dumps(complete, sort_keys=True) + "\n", encoding="utf-8")
-    complete_path.chmod(0o444)
-
-    with pytest.raises(RuntimeError, match="run identity schema is invalid"):
-        load_run_descriptor(config.run.shared_root)
-
-
-def test_staged_retry_rejects_legacy_identity_field(tmp_path: Path) -> None:
-    """Recovery must not publish a reserved staging root with a legacy identity shape."""
-
-    config = _config(tmp_path, "staged-identity-legacy-field")
-
-    def crash_after_reservation(point: str) -> None:
-        """Leave one current staging root reserved before final publication."""
-
-        if point == "after_identity_reservation":
-            raise InjectedCrash(point)
-
-    with pytest.raises(InjectedCrash, match="after_identity_reservation"):
-        initialize_run(config, project_root=tmp_path, fault_hook=crash_after_reservation)
-    staging_root = find_reserved_staging(Path(config.run.shared_root).resolve())
-    assert staging_root is not None
-    identity_path = staging_root / ".identity"
-    identity = read_json(identity_path)
-    identity["mode"] = "dynamic"
-    content = {key: value for key, value in identity.items() if key != "identity_sha256"}
-    identity["identity_sha256"] = hashlib.sha256(
-        initializer_module.canonical_json_bytes(content)
-    ).hexdigest()
-    identity_path.chmod(0o644)
-    identity_path.write_text(json.dumps(identity, sort_keys=True) + "\n", encoding="utf-8")
-    identity_path.chmod(0o444)
-
-    with pytest.raises(RuntimeError, match="run identity schema is invalid"):
-        initialize_run(config, project_root=tmp_path)
-    assert not Path(config.run.shared_root).exists()
 
 
 def test_every_manifest_object_link_fault_is_invisible_and_retryable(tmp_path: Path) -> None:

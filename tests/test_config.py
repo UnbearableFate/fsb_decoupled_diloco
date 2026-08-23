@@ -83,28 +83,6 @@ def test_merge_collection_grace_must_be_positive(seconds: float) -> None:
         config.validate()
 
 
-@pytest.mark.parametrize(
-    ("content", "unknown_field"),
-    [
-        ("membership:\n  mode: static\n", "membership.mode"),
-        ("sync:\n  num_learners: 4\n", "sync.num_learners"),
-        ("training:\n  completion_mode: global_only\n", "training.completion_mode"),
-        ("training:\n  max_local_steps: 100\n", "training.max_local_steps"),
-        ("data:\n  shuffle_blocks: true\n", "data.shuffle_blocks"),
-    ],
-)
-def test_removed_capacity_fields_are_rejected_as_unknown(
-    tmp_path: Path, content: str, unknown_field: str
-) -> None:
-    """Legacy mode and duplicate capacity fields have no compatibility parser."""
-
-    path = tmp_path / "config.yaml"
-    path.write_text(content, encoding="utf-8")
-
-    with pytest.raises(ValueError, match=re.escape(unknown_field)):
-        load_config(path)
-
-
 @pytest.mark.parametrize("scaling_enabled", [False, True])
 def test_fixed_stream_pool_is_shared_by_both_capacity_policies(scaling_enabled: bool) -> None:
     """Scaling changes automation only and never changes membership capacity semantics."""

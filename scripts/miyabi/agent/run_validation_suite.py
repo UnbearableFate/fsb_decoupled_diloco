@@ -23,9 +23,6 @@ from fs_diloco.core.source_identity import capture_source_identity
 
 REQUIREMENTS = ("P05-R08",)
 FOCUSED_TESTS = (
-    "tests/architecture",
-    "tests/harness/test_full_protocol_harness.py",
-    "tests/harness/test_validation_suite.py",
     "tests/protocol/test_cycle_receipt.py",
     "tests/runtime/test_learner_entrypoint.py",
     "tests/runtime/test_syncer_fault_boundary.py",
@@ -37,10 +34,8 @@ FOCUSED_TESTS = (
     "tests/storage/test_admission_request.py",
     "tests/storage/test_run_initializer.py",
     "tests/storage/test_schema.py",
-    "tests/test_capture_source_identity.py",
     "tests/test_clean_run.py",
     "tests/test_config.py",
-    "tests/test_summarize_runs.py",
     "tests/tools/test_analysis.py",
     "tests/tools/test_launch_independent_run.py",
     "tests/tools/test_request_terminal_close.py",

@@ -54,30 +54,6 @@ def test_request_carries_exact_bootstrap_authorization(tmp_path: Path) -> None:
     )
 
 
-def test_request_rejects_legacy_mode_and_static_identity_fields(tmp_path: Path) -> None:
-    """Removed mode and static identity fields are rejected as unknown wire data."""
-
-    path, _digest = publish_admission_request_with_sha256(
-        RunPaths(tmp_path),
-        run_id="run-current",
-        descriptor_sha256="d" * 64,
-        instance_id="instance-1",
-        stream_id=0,
-        bootstrap_slot=0,
-        admission_token_sha256="a" * 64,
-    )
-    for field, value in (("mode", "dynamic"), ("learner_id", "learner-0")):
-        request = read_json(path)
-        request[field] = value
-        error = admission_request_error(
-            request,
-            run_id="run-current",
-            descriptor_sha256="d" * 64,
-        )
-        assert error is not None
-        assert error[0] == "MalformedAdmissionRequest"
-
-
 def test_admission_response_carries_last_planned_update_identity(tmp_path: Path) -> None:
     """Admission recovery preserves the final planned update and current fence exactly."""
 

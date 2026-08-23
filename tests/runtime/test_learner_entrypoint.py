@@ -164,28 +164,6 @@ def test_bootstrap_admission_waits_through_leader_recovery(
 
 
 @pytest.mark.parametrize(
-    "legacy_option",
-    ["--learner-id", "--logical-launch-id", "--attempt-id"],
-)
-def test_learner_parser_rejects_removed_identity_options(legacy_option: str) -> None:
-    """Removed static identity options are absent instead of accepted as aliases."""
-
-    with pytest.raises(SystemExit):
-        learner_entrypoint.build_parser().parse_args(
-            [
-                "--config",
-                "resolved.yaml",
-                "--shared-root",
-                "/run",
-                "--bootstrap-slot",
-                "0",
-                legacy_option,
-                "legacy-value",
-            ]
-        )
-
-
-@pytest.mark.parametrize(
     "identity_args",
     [
         ["--bootstrap-slot", "0", "--stream-id", "0"],

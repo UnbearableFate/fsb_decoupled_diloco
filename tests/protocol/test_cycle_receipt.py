@@ -97,7 +97,7 @@ def test_cycle_receipt_requires_contiguous_hash_link_shape() -> None:
 
 
 def test_cycle_receipt_rejects_unknown_field_and_version() -> None:
-    """Receipt decoding rejects legacy versions and extension fields."""
+    """Receipt decoding rejects unsupported versions and extension fields."""
 
     unknown = receipt_payload()
     unknown["unknown"] = None
