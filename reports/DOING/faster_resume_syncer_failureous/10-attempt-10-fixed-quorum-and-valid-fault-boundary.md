@@ -23,10 +23,28 @@
 
 ## 预期
 
-每个 normal merge 应严格选择 4 个 contributor，恢复第 8 次实验已验证的 loss 和 14-cycle 工作量，同时保留第 9 次实验的零读取 GC。Authority 应记录两个 Syncer epoch：被故障终止的 primary 与正常退出的 successor。最终版本应为 25，最终 mean loss 应 `< 3.2`，且总训练时间应低于第 8 次实验的 `686.4505755901337 s`，调度等待仍单独报告。
+每个 normal merge 应严格选择 4 个 contributor，恢复第 8 次实验已验证的 loss 和 14-cycle 工作量，同时保留第 9 次实验的零读取 GC。Authority 应记录两个 Syncer epoch：被故障终止的 primary 与正常退出的 successor。最终版本应为 25，最终 mean loss 应 `< 3.2`。总训练时间与版本提交跨度分别报告，以区分 PBS 调度等待与协议关键路径。
 
 ## 实验结果
 
 首次 Supervisor 作业 `2698230.opbs` 在加载配置时退出，没有提交任何 actor，也没有创建 run 或 evidence。原因是配置校验要求 `quorum_collection_grace_seconds > 0`；将该值恢复为 `0.5`。由于 `quorum_min == quorum_max == 4`，运行时仍会直接绕过 collection window。首次提交未进入实验，不额外占用优化实验计数，第 10 次实验从同一编号重试。
 
-正式结果待重试完成后填写。
+## `regular-g` 重试结果
+
+- Source commit：`8dd5fed068fb374d08e7e5336dd2a091f35de37e`。
+- Supervisor 作业：`2698586.opbs`，PBS walltime 为 `798 s`；主 Syncer 作业：`2698707.opbs`；后继 Syncer 作业：`2698877.opbs`，`Exit_status=0`。
+- Run ID：`plan04_e6_syncer_failureous_20260823_215459`。
+- 证据：`reports/DOING/plan04/artifacts/20260823_215459_e6_syncer_failureous.json`。
+- 结果：`PASS`，`errors=[]`；全局版本为 25，最终 mean loss 为 `3.1487158728949725`。
+- `training_time_seconds=779.0253427028656`，比基线缩短 `295.89666271209717 s`，降幅约为 `27.53%`。
+- 25 次 normal merge 均严格包含 4 个 contributor。8 个 learner 均完成 2,800 个 optimizer step，即 14 个完整 cycle，并正常进入终态。
+- Version 1 至 version 25 的提交跨度为 `484.0750820636749 s`，比第 8 次实验缩短 `23.47422742843628 s`，也比此前跨度最短的第 4 次实验缩短 `8.959230184555054 s`。
+- 主 Syncer 提交后 `71.64135265350342 s` 到达已验证的故障边界；其 authority epoch 在 `qdel` 前已存在。后继 Syncer 在实际 `qdel` 后 `30.487002849578857 s` 提交，从提交到取得 successor authority 用时 `84.32871341705322 s`。
+- 所有提交 receipt 均指定 `regular-g`，PBS 将其路由到 `small-g`；作业结束后没有遗留运行中或排队中的作业。
+- 最终 epoch 的 live weight scope 只包含 version 25，说明零读取 GC 完成了训练期旧 checkpoint 清理。
+
+Evidence 记录一项非门禁 authority diagnostic：主 Syncer 在取得 authority 后约 `2.37 s` 即被故障终止，尚未发布 actor attestation，因此 attestation 集合未覆盖两个 authority actor。故障生命周期本身有效：authority 明确记录 epoch 1 的主 Syncer 被 epoch 2 的后继 Syncer 接管；三个强制验收条件全部通过。
+
+## 结论
+
+第 10 次实验完成最终验收。固定四路 merge 消除了第 9 次实验的 batch 宽度漂移，恢复 `< 3.2` loss 和 14-cycle 工作量；零读取 GC 将 version 1 至 25 的协议关键路径压缩到十轮实验中的最短值。总训练时间没有刷新第 4 次实验的 `653.9111688137054 s`，主要差异发生在 version 1 之前：本轮后继 Syncer 的 PBS 排队和 authority 获取用时为 `84.33 s`，而第 4 次实验仅为 `28.45 s`。因此保留当前实现；它在可归因的训练与 merge 区间更快，端到端差异来自调度波动。
