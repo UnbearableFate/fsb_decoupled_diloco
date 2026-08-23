@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "ed95bc1e0dbe5b830430d93c3ca42f31a7331beb",
+  "sourceRevision": "9dac2437cbeccbaa91b60fb19a51384454224d98",
   "stats": {
     "modules": 63,
     "packages": 9,
     "classes": 103,
     "functions": 307,
-    "methods": 322,
+    "methods": 323,
     "fields": 554,
     "variables": 53,
-    "symbols": 1339
+    "symbols": 1340
   },
   "modules": [
     {
@@ -10981,7 +10981,7 @@
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "69c1d5a4f4c7c80fd6b5c578a7b22dfee20ec9dc7d008c663c85c62512297a49",
+      "sourceSha256": "904c28064763660756c67a923d81181ca8448d2da048628e56f00f96ce2a4188",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -23778,7 +23778,7 @@
       "module": "fs_diloco.storage.control",
       "route": "/reference/fs_diloco/storage/control",
       "sourcePath": "fs_diloco/storage/control.py",
-      "sourceSha256": "e58083dabd506b0634edce239e835a379f434cb20e0c28a21ac71382e1312812",
+      "sourceSha256": "6b3cfea1e8ed6556999981584ad765e8f18e7000e8f8e537ab395f5ab129b8a5",
       "isPackage": false,
       "visibility": "public",
       "summary": "发布 epoch-scoped 控制对象；固定路径只作为可修复缓存。",
@@ -24077,7 +24077,7 @@
               "visibility": "public",
               "signature": "publish_drain(self, payload: dict[str, Any]) -> Path",
               "summary": "发布drain 状态。",
-              "docstring": "Publish a fenced drain and wake learners polling the repairable latest cache.",
+              "docstring": "Publish a fenced drain and its repairable fixed polling cache.",
               "parameters": [
                 {
                   "name": "payload",
@@ -24094,7 +24094,7 @@
               "raises": [],
               "decorators": [],
               "line": 149,
-              "endLine": 169
+              "endLine": 166
             },
             {
               "name": "publish_error",
@@ -24133,8 +24133,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 171,
-              "endLine": 194
+              "line": 168,
+              "endLine": 191
             },
             {
               "name": "publish_receipt_ack",
@@ -24166,12 +24166,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 196,
-              "endLine": 222
+              "line": 193,
+              "endLine": 219
             }
           ],
           "line": 50,
-          "endLine": 222
+          "endLine": 219
         }
       ],
       "functions": [
@@ -24219,8 +24219,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 225,
-          "endLine": 255
+          "line": 222,
+          "endLine": 252
         },
         {
           "name": "latest_cache_signature",
@@ -24245,8 +24245,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 258,
-          "endLine": 272
+          "line": 255,
+          "endLine": 269
         },
         {
           "name": "wait_for_current_latest",
@@ -24308,8 +24308,8 @@
             "TimeoutError"
           ],
           "decorators": [],
-          "line": 275,
-          "endLine": 299
+          "line": 272,
+          "endLine": 296
         },
         {
           "name": "wait_for_receipt_barrier",
@@ -24378,8 +24378,8 @@
             "TimeoutError"
           ],
           "decorators": [],
-          "line": 302,
-          "endLine": 354
+          "line": 299,
+          "endLine": 351
         },
         {
           "name": "_read_latest",
@@ -24432,8 +24432,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 357,
-          "endLine": 394
+          "line": 354,
+          "endLine": 391
         },
         {
           "name": "_valid_heartbeat",
@@ -24493,8 +24493,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 397,
-          "endLine": 450
+          "line": 394,
+          "endLine": 447
         },
         {
           "name": "_valid_latest_head",
@@ -24540,8 +24540,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 453,
-          "endLine": 478
+          "line": 450,
+          "endLine": 475
         },
         {
           "name": "_valid_latest_payload",
@@ -24594,8 +24594,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 481,
-          "endLine": 548
+          "line": 478,
+          "endLine": 545
         },
         {
           "name": "_read_anchored_regular_file",
@@ -24630,8 +24630,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 551,
-          "endLine": 589
+          "line": 548,
+          "endLine": 586
         },
         {
           "name": "_is_sha256",
@@ -24656,8 +24656,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 592,
-          "endLine": 597
+          "line": 589,
+          "endLine": 594
         },
         {
           "name": "_is_canonical_relative_path",
@@ -24682,8 +24682,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 600,
-          "endLine": 604
+          "line": 597,
+          "endLine": 601
         },
         {
           "name": "_read_terminal",
@@ -24729,8 +24729,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 607,
-          "endLine": 623
+          "line": 604,
+          "endLine": 620
         },
         {
           "name": "_read_drain",
@@ -24776,8 +24776,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 626,
-          "endLine": 643
+          "line": 623,
+          "endLine": 640
         },
         {
           "name": "publish_terminal_ack",
@@ -24858,8 +24858,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 646,
-          "endLine": 678
+          "line": 643,
+          "endLine": 675
         },
         {
           "name": "iter_terminal_acks",
@@ -24884,8 +24884,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 681,
-          "endLine": 699
+          "line": 678,
+          "endLine": 696
         },
         {
           "name": "_publish_json",
@@ -24917,8 +24917,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 702,
-          "endLine": 707
+          "line": 699,
+          "endLine": 704
         },
         {
           "name": "_payload_sha256",
@@ -24943,8 +24943,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 710,
-          "endLine": 713
+          "line": 707,
+          "endLine": 710
         }
       ],
       "dependencies": [
@@ -24964,7 +24964,7 @@
         "fs_diloco.runtime.syncer_entrypoint",
         "fs_diloco.storage.admission"
       ],
-      "lineCount": 713
+      "lineCount": 710
     },
     {
       "module": "fs_diloco.storage.leader_lease",
@@ -25484,7 +25484,7 @@
       "module": "fs_diloco.storage.paths",
       "route": "/reference/fs_diloco/storage/paths",
       "sourcePath": "fs_diloco/storage/paths.py",
-      "sourceSha256": "7e0b1a5b6b0d875b53a1b27874feca7247796db024f30f4901b1d7a4c1d357e6",
+      "sourceSha256": "f319300211f4493e30ae67ae48976847c890b5fed1d2f75bfd556ba087ce7ef2",
       "isPackage": false,
       "visibility": "public",
       "summary": "集中构造运行根目录中的规范路径。",
@@ -26036,6 +26036,26 @@
               "endLine": 120
             },
             {
+              "name": "drain_json",
+              "qualifiedName": "RunPaths.drain_json",
+              "kind": "property",
+              "visibility": "public",
+              "signature": "drain_json(self) -> Path",
+              "summary": "读取 drain 状态。",
+              "docstring": "Return the repairable fixed drain cache used only as a polling hint.",
+              "parameters": [],
+              "returns": {
+                "type": "Path",
+                "description": "返回 `Path` 类型的规范路径结果。"
+              },
+              "raises": [],
+              "decorators": [
+                "property"
+              ],
+              "line": 123,
+              "endLine": 126
+            },
+            {
               "name": "stop_json",
               "qualifiedName": "RunPaths.stop_json",
               "kind": "property",
@@ -26052,8 +26072,8 @@
               "decorators": [
                 "property"
               ],
-              "line": 123,
-              "endLine": 124
+              "line": 129,
+              "endLine": 130
             },
             {
               "name": "summary_json",
@@ -26072,8 +26092,8 @@
               "decorators": [
                 "property"
               ],
-              "line": 127,
-              "endLine": 128
+              "line": 133,
+              "endLine": 134
             },
             {
               "name": "param_index_json",
@@ -26092,8 +26112,8 @@
               "decorators": [
                 "property"
               ],
-              "line": 131,
-              "endLine": 132
+              "line": 137,
+              "endLine": 138
             },
             {
               "name": "resolved_config_yaml",
@@ -26112,8 +26132,8 @@
               "decorators": [
                 "property"
               ],
-              "line": 135,
-              "endLine": 136
+              "line": 141,
+              "endLine": 142
             },
             {
               "name": "run_root_config_yaml",
@@ -26132,8 +26152,8 @@
               "decorators": [
                 "property"
               ],
-              "line": 139,
-              "endLine": 140
+              "line": 145,
+              "endLine": 146
             },
             {
               "name": "sqlite_db",
@@ -26152,8 +26172,8 @@
               "decorators": [
                 "property"
               ],
-              "line": 143,
-              "endLine": 144
+              "line": 149,
+              "endLine": 150
             },
             {
               "name": "update_pointer_path",
@@ -26178,8 +26198,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 146,
-              "endLine": 147
+              "line": 152,
+              "endLine": 153
             },
             {
               "name": "update_payload_dir",
@@ -26204,8 +26224,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 149,
-              "endLine": 150
+              "line": 155,
+              "endLine": 156
             },
             {
               "name": "actor_metrics_path",
@@ -26244,8 +26264,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 152,
-              "endLine": 153
+              "line": 158,
+              "endLine": 159
             },
             {
               "name": "actor_attestation_path",
@@ -26284,8 +26304,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 155,
-              "endLine": 156
+              "line": 161,
+              "endLine": 162
             },
             {
               "name": "owner_short",
@@ -26312,8 +26332,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 159,
-              "endLine": 160
+              "line": 165,
+              "endLine": 166
             },
             {
               "name": "syncer_epoch_dir",
@@ -26345,8 +26365,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 162,
-              "endLine": 163
+              "line": 168,
+              "endLine": 169
             },
             {
               "name": "syncer_heartbeat_path",
@@ -26378,8 +26398,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 165,
-              "endLine": 166
+              "line": 171,
+              "endLine": 172
             },
             {
               "name": "epoch_latest_dir",
@@ -26411,8 +26431,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 168,
-              "endLine": 169
+              "line": 174,
+              "endLine": 175
             },
             {
               "name": "epoch_head_path",
@@ -26444,8 +26464,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 171,
-              "endLine": 172
+              "line": 177,
+              "endLine": 178
             },
             {
               "name": "epoch_version_pointer_path",
@@ -26484,8 +26504,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 174,
-              "endLine": 175
+              "line": 180,
+              "endLine": 181
             },
             {
               "name": "epoch_terminal_dir",
@@ -26517,8 +26537,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 177,
-              "endLine": 178
+              "line": 183,
+              "endLine": 184
             },
             {
               "name": "epoch_membership_dir",
@@ -26550,8 +26570,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 180,
-              "endLine": 181
+              "line": 186,
+              "endLine": 187
             },
             {
               "name": "epoch_admission_response_path",
@@ -26604,8 +26624,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 183,
-              "endLine": 198
+              "line": 189,
+              "endLine": 204
             },
             {
               "name": "epoch_current_admission_path",
@@ -26644,8 +26664,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 200,
-              "endLine": 208
+              "line": 206,
+              "endLine": 214
             },
             {
               "name": "epoch_admission_rejection_path",
@@ -26698,8 +26718,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 210,
-              "endLine": 225
+              "line": 216,
+              "endLine": 231
             },
             {
               "name": "registration_disposition_path",
@@ -26724,8 +26744,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 227,
-              "endLine": 228
+              "line": 233,
+              "endLine": 234
             },
             {
               "name": "registration_history_path",
@@ -26750,8 +26770,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 230,
-              "endLine": 231
+              "line": 236,
+              "endLine": 237
             },
             {
               "name": "epoch_receipt_ack_path",
@@ -26797,8 +26817,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 233,
-              "endLine": 245
+              "line": 239,
+              "endLine": 251
             },
             {
               "name": "epoch_stop_path",
@@ -26837,8 +26857,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 247,
-              "endLine": 248
+              "line": 253,
+              "endLine": 254
             },
             {
               "name": "epoch_weight_path",
@@ -26884,8 +26904,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 250,
-              "endLine": 259
+              "line": 256,
+              "endLine": 265
             },
             {
               "name": "epoch_outer_optim_path",
@@ -26931,8 +26951,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 261,
-              "endLine": 270
+              "line": 267,
+              "endLine": 276
             },
             {
               "name": "relative",
@@ -26957,12 +26977,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 272,
-              "endLine": 273
+              "line": 278,
+              "endLine": 279
             }
           ],
           "line": 13,
-          "endLine": 273
+          "endLine": 279
         }
       ],
       "functions": [
@@ -26989,8 +27009,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 276,
-          "endLine": 298
+          "line": 282,
+          "endLine": 304
         },
         {
           "name": "prepare_learner_instance_dir",
@@ -27024,8 +27044,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 301,
-          "endLine": 307
+          "line": 307,
+          "endLine": 313
         }
       ],
       "dependencies": [
@@ -27046,7 +27066,7 @@
         "fs_diloco.tools.init_run",
         "fs_diloco.tools.resolve_scheduler_uncertainty"
       ],
-      "lineCount": 307
+      "lineCount": 313
     },
     {
       "module": "fs_diloco.storage.run_initializer",
