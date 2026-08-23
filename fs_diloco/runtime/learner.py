@@ -49,6 +49,7 @@ from .adoption import (
 )
 from .learner_control import (
     completed_local_steps_from_cycle,
+    configured_global_work_target_reached,
     should_poll_latest_after_inner_step,
 )
 from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes
@@ -222,19 +223,10 @@ def run_admitted_learner(
     # The exact proposal tensor doubles as the post-publication rebase anchor.
     proposal_rebase_reference: torch.Tensor | None = None
 
-    def read_newer(_paths: Any, version: int) -> dict[str, Any] | None:
-        """Read fenced latest and terminal controls only after the fixed cache changes."""
+    def newer_from_control(current: Any, version: int) -> dict[str, Any] | None:
+        """Extract newer latest state while retaining a validated terminal barrier."""
 
-        nonlocal observed_latest_cache, terminal_barrier
-        current_signature = latest_cache_signature(paths)
-        if current_signature is not None and current_signature == observed_latest_cache:
-            return None
-        current = read_current_control(
-            paths,
-            run_id=str(config.run.run_id),
-            max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
-        )
-        observed_latest_cache = current_signature
+        nonlocal terminal_barrier
         if current is None:
             return None
         if current.terminal is not None:
@@ -246,6 +238,21 @@ def run_admitted_learner(
         if current.latest is None or int(current.latest["version"]) <= int(version):
             return None
         return current.latest
+
+    def read_newer(_paths: Any, version: int) -> dict[str, Any] | None:
+        """Read fenced latest and terminal controls only after the fixed cache changes."""
+
+        nonlocal observed_latest_cache
+        current_signature = latest_cache_signature(paths)
+        if current_signature is not None and current_signature == observed_latest_cache:
+            return None
+        current = read_current_control(
+            paths,
+            run_id=str(config.run.run_id),
+            max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
+        )
+        observed_latest_cache = current_signature
+        return newer_from_control(current, version)
 
     def wait_newer(
         _paths: Any,
@@ -588,7 +595,15 @@ def run_admitted_learner(
                 total_inner_steps=config.training.inner_steps,
                 interval_steps=config.learner.inner_poll_interval_steps,
             ):
-                newer = read_newer(paths, base_version)
+                if configured_global_work_target_reached(config, base_version + 1):
+                    current = read_current_control(
+                        paths,
+                        run_id=str(config.run.run_id),
+                        max_clock_skew_seconds=(loaded.config.leader.max_clock_skew_seconds),
+                    )
+                    newer = newer_from_control(current, base_version)
+                else:
+                    newer = read_newer(paths, base_version)
                 if terminal_barrier is not None:
                     barrier_kind, barrier_payload = terminal_barrier
                     if barrier_kind == "terminal":
