@@ -119,21 +119,6 @@ def _wait_for_merge_candidates(
     return current_count
 
 
-def _finish_terminal_maintenance(
-    maintenance_service: Any,
-    renewer: Any,
-    *,
-    orphan_grace_seconds: float,
-    sleep: Callable[[float], None] = time.sleep,
-) -> None:
-    """Archive terminal history, honor reader grace, and delete eligible old artifacts."""
-
-    maintenance_service.tick(force=True)
-    sleep(orphan_grace_seconds)
-    renewer.raise_if_failed()
-    maintenance_service.tick(force=True)
-
-
 def _pause_candidate_at_fault_boundary(
     authority: LeaderAuthority,
     leader: LeaderSession,
@@ -337,11 +322,7 @@ def run_fenced_syncer(
             )
             terminal = terminal_service.finalize(reason=close_reason)
             control.publish_terminal(terminal)
-            _finish_terminal_maintenance(
-                maintenance_service,
-                renewer,
-                orphan_grace_seconds=float(config.maintenance.publication_orphan_grace_seconds),
-            )
+            maintenance_service.tick(force=True)
             telemetry.event("terminal_finalized", terminal=terminal)
             return
         manual_horizon_wait = (

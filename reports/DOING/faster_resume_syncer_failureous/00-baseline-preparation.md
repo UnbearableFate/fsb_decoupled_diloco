@@ -40,4 +40,20 @@
 
 ## 实验结果
 
-待基线作业完成后补充。
+- source commit：`0b7e7e9a984a525be7a6e4b39ced15a3d40563c2`。
+- Supervisor job：`2672451.opbs`，`Exit_status=0`，PBS walltime 为 `1128 s`。
+- 后继 Syncer job：`2672599.opbs`，`Exit_status=0`。
+- run ID：`plan04_e6_syncer_failureous_20260823_115805`。
+- evidence：`reports/DOING/plan04/artifacts/20260823_115805_e6_syncer_failureous.json`。
+- evidence 状态：`PASS`，`errors=[]`。
+- 训练时间：`1074.9220054149628 s`。
+- 最终平均 loss：`3.078390273787081`。
+- Merge contributor 数：最小 4、平均 `7.16`、最大 8。
+- Merge 分布：4 个 contributor 为 2 次，5 个为 3 次，6 个为 2 次，8 个为 18 次。
+- version 1 到 version 25 的提交跨度：`934.8232684135437 s`；平均提交间隔为 `38.95096951723099 s`。
+
+故障时序符合场景定义。主 Syncer 提交后 `60.754069566726685 s` 被终止；后继 Syncer 在 `29.24605441093445 s` 后提交。后继 Syncer 从提交到取得 leadership 用时 `8.158556938171387 s`，从 leadership 到 runtime ready 用时 `3.711376667022705 s`，读取 version 0 checkpoint 用时 `0.8699796199798584 s`。恢复启动不是主要耗时来源。
+
+主要耗时来自 25 次 merge 中的 18 次 8-contributor merge。Learner 长时间保持同步，使每个全局版本大多等待全部 8 个 proposal。version 25 提交后，终态数据库在 `32.71960401535034 s` 后完成；Syncer 又等待 artifact orphan grace 并执行第二次 maintenance，`terminal_finalized` 事件比数据库终态晚 `27.14040756225586 s`。其中固定的 20 秒等待不会改善本次实验的训练结果，只用于尝试清理刚进入 grace period 的 orphan artifact。
+
+本次还记录了 2 次瞬时 `proposal_ingest_rejected`，错误均为 `proposal receipt reference is missing or mismatched`。后续扫描成功摄取 proposal，未导致实验失败。

@@ -19,7 +19,6 @@ from fs_diloco.protocol.cycle_receipt import CycleReceiptV1, canonical_receipt_r
 from fs_diloco.protocol.proposal import FullUpdateProposalV2
 from fs_diloco.runtime.syncer import (
     _admit_requests,
-    _finish_terminal_maintenance,
     _ingest_proposals,
     _wait_for_merge_candidates,
 )
@@ -213,23 +212,6 @@ def _publish_proposal_pointer(paths: RunPaths, candidate: FullUpdateProposalV2) 
             "fence": candidate.contributor_fence.as_dict(),
         },
     )
-
-
-def test_terminal_maintenance_waits_for_gc_grace_before_the_final_pass() -> None:
-    """Terminal cleanup must retain the leader lease until old weights become deletable."""
-
-    events: list[object] = []
-    maintenance = SimpleNamespace(tick=lambda *, force: events.append(("tick", force)))
-    renewer = SimpleNamespace(raise_if_failed=lambda: events.append("renew"))
-
-    _finish_terminal_maintenance(
-        maintenance,
-        renewer,
-        orphan_grace_seconds=20.0,
-        sleep=lambda seconds: events.append(("sleep", seconds)),
-    )
-
-    assert events == [("tick", True), ("sleep", 20.0), "renew", ("tick", True)]
 
 
 def test_duplicate_bootstrap_request_is_rejected_after_first_admission(
