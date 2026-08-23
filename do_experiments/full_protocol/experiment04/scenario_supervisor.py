@@ -43,7 +43,7 @@ GLOBAL_STEPS = 25
 INNER_STEPS = 200
 BASELINE_OPTIMIZER_STEPS = INNER_STEPS * GLOBAL_STEPS
 COMPARISON_THRESHOLD = 0.30
-LOSS_THRESHOLD = 3.5
+LOSS_THRESHOLD = 3.2
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ SCENARIOS: dict[str, Scenario] = {
     "stagger_3_3_2": Scenario(3, (3, 3, 2), False, "none", INNER_STEPS, 4, 8),
     "learner_failure_simultaneous": Scenario(4, (8,), True, "none", INNER_STEPS, 4, 8),
     "learner_failure_staggered": Scenario(5, (4, 4), True, "none", INNER_STEPS, 4, 8),
-    "syncer_failure": Scenario(6, (8,), False, "restart", INNER_STEPS, 4, 8),
+    "syncer_failureous": Scenario(6, (8,), False, "restart", INNER_STEPS, 4, 8),
     "dual_syncer": Scenario(7, (8,), False, "dual", INNER_STEPS, 4, 8),
 }
 
@@ -378,7 +378,7 @@ def _terminal_acceptance(
     scheduler_history: list[dict[str, Any]],
     summary_row: dict[str, str],
 ) -> tuple[dict[str, Any], list[str]]:
-    """Evaluate the sole plan04 gate: clean final syncer, version 25, and loss below 3.5."""
+    """Evaluate the sole plan04 gate: clean final syncer, version 25, and loss below 3.2."""
 
     rows = _read_rows(database, "SELECT final_version FROM terminal_state WHERE singleton=1")
     final_version: int | None = None
@@ -410,7 +410,7 @@ def _terminal_acceptance(
     criteria = {
         "final_syncer_normal_exit": syncer_normal_exit,
         "global_version_25": final_version == GLOBAL_STEPS,
-        "final_mean_loss_below_3_5": math.isfinite(final_mean_loss)
+        "final_mean_loss_below_3_2": math.isfinite(final_mean_loss)
         and final_mean_loss < LOSS_THRESHOLD,
     }
     errors = [name for name, passed in criteria.items() if not passed]

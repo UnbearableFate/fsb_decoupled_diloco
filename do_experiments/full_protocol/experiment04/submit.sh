@@ -34,7 +34,7 @@ case "$SCENARIO" in
     EXPERIMENT_ID=5
     CONFIG="$SCRIPT_DIR/fault_experiment.yaml"
     ;;
-  syncer_failure)
+  syncer_failureous)
     EXPERIMENT_ID=6
     CONFIG="$SCRIPT_DIR/fault_experiment.yaml"
     ;;
@@ -46,7 +46,7 @@ case "$SCENARIO" in
     echo "Usage: bash do_experiments/full_protocol/experiment04/submit.sh SCENARIO" >&2
     echo "SCENARIO: baseline, normal, stagger_4_4, stagger_3_3_2," >&2
     echo "          learner_failure_simultaneous, learner_failure_staggered," >&2
-    echo "          syncer_failure, dual_syncer" >&2
+    echo "          syncer_failureous, dual_syncer" >&2
     exit 2
     ;;
 esac
