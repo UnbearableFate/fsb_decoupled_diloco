@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "296a7913e54f368333492e83dd627815aa9a71b8",
+  "sourceRevision": "ed95bc1e0dbe5b830430d93c3ca42f31a7331beb",
   "stats": {
     "modules": 63,
     "packages": 9,
@@ -10981,7 +10981,7 @@
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "e106673751e1905a0cd25eb9ad448251bd2fbb8228244aaba2b3d6c6f405edbd",
+      "sourceSha256": "69c1d5a4f4c7c80fd6b5c578a7b22dfee20ec9dc7d008c663c85c62512297a49",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
@@ -11145,7 +11145,7 @@
           ],
           "decorators": [],
           "line": 143,
-          "endLine": 842
+          "endLine": 848
         }
       ],
       "dependencies": [
@@ -11172,7 +11172,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 842
+      "lineCount": 848
     },
     {
       "module": "fs_diloco.runtime.learner_control",
