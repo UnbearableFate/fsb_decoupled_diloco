@@ -1,0 +1,63 @@
+...........................F............................................ [ 77%]
+.....................                                                    [100%]
+=================================== FAILURES ===================================
+____________ test_bootstrap_admission_waits_through_leader_recovery ____________
+
+tmp_path = PosixPath('/tmp/2689452.0138/pytest-of-x10041/pytest-0/test_bootstrap_admission_waits0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x4001611d71d0>
+
+    def test_bootstrap_admission_waits_through_leader_recovery(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A bootstrap process survives the configured leader recovery window."""
+    
+        loaded = _loaded(tmp_path)
+        admission = SimpleNamespace(fence={"stream_id": 0})
+        elapsed = [0.0]  # Mutable monotonic time controlled by the test.
+        fake_runtime = ModuleType("fs_diloco.runtime.learner")
+        fake_runtime.run_admitted_learner = lambda *_args: None  # type: ignore[attr-defined]
+    
+        monkeypatch.delitem(sys.modules, "torch", raising=False)
+        monkeypatch.setitem(sys.modules, "fs_diloco.runtime.learner", fake_runtime)
+        monkeypatch.setattr(learner_entrypoint, "load_run_descriptor", lambda *_a, **_kw: loaded)
+        monkeypatch.setattr(learner_entrypoint, "prepare_learner_instance_dir", lambda *_a: None)
+        monkeypatch.setattr(
+            learner_entrypoint,
+            "publish_admission_request_with_sha256",
+            lambda *_a, **_kw: (tmp_path / "request.json", "r" * 64),
+        )
+        monkeypatch.setattr(learner_entrypoint.time, "monotonic", lambda: elapsed[0])
+        monkeypatch.setattr(
+            learner_entrypoint.time,
+            "sleep",
+            lambda seconds: elapsed.__setitem__(0, elapsed[0] + seconds),
+        )
+        monkeypatch.setattr(
+            learner_entrypoint,
+            "read_admission_response",
+            lambda *_a, **_kw: admission if elapsed[0] >= 15.0 else None,
+        )
+    
+        learner_entrypoint.main(
+            [
+                "--config",
+                str(loaded.paths.resolved_config_yaml),
+                "--shared-root",
+                str(tmp_path / "run"),
+                "--bootstrap-slot",
+                "0",
+            ]
+        )
+    
+>       assert elapsed[0] == pytest.approx(15.0)
+E       assert 15.099999999999962 == 15.0 ± 1.5e-05
+E         
+E         comparison failed
+E         Obtained: 15.099999999999962
+E         Expected: 15.0 ± 1.5e-05
+
+tests/runtime/test_learner_entrypoint.py:156: AssertionError
+=========================== short test summary info ============================
+FAILED tests/runtime/test_learner_entrypoint.py::test_bootstrap_admission_waits_through_leader_recovery
+1 failed, 92 passed in 5.94s

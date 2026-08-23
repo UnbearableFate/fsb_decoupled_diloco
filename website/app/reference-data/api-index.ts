@@ -361,7 +361,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 3,
       "functions": 1,
-      "methods": 12
+      "methods": 11
     }
   },
   {
@@ -660,7 +660,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 1,
       "functions": 2,
-      "methods": 55
+      "methods": 54
     }
   },
   {
@@ -826,8 +826,8 @@ export const apiReferenceStats = {
   "packages": 9,
   "classes": 103,
   "functions": 307,
-  "methods": 323,
+  "methods": 321,
   "fields": 554,
   "variables": 53,
-  "symbols": 1340
+  "symbols": 1338
 } as const;

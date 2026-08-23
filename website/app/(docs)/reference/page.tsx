@@ -44,7 +44,6 @@ const tree = `/path/to/run/
 │   ├── run_config.resolved.yaml
 │   ├── syncer_metadata.sqlite3
 │   ├── latest.json
-│   ├── drain.json
 │   ├── summary.json
 │   ├── registration_requests/
 │   └── syncer_epochs/
@@ -448,7 +447,6 @@ export default function ReferencePage() {
               <tr><td><code>.complete</code></td><td>Bootstrap 对象 manifest；最后发布的可见性 marker。</td><td>Initializer；不可写。</td></tr>
               <tr><td><code>control/syncer_metadata.sqlite3</code></td><td>权威事务状态。</td><td>当前 fenced Syncer。</td></tr>
               <tr><td><code>control/latest.json</code></td><td>最新 committed version 的便利副本。</td><td>当前 Syncer，原子替换。</td></tr>
-              <tr><td><code>control/drain.json</code></td><td>触发 learner 终态探测的可修复缓存；权威性来自 epoch-fenced drain。</td><td>当前 Syncer，原子替换。</td></tr>
               <tr><td><code>control/syncer_epochs/</code></td><td>按 epoch + owner 隔离的 heartbeat、latest、membership 与 terminal publication。</td><td>对应 epoch 的 Syncer。</td></tr>
               <tr><td><code>updates/payloads/</code></td><td>Learner 完整参数 proposal payload。</td><td>对应 admitted Learner；不可变。</td></tr>
               <tr><td><code>updates/latest/</code></td><td>每个稳定 contributor 的最新 proposal pointer。</td><td>对应 admitted Learner；原子替换。</td></tr>
