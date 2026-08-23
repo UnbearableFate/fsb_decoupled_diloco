@@ -43,8 +43,17 @@
 
 ## `regular-g` 重试结果
 
-待作业完成后补充。
+- 源码提交：`dbe635bdaf80cd00b6f7051cbac7de974bdd4365`。
+- Supervisor 作业：`2690566.opbs`；successor syncer 作业：`2690582.opbs`。
+- Run ID：`plan04_e6_syncer_failureous_20260823_191647`。
+- 证据：`reports/DOING/plan04/artifacts/20260823_191647_e6_syncer_failureous.json`。
+- 结果：`PASS`；全局版本为 25，最终 Syncer 的 `Exit_status=0`，最终 mean loss 为 `3.1481933243200184`。
+- `training_time_seconds=686.4505755901337`，比基线缩短 `388.4714298248291 s`，降幅约为 `36.14%`。
+- 25 次 normal merge 均包含 4 个 contributor；version 1 至 version 25 的提交跨度为 `507.5493094921112 s`。
+- 8 个 bootstrap learner 全部完成 admission 和 14 个 cycle，终态 8 个 contributor 均正常 ACK。Successor 从提交到取得 leadership 用时 `45.66912913322449 s`，没有触发 replacement learner。
+- 所有 `qsub` receipt 均指定 `regular-g`；PBS 将作业路由到其子队列 `small-g`。Supervisor PBS walltime 为 `706 s`，作业结束后没有遗留运行中或排队中的作业。
+- Evidence 的 `errors=[]`，但 authority 检查记录了一项非门禁 diagnostic：最终 epoch 的 live weight scope 同时保留 version 21 至 25。终态 maintenance 将旧制品登记为 GC candidate 后立即退出，未再执行下一次 GC pass。
 
 ## 结论
 
-首次提交未验证完整终态 cycle 的 loss 恢复效果。调度时序说明，initial admission 与 leader recovery 是两个可以串行消耗的独立时间预算，因此重试使用两者之和，并将所有计算作业切换到 `regular-g`。
+`regular-g` 重试通过全部强制验收门禁，完整 cycle 恢复了 `< 3.2` 的 loss，并验证串行 admission 时间预算能够覆盖本轮恢复调度。训练时间比当前最快的第 4 次实验慢 `32.53940677642822 s`；第 4 次实验的 successor leadership 等待仅为 `28.44633722305298 s`，本轮为 `45.66912913322449 s`，因此差异主要来自调度波动。本轮同时暴露终态 GC 只有单次 pass 的清理缺口，但该问题没有影响训练时间、最终 loss 或三个强制验收条件。

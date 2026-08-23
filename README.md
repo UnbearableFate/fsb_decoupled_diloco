@@ -28,7 +28,7 @@ python -m fs_diloco.tools.launch_independent_run \
 bash do_experiments/full_protocol/experiment04/submit.sh normal
 ```
 
-可用场景为 `baseline`、`normal`、`stagger_4_4`、`stagger_3_3_2`、`learner_failure_simultaneous`、`learner_failure_staggered`、`syncer_failureous` 和 `dual_syncer`。启动脚本在提交前要求 formal source scopes clean，并检查全部 agent PBS 脚本的 shell 语法和 literal group。实验统一使用固定版本的 GPT-2 和 WikiText-2，训练规模为 `local steps 200 × global steps 25`；Baseline DDP 对应 5,000 optimizer steps，periodic average 每 200 steps 同步一次。Supervisor 和 actor job 均使用 `debug-g`，wall-time 为 `00:25:00`，后续可根据运行证据调整。
+可用场景为 `baseline`、`normal`、`stagger_4_4`、`stagger_3_3_2`、`learner_failure_simultaneous`、`learner_failure_staggered`、`syncer_failureous` 和 `dual_syncer`。启动脚本在提交前要求 formal source scopes clean，并检查全部 agent PBS 脚本的 shell 语法和 literal group。实验统一使用固定版本的 GPT-2 和 WikiText-2，训练规模为 `local steps 200 × global steps 25`；Baseline DDP 对应 5,000 optimizer steps，periodic average 每 200 steps 同步一次。Full Protocol 的 Supervisor 和 actor job 均使用 `regular-g`，wall-time 为 `00:25:00`，后续可根据运行证据调整。
 
 每个完成的 run 由 `tools/summarize_runs.py` 追加到 `runs/summary.csv`。每项 Full Protocol 实验只使用三个通过条件：最终接管训练的 Syncer 正常退出、训练达到 25 个 global step、最终平均 loss < 3.2。Baseline 比较和场景专用检查保留为诊断信息，不影响 PASS/FAIL 结果。
 
