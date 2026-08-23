@@ -63,10 +63,10 @@ SCENARIOS: dict[str, Scenario] = {
     "normal": Scenario(1, (8,), False, "none", INNER_STEPS, 4, 8),
     "stagger_4_4": Scenario(2, (4, 4), False, "none", INNER_STEPS, 4, 8),
     "stagger_3_3_2": Scenario(3, (3, 3, 2), False, "none", INNER_STEPS, 4, 8),
-    "learner_failure_simultaneous": Scenario(4, (8,), True, "none", INNER_STEPS, 4, 8),
-    "learner_failure_staggered": Scenario(5, (4, 4), True, "none", INNER_STEPS, 4, 8),
-    "syncer_failureous": Scenario(6, (8,), False, "restart", INNER_STEPS, 4, 8),
-    "dual_syncer": Scenario(7, (8,), False, "dual", INNER_STEPS, 4, 8),
+    "learner_failure_simultaneous": Scenario(4, (8,), True, "none", INNER_STEPS, 4, 4),
+    "learner_failure_staggered": Scenario(5, (4, 4), True, "none", INNER_STEPS, 4, 4),
+    "syncer_failureous": Scenario(6, (8,), False, "restart", INNER_STEPS, 4, 4),
+    "dual_syncer": Scenario(7, (8,), False, "dual", INNER_STEPS, 4, 4),
 }
 
 
@@ -269,6 +269,50 @@ def _wait_scheduler_running(job_id: str, *, timeout_seconds: float) -> dict[str,
             )
         time.sleep(1.0)
     raise TimeoutError("syncer candidate did not begin running")
+
+
+def _wait_primary_syncer_authority(
+    database: Path,
+    *,
+    job_id: str,
+    timeout_seconds: float,
+) -> dict[str, Any]:
+    """Wait until the primary Syncer owns a live epoch before injecting its fault."""
+
+    scheduler = PBSScheduler()
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        observation = scheduler.query(job_id)
+        if not observation.outstanding:
+            raise RuntimeError(
+                f"primary syncer ended before acquiring authority: {observation.classification}"
+            )
+        if observation.classification == "running" and database.is_file():
+            try:
+                epochs = _read_rows(database, "SELECT * FROM syncer_epochs ORDER BY epoch")
+            except sqlite3.Error:
+                epochs = []
+            matches = [
+                row
+                for row in epochs
+                if isinstance(row.get("pbs_job_id"), str)
+                and normalize_job_id(str(row["pbs_job_id"])) == normalize_job_id(job_id)
+                and row.get("final_state") is None
+            ]
+            if len(matches) > 1:
+                raise RuntimeError("primary scheduler job owns multiple live syncer epochs")
+            if matches:
+                return {
+                    "observed_at": time.time(),
+                    "scheduler": {
+                        "job_id": job_id,
+                        "classification": observation.classification,
+                        "fields": observation.fields,
+                    },
+                    "authority_epoch": matches[0],
+                }
+        time.sleep(1.0)
+    raise TimeoutError("primary syncer did not acquire authority before the fault deadline")
 
 
 def _wait_replacement(
@@ -1154,11 +1198,17 @@ def supervise(
             _atomic_json(log_root / "scenario_state.json", timeline)
         elif scenario.syncer_fault == "restart":
             _sleep_until(origin_monotonic, FAULT_DELAY_SECONDS)
-            _require_outstanding(str(primary_syncer["job_id"]))
+            fault_boundary = _wait_primary_syncer_authority(
+                database,
+                job_id=str(primary_syncer["job_id"]),
+                timeout_seconds=min(300.0, timeout_seconds),
+            )
+            timeline["events"].append({"role": "primary_syncer_fault_boundary", **fault_boundary})
             syncer_qdel = _qdel(str(primary_syncer["job_id"]), reason="plan04_syncer_restart_fault")
+            restart_origin = time.monotonic()
             timeline["events"].append({"role": "syncer_fault", **syncer_qdel})
             _atomic_json(log_root / "scenario_state.json", timeline)
-            _sleep_until(origin_monotonic, FAULT_DELAY_SECONDS + SYNCER_RESTART_DELAY_SECONDS)
+            _sleep_until(restart_origin, SYNCER_RESTART_DELAY_SECONDS)
             successor_command = _replace_output_path(
                 prepared["syncer_qsub"], log_root / "syncer_successor.log"
             )

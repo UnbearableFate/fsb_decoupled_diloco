@@ -2,7 +2,7 @@
 
 本目录用于在 Miyabi 上手动提交 plan04 的 Baseline 和 Full Protocol 场景。用户只需选择场景并运行统一提交脚本；Learner 分批启动、故障注入、Syncer 接管、终态等待和验收均由 Supervisor 自动完成。
 
-实验统一使用固定版本的 GPT-2 和 WikiText-2，训练规模为 `200 local steps × 25 global steps`，merge quorum 范围为 4～8。Syncer 达到最小 quorum 后等待 0.5 秒，以收集更多已到达的 proposal；Learner 发布 proposal 后最多等待 2 秒来采纳此次合并结果，避免立即开始下一轮 stale 训练。Supervisor 和 actor 默认提交到 `regular-g`，wall-time 为 `00:25:00`。
+实验统一使用固定版本的 GPT-2 和 WikiText-2，训练规模为 `200 local steps × 25 global steps`。无故障配置的 merge quorum 范围为 4～8，并在达到最小 quorum 后等待 0.5 秒；故障配置固定使用 4-contributor merge，不等待额外 proposal。Learner 发布 proposal 后最多等待 2 秒来采纳此次合并结果，避免立即开始下一轮 stale 训练。Supervisor 和 actor 默认提交到 `regular-g`，wall-time 为 `00:25:00`。
 
 ## 前置条件
 
@@ -31,10 +31,10 @@
 | `stagger_3_3_2` | 按 `3 + 3 + 2` 分三批提交 Learner，批次间隔 30 秒 |
 | `learner_failure_simultaneous` | 同一批提交 8 个 Learner，约 60 秒后终止一个已 admission 的 Learner |
 | `learner_failure_staggered` | 按 `4 + 4` 提交 Learner，约 60 秒后终止一个已 admission 的 Learner |
-| `syncer_failureous` | 约 60 秒后终止主 Syncer，再等待约 30 秒提交后继 Syncer |
+| `syncer_failureous` | 60 秒下限后等待主 Syncer 取得 authority，终止主 Syncer，再等待约 30 秒提交后继 Syncer |
 | `dual_syncer` | 约 30 秒后提交候选 Syncer，观察双 Syncer 约 30 秒后终止原主 Syncer |
 
-故障场景中的 `qdel` 由 Supervisor 在预定时间执行。不要人工终止 Learner 或 Syncer，否则实际时序与场景定义不一致。
+故障场景中的 `qdel` 由 Supervisor 在预定时间执行。Syncer 重启场景还会确认主 Syncer 已实际取得 authority，避免队列等待把故障降格为取消未启动的作业。不要人工终止 Learner 或 Syncer，否则实际时序与场景定义不一致。
 
 ## 提交 Baseline
 

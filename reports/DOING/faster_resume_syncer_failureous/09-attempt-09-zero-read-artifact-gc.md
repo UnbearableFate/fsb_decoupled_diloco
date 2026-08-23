@@ -26,4 +26,16 @@ GC claim 来自 fenced authority，并记录不可变对象的精确路径与大
 
 ## 实验结果
 
-待实验完成后填写。
+- Source commit：`588c33b0909227047e1846ea5d37b581dbb07d61`。
+- Supervisor 作业：`2697292.opbs`；后继 Syncer 作业：`2697352.opbs`，`Exit_status=0`。
+- Run ID：`plan04_e6_syncer_failureous_20260823_212813`。
+- 证据：`reports/DOING/plan04/artifacts/20260823_212813_e6_syncer_failureous.json`。
+- 结果：`FAIL`；全局版本达到 25，最终 Syncer 正常退出，但最终 mean loss 为 `3.21732172312215`，未满足 `< 3.2`。
+- `training_time_seconds=879.6938514709473`。25 次 merge 的 contributor 数为 4 至 7，平均为 `4.84`；每个 learner 完成 16 至 17 个 cycle。
+- 所有 actor 均由 `regular-g` 路由到 `small-g`，作业结束后没有遗留运行中或排队中的作业。
+
+## 结论
+
+删除重复哈希后，更多相邻 proposal 能在 0.5 秒 collection grace 内进入同一次 merge，导致 batch 宽度由第 8 次实验固定的 4 增加到最多 7。完成 25 个版本因此需要更多 learner cycle，训练时间增加，最终 loss 也升至门禁以上。下一轮应将故障实验的 `quorum_max` 固定为 4；这既保留零读取 GC，也把已验证的双 quorum 吞吐和 `< 3.2` loss 变为配置保证。
+
+本轮还暴露了 Supervisor 的调度竞态：主 Syncer 在排队时已到达固定 60 秒故障边界，被删除前没有取得 authority。后继 Syncer 成为唯一 epoch，authority diagnostic 因而报告故障生命周期不符。下一轮应在 60 秒下限之后等待主 Syncer 实际取得 authority，再执行 `qdel`，避免队列等待改变实验语义。

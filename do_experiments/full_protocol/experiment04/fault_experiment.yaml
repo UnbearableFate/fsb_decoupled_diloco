@@ -14,8 +14,8 @@ data:
   block_size: 1024
 sync:
   quorum_min: 4
-  quorum_max: 8
-  quorum_collection_grace_seconds: 0.5
+  quorum_max: 4
+  quorum_collection_grace_seconds: 0.0
   staleness_lambda: 0.0
   scan_interval_seconds: 0.5
   stop_after_outer_steps: 25
