@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from ...core.config import MaintenanceSection
-from ...storage.atomic_io import fsync_directory, read_json, sha256_file
+from ...storage.atomic_io import fsync_directory, read_json
 from ...storage.audit_archive import (
     build_audit_batch,
     build_audit_partition,
@@ -26,9 +26,12 @@ def delete_claimed_artifact_object(
     *,
     relative_path: str,
     expected_size: int,
-    expected_sha256: str,
 ) -> bool:
-    """Delete one claimed immutable artifact without following a symlink ancestor."""
+    """Delete one claimed immutable artifact after validating its filesystem identity.
+
+    The fenced authority record and the read-only object contract establish the
+    content identity, so deletion deliberately avoids rereading large payloads.
+    """
 
     relative = PurePosixPath(relative_path)
     allowed = (
@@ -64,8 +67,6 @@ def delete_claimed_artifact_object(
         or int(metadata.st_size) != int(expected_size)
     ):
         raise RuntimeError("artifact GC target immutable identity changed")
-    if sha256_file(target) != expected_sha256:
-        raise RuntimeError("artifact GC target digest changed")
     target.unlink()
     fsync_directory(target.parent)
     return True
@@ -185,7 +186,6 @@ class MaintenanceService:
                     self.paths,
                     relative_path=str(claim["relative_path"]),
                     expected_size=int(claim["size_bytes"]),
-                    expected_sha256=str(claim["sha256"]),
                 )
             completed = self.leader.complete_artifact_gc(
                 command_id=(

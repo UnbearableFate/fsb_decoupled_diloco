@@ -1748,15 +1748,14 @@ def test_fenced_maintenance_archives_history_and_successor_reclaims_artifact_gc(
             connection.close()
 
 
-def test_artifact_gc_refuses_symlinked_or_identity_changed_objects(tmp_path: Path) -> None:
-    """Artifact GC refuses symlinks and objects that changed after their claim."""
+def test_artifact_gc_validates_identity_without_rereading_payloads(tmp_path: Path) -> None:
+    """Artifact GC rejects changed identities but does not hash immutable payloads."""
 
     paths = RunPaths(tmp_path)
     target = tmp_path / "weights" / "epochs" / "e1" / "payload.safetensors"
     target.parent.mkdir(parents=True)
     target.write_bytes(b"immutable")
     target.chmod(0o444)
-    digest = hashlib.sha256(b"immutable").hexdigest()
     target.unlink()
     target.symlink_to(tmp_path / "outside")
 
@@ -1765,5 +1764,24 @@ def test_artifact_gc_refuses_symlinked_or_identity_changed_objects(tmp_path: Pat
             paths,
             relative_path="weights/epochs/e1/payload.safetensors",
             expected_size=len(b"immutable"),
-            expected_sha256=digest,
         )
+
+    target.unlink()
+    target.write_bytes(b"changed-size")
+    target.chmod(0o444)
+    with pytest.raises(RuntimeError, match="immutable identity changed"):
+        delete_claimed_artifact_object(
+            paths,
+            relative_path="weights/epochs/e1/payload.safetensors",
+            expected_size=len(b"immutable"),
+        )
+
+    target.chmod(0o644)
+    target.write_bytes(b"immutable")
+    target.chmod(0o444)
+    assert delete_claimed_artifact_object(
+        paths,
+        relative_path="weights/epochs/e1/payload.safetensors",
+        expected_size=len(b"immutable"),
+    )
+    assert not target.exists()
