@@ -113,7 +113,7 @@ def test_bootstrap_admission_waits_through_leader_recovery(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A bootstrap process survives the configured leader recovery window."""
+    """Bootstrap admission reserves serial initial-leader and recovery windows."""
 
     loaded = _loaded(tmp_path)
     admission = SimpleNamespace(fence={"stream_id": 0})
@@ -139,7 +139,7 @@ def test_bootstrap_admission_waits_through_leader_recovery(
     monkeypatch.setattr(
         learner_entrypoint,
         "read_admission_response",
-        lambda *_a, **_kw: admission if elapsed[0] >= 15.0 else None,
+        lambda *_a, **_kw: admission if elapsed[0] >= 25.0 else None,
     )
 
     learner_entrypoint.main(
@@ -153,7 +153,14 @@ def test_bootstrap_admission_waits_through_leader_recovery(
         ]
     )
 
-    assert 15.0 <= elapsed[0] < loaded.config.leader.learner_recovery_wait_seconds
+    assert (
+        25.0
+        <= elapsed[0]
+        < (
+            loaded.config.membership.initial_membership_deadline_seconds
+            + loaded.config.leader.learner_recovery_wait_seconds
+        )
+    )
 
 
 @pytest.mark.parametrize(

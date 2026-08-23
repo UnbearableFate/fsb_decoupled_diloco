@@ -50,7 +50,7 @@ scaling:
   starvation_observation_seconds: 10.0
   learner_pbs_script: scripts/miyabi/agent/run_learner.pbs
   learner_walltime: "00:20:00"
-  learner_queue: debug-g
+  learner_queue: regular-g
 terminal:
   admission_close_policy: global_target
   drain_ack_timeout_seconds: 60.0

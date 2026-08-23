@@ -32,7 +32,7 @@ from fs_diloco.storage.paths import RunPaths
 from fs_diloco.tools.launch_independent_run import launch
 
 
-ACTOR_QUEUE = "debug-g"
+ACTOR_QUEUE = "regular-g"
 ACTOR_WALLTIME = "00:25:00"
 FAULT_DELAY_SECONDS = 60.0
 BATCH_DELAY_SECONDS = 30.0

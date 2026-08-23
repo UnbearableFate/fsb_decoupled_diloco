@@ -70,7 +70,7 @@ fi
 
 PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
 PBS_SCRIPT="$SCRIPT_DIR/run_experiment.pbs"
-QUEUE=debug-g
+QUEUE=regular-g
 WALLTIME=00:25:00
 TIMEOUT_SECONDS=1380
 

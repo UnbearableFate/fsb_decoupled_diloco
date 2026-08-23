@@ -3,7 +3,7 @@
 ## 实验计数
 
 - 优化实验计数：`8/10`。
-- 配置 SHA-256：`4dceb465310170eff9c0bf8555f2d1cf7f5f43e019b5b02561ec6d7491142674`。
+- 配置 SHA-256：`77ad9bf74ef29a5bb8f923c97b4fa5c31474a20217940d9f1d659a74aab9b2d8`。
 - 唯一实验命令：`bash do_experiments/full_protocol/experiment04/submit.sh syncer_failureous`。
 
 ## 发现
@@ -15,9 +15,10 @@
 - 删除 mid-cycle drain polling、专用 drain cache 与 partial-work discard 路径。
 - Learner 仅在 cycle 边界处处理 drain：先发布完整 cycle 14 的 receipt、proposal 和 loss 报告，再发布终态 ACK。
 - 删除只服务于已废弃 partial-drain 设计的 helper、path、测试和文档。
-- 保留第 7 次实验已验证的 bootstrap recovery 窗口修复。
+- Bootstrap admission 等待期限使用 initial membership 与 leader recovery 两个串行时间预算之和。
+- Supervisor、Syncer、bootstrap learner 与 replacement learner 统一提交到 `regular-g`。
 
-这是较大的核心路径简化；将在 compute allocation 中运行目标单元测试，再提交正式实验。
+完整 cycle 修改是较大的核心路径简化，已在 compute allocation 中运行目标单元测试。串行 admission 时间预算与队列切换是针对首次提交失败的小范围修正，不重复运行单元测试。
 
 ## 单元测试
 
@@ -29,6 +30,21 @@
 
 4-contributor 双 quorum 吞吐与 recovery-aware admission 保持不变。终态等待增加约一个 cycle 的剩余时间，但最终 loss 恢复到 `< 3.2`。
 
-## 实验结果
+## 首次提交结果
+
+- 源码提交：`d98997217b265528d98982f8bfc582769d7941e7`。
+- Supervisor 作业：`2689947.opbs`；successor syncer 作业：`2690103.opbs`。
+- Run ID：`plan04_e6_syncer_failureous_20260823_180600`。
+- 证据：`reports/DOING/plan04/artifacts/20260823_180600_e6_syncer_failureous.json`。
+- 结果：`FAIL`；在 1380 秒 supervisor timeout 内未发布 terminal summary，未产生可用的 loss 与训练时间指标。
+- 由于 `debug-g` 队列拥堵，bootstrap learner 先于 successor 启动。Successor 取得 authority 后在同一时刻接纳了全部 8 个请求，但其中 6 个 learner 已在 180 秒等待边界上退出。仅 2 个 learner 获得响应，一个 replacement 又长时间排队，因此无法形成 4-contributor quorum。
+
+首次提交未进入训练，不额外占用优化实验计数。第 8 次实验改用 `regular-g` 后从同一实验编号重试。
+
+## `regular-g` 重试结果
 
 待作业完成后补充。
+
+## 结论
+
+首次提交未验证完整终态 cycle 的 loss 恢复效果。调度时序说明，initial admission 与 leader recovery 是两个可以串行消耗的独立时间预算，因此重试使用两者之和，并将所有计算作业切换到 `regular-g`。
