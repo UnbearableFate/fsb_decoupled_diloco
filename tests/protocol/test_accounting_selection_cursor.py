@@ -1,3 +1,5 @@
+"""Verify token accounting, merge weights, and deterministic data selection."""
+
 from __future__ import annotations
 
 import math
@@ -113,6 +115,29 @@ def test_cycle_end_replace_produces_receipt_only_balanced_accounting() -> None:
     assert accounting.processed_tokens == accounting.local_discarded_tokens == 8
     assert accounting.effective_tokens == 0
     assert accounting.segment.examples == 0
+    assert accounting.segment.mean_loss is None
+    assert not accounting.proposal_expected
+
+
+def test_terminal_discard_produces_a_balanced_partial_receipt_only_cycle() -> None:
+    """A terminal drain must report consumed data while promising no final proposal."""
+
+    accumulator = TrainingSegmentAccumulator(base_global_version=24, interval_start_step=2800)
+    accumulator.record_step(
+        local_step_end=2801,
+        tokens=16,
+        examples=2,
+        loss=3.0,
+        grad_norm=1.0,
+    )
+
+    closed = accumulator.discard_effective_work()
+    accounting = accumulator.finalize_cycle()
+
+    assert closed.effective_tokens == 16
+    assert accounting.processed_tokens == accounting.local_discarded_tokens == 16
+    assert accounting.effective_tokens == 0
+    assert accounting.segment.local_step_start == accounting.segment.local_step_end == 2801
     assert accounting.segment.mean_loss is None
     assert not accounting.proposal_expected
 

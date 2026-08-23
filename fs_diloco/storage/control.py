@@ -147,6 +147,8 @@ class ControlPublisher:
         return path
 
     def publish_drain(self, payload: dict[str, Any]) -> Path:
+        """Publish a fenced drain and wake learners polling the repairable latest cache."""
+
         drain = {
             "format_version": CONTROL_FORMAT_VERSION,
             "kind": "drain",
@@ -160,6 +162,10 @@ class ControlPublisher:
         path = self.paths.epoch_membership_dir(self.token.epoch, self.token.owner_id)
         path = path.parent / "terminal" / f"drain_g{drain['generation']:06d}.json"
         _publish_json(path, drain)
+        cached_latest = safe_read_json(self.paths.latest_json)
+        if cached_latest is not None:
+            # Replacing the unchanged cache gives inner-step pollers one cheap wake-up signal.
+            atomic_write_json(self.paths.latest_json, cached_latest)
         return path
 
     def publish_error(
@@ -291,25 +297,6 @@ def wait_for_current_latest(
                 return LatestBarrierResult("latest", current.latest)
         time.sleep(float(poll_seconds))
     raise TimeoutError("timed out waiting for current fenced global version")
-
-
-def current_latest_if_newer(
-    paths: RunPaths,
-    *,
-    run_id: str,
-    newer_than: int,
-    max_clock_skew_seconds: float,
-) -> dict[str, Any] | None:
-    current = read_current_control(
-        paths,
-        run_id=run_id,
-        max_clock_skew_seconds=max_clock_skew_seconds,
-    )
-    if current is None or current.latest is None:
-        return None
-    if int(current.latest["version"]) <= int(newer_than):
-        return None
-    return current.latest
 
 
 def wait_for_receipt_barrier(
