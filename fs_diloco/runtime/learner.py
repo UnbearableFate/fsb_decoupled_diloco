@@ -590,20 +590,26 @@ def run_admitted_learner(
             )
             tokens_since_global_load += step_tokens
             strategy.on_local_tokens(step_tokens)
-            if strategy.wants_inner_poll(config) and should_poll_latest_after_inner_step(
+            if should_poll_latest_after_inner_step(
                 completed_inner_steps=inner_step,
                 total_inner_steps=config.training.inner_steps,
                 interval_steps=config.learner.inner_poll_interval_steps,
             ):
-                if configured_global_work_target_reached(config, base_version + 1):
+                strategy_poll_required = strategy.wants_inner_poll(config)
+                terminal_poll_required = configured_global_work_target_reached(
+                    config, base_version + 1
+                )
+                if terminal_poll_required:
                     current = read_current_control(
                         paths,
                         run_id=str(config.run.run_id),
                         max_clock_skew_seconds=(loaded.config.leader.max_clock_skew_seconds),
                     )
                     newer = newer_from_control(current, base_version)
-                else:
+                elif strategy_poll_required:
                     newer = read_newer(paths, base_version)
+                else:
+                    continue
                 if terminal_barrier is not None:
                     barrier_kind, barrier_payload = terminal_barrier
                     if barrier_kind == "terminal":
@@ -617,7 +623,7 @@ def run_admitted_learner(
                         completed_inner_steps=inner_step,
                     )
                     break
-                if newer is not None:
+                if newer is not None and strategy_poll_required:
                     action = strategy.on_newer_latest(adoption_context(), newer)
                     if action.adoption is not None:
                         accounting.replace_base(
