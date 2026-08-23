@@ -28,4 +28,19 @@
 
 ## 实验结果
 
-待作业完成后补充。
+- source commit：`532c20c5665edd288793be8c9d4988dcbce4a464`。
+- Supervisor job：`2675099.opbs`，`Exit_status=0`，PBS walltime 为 `1263 s`。
+- 后继 Syncer job：`2675193.opbs`，`Exit_status=0`，PBS walltime 为 `1085 s`。
+- run ID：`plan04_e6_syncer_failureous_20260823_123119`。
+- evidence：`reports/DOING/plan04/artifacts/20260823_123119_e6_syncer_failureous.json`。
+- evidence 状态：`PASS`，`errors=[]`。
+- 训练时间：`1239.2630398273468 s`。
+- 最终平均 loss：`3.0723389090783897`。
+- 25 次 merge 均包含 8 个 contributor。
+- version 1 到 version 25 的提交跨度：`972.4285886287689 s`；平均提交间隔为 `40.517857859532036 s`。
+
+version 25 提交后，终态数据库在 `35.19623327255249 s` 后完成；`terminal_finalized` 事件只比数据库终态晚 `0.6182076930999756 s`。基线中对应的事件延迟为 `27.14040756225586 s`，说明删除同步 orphan-grace 等待达到了预期目的。
+
+本轮总训练时间比基线长 `164.34103441238403 s`。该回退不来自终态维护：本轮 25 次 merge 全部等待到 8 个 contributor，而基线只有 18 次 8-contributor merge，其余 7 次使用 4 至 6 个 contributor。本轮 version 1 到 version 25 的跨度也比基线长 `37.60532021522522 s`。因此保留本次终态路径简化，但不能仅凭本轮总时间评估其独立收益；后续实验应直接消除 8 个 proposal 同时到达时把它们合并成单个全量 batch 的吞吐瓶颈。
+
+本次记录了 1 次瞬时 `proposal_ingest_rejected` 和 1 次瞬时 `terminal_ack_rejected`。后续扫描成功处理对应文件，未影响终态或验收结果。
