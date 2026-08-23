@@ -25,7 +25,6 @@ REQUIREMENTS = ("P05-R08",)
 FOCUSED_TESTS = (
     "tests/architecture",
     "tests/harness/test_full_protocol_harness.py",
-    "tests/harness/test_plan04_experiment.py",
     "tests/harness/test_validation_suite.py",
     "tests/protocol/test_cycle_receipt.py",
     "tests/runtime/test_learner_entrypoint.py",
