@@ -22,6 +22,8 @@ Learner 已按 `inner_poll_interval_steps=2` 探测 repairable `control/latest.j
 
 这是 learner 终态和 token accounting 的核心路径修改。提交完整实验前，在 Miyabi compute allocation 中运行相关单元测试。
 
+聚焦单元测试 job `2677560.opbs` 在 Miyabi compute node 上正常退出，PBS walltime 为 `6 s`；token accounting、learner control、terminal service 和 Syncer composition 共 `64 passed in 4.43s`。测试日志位于 `reports/DOING/faster_resume_syncer_failureous/validation/attempt03-targeted-tests.log`。
+
 ## 预期
 
 当前轮询间隔为 2 个 inner optimizer step。已进入下一 cycle 的 learner 应在 drain 发布后约 2 个 step 内停止，而不是完成最多 200 个 step。预计从 version 25 到终态数据库完成的延迟由约 35 秒降至数秒，同时保持最终 version、直接应用 token 和 loss 不变。
