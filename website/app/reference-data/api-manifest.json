@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "fcccc208fb201dc5f53aa291f00764bd1b9cbedd",
+  "sourceRevision": "8d501f06fa7b5f8c7dec834702ac6e476a3c5dfb",
   "stats": {
     "modules": 63,
     "packages": 9,
@@ -11291,7 +11291,7 @@
       "module": "fs_diloco.runtime.learner_entrypoint",
       "route": "/reference/fs_diloco/runtime/learner_entrypoint",
       "sourcePath": "fs_diloco/runtime/learner_entrypoint.py",
-      "sourceSha256": "058271a8535bd1ee268dc4b828a6292d04af4b403c446e77d944659501def2ec",
+      "sourceSha256": "f1eed3163d8fe884b73c8c43f0493ba104e4d9e12657315ac7c867610196184f",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行 Full Protocol Learner 的无 Torch admission 入口。",
@@ -11346,7 +11346,7 @@
           ],
           "decorators": [],
           "line": 34,
-          "endLine": 132
+          "endLine": 130
         }
       ],
       "dependencies": [
@@ -11358,7 +11358,7 @@
       "usedBy": [
         "fs_diloco.learner"
       ],
-      "lineCount": 132
+      "lineCount": 130
     },
     {
       "module": "fs_diloco.runtime.pbs_scheduler",
