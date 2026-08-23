@@ -59,6 +59,12 @@ class AdmissionInvariantError(RuntimeError):
     """An internal admission invariant failed and must terminate this candidate."""
 
 
+def _normal_merge_quorum_max(*, pending_count: int, quorum_min: int, quorum_max: int) -> int:
+    """Reserve another complete quorum when the pending backlog can commit twice."""
+
+    return quorum_min if pending_count >= 2 * quorum_min else quorum_max
+
+
 def _wait_for_merge_candidates(
     authority: LeaderAuthority,
     renewer: Any,
@@ -329,8 +335,10 @@ def run_fenced_syncer(
             config.terminal.admission_close_policy == "manual"
             and configured_global_work_target_reached(config, latest.version)
         )
-        if not manual_horizon_wait:
-            _wait_for_merge_candidates(
+        if manual_horizon_wait:
+            outcome: Any = MergeAttemptStatus.NO_BATCH
+        else:
+            pending_count = _wait_for_merge_candidates(
                 authority,
                 renewer,
                 telemetry,
@@ -346,15 +354,15 @@ def run_fenced_syncer(
                     telemetry,
                 ),
             )
-        outcome = (
-            MergeAttemptStatus.NO_BATCH
-            if manual_horizon_wait
-            else merge_service.merge_once(
+            outcome = merge_service.merge_once(
                 quorum_min=config.sync.quorum_min,
-                quorum_max=config.sync.quorum_max,
+                quorum_max=_normal_merge_quorum_max(
+                    pending_count=pending_count,
+                    quorum_min=config.sync.quorum_min,
+                    quorum_max=config.sync.quorum_max,
+                ),
                 purpose="normal",
             )
-        )
         if capacity_service is not None:
             current = authority.read.latest_committed_version()
             assert current is not None

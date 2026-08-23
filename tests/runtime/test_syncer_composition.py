@@ -20,6 +20,7 @@ from fs_diloco.protocol.proposal import FullUpdateProposalV2
 from fs_diloco.runtime.syncer import (
     _admit_requests,
     _ingest_proposals,
+    _normal_merge_quorum_max,
     _wait_for_merge_candidates,
 )
 from fs_diloco.storage.admission import (
@@ -65,6 +66,25 @@ class _PendingAuthority:
         """Return the currently visible pending contributor identities."""
 
         return tuple(sorted(self.pending))
+
+
+@pytest.mark.parametrize(
+    ("pending_count", "expected_max"),
+    [(7, 8), (8, 4), (12, 4)],
+)
+def test_normal_merge_reserves_a_second_complete_quorum(
+    pending_count: int, expected_max: int
+) -> None:
+    """A backlog with two quorums advances two versions instead of one wide merge."""
+
+    assert (
+        _normal_merge_quorum_max(
+            pending_count=pending_count,
+            quorum_min=4,
+            quorum_max=8,
+        )
+        == expected_max
+    )
 
 
 def test_merge_collection_waits_after_quorum_and_stops_at_quorum_max() -> None:
