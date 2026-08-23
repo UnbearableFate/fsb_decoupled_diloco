@@ -120,12 +120,6 @@ class RunPaths:
         return self.control / "latest.json"
 
     @property
-    def drain_json(self) -> Path:
-        """Return the repairable fixed drain cache used only as a polling hint."""
-
-        return self.control / "drain.json"
-
-    @property
     def stop_json(self) -> Path:
         return self.control / "stop.json"
 

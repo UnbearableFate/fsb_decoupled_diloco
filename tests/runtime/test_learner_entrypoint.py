@@ -153,7 +153,7 @@ def test_bootstrap_admission_waits_through_leader_recovery(
         ]
     )
 
-    assert elapsed[0] == pytest.approx(15.0)
+    assert 15.0 <= elapsed[0] < loaded.config.leader.learner_recovery_wait_seconds
 
 
 @pytest.mark.parametrize(

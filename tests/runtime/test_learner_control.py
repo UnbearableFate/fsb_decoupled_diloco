@@ -12,7 +12,7 @@ from fs_diloco.runtime.learner_control import (
     should_poll_latest_after_inner_step,
 )
 from fs_diloco.storage import control as control_module
-from fs_diloco.storage.atomic_io import atomic_write_json, read_json
+from fs_diloco.storage.atomic_io import atomic_write_json
 from fs_diloco.storage.paths import RunPaths
 
 
@@ -102,34 +102,3 @@ def test_latest_cache_signature_tracks_atomic_publication(tmp_path) -> None:
     assert first is not None
     assert second is not None
     assert first != second
-
-
-def test_drain_publication_exposes_a_dedicated_repairable_polling_cache(tmp_path) -> None:
-    """A drain cache lets learners avoid repeated fenced directory scans before close."""
-
-    paths = RunPaths(tmp_path)
-    atomic_write_json(paths.latest_json, {"kind": "latest", "version": 25})
-    publisher = control_module.ControlPublisher(
-        paths,
-        SimpleNamespace(run_id="run-current", epoch=2, owner_id="syncer-current"),
-    )
-
-    publisher.publish_drain(
-        {
-            "generation": 1,
-            "reason": "configured_target",
-            "hard_crash_cycle_token_budget": 1,
-        }
-    )
-
-    assert read_json(paths.drain_json) == {
-        "format_version": 3,
-        "kind": "drain",
-        "run_id": "run-current",
-        "epoch": 2,
-        "owner_id": "syncer-current",
-        "generation": 1,
-        "reason": "configured_target",
-        "hard_crash_cycle_token_budget": 1,
-    }
-    assert read_json(paths.latest_json) == {"kind": "latest", "version": 25}

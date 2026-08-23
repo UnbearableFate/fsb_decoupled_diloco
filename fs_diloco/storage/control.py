@@ -147,7 +147,7 @@ class ControlPublisher:
         return path
 
     def publish_drain(self, payload: dict[str, Any]) -> Path:
-        """Publish a fenced drain and its repairable fixed polling cache."""
+        """Publish the current leader's immutable epoch-fenced drain control."""
 
         drain = {
             "format_version": CONTROL_FORMAT_VERSION,
@@ -162,7 +162,6 @@ class ControlPublisher:
         path = self.paths.epoch_membership_dir(self.token.epoch, self.token.owner_id)
         path = path.parent / "terminal" / f"drain_g{drain['generation']:06d}.json"
         _publish_json(path, drain)
-        atomic_write_json(self.paths.drain_json, drain)
         return path
 
     def publish_error(

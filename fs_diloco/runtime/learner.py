@@ -49,10 +49,9 @@ from .adoption import (
 )
 from .learner_control import (
     completed_local_steps_from_cycle,
-    configured_global_work_target_reached,
     should_poll_latest_after_inner_step,
 )
-from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes, safe_read_json
+from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes
 from ..storage.object_store import tensor_schema_sha256
 from ..storage.tensor_codec import (
     dtype_from_name,
@@ -217,30 +216,12 @@ def run_admitted_learner(
     )
     latest_metadata = latest
     observed_latest_cache = latest_cache_signature(paths)
-    # A validated drain or terminal observation captured by the cache-change poll.
-    terminal_barrier: tuple[str, dict[str, Any]] | None = None
     tokens_since_global_load = 0
     # The exact proposal tensor doubles as the post-publication rebase anchor.
     proposal_rebase_reference: torch.Tensor | None = None
 
-    def newer_from_control(current: Any, version: int) -> dict[str, Any] | None:
-        """Extract newer latest state while retaining a validated terminal barrier."""
-
-        nonlocal terminal_barrier
-        if current is None:
-            return None
-        if current.terminal is not None:
-            terminal_barrier = ("terminal", current.terminal)
-            return None
-        if current.drain is not None:
-            terminal_barrier = ("drain", current.drain)
-            return None
-        if current.latest is None or int(current.latest["version"]) <= int(version):
-            return None
-        return current.latest
-
     def read_newer(_paths: Any, version: int) -> dict[str, Any] | None:
-        """Read fenced latest and terminal controls only after the fixed cache changes."""
+        """Read fenced latest control only after the repairable cache changes."""
 
         nonlocal observed_latest_cache
         current_signature = latest_cache_signature(paths)
@@ -252,7 +233,11 @@ def run_admitted_learner(
             max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
         )
         observed_latest_cache = current_signature
-        return newer_from_control(current, version)
+        if current is None or current.latest is None:
+            return None
+        if int(current.latest["version"]) <= int(version):
+            return None
+        return current.latest
 
     def wait_newer(
         _paths: Any,
@@ -551,8 +536,6 @@ def run_admitted_learner(
             base_global_version=base_version,
             interval_start_step=local_step,
         )
-        # A mid-cycle drain closes through a receipt-only cycle before acknowledgement.
-        drain_during_cycle: dict[str, Any] | None = None
         model.train()
         for inner_step in range(1, config.training.inner_steps + 1):
             optimizer.zero_grad(set_to_none=True)
@@ -590,40 +573,13 @@ def run_admitted_learner(
             )
             tokens_since_global_load += step_tokens
             strategy.on_local_tokens(step_tokens)
-            if should_poll_latest_after_inner_step(
+            if strategy.wants_inner_poll(config) and should_poll_latest_after_inner_step(
                 completed_inner_steps=inner_step,
                 total_inner_steps=config.training.inner_steps,
                 interval_steps=config.learner.inner_poll_interval_steps,
             ):
-                strategy_poll_required = strategy.wants_inner_poll(config)
-                terminal_poll_required = configured_global_work_target_reached(
-                    config, base_version + 1
-                )
-                if terminal_poll_required and safe_read_json(paths.drain_json) is not None:
-                    current = read_current_control(
-                        paths,
-                        run_id=str(config.run.run_id),
-                        max_clock_skew_seconds=(loaded.config.leader.max_clock_skew_seconds),
-                    )
-                    newer = newer_from_control(current, base_version)
-                elif strategy_poll_required:
-                    newer = read_newer(paths, base_version)
-                else:
-                    continue
-                if terminal_barrier is not None:
-                    barrier_kind, barrier_payload = terminal_barrier
-                    if barrier_kind == "terminal":
-                        telemetry.event("terminal_observed", terminal=barrier_payload)
-                        return
-                    accounting.discard_effective_work()
-                    drain_during_cycle = barrier_payload
-                    telemetry.event(
-                        "terminal_drain_observed_during_cycle",
-                        generation=int(barrier_payload["generation"]),
-                        completed_inner_steps=inner_step,
-                    )
-                    break
-                if newer is not None and strategy_poll_required:
+                newer = read_newer(paths, base_version)
+                if newer is not None:
                     action = strategy.on_newer_latest(adoption_context(), newer)
                     if action.adoption is not None:
                         accounting.replace_base(
@@ -650,33 +606,32 @@ def run_admitted_learner(
                         latest_metadata = adopted_latest
                     if adopted_tokens is not None:
                         tokens_since_global_load = adopted_tokens
-        if drain_during_cycle is None:
-            cycle_end_action = strategy.on_cycle_end(adoption_context())
-            if cycle_end_action.adoption is not None:
-                accounting.replace_base(
-                    new_base_global_version=cycle_end_action.adoption.version,
-                    retain_effective_work=cycle_end_action.adoption.preserve_inner_state,
-                )
-            (
-                optimizer,
-                scheduler,
-                base_version,
-                adopted_latest,
-                adopted_tokens,
-            ) = _apply_strategy_action(
-                cycle_end_action,
-                model=model,
-                config=config,
-                telemetry=telemetry,
-                optimizer=optimizer,
-                scheduler=scheduler,
-                completed_local_steps=local_step,
-                current_version=base_version,
+        cycle_end_action = strategy.on_cycle_end(adoption_context())
+        if cycle_end_action.adoption is not None:
+            accounting.replace_base(
+                new_base_global_version=cycle_end_action.adoption.version,
+                retain_effective_work=cycle_end_action.adoption.preserve_inner_state,
             )
-            if adopted_latest is not None:
-                latest_metadata = adopted_latest
-            if adopted_tokens is not None:
-                tokens_since_global_load = adopted_tokens
+        (
+            optimizer,
+            scheduler,
+            base_version,
+            adopted_latest,
+            adopted_tokens,
+        ) = _apply_strategy_action(
+            cycle_end_action,
+            model=model,
+            config=config,
+            telemetry=telemetry,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            completed_local_steps=local_step,
+            current_version=base_version,
+        )
+        if adopted_latest is not None:
+            latest_metadata = adopted_latest
+        if adopted_tokens is not None:
+            tokens_since_global_load = adopted_tokens
         cycle_accounting = accounting.finalize_cycle()
         proposal_expected = cycle_accounting.proposal_expected
         payload_relative = None

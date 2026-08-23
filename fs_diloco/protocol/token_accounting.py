@@ -155,20 +155,6 @@ class TrainingSegmentAccumulator:
         self._base_global_version = version
         return closed
 
-    def discard_effective_work(self) -> SegmentSnapshot:
-        """Close the current segment as local-discarded without changing its global base."""
-
-        closed = self._snapshot()
-        self._discarded_tokens += self._effective_tokens
-        self._effective_tokens = 0
-        self._effective_examples = 0
-        self._weighted_loss_sum = 0.0
-        self._grad_norm_sum = 0.0
-        self._grad_norm_samples = 0
-        self._retained_ancestry = 0
-        self._interval_start_step = self._last_step
-        return closed
-
     def finalize_cycle(self) -> CycleAccounting:
         segment = self._snapshot()
         return CycleAccounting(

@@ -162,7 +162,6 @@ def test_descriptor_validation_is_bounded_and_accepts_runtime_control_publicatio
     paths = RunPaths(Path(config.run.shared_root))
     for path in (
         paths.latest_json,
-        paths.drain_json,
         paths.param_index_json,
         paths.stop_json,
         paths.summary_json,
