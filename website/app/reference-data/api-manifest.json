@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "8d501f06fa7b5f8c7dec834702ac6e476a3c5dfb",
+  "sourceRevision": "edb256f5e970275f5869e5b2a7c1cf01c128726d",
   "stats": {
     "modules": 63,
     "packages": 9,
@@ -12852,7 +12852,7 @@
       "module": "fs_diloco.runtime.services.maintenance",
       "route": "/reference/fs_diloco/runtime/services/maintenance",
       "sourcePath": "fs_diloco/runtime/services/maintenance.py",
-      "sourceSha256": "8d4226e54bbb3eeada469a59f16f3b8e8d252785adb79cd3cf21b25691a3d1da",
+      "sourceSha256": "1543c14f036c7c279355b6fe7a7846233ef0b8d457edac73ff30d11c4dacd761",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行带 fence 的在线归档、压缩和身份校验制品清理。",
@@ -12877,7 +12877,7 @@
               "type": "Any",
               "default": "0",
               "summary": "保存`sequence` 对应的数据。默认值为 `0`。",
-              "line": 91
+              "line": 92
             },
             {
               "name": "telemetry",
@@ -12886,7 +12886,7 @@
               "type": "Any",
               "default": "telemetry",
               "summary": "保存`telemetry` 对应的数据。默认值为 `telemetry`。",
-              "line": 90
+              "line": 91
             },
             {
               "name": "config",
@@ -12895,7 +12895,7 @@
               "type": "Any",
               "default": "config",
               "summary": "保存配置。默认值为 `config`。",
-              "line": 89
+              "line": 90
             },
             {
               "name": "paths",
@@ -12904,7 +12904,7 @@
               "type": "Any",
               "default": "paths",
               "summary": "保存`paths` 对应的数据。默认值为 `paths`。",
-              "line": 88
+              "line": 89
             },
             {
               "name": "leader",
@@ -12913,7 +12913,7 @@
               "type": "Any",
               "default": "leader",
               "summary": "保存Leader。默认值为 `leader`。",
-              "line": 87
+              "line": 88
             },
             {
               "name": "authority",
@@ -12922,7 +12922,7 @@
               "type": "Any",
               "default": "authority",
               "summary": "保存权威状态。默认值为 `authority`。",
-              "line": 86
+              "line": 87
             }
           ],
           "methods": [
@@ -12977,8 +12977,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 77,
-              "endLine": 91
+              "line": 78,
+              "endLine": 92
             },
             {
               "name": "tick",
@@ -13003,11 +13003,11 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 93,
+              "line": 94,
               "endLine": 222
             }
           ],
-          "line": 74,
+          "line": 75,
           "endLine": 222
         }
       ],
@@ -13017,9 +13017,9 @@
           "qualifiedName": "delete_claimed_artifact_object",
           "kind": "function",
           "visibility": "public",
-          "signature": "delete_claimed_artifact_object(paths: RunPaths, *, relative_path: str, expected_size: int, expected_sha256: str) -> bool",
+          "signature": "delete_claimed_artifact_object(paths: RunPaths, *, relative_path: str, expected_size: int) -> bool",
           "summary": "实现 `delete_claimed_artifact_object` 对应的模块内操作。",
-          "docstring": "Delete one claimed immutable artifact without following a symlink ancestor.",
+          "docstring": "Delete one claimed immutable artifact after validating its filesystem identity.\n\nThe fenced authority record and the read-only object contract establish the\ncontent identity, so deletion deliberately avoids rereading large payloads.",
           "parameters": [
             {
               "name": "paths",
@@ -13041,13 +13041,6 @@
               "default": null,
               "kind": "keyword-only",
               "description": "输入的`expected_size` 对应的数据。"
-            },
-            {
-              "name": "expected_sha256",
-              "type": "str",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的`expected_sha256` 对应的数据。"
             }
           ],
           "returns": {
@@ -13060,7 +13053,7 @@
           ],
           "decorators": [],
           "line": 24,
-          "endLine": 71
+          "endLine": 72
         }
       ],
       "dependencies": [
