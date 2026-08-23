@@ -30,4 +30,19 @@ Learner 已按 `inner_poll_interval_steps=2` 探测 repairable `control/latest.j
 
 ## 实验结果
 
-待作业完成后补充。
+- source commit：`aef0b5c439c5cd8c47044d3772943a6daa939fdb`。
+- Supervisor job：`2677958.opbs`，`Exit_status=0`，PBS walltime 为 `819 s`。
+- 后继 Syncer job：`2678052.opbs`，`Exit_status=0`，PBS walltime 为 `551 s`。
+- run ID：`plan04_e6_syncer_failureous_20260823_134312`。
+- evidence：`reports/DOING/plan04/artifacts/20260823_134312_e6_syncer_failureous.json`。
+- evidence 状态：`PASS`，`errors=[]`。
+- 训练时间：`795.400000333786 s`。
+- 最终平均 loss：`3.1482238494046033`。
+- 25 次 merge 均包含 4 个 contributor。
+- version 1 到 version 25 的提交跨度：`504.98894453048706 s`；平均提交间隔为 `21.041206022103626 s`。
+
+本轮没有 learner 记录 `terminal_drain_observed_during_cycle`。version 25 提交到终态数据库完成仍用时 `34.6276490688324 s`，与第 2 次实验的 `34.82138442993164 s` 基本相同。各 learner 均完成 cycle 14 后才使用对应 proposal 发布 terminal ACK，说明 repairable latest cache 的原子替换没有在本轮共享文件系统上及时触发 inner-step inode signature 变化。
+
+本轮总训练时间比第 2 次实验长 `12.292978763580322 s`，而 version 1 到 version 25 的跨度只长 `1.450186014175415 s`；主要回退仍来自未缩短的终态等待及运行波动。保留 balanced partial receipt 的协议能力，但下一轮不能继续依赖 fixed-cache inode 变化。应在 learner 已到达全局目标前一个版本时直接读取 fenced current control，从而只在最后一轮训练增加 drain 探测，不影响此前稳态路径。
+
+本次记录了 2 次瞬时 `proposal_ingest_rejected` 和 2 次瞬时 `terminal_ack_rejected`，均由后续扫描正常处理。
