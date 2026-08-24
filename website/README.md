@@ -1,9 +1,9 @@
 # FS-DiLoCo Documentation Site
 
 这是 Filesystem Decoupled DiLoCo 的网页文档源文件。站点按 Overview、Getting Started、
-Concepts、User Guide、Architecture、Reference 和 Experiments 组织；Experiments 当前只保留
-结构化空位。Reference 由项目当前 Python AST 生成，为 `fs_diloco` 下的每个 `.py` 文件
-提供独立页面。
+Concepts、Architecture、训练流程、User Guide、Reference 和 Experiments 组织；Experiments
+当前只保留结构化空位。训练流程分为正常训练、故障与容错、停止与终态三页。Reference 由
+项目当前 Python AST 生成，为 `fs_diloco` 下的每个 `.py` 文件提供独立页面。
 
 ## 本地预览
 
@@ -76,10 +76,14 @@ AST 生成只能同步 API 表面，教程、概念、架构和操作语义仍�
 | 配置字段、默认值或跨字段校验 | `app/(docs)/reference/page.tsx`、`app/(docs)/getting-started/page.tsx` |
 | 协议对象、不变量、选择或合并语义 | `app/(docs)/concepts/page.tsx`、`app/(docs)/architecture/page.tsx`、`app/(docs)/reference/page.tsx` |
 | Learner、Syncer 或服务编排流程 | `app/(docs)/architecture/page.tsx`、`app/(docs)/user-guide/page.tsx` |
+| 正常训练调用顺序、cycle、摄取、合并或全局采纳 | `app/(docs)/training-flow/normal/page.tsx` |
+| 初始化恢复、Learner/Syncer 故障、发布中断或 PBS 不确定状态 | `app/(docs)/training-flow/fault-tolerance/page.tsx` |
+| Close、drain、hard crash、terminal merge 或最终记账 | `app/(docs)/training-flow/termination/page.tsx` |
 | 文件布局、持久化对象或状态语义 | `app/(docs)/reference/page.tsx`、`app/(docs)/architecture/page.tsx` |
 | 安装、启动、恢复或故障排查流程 | `app/(docs)/getting-started/page.tsx`、`app/(docs)/user-guide/page.tsx` |
 | 实验协议或结果 | `app/(docs)/experiments/page.tsx` |
 | 顶部导航、章节名称或搜索入口 | `app/site.ts` 和相关页面 |
+| 正文名词解释 | `app/components/GlossaryTerm.tsx`；使用就地弹出卡片，不创建独立术语页 |
 
 重命名或删除模块、类、方法或函数时，应搜索旧模块名、旧符号名和旧 URL，清除手写页面中的
 失效引用。不要为了保留旧链接而在 Reference 中增加兼容路由。
@@ -93,7 +97,7 @@ AST 生成只能同步 API 表面，教程、概念、架构和操作语义仍�
    `fs_diloco` 仍有未提交修改，页面内容、文件 SHA-256 和 GitHub 源码链接可能不对应。
 3. 在 `website/` 中运行 `npm run reference:generate`，检查两个生成文件的差异，并使用上面的
    路径规则打开受影响的模块页面。
-4. 根据变更类型更新手写章节。只修改 API 签名并不足以同步概念、架构、操作步骤或状态语义。
+4. 根据变更类型更新手写章节。只修改 API 签名并不足以同步概念、架构、训练流程、操作步骤或状态语义。正文中的函数、类和方法使用 `CodeReference` 链接到对应 Reference 锚点；需要解释的专用术语使用 `GlossaryTerm` 就地弹出解释。
 5. 对重命名和删除执行全文搜索，确认旧名称和旧 URL 已从页面、导航、测试和示例中移除。
 6. 运行完整验证：
 

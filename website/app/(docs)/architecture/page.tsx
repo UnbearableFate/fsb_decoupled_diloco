@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { ArchitectureFlow } from "../../components/ArchitectureFlow";
+import { CodeReference } from "../../components/CodeReference";
 import { Callout, CodeBlock } from "../../components/Content";
 import { DocsPage } from "../../components/DocsPage";
-import { sourceUrl } from "../../site";
 
 export const metadata: Metadata = {
   title: "Architecture",
@@ -40,7 +40,7 @@ export default function ArchitecturePage() {
       lede="FS-DiLoCo 把大对象发布与权威状态提交分开：文件系统负责不可变对象和可读控制面，SQLite 负责唯一事务决定。本章沿一次运行的真实调用路径展开。"
       toc={toc}
       previous={{ href: "/user-guide", label: "User Guide" }}
-      next={{ href: "/reference", label: "Reference" }}
+      next={{ href: "/training-flow", label: "训练流程总览" }}
     >
       <section id="high-level">
         <h2>高层结构</h2>
@@ -83,7 +83,7 @@ export default function ArchitecturePage() {
           </li>
           <li>
             <span>2</span>
-            <div><strong>绑定源码。</strong><p><code>capture_source_identity()</code> 记录 commit、dirty 状态和 source fingerprint。</p></div>
+            <div><strong>绑定源码。</strong><p><CodeReference module="fs_diloco.core.source_identity" symbol="bind_source_identity" /> 记录 commit、dirty 状态和 source fingerprint。</p></div>
           </li>
           <li>
             <span>3</span>
@@ -91,7 +91,7 @@ export default function ArchitecturePage() {
           </li>
           <li>
             <span>4</span>
-            <div><strong>构建版本 0。</strong><p>参数索引、全局权重、outer state、SQLite schema 和 artifact policy 写入 staging root。</p></div>
+            <div><strong>建立运行契约。</strong><p>SQLite schema、运行描述符、resolved config、源码清单和 artifact policy 写入 staging root；此时尚未创建模型版本。</p></div>
           </li>
           <li>
             <span>5</span>
@@ -101,6 +101,11 @@ export default function ArchitecturePage() {
         <p>
           Actor 只有在 <code>.complete</code> 是不可写常规文件、manifest 自哈希成立且运行 identity
           匹配时才把目录视为可见。
+        </p>
+        <p>
+          第一个获得 leader lease 的 Syncer 随后调用
+          <CodeReference module="fs_diloco.runtime.syncer" symbol="_initialize_genesis" />
+          ，使用正式的 publication/commit 协议创建全局版本 0。
         </p>
       </section>
 
@@ -159,10 +164,10 @@ export default function ArchitecturePage() {
           如果进程在两者之间退出，接管 Syncer 可从 committed row 重建控制发布。
         </p>
         <p className="source-note">
-          查看源码：
-          <a href={sourceUrl("fs_diloco/runtime/services/merge.py", 59)}>MergeService.merge_once()</a>
+          查看 Reference：
+          <CodeReference module="fs_diloco.runtime.services.merge" owner="MergeService" symbol="merge_once" kind="method" />
           <span>·</span>
-          <a href={sourceUrl("fs_diloco/storage/control.py", 71)}>ControlPublisher.publish_latest()</a>
+          <CodeReference module="fs_diloco.storage.control" owner="ControlPublisher" symbol="publish_latest" kind="method" />
         </p>
       </section>
 
@@ -226,7 +231,8 @@ export default function ArchitecturePage() {
         <Callout title="架构来源" tone="note">
           <p>
             本章的角色与调用路径通过 CodeGraph 从当前源码提取，并用 entrypoint、runtime service、
-            authority、control publisher 和 architecture tests 交叉核对。
+            authority、control publisher 和当前测试交叉核对。逐函数执行路径见
+            <a href="/training-flow">训练流程总览</a>。
           </p>
         </Callout>
       </section>

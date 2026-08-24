@@ -37,8 +37,8 @@ export default function Home() {
               Syncer 通过带 fence 的唯一写权限完成选择、合并、记账与终态收敛。
             </p>
             <div className="hero-actions">
-              <a className="button primary" href="/getting-started">
-                开始使用 <span aria-hidden="true">→</span>
+              <a className="button primary" href="/training-flow">
+                阅读训练流程 <span aria-hidden="true">→</span>
               </a>
               <a className="button secondary" href="/architecture">
                 查看架构
@@ -91,7 +91,7 @@ export default function Home() {
             <p>信息架构按学习路径、核心概念、操作指南和参考手册分层。</p>
           </div>
           <div className="path-grid">
-            {allSections.slice(0, 6).map((item, index) => (
+          {allSections.slice(0, -1).map((item, index) => (
               <a href={item.href} key={item.href}>
                 <span className="path-index">0{index + 1}</span>
                 <h3>{item.label}</h3>
@@ -139,7 +139,7 @@ export default function Home() {
             <h2>从教程切换到精确接口</h2>
             <p>
               Reference 按签名、参数、返回值、异常和说明组织公共 Python API，
-              同时列出 CLI、配置段和运行目录契约。
+              训练流程中的函数与变量可以直接跳到对应条目。
             </p>
           </div>
           <div className="reference-code">

@@ -4,9 +4,9 @@ import { repositoryUrl } from "../site";
 
 const topLinks = [
   ["文档", "/overview"],
+  ["训练流程", "/training-flow"],
   ["架构", "/architecture"],
   ["Reference", "/reference"],
-  ["Experiments", "/experiments"],
 ] as const;
 
 export function SiteHeader() {

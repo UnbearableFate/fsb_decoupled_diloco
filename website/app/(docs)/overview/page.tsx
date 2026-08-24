@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { ArchitectureFlow } from "../../components/ArchitectureFlow";
+import { CodeReference } from "../../components/CodeReference";
 import { Callout, StatStrip } from "../../components/Content";
 import { DocsPage } from "../../components/DocsPage";
-import { sourceUrl } from "../../site";
 
 export const metadata: Metadata = {
   title: "Overview",
@@ -129,12 +129,12 @@ export default function OverviewPage() {
           </table>
         </div>
         <p className="source-note">
-          查看源码：
-          <a href={sourceUrl("fs_diloco/runtime/learner_entrypoint.py", 39)}>Learner admission</a>
+          查看 Reference：
+          <CodeReference module="fs_diloco.runtime.learner_entrypoint" symbol="main">Learner admission</CodeReference>
           <span>·</span>
-          <a href={sourceUrl("fs_diloco/runtime/syncer_entrypoint.py", 146)}>Syncer entrypoint</a>
+          <CodeReference module="fs_diloco.runtime.syncer_entrypoint" symbol="main">Syncer entrypoint</CodeReference>
           <span>·</span>
-          <a href={sourceUrl("fs_diloco/tools/init_run.py", 268)}>Run initialization</a>
+          <CodeReference module="fs_diloco.tools.init_run" symbol="initialize_run">Run initialization</CodeReference>
         </p>
       </section>
 
@@ -155,6 +155,11 @@ export default function OverviewPage() {
             <small>日常操作</small>
             <strong>配置 PBS 运行、恢复、观测与清理</strong>
             <span>User Guide →</span>
+          </a>
+          <a href="/training-flow">
+            <small>沿源码阅读</small>
+            <strong>逐函数理解正常训练、容错和终态</strong>
+            <span>训练流程总览 →</span>
           </a>
           <a href="/reference">
             <small>查精确信息</small>

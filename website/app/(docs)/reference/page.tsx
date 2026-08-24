@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ApiEntry } from "../../components/ApiEntry";
+import { CodeReference } from "../../components/CodeReference";
 import { Callout, CodeBlock } from "../../components/Content";
 import { DocsPage } from "../../components/DocsPage";
 import {
@@ -51,7 +52,9 @@ const tree = `/path/to/run/
 ├── optim/epochs/
 ├── updates/
 │   ├── latest/
-│   └── payloads/
+│   ├── payloads/
+│   ├── proposals/
+│   └── receipts/
 ├── metrics/
 ├── audit/
 ├── heartbeats/
@@ -221,7 +224,7 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>data</code></td>
-                <td><code>dataset_name=synthetic</code>、config/revision、<code>train_split=train</code>、<code>block_size=16</code>、cache、shuffle。</td>
+                <td><code>dataset_name=synthetic</code>、config/revision、<code>train_split=train</code>、<code>block_size=16</code> 和 cache 目录。</td>
                 <td>远程数据必须 pin revision；block size 至少 2。</td>
               </tr>
               <tr>
@@ -251,8 +254,8 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>training</code></td>
-                <td><code>inner_steps=100</code>、micro batch、gradient accumulation、max local steps、completion mode、seed、grad clip。</td>
-                <td>步数和 batch 必须为正；<code>global_only</code> 必须有全局或 token 停止目标；<code>local_and_global</code> 必须同时声明完整 local cycle 与 global step 目标。</td>
+                <td><code>inner_steps=100</code>、<code>micro_batch_size=2</code>、<code>gradient_accumulation_steps=8</code>、<code>seed=1337</code> 和可选 grad clip。</td>
+                <td>inner step、micro batch 和 gradient accumulation 必须为正；grad clip 提供时必须大于 0。</td>
               </tr>
               <tr>
                 <td><code>inner_optimizer</code></td>
@@ -271,8 +274,8 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>learner</code></td>
-                <td>inner poll、发布后采纳、global adoption strategy、发布后等待与 prediction reconcile timeout。</td>
-                <td>策略与轮询/等待组合由统一 adoption validator 校验。</td>
+                <td>inner poll 开关与间隔、发布后采纳、三种 global adoption strategy、发布后等待，以及 <code>prediction.reconcile_timeout_seconds=60.0</code>。</td>
+                <td>策略、轮询、等待、outer optimizer 和 prediction timeout 的组合由 adoption validator 校验。</td>
               </tr>
               <tr>
                 <td><code>leader</code></td>
@@ -290,7 +293,8 @@ export default function ReferencePage() {
         <Callout title="Source of truth" tone="note">
           <p>
             字段类型、默认值和跨字段约束以
-            <a href={sourceUrl("fs_diloco/core/config.py", 24)}>Config 与 _normalize_and_validate()</a>
+            <CodeReference module="fs_diloco.core.config" symbol="Config" kind="class" /> 与
+            <CodeReference module="fs_diloco.core.config" symbol="_normalize_and_validate" />
             为准。YAML 示例用于具体运行，不定义兼容接口。
           </p>
         </Callout>
@@ -315,7 +319,7 @@ export default function ReferencePage() {
             { name: "ValueError", description: "文件不是 mapping、字段未知、类型错误或跨字段约束失败。" },
           ]}
           note={<>该函数不解析 run ID 和 shared root，也不绑定源码身份；运行初始化通常使用 <code>resolve_config()</code>。</>}
-          source={sourceUrl("fs_diloco/core/config.py", 390)}
+          source={sourceUrl("fs_diloco/core/config.py", 360)}
         />
 
         <ApiEntry
@@ -332,7 +336,7 @@ export default function ReferencePage() {
           raises={[
             { name: "ValueError", description: "配置无效，或 formal identity 环境要求未满足。" },
           ]}
-          source={sourceUrl("fs_diloco/core/config.py", 413)}
+          source={sourceUrl("fs_diloco/core/config.py", 382)}
         />
 
         <ApiEntry
@@ -347,20 +351,20 @@ export default function ReferencePage() {
             { name: "subprocess.CalledProcessError", description: "Git 查询失败。" },
           ]}
           note="指纹使用源码内容，不依赖文件 mtime。"
-          source={sourceUrl("fs_diloco/core/source_identity.py", 74)}
+          source={sourceUrl("fs_diloco/core/source_identity.py", 80)}
         />
 
         <ApiEntry
           id="api-initialize-run"
           signature="initialize_run(config, *, project_root, allow_dirty_snapshot=False, fault_hook=None) -> dict[str, Any]"
-          summary="创建或验证一个 crash-recoverable、no-replace 的运行根目录，并发布版本 0、authority 与 immutable bootstrap marker。"
+          summary="创建或验证一个 crash-recoverable、no-replace 的运行根目录，并发布 authority、运行身份和 immutable bootstrap marker。全局版本 0 由首个 Syncer 提交。"
           parameters={[
             { name: "config", type: "Config", description: "已经解析且绑定源码身份的配置。" },
             { name: "project_root", type: "str | pathlib.Path", description: "用于 source lock 和脚本身份的项目根目录。" },
             { name: "allow_dirty_snapshot", type: "bool", description: "是否显式允许 dirty source。默认 false。" },
             { name: "fault_hook", type: "Callable[[str], None] | None", description: "仅用于受控 fault-injection 测试的回调。" },
           ]}
-          returns="包含 descriptor、路径和 bootstrap 元数据的 JSON-compatible 字典。"
+          returns="包含 descriptor、bootstrap 元数据和 recovered 标记的 JSON-compatible 字典。"
           raises={[
             { name: "ValueError", description: "配置缺少 resolved identity，或 dirty source 未被允许。" },
             { name: "FileExistsError", description: "目标身份与已存在或预留的运行根目录冲突。" },
@@ -382,7 +386,7 @@ export default function ReferencePage() {
           raises={[
             { name: "RuntimeError", description: "任一 checksum、路径、版本或身份不匹配。" },
           ]}
-          source={sourceUrl("fs_diloco/core/run_descriptor.py", 63)}
+          source={sourceUrl("fs_diloco/core/run_descriptor.py", 112)}
         />
 
         <ApiEntry
@@ -398,7 +402,7 @@ export default function ReferencePage() {
           raises={[
             { name: "ValueError", description: "输入为空、身份重复、token/base 非法，或权重非有限正数。" },
           ]}
-          source={sourceUrl("fs_diloco/protocol/merge.py", 17)}
+          source={sourceUrl("fs_diloco/protocol/merge.py", 18)}
         />
 
         <ApiEntry
@@ -449,6 +453,8 @@ export default function ReferencePage() {
               <tr><td><code>control/latest.json</code></td><td>最新 committed version 的便利副本。</td><td>当前 Syncer，原子替换。</td></tr>
               <tr><td><code>control/syncer_epochs/</code></td><td>按 epoch + owner 隔离的 heartbeat、latest、membership 与 terminal publication。</td><td>对应 epoch 的 Syncer。</td></tr>
               <tr><td><code>updates/payloads/</code></td><td>Learner 完整参数 proposal payload。</td><td>对应 admitted Learner；不可变。</td></tr>
+              <tr><td><code>updates/proposals/</code></td><td>绑定 receipt、base version、payload 身份和 contributor fence 的不可变 proposal。</td><td>对应 admitted Learner；不可变。</td></tr>
+              <tr><td><code>updates/receipts/</code></td><td>按 stream incarnation 隔离的连续 cycle receipt 链。</td><td>对应 admitted Learner；不可变。</td></tr>
               <tr><td><code>updates/latest/</code></td><td>每个稳定 contributor 的最新 proposal pointer。</td><td>对应 admitted Learner；原子替换。</td></tr>
               <tr><td><code>weights/epochs/</code></td><td>按 Syncer epoch 发布的全局权重。</td><td>当前 Syncer；不可变。</td></tr>
               <tr><td><code>optim/epochs/</code></td><td>与全局权重同 publication 的 outer state。</td><td>当前 Syncer；不可变。</td></tr>

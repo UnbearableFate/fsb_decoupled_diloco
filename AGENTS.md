@@ -20,7 +20,7 @@ Before submitting any PBS script:
 ## Test Organization
 
 - Follow the existing `tests/` organization: group test files by production module or coherent functional area.
-- Create a new test file only when adding a new production module or a genuinely new functional area that has no existing test owner.
+- Create a new test file only for changes within `fs_diloco`, and only when adding a new production module or a genuinely new functional area that has no existing test owner. Do not add tests for code outside `fs_diloco`.
 - When changing an existing module or existing behavior, extend or revise its corresponding existing test file. Do not create a new test file merely to isolate a bug fix, refactor, regression, edge case, or implementation phase.
 - Keep each production module or functional area with one clear test-file owner. If ownership is unclear, identify the closest existing owner before editing; consolidate overlapping test files instead of adding another one.
 - Near every added or changed test, include a concise English comment explaining the behavioral or regression reason for the test. The test function's docstring may serve as this comment. Describe the enduring reason the assertion exists, not edit history or an issue narrative, and do not repeat what the assertion already says.

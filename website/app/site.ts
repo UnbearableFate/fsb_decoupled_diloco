@@ -1,7 +1,7 @@
 export const repositoryUrl =
   "https://github.com/UnbearableFate/fsb_decoupled_diloco";
 
-export const sourceRevision = "df1d6db3f08549c28914114e99634ee237f24944";
+export const sourceRevision = "edb256f5e970275f5869e5b2a7c1cf01c128726d";
 
 export type SectionItem = {
   href: string;
@@ -47,6 +47,35 @@ export const navGroups: NavGroup[] = [
         label: "Architecture",
         description: "控制面、数据面、提交流程与终态收敛",
         keywords: ["架构", "sqlite", "filesystem", "leader lease"],
+      },
+    ],
+  },
+  {
+    label: "训练流程",
+    items: [
+      {
+        href: "/training-flow",
+        label: "训练流程总览",
+        description: "从初始化到终态的源码阅读地图",
+        keywords: ["训练流程", "源码", "调用路径", "walkthrough"],
+      },
+      {
+        href: "/training-flow/normal",
+        label: "正常训练",
+        description: "Learner cycle、proposal、合并与版本采纳",
+        keywords: ["正常训练", "cycle", "proposal", "merge", "adoption"],
+      },
+      {
+        href: "/training-flow/fault-tolerance",
+        label: "故障与容错",
+        description: "进程失效、发布中断、替换与调度器不确定状态",
+        keywords: ["容错", "恢复", "failover", "replacement", "uncertainty"],
+      },
+      {
+        href: "/training-flow/termination",
+        label: "停止与终态",
+        description: "Drain、最后回执、尾部合并与最终记账",
+        keywords: ["停止", "终态", "drain", "terminal", "hard crash"],
       },
     ],
   },

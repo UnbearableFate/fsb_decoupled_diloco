@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CodeReference } from "../../components/CodeReference";
 import { Callout, CodeBlock } from "../../components/Content";
 import { DocsPage } from "../../components/DocsPage";
 
@@ -252,6 +253,12 @@ export default function UserGuidePage() {
             先保存现场证据并停止操作，直到 owner、run ID、descriptor 与 PBS job 状态一致。
           </p>
         </Callout>
+        <p>
+          每种恢复路径的判定条件、authority 状态和源码入口见
+          <a href="/training-flow/fault-tolerance">故障与容错：源码恢复路径</a>；关闭期间的 drain、
+          hard-crash gap 和尾部合并见
+          <a href="/training-flow/termination">停止与终态：源码执行路径</a>。
+        </p>
       </section>
 
       <section id="cleanup">
@@ -271,6 +278,11 @@ export default function UserGuidePage() {
         <p>
           不要清理活跃、排队、可恢复或 ownership 不明确的运行；不要删除当前恢复所需的
           database、checkpoint、源码、配置或未处置失败证据。
+        </p>
+        <p>
+          清理边界以
+          <CodeReference module="fs_diloco.tools.clean_run" symbol="build_cleanup_plan" />
+          和 <CodeReference module="fs_diloco.tools.clean_run" symbol="execute_cleanup" /> 为准。
         </p>
       </section>
     </DocsPage>

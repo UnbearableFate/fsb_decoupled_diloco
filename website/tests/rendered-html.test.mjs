@@ -27,6 +27,10 @@ const routes = [
   ["/concepts", "Concepts"],
   ["/user-guide", "User Guide"],
   ["/architecture", "Architecture"],
+  ["/training-flow", "训练流程总览"],
+  ["/training-flow/normal", "正常训练：源码执行路径"],
+  ["/training-flow/fault-tolerance", "故障与容错：源码恢复路径"],
+  ["/training-flow/termination", "停止与终态：源码执行路径"],
   ["/reference", "Reference"],
   ["/experiments", "Experiments"],
 ];
@@ -72,6 +76,7 @@ test("exposes every required documentation section from the landing page", async
     "Concepts",
     "User Guide",
     "Architecture",
+    "训练流程总览",
     "Reference",
   ]) {
     assert.match(html, new RegExp(label));
@@ -115,6 +120,63 @@ test("pins generated source links to the latest fs_diloco commit", () => {
     { cwd: repositoryRoot, encoding: "utf8" },
   ).trim();
   assert.equal(apiManifest.sourceRevision, sourceRevision);
+  return readFile(new URL("../app/site.ts", import.meta.url), "utf8").then(
+    (siteSource) => {
+      assert.match(siteSource, new RegExp(`sourceRevision = "${sourceRevision}"`));
+    },
+  );
+});
+
+// Flow pages keep code symbols in the site and terminology explanations in the reading context.
+test("links training prose to Reference and opens terms without a glossary route", async () => {
+  const html = await (await render("/training-flow")).text();
+  assert.match(
+    html,
+    /href="\/reference\/fs_diloco\/runtime\/learner#run_admitted_learner"/,
+  );
+  assert.match(html, /aria-haspopup="dialog"/);
+
+  for (const pathname of [
+    "/training-flow",
+    "/training-flow/normal",
+    "/training-flow/fault-tolerance",
+    "/training-flow/termination",
+  ]) {
+    const routeHtml = await (await render(pathname)).text();
+    assert.doesNotMatch(routeHtml, /href="\/glossary(?:["/#?])/);
+  }
+});
+
+// Source-level prose must never ship a symbol link whose generated Reference anchor is missing.
+test("resolves every training-flow code link to a generated Reference anchor", async () => {
+  const referenceLinks = new Set();
+  for (const pathname of [
+    "/training-flow",
+    "/training-flow/normal",
+    "/training-flow/fault-tolerance",
+    "/training-flow/termination",
+  ]) {
+    const html = await (await render(pathname)).text();
+    for (const match of html.matchAll(/href="(\/reference\/fs_diloco\/[^"#]+#[^"]+)"/g)) {
+      referenceLinks.add(match[1]);
+    }
+  }
+
+  assert.ok(referenceLinks.size > 0);
+  const renderedTargets = new Map();
+  for (const link of referenceLinks) {
+    const [pathname, fragment] = link.split("#");
+    let html = renderedTargets.get(pathname);
+    if (!html) {
+      html = await (await render(pathname)).text();
+      renderedTargets.set(pathname, html);
+    }
+    assert.match(
+      html,
+      new RegExp(`id="${fragment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`),
+      link,
+    );
+  }
 });
 
 // Every generated route must render, so a valid source module cannot silently disappear from Reference.

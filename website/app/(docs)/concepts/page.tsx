@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
+import { CodeReference } from "../../components/CodeReference";
 import { Callout, CodeBlock } from "../../components/Content";
 import { DocsPage } from "../../components/DocsPage";
-import { sourceUrl } from "../../site";
 
 export const metadata: Metadata = {
   title: "Concepts",
@@ -131,12 +131,12 @@ export default function ConceptsPage() {
           <code>momentum</code>、<code>nesterov</code> 和 <code>adamw</code>。
         </p>
         <p className="source-note">
-          查看源码：
-          <a href={sourceUrl("fs_diloco/protocol/merge.py", 9)}>weighting</a>
+          查看 Reference：
+          <CodeReference module="fs_diloco.protocol.merge" symbol="normalized_update_weights">weighting</CodeReference>
           <span>·</span>
-          <a href={sourceUrl("fs_diloco/runtime/services/merge.py", 59)}>merge_once()</a>
+          <CodeReference module="fs_diloco.runtime.services.merge" owner="MergeService" symbol="merge_once" kind="method" />
           <span>·</span>
-          <a href={sourceUrl("fs_diloco/modeling/outer_optim.py", 23)}>outer_optimizer_step()</a>
+          <CodeReference module="fs_diloco.modeling.outer_optim" symbol="outer_optimizer_step" />
         </p>
       </section>
 
@@ -197,6 +197,10 @@ export default function ConceptsPage() {
             直接构造未验证运行配置。
           </p>
         </Callout>
+        <p>
+          正常训练中的具体调用顺序和三种策略的状态变化见
+          <a href="/training-flow/normal#adoption">正常训练：Learner 采纳全局版本</a>。
+        </p>
       </section>
     </DocsPage>
   );
