@@ -19,7 +19,7 @@
 
 - 现象：review 修正仍在落盘时生成的首个本地 artifact 使用旧 source snapshot；最终 create-only 输出因此检测到路径冲突。
 - 处置：未引用旧 artifact。删除预完成文件，在实现、测试和文档源稳定后重新执行 validator 并发布最终文件。
-- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `53b496b0ce4e379bc4c0270c78d06191cd0025b320233862a9dba382931cf4c4`，source snapshot `134ac5188fcfc807b72b3e90ebecb87c55dee3c6a82e219b6da6a989cad4a221`。
+- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `68e4a880e0f7b346d4d4cf1c31a82a73b6d2f177bc7b799cef9e8849638e149f`，source snapshot `c33709d0f360be32942a83698a60752ef47c8d100cedc8c228e2a4c68a8cccdc`。
 - 分类：已恢复的 `harness-failure`，仅影响预完成本地静态证据。
 
 ## 首轮九节点运行使用了已解析的 Python 路径
@@ -40,6 +40,15 @@
 - 根因：当前 Learner 数据游标要求 immutable `run_descriptor.json.dataset_identity`，但 run initializer 尚未生成该 current-design 字段，descriptor loader 也未验证配置与该身份一致。
 - 修复：descriptor 增加由 dataset name/config/revision/split/block size 和 tokenizer name/revision 构成的唯一 `dataset_identity`；initializer 生成该字段，loader 与 resolved config 精确比对，现有 run initializer 测试增加当前格式断言。validator 同步检查该契约，不保留旧 descriptor 兼容。
 - 分类：`target-invalid`。该无效运行不计算产品 PASS/FAIL，也不计入有效优化实验。
+
+## `normal` 第三个运行遗漏已归档 authority updates
+
+- 候选 commit：`9931eec310b852e72e352b51fda2773cb1d5e2d0`；作业 `2806685.opbs`；walltime `00:09:18`；PBS `Exit_status=0`。
+- Evidence：`reports/DOING/spec01/artifacts/20260825_031839_e1_normal.json`，结果为 `INVALID/target-invalid`，`product_pass=null`。
+- 真实运行已经完整结束：global version `25`、final mean loss `3.193641738444567`、canonical training time `539.5424966812134s`，final authority Syncer child exit 0；四项产品 gate 均为 true。
+- 唯一失败的 validity condition 是 `expected_workload_and_quorum`。Evidence 只查询 hot SQLite `updates` 表，因此只看到 version 25 的四项 applied update；versions 1–24 已按 current authority retention 进入六个 immutable `audit/batches/authority_history/*.json`，并非缺失。
+- 修复：workload validator 以 authority 中 committed `archive_batches` 为清单，校验 canonical path、文件 SHA-256、batch content hash、batch identity 和 row count，然后按 update ID 合并 archive 与 hot SQLite rows，再验证 versions 1–25 的 quorum。归档文件加入 raw evidence paths。
+- 分类：evidence 实现造成的 `target-invalid`。旧 artifact 保持不可变，该运行不作为正式有效 PASS；提交修复候选后重跑 `normal`。
 
 ## 顺序执行策略修正
 

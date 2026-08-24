@@ -85,8 +85,8 @@
 ## 2026-08-25：本地阶段完成
 
 - 最终 create-only artifact：`reports/DOING/spec01/static_validation.json`。
-- Artifact SHA-256：`53b496b0ce4e379bc4c0270c78d06191cd0025b320233862a9dba382931cf4c4`。
-- Source snapshot aggregate：`134ac5188fcfc807b72b3e90ebecb87c55dee3c6a82e219b6da6a989cad4a221`。
+- Artifact SHA-256：`68e4a880e0f7b346d4d4cf1c31a82a73b6d2f177bc7b799cef9e8849638e149f`。
+- Source snapshot aggregate：`c33709d0f360be32942a83698a60752ef47c8d100cedc8c228e2a4c68a8cccdc`。
 - Artifact mode：`0444`；10/10 static checks `PASS`；`scope=static_only`；`runtime_claims=[]`。
 - 当前状态：`ready for Miyabi validation`。
 
@@ -104,4 +104,11 @@
 - 候选 `eb21f0553d8824e8e1260143779514be0b0f792f` 的唯一作业 `2802520.opbs` 运行 `00:23:19`，PBS `Exit_status=0`，evidence 为 `INVALID/target-invalid`，不计算产品结果。
 - virtualenv 修复通过真实 actor 路径：模型加载成功。Learner 随后因 descriptor 缺少 current `dataset_identity` 在创建数据游标时退出；没有 global update 和终态 summary。
 - 当前修复把 dataset 与 tokenizer 的完整不可变身份写入 descriptor，并在 loader 中与 resolved config 精确比对。
-- 1 节点 interactive job `2806594.opbs` 在 aarch64 venv 上验证修复：Ruff check/format check 通过，`tests/storage/test_run_initializer.py` 为 `19 passed in 1.84s`。修复候选提交后将再次只提交 `normal`。
+- 1 节点 interactive job `2806594.opbs` 在 aarch64 venv 上验证修复：Ruff check/format check 通过，`tests/storage/test_run_initializer.py` 为 `19 passed in 1.84s`。
+
+## 2026-08-25：`normal` 第三个无效运行
+
+- 候选 `9931eec310b852e72e352b51fda2773cb1d5e2d0` 的唯一作业 `2806685.opbs` 运行 `00:09:18`，PBS `Exit_status=0`。global version `25`、loss `3.193641738444567`、canonical time `539.5424966812134s`、final authority Syncer child exit 0，四项产品 gate 均为 true。
+- Artifact 仍正确判为 `INVALID/target-invalid`，因为 workload validator 只查询 hot SQLite rows，忽略 current retention 已写入 immutable authority audit batches 的 versions 1–24；有效运行所需的 1–25 quorum 证据因此被误判缺失。
+- 当前修复依据 authority committed archive manifest 校验并读取六个 immutable audit batches，按 update ID 与 hot rows 合并后再验证每个 version 的 applied quorum。旧 artifact 保持不可变。
+- 1 节点 interactive job `2815937.opbs` 使用 aarch64 venv 完成 Ruff check/format check 和静态 validator；对旧 run 的只读 post-hoc evidence 验证得到 `PASS`、`valid=true`、`product_pass=true`，versions 1–25 均有 4–5 项 applied updates，且读取六个 committed batches。修复提交后将再次只提交 `normal`。

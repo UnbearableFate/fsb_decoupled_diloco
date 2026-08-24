@@ -18,8 +18,9 @@ import yaml
 sys.dont_write_bytecode = True
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parents[2]
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+for import_root in (PROJECT_ROOT, SCRIPT_DIR):
+    if str(import_root) not in sys.path:
+        sys.path.insert(0, str(import_root))
 
 from evidence import PRODUCT_GATE_KEYS, evaluate_product_gates  # noqa: E402
 from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
@@ -439,6 +440,8 @@ def _check_evidence_formula() -> None:
     source = (SCRIPT_DIR / "evidence.py").read_text(encoding="utf-8")
     if "product_pass = all(product_gates.values()) if valid else None" not in source:
         raise RuntimeError("validity no longer gates the exact product conjunction")
+    if "FROM archive_batches" not in source or "validate_audit_batch(payload)" not in source:
+        raise RuntimeError("workload validity ignores compacted authority history")
     evidence_tree = ast.parse(source)
     canonical_expression = ast.parse(
         'float(summary["finalized_at"]) - float(descriptor["created_at"])',

@@ -11,6 +11,8 @@ from typing import Any
 
 import yaml
 
+from fs_diloco.storage.audit_archive import validate_audit_batch
+
 from harness_io import publish_immutable_json, read_immutable_json
 from scenarios import (
     DUAL_SYNCER_OBSERVATION_SECONDS,
@@ -69,6 +71,64 @@ def _authority_rows(
         return tuple(dict(row) for row in connection.execute(query, parameters).fetchall())
     finally:
         connection.close()
+
+
+def _applied_update_counts(
+    run_root: Path,
+) -> tuple[dict[int, int], tuple[Path, ...]]:
+    """Count applied updates across committed audit batches and live authority rows."""
+
+    rows_by_update_id: dict[str, dict[str, Any]] = {}
+    archive_paths: list[Path] = []
+    archive_rows = _authority_rows(
+        run_root,
+        """
+        SELECT archive_batch_id, cutoff_version, row_count, relative_path, sha256
+        FROM archive_batches
+        WHERE record_kind='authority_history' AND state='committed'
+        ORDER BY cutoff_version, archive_batch_id
+        """,
+    )
+    for metadata in archive_rows:
+        relative_path = Path(str(metadata["relative_path"]))
+        expected_relative_path = (
+            Path("audit/batches/authority_history") / f"{metadata['archive_batch_id']}.json"
+        )
+        if relative_path != expected_relative_path:
+            raise RuntimeError("authority audit batch path is not canonical")
+        archive_path = (run_root / relative_path).resolve()
+        if _sha256(archive_path) != metadata["sha256"]:
+            raise RuntimeError("authority audit batch file checksum mismatch")
+        payload = _json_object(archive_path)
+        validate_audit_batch(payload)
+        if (
+            payload["batch_id"] != metadata["archive_batch_id"]
+            or payload["record_kind"] != "authority_history"
+            or payload["cutoff_version"] != metadata["cutoff_version"]
+            or len(payload["records"]) != metadata["row_count"]
+        ):
+            raise RuntimeError("authority audit batch identity does not match authority")
+        archive_paths.append(archive_path)
+        for record in payload["records"]:
+            if record["table"] != "updates":
+                continue
+            update_id = str(record["primary_key"])
+            row = record["row"]
+            prior = rows_by_update_id.setdefault(update_id, row)
+            if prior != row:
+                raise RuntimeError("authority audit batches disagree about an update")
+    for row in _authority_rows(run_root, "SELECT * FROM updates"):
+        update_id = str(row["update_id"])
+        prior = rows_by_update_id.setdefault(update_id, row)
+        if prior != row:
+            raise RuntimeError("live and archived authority rows disagree about an update")
+    counts: dict[int, int] = {}
+    for row in rows_by_update_id.values():
+        if row["status"] != "applied":
+            continue
+        version = int(row["applied_version"])
+        counts[version] = counts.get(version, 0) + 1
+    return counts, tuple(archive_paths)
 
 
 def _immutable_files(root: Path, pattern: str) -> tuple[tuple[Path, dict[str, Any]], ...]:
@@ -334,16 +394,7 @@ def _workload_validity(
     expected_config["sync"]["quorum_max"] = expected_quorum_max
     expected_sections = {key: value for key, value in expected_config.items() if key != "run"}
     actual_sections = {key: value for key, value in actual_config.items() if key != "run"}
-    counts = {
-        int(row["applied_version"]): int(row["count"])
-        for row in _authority_rows(
-            run_root,
-            """
-            SELECT applied_version, COUNT(*) AS count FROM updates
-            WHERE status='applied' GROUP BY applied_version ORDER BY applied_version
-            """,
-        )
-    }
+    counts, authority_archive_paths = _applied_update_counts(run_root)
     launch_sources = [
         str(row["authorization_source"])
         for row in _authority_rows(run_root, "SELECT authorization_source FROM launch_requests")
@@ -373,6 +424,7 @@ def _workload_validity(
         and local_launch_count == int(learner_fault)
     )
     return valid, {
+        "authority_archive_paths": [str(path) for path in authority_archive_paths],
         "expected_quorum_min": 4,
         "expected_quorum_max": expected_quorum_max,
         "applied_updates_by_version": counts,
@@ -698,6 +750,7 @@ def build_evidence(
         workload_valid = False
         errors.append(f"workload identity validation failed: {exc}")
     conditions["expected_workload_and_quorum"] = workload_valid
+    raw_paths.update(Path(path) for path in workload_details.get("authority_archive_paths", []))
     syncer_starts = [item for item in starts if item.get("role") == "syncer"]
     conditions["syncers_colocated_on_rank_8"] = bool(syncer_starts) and all(
         int(item.get("rank", -1)) == SYNCER_RANK
