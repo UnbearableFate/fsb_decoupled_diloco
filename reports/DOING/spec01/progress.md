@@ -111,4 +111,10 @@
 - 候选 `9931eec310b852e72e352b51fda2773cb1d5e2d0` 的唯一作业 `2806685.opbs` 运行 `00:09:18`，PBS `Exit_status=0`。global version `25`、loss `3.193641738444567`、canonical time `539.5424966812134s`、final authority Syncer child exit 0，四项产品 gate 均为 true。
 - Artifact 仍正确判为 `INVALID/target-invalid`，因为 workload validator 只查询 hot SQLite rows，忽略 current retention 已写入 immutable authority audit batches 的 versions 1–24；有效运行所需的 1–25 quorum 证据因此被误判缺失。
 - 当前修复依据 authority committed archive manifest 校验并读取六个 immutable audit batches，按 update ID 与 hot rows 合并后再验证每个 version 的 applied quorum。旧 artifact 保持不可变。
-- 1 节点 interactive job `2815937.opbs` 使用 aarch64 venv 完成 Ruff check/format check 和静态 validator；对旧 run 的只读 post-hoc evidence 验证得到 `PASS`、`valid=true`、`product_pass=true`，versions 1–25 均有 4–5 项 applied updates，且读取六个 committed batches。修复提交后将再次只提交 `normal`。
+- 1 节点 interactive job `2815937.opbs` 使用 aarch64 venv 完成 Ruff check/format check 和静态 validator；对旧 run 的只读 post-hoc evidence 验证得到 `PASS`、`valid=true`、`product_pass=true`，versions 1–25 均有 4–5 项 applied updates，且读取六个 committed batches。
+
+## 2026-08-25：`normal` 首个有效产品结果
+
+- 候选 `8e169e4d955a0170ddf098529cb174da9fd57844` 的作业 `2816034.opbs` 运行 `00:09:16`，PBS `Exit_status=0`。全部 validity conditions 为 true。
+- global version `25`、canonical time `536.2823133468628s`、final authority Syncer child exit 0 通过；final mean loss `3.2126585889607666` 未通过严格 `<3.2`，因此为有效 `FAIL/product-failure`。
+- Evidence 和 runtime 没有实现异常。保持与 Experiment 04 完全一致的 workload/config，使用同一 clean committed candidate 重复 `normal`；仍不提交下一场景。

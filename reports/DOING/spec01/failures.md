@@ -50,6 +50,14 @@
 - 修复：workload validator 以 authority 中 committed `archive_batches` 为清单，校验 canonical path、文件 SHA-256、batch content hash、batch identity 和 row count，然后按 update ID 合并 archive 与 hot SQLite rows，再验证 versions 1–25 的 quorum。归档文件加入 raw evidence paths。
 - 分类：evidence 实现造成的 `target-invalid`。旧 artifact 保持不可变，该运行不作为正式有效 PASS；提交修复候选后重跑 `normal`。
 
+## `normal` 第一个有效运行产品 loss gate 失败
+
+- 候选 commit：`8e169e4d955a0170ddf098529cb174da9fd57844`；作业 `2816034.opbs`；walltime `00:09:16`；PBS `Exit_status=0`。
+- Evidence：`reports/DOING/spec01/artifacts/20260825_052551_e1_normal.json`，全部 validity conditions 为 true，结果为 `FAIL/product-failure`。
+- 产品 gate：final authority Syncer child exit 0、global version 25、canonical time `536.2823133468628s` 三项通过；final mean loss `3.2126585889607666` 未满足严格 `<3.2`，超出 `0.0126585889607666`。
+- 运行无异常且 evidence 无错误。相同 runtime 配置的前一项完整 raw run 得到 loss `3.193641738444567`，说明当前门槛附近存在由合法 4–8 quorum 选择时序产生的结果波动；Experiment 05 必须与 Experiment 04 的 workload/config 完全一致，不能通过修改训练配置规避。
+- 处理：保留该有效产品 FAIL，使用同一个已提交、clean 候选重复 `normal`；未取得有效 PASS 前不提交下一场景。
+
 ## 顺序执行策略修正
 
 - 用户要求严格顺序执行并在前一场景成功后再提交下一场景。
