@@ -19,7 +19,7 @@
 
 - 现象：review 修正仍在落盘时生成的首个本地 artifact 使用旧 source snapshot；最终 create-only 输出因此检测到路径冲突。
 - 处置：未引用旧 artifact。删除预完成文件，在实现、测试和文档源稳定后重新执行 validator 并发布最终文件。
-- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `68e4a880e0f7b346d4d4cf1c31a82a73b6d2f177bc7b799cef9e8849638e149f`，source snapshot `c33709d0f360be32942a83698a60752ef47c8d100cedc8c228e2a4c68a8cccdc`。
+- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `91b2a7254879df239845b3c13e5ccd062a3d19abe14d7eec8d2fb243c99b239d`，source snapshot `a464a4feedb3c0a3770594c7ebbebe2409753225c1cd1f84701851a95e0847eb`。
 - 分类：已恢复的 `harness-failure`，仅影响预完成本地静态证据。
 
 ## 首轮九节点运行使用了已解析的 Python 路径
@@ -70,6 +70,18 @@
 - 候选 commit：`8ab27c7f715bf504e2394397d98742bbaddceb86`；作业 `2822107.opbs`；walltime `00:09:31`；PBS `Exit_status=0`。
 - 全部 validity/replacement 条件再次成立，global version 25、canonical time `552.191009759903s` 和 final authority Syncer child exit 0 通过；loss `3.200850253403187` 以 `0.000850253403187` 未通过。
 - 与首次相同，这是无 runtime/evidence 错误的有效 `FAIL/product-failure`。继续保持唯一 Experiment 04 workload，不调参；再次重复当前场景，下一场景仍未提交。
+
+## 前五个 runtime PASS 的 evidence digest 不可复验
+
+- 在 `learner_failure_staggered` 作业 `2825837.opbs` 结束后，使用 harness 的 authoritative `read_immutable_json()` 审计正式 PASS artifacts。以下五个文件均报告 `evidence object digest mismatch`：
+  - `20260825_054045_e1_normal.json`
+  - `20260825_055516_e2_stagger_4_4.json`
+  - `20260825_060846_e3_stagger_3_3_2.json`
+  - `20260825_065434_e4_learner_failure_simultaneous.json`
+  - `20260825_071750_e5_learner_failure_staggered.json`
+- 根因：workload diagnostics 的 `applied_updates_by_version` 使用整数 mapping keys。publisher 在 Python 整数排序后计算 digest，JSON 编码将 keys 转成字符串；reader 按解码后的字符串字典序重算，versions 10–19 等排序位置改变，导致 digest 不一致。
+- 影响：五个 run 的 runtime、validity 条件和产品数值本身完整，但其顶层结构化 artifact 不满足 create-only evidence 的可复验完整性，因此不得作为正式七场景 PASS，也不得继续提交场景 6。
+- 修复：publisher 先完成唯一 JSON 编码/解码规范化，再对规范化对象计算 content digest；validator 增加嵌套整数 key 的 round-trip self-check。旧文件保持 immutable，不做原地修补。修复候选提交后从 `normal` 严格顺序重跑。
 
 ## 顺序执行策略修正
 

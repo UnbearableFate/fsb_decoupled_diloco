@@ -535,7 +535,12 @@ def _check_immutable_publication() -> None:
 
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "receipt.json"
-        published = publish_immutable_json(path, {"kind": "self_check", "value": 1})
+        published = publish_immutable_json(
+            path,
+            {"kind": "self_check", "nested_integer_keys": {10: "ten", 2: "two"}},
+        )
+        if published["nested_integer_keys"] != {"10": "ten", "2": "two"}:
+            raise RuntimeError("immutable JSON publication did not normalize encoded keys")
         if read_immutable_json(path) != published or path.stat().st_mode & 0o222:
             raise RuntimeError("immutable JSON self-check failed")
         try:

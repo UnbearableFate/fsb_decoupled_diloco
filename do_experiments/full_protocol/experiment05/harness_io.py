@@ -43,9 +43,18 @@ def canonical_json_sha256(payload: Mapping[str, Any]) -> str:
 def publish_immutable_json(path: Path, payload: Mapping[str, Any]) -> dict[str, Any]:
     """Publish one fsync-backed JSON object without replacing an existing path."""
 
-    result = dict(payload)
-    if "content_sha256" in result:
+    source = dict(payload)
+    if "content_sha256" in source:
         raise ValueError("publish payload must not provide its own content_sha256")
+    encoded = json.dumps(
+        source,
+        allow_nan=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    result = json.loads(encoded, object_pairs_hook=_unique_json_object)
+    if not isinstance(result, dict):
+        raise ValueError("publish payload must encode as a JSON object")
     result["content_sha256"] = canonical_json_sha256(result)
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)

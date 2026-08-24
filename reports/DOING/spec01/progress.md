@@ -85,8 +85,8 @@
 ## 2026-08-25：本地阶段完成
 
 - 最终 create-only artifact：`reports/DOING/spec01/static_validation.json`。
-- Artifact SHA-256：`68e4a880e0f7b346d4d4cf1c31a82a73b6d2f177bc7b799cef9e8849638e149f`。
-- Source snapshot aggregate：`c33709d0f360be32942a83698a60752ef47c8d100cedc8c228e2a4c68a8cccdc`。
+- Artifact SHA-256：`91b2a7254879df239845b3c13e5ccd062a3d19abe14d7eec8d2fb243c99b239d`。
+- Source snapshot aggregate：`a464a4feedb3c0a3770594c7ebbebe2409753225c1cd1f84701851a95e0847eb`。
 - Artifact mode：`0444`；10/10 static checks `PASS`；`scope=static_only`；`runtime_claims=[]`。
 - 当前状态：`ready for Miyabi validation`。
 
@@ -123,4 +123,11 @@
 - `stagger_3_3_2` 作业 `2819427.opbs`（source `16cccf059af25e52f5e48c1b6fb8e1f73508d100`）取得 valid/PASS：三批 Learner 分别在约 `0.19s`、`30.002s` 和 `60.002s` 启动；global version `25`、loss `3.161772160343826`、canonical time `577.0459885597229s`，PBS `Exit_status=0`、walltime `00:09:56`。
 - `learner_failure_simultaneous` 作业 `2820614.opbs`（source `0681e598826e35c8bc2b294978c777521a47af35`）全部 validity 和 replacement 条件成立，但 loss `3.200237239804119` 以 `0.00023723980411882772` 未通过严格门槛，故为有效产品 FAIL；其余三项 gate 通过，canonical time `545.005649805069s`。
 - 同场景重复作业 `2822107.opbs`（source `8ab27c7f715bf504e2394397d98742bbaddceb86`）再次取得全部 validity/replacement 证据，但 loss `3.200850253403187` 仍以 `0.000850253403187` 未通过；canonical time `552.191009759903s`，PBS exit 0。
-- 第三次作业 `2823512.opbs`（source `ee0d9a9ab7394cf25a15c982e0c70fa74a26f4cc`）取得正式 valid/PASS：old/new instance 保持同 rank 0、host `mg0863`、PBS allocation 和 placement，placement epoch/generation 从 1 推进到 2，replacement 无 qsub 且最终 exit 0。global version `25`、loss `3.1999625121988355`、canonical time `546.8686773777008s`，PBS `Exit_status=0`、walltime `00:09:25`。现在允许提交 `learner_failure_staggered`。
+- 第三次作业 `2823512.opbs`（source `ee0d9a9ab7394cf25a15c982e0c70fa74a26f4cc`）得到 runtime valid/PASS：old/new instance 保持同 rank 0、host `mg0863`、PBS allocation 和 placement，placement epoch/generation 从 1 推进到 2，replacement 无 qsub 且最终 exit 0。global version `25`、loss `3.1999625121988355`、canonical time `546.8686773777008s`，PBS `Exit_status=0`、walltime `00:09:25`。
+- `learner_failure_staggered` 作业 `2825837.opbs` 也得到 runtime valid/PASS，loss `3.1882059436291454`、canonical time `563.4570505619049s`，且 stagger/replacement 条件完整。
+
+## 2026-08-25：正式 artifact 完整性回退
+
+- 用 `read_immutable_json()` 复验后，以上 normal 至 learner_failure_staggered 五个 PASS artifacts 均因整数 version keys 在 JSON 编码前后排序语义不同而 content digest mismatch。
+- 这些运行保留为 runtime 诊断证据，但不再计入正式七场景 PASS；场景 6 未提交。publisher 改为先 JSON round-trip 规范化再计算 digest，validator 增加整数 key round-trip 检查。
+- 1 节点 interactive job `2827525.opbs` 使用 aarch64 venv 完成 Ruff check/format check 和包含新 round-trip 回归的 validator，均 PASS。修复提交后从 `normal` 重新严格顺序执行。
