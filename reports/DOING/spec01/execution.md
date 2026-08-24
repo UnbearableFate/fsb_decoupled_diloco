@@ -1,0 +1,50 @@
+# spec01 执行包
+
+## 身份与启动事实
+
+- Spec ID：`spec01`
+- Spec：`plans/DOING/spec01.md`
+- 启动分支：`experiments05`
+- 实施分支：`codex/spec01`
+- Branch point 和启动 `HEAD`：`4a537f57b078d2391b51f91e117412604f1f4af7`
+- 启动 `git status --porcelain=v2`：无输出，index 与工作树均为 clean。
+- `plans/workflow.md` 最近提交：`4a537f57b078d2391b51f91e117412604f1f4af7`（`2026-08-24T23:10:48+09:00`，`add new spec`）
+- `plans/workflow.md` 当前 SHA-256：`e293a653ca2c2b492ded5cac075c9193c01089e9a839857dbc59d1b62c34a760`
+- `plans/workflow.md` 当前状态：未 staged、未 unstaged；文件与 `HEAD` 一致。
+- 启动环境：Miyabi control plane `miyabi-c1`，无 `PBS_JOBID` 和 `PBS_NODEFILE`。最终静态复核所在 control plane 为 `miyabi-c2`；compute-side 检查使用用户授权的 `2798742.opbs` / `mg0021`。
+
+Spec 描述了启动时已有 staged 修改和删除，但现场检查没有发现未提交内容。创建 `codex/spec01` 前后均保持 clean；没有恢复或修改已删除的 `scripts/miyabi/agent` 历史文件。
+
+## Experiment 04 启动快照
+
+Experiment 04 在创建实施分支前的当前文件 SHA-256 如下。实施期间只读，必须保持不变。
+
+| 路径 | SHA-256 |
+|---|---|
+| `do_experiments/full_protocol/experiment04/experiment.yaml` | `adf640802367a713a9e6610f7df33554ceeef4ba5a9d0b273f985879c946f2b2` |
+| `do_experiments/full_protocol/experiment04/README.md` | `16ef5bcf0db42503681207ee4614bb694b1c41471bf249af5bcabf071ae5307d` |
+| `do_experiments/full_protocol/experiment04/run_experiment.pbs` | `708609f68d474c309984d5b85c2145b183ef8e9d4277f11df180d7921fc96177` |
+| `do_experiments/full_protocol/experiment04/scenario_supervisor.py` | `8fa7b1e7758d432b9f0a5828386f6404e3183501447601f07410e32cfb7faca5` |
+| `do_experiments/full_protocol/experiment04/submit.sh` | `e456dc656c4069837e24746a22ad863fa43afeb42dcc6193472f457fb36d71fd` |
+
+`__pycache__` 不是实施输入，也不属于本 Spec。
+
+## 实现范围
+
+- 默认拥有 `do_experiments/full_protocol/experiment05/**` 和 `reports/DOING/spec01/**`。
+- `fs_diloco/**` 和最接近的现有测试只修改 allocation-local replacement 授权闭环，以及 canonical 计时所必需的 descriptor `created_at` 契约。当前 `tools/summarize_runs.py` 已读取该字段，但启动时的严格 descriptor 尚未生成该字段；当前设计直接补齐唯一格式，不保留旧格式兼容。
+- 不修改 Experiment 04，不新增 Baseline 作业，不恢复历史脚本。
+- 不提交任何 Experiment 05 九节点正式场景，不 push、merge、修改 `main` 或创建实现 commit。用户后续明确允许为 Ruff/pytest 申请一个 1 节点 interactive allocation；该授权不扩展到正式场景。
+
+## 验证策略
+
+1. 在 control plane 运行 shell/PBS 语法、Python 语法、结构化配置、Experiment 05 self-check、`git diff --check` 和 repository-wide 引用检查。
+2. 经用户明确授权，在 `2798742.opbs` 的 1 节点 `interact-g` compute allocation 运行受影响范围 Ruff 与 pytest；不运行 MPI、训练、CUDA/NCCL 或九节点场景。
+3. 后续先把本 Spec 变更放入独立可审计 commit，再按 `plans/workflow.md` 在 Miyabi 提交七个场景。
+4. 每个场景先判定实验有效性，再计算四项产品 PASS；静态和单元测试结果不得写成 runtime PASS。
+
+## 证据复用边界
+
+Experiment 05 只固定复用身份严格匹配的既有 DDP 和 periodic-average summary。旧 Experiment 04 场景运行不能证明九节点 allocation、统一屏障、allocation-local replacement、最终 Syncer child-exit 或 Experiment 05 的四项产品门槛。Baseline 比较独立于场景产品 PASS。
+
+本地静态结果固定在 `reports/DOING/spec01/static_validation.json`，其 `source_snapshot.aggregate_sha256` 为 `f5a5d8962cdd14b3b6a17bacd7cb5ee09c35743a7c960ffc5b0cb124e23c8d8e`。Compute-side Ruff 和 pytest 日志位于 `logs/experiment05/spec01_2798742_{ruff_final,pytest_final}.log`。本地阶段完成状态为 `ready for Miyabi validation`。

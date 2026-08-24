@@ -103,10 +103,37 @@ class _LeaseRenewer:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the sole Syncer CLI, including the explicit co-allocation opt-in."""
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--shared-root", required=True)
+    parser.add_argument("--allocation-local-sigkill-receipt-dir")
     return parser
+
+
+def _allocation_local_sigkill_receipt_dir(
+    value: str | None,
+    loaded: LoadedRunDescriptor,
+) -> Path | None:
+    """Validate and resolve the optional same-allocation SIGKILL receipt directory."""
+
+    if value is None:
+        return None
+    if loaded.config.scaling.enabled:
+        raise RuntimeError("allocation-local replacement requires scaling.enabled=false")
+    if not os.environ.get("PBS_JOBID"):
+        raise RuntimeError("allocation-local replacement requires PBS_JOBID")
+    path = Path(value)
+    if not path.is_absolute():
+        raise RuntimeError("allocation-local SIGKILL receipt directory must be absolute")
+    expected_path = loaded.paths.allocation_local_sigkill_receipts
+    if path.is_symlink() or expected_path.is_symlink() or not expected_path.is_dir():
+        raise RuntimeError("allocation-local SIGKILL receipt directory is invalid")
+    expected = expected_path.resolve()
+    if path.resolve() != expected:
+        raise RuntimeError("allocation-local SIGKILL receipt directory is not canonical")
+    return expected
 
 
 def _scope(loaded: LoadedRunDescriptor) -> Any:
@@ -131,6 +158,7 @@ def _admit_before_runtime_import(
     telemetry: ActorTelemetryWriter,
     *,
     admit: Callable[..., None],
+    before_admit: Callable[[], None] | None = None,
     monotonic_clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
@@ -149,6 +177,8 @@ def _admit_before_runtime_import(
     window_seconds = min(5.0, max(1.0, poll_seconds * 5.0))
     deadline = monotonic_clock() + window_seconds
     while True:
+        if before_admit is not None:
+            before_admit()
         admit(loaded, authority, leader, telemetry)
         if _initial_admission_ready(loaded, authority):
             telemetry.event(
@@ -178,6 +208,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     if Path(args.config).resolve() != loaded.paths.resolved_config_yaml.resolve():
         raise RuntimeError("syncer candidate must use the immutable descriptor config")
+    allocation_local_sigkill_receipt_dir = _allocation_local_sigkill_receipt_dir(
+        args.allocation_local_sigkill_receipt_dir,
+        loaded,
+    )
     # Opening the strict authority is deliberately after the immutable
     # descriptor/bootstrap gate. It is the only writable runtime adapter.
     from ..storage.authority import AuthorityIdentity, LeaderAuthority
@@ -239,7 +273,11 @@ def main(argv: list[str] | None = None) -> None:
             attempt_id=attempt_id,
         )
         telemetry.event("leadership_acquired", epoch=token.epoch)
-        from .syncer import _admit_requests, run_fenced_syncer
+        from .syncer import (
+            _admit_requests,
+            _authorize_allocation_local_replacements,
+            run_fenced_syncer,
+        )
 
         try:
             leader.initialize_membership(command_id=f"initialize-membership-e{token.epoch}")
@@ -249,6 +287,17 @@ def main(argv: list[str] | None = None) -> None:
                 leader,
                 telemetry,
                 admit=_admit_requests,
+                before_admit=(
+                    None
+                    if allocation_local_sigkill_receipt_dir is None
+                    else lambda: _authorize_allocation_local_replacements(
+                        loaded,
+                        authority,
+                        leader,
+                        telemetry,
+                        allocation_local_sigkill_receipt_dir,
+                    )
+                ),
             )
             run_fenced_syncer(
                 loaded,
@@ -258,6 +307,7 @@ def main(argv: list[str] | None = None) -> None:
                 attempt_id=attempt_id,
                 renewer=renewer,
                 telemetry=telemetry,
+                allocation_local_sigkill_receipt_dir=(allocation_local_sigkill_receipt_dir),
             )
         except BaseException as exc:
             candidate_failed = True

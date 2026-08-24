@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ def _validate_descriptor_shape(descriptor: dict[str, Any]) -> None:
 
     required = {
         "run_id",
+        "created_at",
         "shared_root",
         "resolved_config_path",
         "resolved_config_sha256",
@@ -40,6 +42,14 @@ def _validate_descriptor_shape(descriptor: dict[str, Any]) -> None:
         raise RuntimeError(
             f"run descriptor fields are invalid: missing={missing}, unknown={unknown}"
         )
+    created_at = descriptor["created_at"]
+    if (
+        isinstance(created_at, bool)
+        or not isinstance(created_at, (int, float))
+        or not math.isfinite(float(created_at))
+        or float(created_at) < 0.0
+    ):
+        raise RuntimeError("run descriptor created_at is invalid")
     pool_size = descriptor["stream_pool_size"]
     bootstrap_slots = descriptor["bootstrap_slots"]
     if isinstance(pool_size, bool) or not isinstance(pool_size, int) or pool_size < 1:

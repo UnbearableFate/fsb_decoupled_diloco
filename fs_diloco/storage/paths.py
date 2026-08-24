@@ -76,6 +76,18 @@ class RunPaths:
         return self.control / "scheduler_operator_requests"
 
     @property
+    def allocation_local_sigkill_receipts(self) -> Path:
+        """Return the dedicated opt-in Learner termination receipt directory."""
+
+        return self.control / "allocation_local_sigkill_receipts"
+
+    @property
+    def allocation_local_wrapper_manifest_json(self) -> Path:
+        """Return the pre-actor wrapper capability commitment manifest path."""
+
+        return self.control / "allocation_local_wrapper_manifest.json"
+
+    @property
     def audit_batches(self) -> Path:
         return self.shared_root / "audit" / "batches"
 
@@ -284,6 +296,7 @@ def prepare_authority_dirs(paths: RunPaths) -> None:
         paths.registration_history,
         paths.registration_dispositions,
         paths.scheduler_operator_requests,
+        paths.allocation_local_sigkill_receipts,
         paths.audit_batches,
         paths.audit_partitions,
         paths.audit_command_receipts,

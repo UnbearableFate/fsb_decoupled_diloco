@@ -80,6 +80,7 @@ def test_each_precomplete_crash_prefix_is_invisible_and_same_staging_retry_recov
     initialize_run(config)
     loaded = load_run_descriptor(config.run.shared_root)
     assert loaded.descriptor["shared_root"] == str(Path(config.run.shared_root).resolve())
+    assert float(loaded.descriptor["created_at"]) >= 0.0
     assert loaded.config.model.revision == MODEL_COMMIT
     assert loaded.config.data.revision == DATASET_COMMIT
     assert (
@@ -162,6 +163,8 @@ def test_descriptor_validation_is_bounded_and_accepts_runtime_control_publicatio
         paths.sqlite_db.with_name(paths.sqlite_db.name + "-journal"),
     ):
         path.write_text("{}\n", encoding="utf-8")
+    (paths.allocation_local_sigkill_receipts / "receipt.json").write_text("{}\n", encoding="utf-8")
+    paths.allocation_local_wrapper_manifest_json.write_text("{}\n", encoding="utf-8")
     (paths.audit_batches / "history").mkdir(parents=True)
     for index in range(20):
         (paths.audit_batches / "history" / f"batch-{index}.json").write_text(

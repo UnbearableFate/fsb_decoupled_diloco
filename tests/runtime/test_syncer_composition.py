@@ -12,12 +12,16 @@ import pytest
 
 from fs_diloco.core.config import Config
 from fs_diloco.core.run_descriptor import DescriptorAuthorityIdentity, LoadedRunDescriptor
-from fs_diloco.protocol.authority import ProposalDisposition
+from fs_diloco.protocol.authority import (
+    AllocationLocalTerminationReceipt,
+    ProposalDisposition,
+)
 from fs_diloco.protocol.contributor import ContributorFence, MembershipScope
 from fs_diloco.protocol.cycle_receipt import CycleReceipt, canonical_receipt_relative_path
 from fs_diloco.protocol.proposal import FullUpdateProposal
 from fs_diloco.runtime.syncer import (
     _admit_requests,
+    _authorize_allocation_local_replacements,
     _ingest_proposals,
     _normal_merge_quorum_max,
     _wait_for_merge_candidates,
@@ -25,7 +29,11 @@ from fs_diloco.runtime.syncer import (
 from fs_diloco.storage.admission import (
     publish_admission_request_with_sha256,
 )
-from fs_diloco.storage.atomic_io import atomic_write_json, read_json
+from fs_diloco.storage.atomic_io import (
+    atomic_write_json,
+    publish_immutable_bytes,
+    read_json,
+)
 from fs_diloco.storage.authority import (
     AuthorityIdentity,
     AuthoritySchemaError,
@@ -208,6 +216,31 @@ def _loaded(paths: RunPaths, *, config_sha256: str) -> LoadedRunDescriptor:
     )
 
 
+def _allocation_local_receipt() -> AllocationLocalTerminationReceipt:
+    """Build one valid immutable receipt for Syncer composition tests."""
+
+    payload: dict[str, object] = {
+        "run_id": "run-current",
+        "descriptor_sha256": "d" * 64,
+        "pbs_job_id": "100.opbs",
+        "rank": 0,
+        "hostname": "host",
+        "wrapper_pid": 500,
+        "wrapper_capability": "f" * 64,
+        "actor_role": "learner",
+        "child_pid": 10,
+        "instance_id": "instance-1",
+        "stream_id": 0,
+        "termination_signal": 9,
+        "signal_requested_at": 99.0,
+        "signal_observed_at": 100.0,
+    }
+    payload["content_sha256"] = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return AllocationLocalTerminationReceipt.from_dict(payload)
+
+
 def _publish_proposal_pointer(paths: RunPaths, candidate: FullUpdateProposal) -> None:
     """Publish one immutable proposal and make it current for its contributor."""
 
@@ -229,6 +262,121 @@ def _publish_proposal_pointer(paths: RunPaths, candidate: FullUpdateProposal) ->
             "fence": candidate.contributor_fence.as_dict(),
         },
     )
+
+
+def test_syncer_consumes_only_strict_immutable_allocation_local_receipts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Receipt scanning authorizes valid evidence and rejects unsafe filesystem objects."""
+
+    monkeypatch.setenv("PBS_JOBID", "100.opbs")
+    valid_directory = tmp_path / "valid"
+    valid_directory.mkdir()
+    receipt = _allocation_local_receipt()
+    paths = RunPaths(tmp_path)
+    manifest_participants = [
+        {
+            "rank": rank,
+            "hostname": "host" if rank == 0 else f"host-{rank}",
+            "wrapper_pid": 500 + rank,
+            "wrapper_capability_sha256": hashlib.sha256(
+                (("f" * 64) if rank == 0 else (f"{rank}" * 64)).encode("utf-8")
+            ).hexdigest(),
+        }
+        for rank in range(9)
+    ]
+    manifest_payload: dict[str, object] = {
+        "kind": "allocation_local_wrapper_manifest",
+        "run_id": "run-current",
+        "descriptor_sha256": "d" * 64,
+        "pbs_job_id": "100.opbs",
+        "participants": manifest_participants,
+        "created_at": 99.0,
+    }
+    manifest_payload["content_sha256"] = hashlib.sha256(
+        json.dumps(
+            manifest_payload,
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    publish_immutable_bytes(
+        paths.allocation_local_wrapper_manifest_json,
+        json.dumps(manifest_payload, sort_keys=True).encode("utf-8"),
+    )
+    valid_path = valid_directory / f"{receipt.content_sha256}.json"
+    publish_immutable_bytes(valid_path, receipt.canonical_bytes())
+    calls: list[dict[str, object]] = []
+    leader = SimpleNamespace(
+        token=object(),
+        authorize_allocation_local_replacement=lambda **kwargs: (
+            calls.append(kwargs)
+            or {
+                "request_id": "allocation-local-request",
+                "stream_id": 0,
+                "replace_instance_id": "instance-1",
+            }
+        ),
+    )
+    committed: list[object] = []
+    launch_rows: list[dict[str, object]] = []
+    authority = SimpleNamespace(
+        read=SimpleNamespace(launch_requests=lambda: tuple(launch_rows)),
+        committed_leader_lease=lambda token: committed.append(token),
+    )
+    telemetry = _Telemetry()
+
+    _authorize_allocation_local_replacements(
+        _loaded(RunPaths(tmp_path), config_sha256="c" * 64),
+        authority,
+        leader,
+        telemetry,
+        valid_directory.resolve(),
+    )
+
+    assert calls[0]["receipt"] == receipt
+    assert committed == [leader.token]
+    assert telemetry.events[-1][0] == "allocation_local_replacement_authorized"
+    launch_rows.append({"termination_receipt_sha256": receipt.content_sha256})
+    _authorize_allocation_local_replacements(
+        _loaded(RunPaths(tmp_path), config_sha256="c" * 64),
+        authority,
+        leader,
+        telemetry,
+        valid_directory.resolve(),
+    )
+    assert len(calls) == 1
+
+    invalid_directory = tmp_path / "invalid"
+    invalid_directory.mkdir()
+    publish_immutable_bytes(
+        invalid_directory / f"{'2' * 64}.json",
+        b'{"malformed":true}',
+    )
+    invalid_calls: list[dict[str, object]] = []
+    rejecting_leader = SimpleNamespace(
+        token=object(),
+        authorize_allocation_local_replacement=lambda **kwargs: invalid_calls.append(kwargs),
+    )
+    invalid_telemetry = _Telemetry()
+
+    _authorize_allocation_local_replacements(
+        _loaded(RunPaths(tmp_path), config_sha256="c" * 64),
+        SimpleNamespace(
+            read=SimpleNamespace(launch_requests=lambda: ()),
+            committed_leader_lease=lambda _token: None,
+        ),
+        rejecting_leader,
+        invalid_telemetry,
+        invalid_directory.resolve(),
+    )
+
+    assert invalid_calls == []
+    assert [name for name, _fields in invalid_telemetry.events] == [
+        "allocation_local_replacement_rejected"
+    ]
 
 
 def test_duplicate_bootstrap_request_is_rejected_after_first_admission(

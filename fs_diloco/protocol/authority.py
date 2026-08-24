@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import hashlib
+import json
+import signal
+from dataclasses import asdict, dataclass
 from enum import Enum
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
-from ._validation import identity, sha256, strict_float, strict_int
+from ._validation import (
+    decode_json_object,
+    identity,
+    require_exact_fields,
+    require_mapping,
+    sha256,
+    strict_float,
+    strict_int,
+)
 from .contributor import ContributorFence
 from .data_cursor import ContributorResumeState
 from .proposal import FullUpdateProposal
@@ -72,6 +83,154 @@ class TerminalState(str, Enum):
     DRAINING = "draining"
     FINALIZED = "finalized"
     ERROR = "error"
+
+
+@dataclass(frozen=True)
+class AllocationLocalTerminationReceipt:
+    """Bind an observed allocation-local Learner SIGKILL to one admitted process."""
+
+    run_id: str  # Logical run whose authority may consume the receipt.
+    descriptor_sha256: str  # Exact immutable run descriptor identity.
+    pbs_job_id: str  # Shared allocation identity inherited by every actor child.
+    rank: int  # MPI rank whose wrapper owned the terminated Learner child.
+    hostname: str  # Node on which the admitted child and its wrapper ran.
+    wrapper_pid: int  # Pre-registered resident wrapper process identity.
+    wrapper_capability: str  # One-time secret bound by the pre-actor wrapper manifest.
+    actor_role: str  # Fixed to learner so Syncer deaths cannot authorize Learners.
+    child_pid: int  # Python Learner PID recorded by admission and wrapper wait.
+    instance_id: str  # Exact old admitted Learner incarnation.
+    stream_id: int  # Logical stream owned by the old incarnation.
+    termination_signal: int  # Fixed to SIGKILL because weaker evidence is insufficient.
+    signal_requested_at: float  # Wall time immediately before process-group SIGKILL.
+    signal_observed_at: float  # Wall time after wait confirmed signal termination.
+    content_sha256: str  # Canonical digest over every preceding field.
+
+    def __post_init__(self) -> None:
+        """Reject malformed identities, timelines, signals, and self-digests."""
+
+        identity(self.run_id, name="run_id")
+        sha256(self.descriptor_sha256, name="descriptor_sha256")
+        identity(self.pbs_job_id, name="pbs_job_id")
+        strict_int(self.rank, name="rank", minimum=0)
+        identity(self.hostname, name="hostname")
+        strict_int(self.wrapper_pid, name="wrapper_pid", minimum=1)
+        sha256(self.wrapper_capability, name="wrapper_capability")
+        if self.actor_role != "learner":
+            raise ValueError("allocation-local termination receipt actor_role must be learner")
+        strict_int(self.child_pid, name="child_pid", minimum=1)
+        identity(self.instance_id, name="instance_id")
+        strict_int(self.stream_id, name="stream_id", minimum=0)
+        if self.termination_signal != int(signal.SIGKILL):
+            raise ValueError("allocation-local termination receipt requires SIGKILL")
+        requested_at = strict_float(self.signal_requested_at, name="signal_requested_at")
+        observed_at = strict_float(self.signal_observed_at, name="signal_observed_at")
+        if requested_at < 0.0 or observed_at < requested_at:
+            raise ValueError("termination receipt timestamps are not ordered")
+        object.__setattr__(self, "signal_requested_at", requested_at)
+        object.__setattr__(self, "signal_observed_at", observed_at)
+        sha256(self.content_sha256, name="content_sha256")
+        if self.content_sha256 != self.expected_content_sha256():
+            raise ValueError("allocation-local termination receipt digest mismatch")
+
+    @classmethod
+    def from_json(
+        cls,
+        raw: bytes | str,
+        *,
+        max_bytes: int = 64 * 1024,
+    ) -> "AllocationLocalTerminationReceipt":
+        """Decode one bounded JSON receipt while rejecting duplicate object keys."""
+
+        return cls.from_dict(
+            decode_json_object(
+                raw,
+                name="AllocationLocalTerminationReceipt",
+                max_bytes=max_bytes,
+            )
+        )
+
+    @classmethod
+    def from_dict(cls, value: Any) -> "AllocationLocalTerminationReceipt":
+        """Decode the exact allocation-local receipt schema without aliases."""
+
+        payload = require_mapping(value, name="AllocationLocalTerminationReceipt")
+        fields = {
+            "run_id",
+            "descriptor_sha256",
+            "pbs_job_id",
+            "rank",
+            "hostname",
+            "wrapper_pid",
+            "wrapper_capability",
+            "actor_role",
+            "child_pid",
+            "instance_id",
+            "stream_id",
+            "termination_signal",
+            "signal_requested_at",
+            "signal_observed_at",
+            "content_sha256",
+        }
+        require_exact_fields(
+            payload,
+            required=fields,
+            name="AllocationLocalTerminationReceipt",
+        )
+        return cls(
+            run_id=identity(payload["run_id"], name="run_id"),
+            descriptor_sha256=sha256(payload["descriptor_sha256"], name="descriptor_sha256"),
+            pbs_job_id=identity(payload["pbs_job_id"], name="pbs_job_id"),
+            rank=strict_int(payload["rank"], name="rank", minimum=0),
+            hostname=identity(payload["hostname"], name="hostname"),
+            wrapper_pid=strict_int(payload["wrapper_pid"], name="wrapper_pid", minimum=1),
+            wrapper_capability=sha256(payload["wrapper_capability"], name="wrapper_capability"),
+            actor_role=payload["actor_role"],
+            child_pid=strict_int(payload["child_pid"], name="child_pid", minimum=1),
+            instance_id=identity(payload["instance_id"], name="instance_id"),
+            stream_id=strict_int(payload["stream_id"], name="stream_id", minimum=0),
+            termination_signal=strict_int(
+                payload["termination_signal"], name="termination_signal", minimum=1
+            ),
+            signal_requested_at=strict_float(
+                payload["signal_requested_at"], name="signal_requested_at"
+            ),
+            signal_observed_at=strict_float(
+                payload["signal_observed_at"], name="signal_observed_at"
+            ),
+            content_sha256=sha256(payload["content_sha256"], name="content_sha256"),
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the exact JSON object represented by this receipt."""
+
+        return asdict(self)
+
+    def canonical_payload_bytes(self) -> bytes:
+        """Encode the digest input, excluding the self-referential digest field."""
+
+        payload = self.as_dict()
+        del payload["content_sha256"]
+        return json.dumps(
+            payload,
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+
+    def expected_content_sha256(self) -> str:
+        """Return the digest required for this receipt's immutable content."""
+
+        return hashlib.sha256(self.canonical_payload_bytes()).hexdigest()
+
+    def canonical_bytes(self) -> bytes:
+        """Encode the complete receipt for immutable filesystem publication."""
+
+        return json.dumps(
+            self.as_dict(),
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
 
 
 @dataclass(frozen=True)

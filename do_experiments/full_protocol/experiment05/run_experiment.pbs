@@ -1,0 +1,60 @@
+#!/bin/bash
+#PBS -N experiment05_full_protocol
+#PBS -q regular-g
+#PBS -W group_list=xg24i002
+#PBS -l select=9:mpiprocs=1
+#PBS -l walltime=00:25:00
+#PBS -j oe
+#PBS -m ae
+
+set -eEuo pipefail
+trap 'echo "[ERROR] Experiment 05 allocation failed at line $LINENO" >&2' ERR
+
+: "${SCENARIO:?SCENARIO is required}"
+: "${RUN_ID:?RUN_ID is required}"
+: "${SOURCE_COMMIT:?SOURCE_COMMIT is required}"
+: "${RUN_ROOT:?RUN_ROOT is required}"
+: "${LOG_ROOT:?LOG_ROOT is required}"
+: "${EVIDENCE_OUTPUT:?EVIDENCE_OUTPUT is required}"
+: "${STATIC_VALIDATION_OUTPUT:?STATIC_VALIDATION_OUTPUT is required}"
+: "${CONFIG:?CONFIG is required}"
+: "${PBS_JOBID:?PBS_JOBID is required}"
+: "${PBS_NODEFILE:?PBS_NODEFILE is required}"
+
+PROJECT_ROOT="${PROJECT_ROOT:-${PBS_O_WORKDIR:-$PWD}}"
+PYTHON_BIN="${PYTHON_BIN:-$PROJECT_ROOT/.venv/bin/python}"
+TIMEOUT_SECONDS="${TIMEOUT_SECONDS:-1380}"
+CACHE_ROOT="${FS_DILOCO_CACHE_ROOT:-$PROJECT_ROOT/.cache/fs_diloco}"
+export HF_HOME="${HF_HOME:-$CACHE_ROOT/huggingface}"
+export HF_DATASETS_CACHE="${HF_DATASETS_CACHE:-$HF_HOME/datasets}"
+export HF_HUB_CACHE="${HF_HUB_CACHE:-$HF_HOME/hub}"
+export TOKENIZERS_PARALLELISM=false
+export PYTHONDONTWRITEBYTECODE=1
+export PAGER=cat MODULES_PAGER=cat LMOD_PAGER=cat
+
+cd "$PROJECT_ROOT"
+test -x "$PYTHON_BIN"
+test -f "$CONFIG"
+test -f "$PBS_NODEFILE"
+module list 2>&1 | cat
+printf 'PBS_JOBID=%s\nPBS_NODEFILE=%s\nPROJECT_ROOT=%s\nSCENARIO=%s\nRUN_ID=%s\nSOURCE_COMMIT=%s\n' \
+  "$PBS_JOBID" "$PBS_NODEFILE" "$PROJECT_ROOT" "$SCENARIO" "$RUN_ID" "$SOURCE_COMMIT"
+printf 'PBS_HOST %s\n' $(sort -u "$PBS_NODEFILE")
+
+"$PYTHON_BIN" \
+  "$PROJECT_ROOT/do_experiments/full_protocol/experiment05/validate.py" \
+  --output "$STATIC_VALIDATION_OUTPUT"
+
+exec "$PYTHON_BIN" \
+  "$PROJECT_ROOT/do_experiments/full_protocol/experiment05/allocation_runner.py" \
+  --project-root "$PROJECT_ROOT" \
+  --python-bin "$PYTHON_BIN" \
+  --base-config "$CONFIG" \
+  --scenario "$SCENARIO" \
+  --run-id "$RUN_ID" \
+  --source-commit "$SOURCE_COMMIT" \
+  --run-root "$RUN_ROOT" \
+  --log-root "$LOG_ROOT" \
+  --evidence-output "$EVIDENCE_OUTPUT" \
+  --static-validation-output "$STATIC_VALIDATION_OUTPUT" \
+  --timeout-seconds "$TIMEOUT_SECONDS"

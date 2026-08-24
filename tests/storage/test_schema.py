@@ -62,12 +62,33 @@ def test_fresh_schema_initializes_reopens_and_is_integral(tmp_path: Path) -> Non
             epoch_sql = connection.execute(
                 "SELECT sql FROM sqlite_master WHERE type='table' AND name='syncer_epochs'"
             ).fetchone()[0]
+            launch_sql = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='launch_requests'"
+            ).fetchone()[0]
             all_columns = {
                 str(row[1])
                 for table in tables
                 for row in connection.execute(f'PRAGMA table_info("{table}")').fetchall()
             }
-        assert {"reservation_released_at", "stream_id", "replace_instance_id"} <= launch_columns
+        assert {
+            "reservation_released_at",
+            "stream_id",
+            "replace_instance_id",
+            "authorization_source",
+            "termination_receipt_sha256",
+            "authorized_placement_id",
+            "authorized_placement_epoch",
+        } <= launch_columns
+        assert all(
+            fragment in launch_sql
+            for fragment in (
+                "allocation_local_sigkill",
+                "replace_instance_id IS NOT NULL",
+                "state IN ('submitted', 'admitted')",
+                "expires_at > created_at",
+                "authorized_placement_epoch >= 1",
+            )
+        )
         assert "last_update_id" in progress_columns
         assert "fence_kind" not in all_columns
         assert "'terminal'" not in epoch_sql

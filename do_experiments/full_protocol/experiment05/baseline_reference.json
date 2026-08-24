@@ -1,0 +1,55 @@
+{
+  "format_version": 1,
+  "selection": {
+    "policy": "newest complete DDP and periodic-average pair with identical source, model, data, optimizer, topology, and 5000-step workload identity"
+  },
+  "shared_source_identity": {
+    "git_commit": "67a0bfc9b924196285528b4b443ce5e0a9452b92",
+    "git_dirty": false,
+    "source_fingerprint": "sha256:5ebc137b39cc5580210f2cd3c5f176debfb82e8f499d548e38048fb334bbba82",
+    "source_identity_sha256": "2fdb6c0ef11294216a77e74f06981137ce65ffd1d3c0a15d34a262a20194f2ed"
+  },
+  "workload_identity": {
+    "model_name_or_path": "gpt2",
+    "model_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "tokenizer_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "model_dtype": "bfloat16",
+    "dataset_name": "Salesforce/wikitext",
+    "dataset_config_name": "wikitext-2-raw-v1",
+    "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+    "train_split": "train",
+    "block_size": 1024,
+    "world_size": 8,
+    "optimizer_steps": 5000,
+    "micro_batch_size": 2,
+    "gradient_accumulation_steps": 8,
+    "seed": 1337,
+    "grad_clip": 1.0,
+    "learning_rate": 0.00005,
+    "optimizer_betas": [0.9, 0.95],
+    "optimizer_epsilon": 1e-08,
+    "weight_decay": 0.1,
+    "warmup_steps": 100,
+    "min_lr_ratio": 0.1,
+    "periodic_average_interval": 200,
+    "resolved_config_sha256": "9e488480d5de3f900bef216964d8acf7734d3edab9031c4340e01e8f46d6a74a"
+  },
+  "baselines": [
+    {
+      "mode": "ddp",
+      "run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+      "summary_path": "runs/torch_ddp_baselines/20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000/summary.json",
+      "summary_sha256": "8193c1c79abfa4366f750e51c8d011168500efe86f9a471b6f3f1192d1505eb6",
+      "source_identity_path": "runs/torch_ddp_baselines/20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000/source_identity.json",
+      "synchronization_count": 5000
+    },
+    {
+      "mode": "periodic_average",
+      "run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "summary_path": "runs/torch_ddp_baselines/20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000/summary.json",
+      "summary_sha256": "15aefd7690fbbdc489d4e98006c3721de1b02336913c0a2bd3bf2318540a4342",
+      "source_identity_path": "runs/torch_ddp_baselines/20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000/source_identity.json",
+      "synchronization_count": 25
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import fs_diloco.storage.authority as authority_module
+from fs_diloco.protocol.authority import AllocationLocalTerminationReceipt
 from fs_diloco.protocol.contributor import MembershipScope
 from fs_diloco.protocol.cycle_receipt import CycleReceipt
 from fs_diloco.protocol.proposal import FullUpdateProposal
@@ -66,6 +68,31 @@ def commit_genesis(leader, run_root: Path) -> None:
         publication_id="publication-v0",
         **publish_checkpoint_pair(run_root, version=0),
     )
+
+
+def allocation_local_receipt() -> AllocationLocalTerminationReceipt:
+    """Return a strict receipt for the deterministic co-allocation command test."""
+
+    payload: dict[str, object] = {
+        "run_id": "run-current",
+        "descriptor_sha256": "d" * 64,
+        "pbs_job_id": "100.opbs",
+        "rank": 0,
+        "hostname": "host",
+        "wrapper_pid": 500,
+        "wrapper_capability": "f" * 64,
+        "actor_role": "learner",
+        "child_pid": 10,
+        "instance_id": "instance-1",
+        "stream_id": 0,
+        "termination_signal": 9,
+        "signal_requested_at": 99.0,
+        "signal_observed_at": 100.0,
+    }
+    payload["content_sha256"] = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return AllocationLocalTerminationReceipt.from_dict(payload)
 
 
 def test_genesis_uses_fenced_publication_chain_and_commit_is_idempotent(
@@ -142,6 +169,56 @@ def test_stale_token_cannot_execute_a_named_business_command(tmp_path: Path) -> 
 
         with pytest.raises(StaleLeaderTokenError):
             stale.begin_terminal_close(command_id="stale-close", reason="stale")
+
+
+def test_stale_token_cannot_authorize_allocation_local_replacement(tmp_path: Path) -> None:
+    """A superseded Syncer cannot consume evidence or expire the exact old Learner."""
+
+    clock = Clock()
+    with open_authority(tmp_path, clock) as authority:
+        first = authority.acquire_leader(
+            owner_id="owner-1",
+            hostname="syncer-host",
+            pid=1,
+            pbs_job_id="100.opbs",
+        )
+        stale = authority.open_leader(first)
+        stale.initialize_membership(command_id="initialize-membership")
+        stale.admit_incarnation(
+            command_id="bootstrap",
+            instance_id="instance-1",
+            placement_id="placement-1",
+            stream_id=0,
+            bootstrap_slot=0,
+            admission_token_sha256="a" * 64,
+            hostname="host",
+            pid=10,
+            pbs_job_id="100.opbs",
+        )
+        clock.now = 123.0
+        authority.acquire_leader(
+            owner_id="owner-2",
+            hostname="syncer-host",
+            pid=2,
+            pbs_job_id="100.opbs",
+        )
+        receipt = allocation_local_receipt()
+
+        with pytest.raises(StaleLeaderTokenError):
+            stale.authorize_allocation_local_replacement(
+                command_id=f"authorize-{receipt.content_sha256}",
+                receipt=receipt,
+                expected_descriptor_sha256="d" * 64,
+                expected_wrapper_hostname="host",
+                expected_wrapper_pid=500,
+                expected_wrapper_capability_sha256=hashlib.sha256(
+                    ("f" * 64).encode("utf-8")
+                ).hexdigest(),
+                authorization_ttl_seconds=30.0,
+            )
+
+        assert authority.read.instances()[0]["status"] == "admitted"
+        assert [row["role"] for row in authority.read.launch_requests()] == ["bootstrap"]
 
 
 def test_authority_surface_does_not_offer_direct_sql_or_raw_connection(tmp_path: Path) -> None:

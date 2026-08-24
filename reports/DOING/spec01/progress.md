@@ -1,0 +1,91 @@
+# spec01 进度
+
+## 2026-08-24：启动与分支隔离
+
+- 完整读取 `AGENTS.md`、`plans/DOING/spec01.md` 和 `plans/workflow.md`。
+- 先用 CodeGraph 检查 Experiment 04 和 admission/authority 调用路径。
+- 在 `miyabi-c1` 记录分支、`HEAD`、porcelain v2、workflow 提交与 SHA-256、Experiment 04 文件哈希。
+- 现场工作树为 clean。基于 `4a537f57b078d2391b51f91e117412604f1f4af7` 创建 `codex/spec01`，切换前后没有修改 index 分类。
+- 当前阶段不运行 `qsub`；Miyabi runtime 验证留待独立 commit 后执行。
+
+## 2026-08-25：决策与术语边界
+
+- 创建 `reports/DOING/spec01/` 的四个工作流文件，并记录当前 workflow SHA-256 与未提交状态。
+- 创建 Experiment 05 的 `ADR.md` 和 `GLOSSARY.md`，固定九节点映射、常驻 rank、leader-fenced replacement、child-exit 证据和 canonical 计时口径。
+- 只读检查历史九节点 launcher。历史实现没有统一屏障和当前 replacement 闭环，只作为 MPI 映射与环境传播参考，不恢复历史脚本。
+
+## 2026-08-25：生产授权闭环
+
+- 增加严格的 `AllocationLocalTerminationReceipt` 和稳定、bounded、no-follow 的 immutable receipt reader。
+- 增加 leader-fenced `authorize_allocation_local_replacement()`：在一个 `_command()` transaction 中验证 run、descriptor、allocation、hostname、PID、instance、stream 和 current ownership，精确失效旧 instance，并创建 `allocation_local_sigkill/submitted` launch authorization。
+- `launch_requests` 增加唯一 authorization source 和 receipt digest；bootstrap、PBS scheduler、allocation-local 三种来源使用互斥 schema 约束。
+- allocation-local admission 要求完整 `PBS_JOBID` 相等、同 host、同 placement、原 placement epoch、旧 instance 的明确 `expired` 原因和未过期 authorization。PBS scheduler 的既有 admission、terminal 和 DynamicCapacity 路径不变。
+- Syncer 仅在显式 `--allocation-local-sigkill-receipt-dir`、`scaling.enabled=false`、当前 `PBS_JOBID` 和 canonical receipt 目录同时成立时扫描回执；授权扫描先于 replacement admission。
+- 在现有测试 owner 中增加 receipt 正例、leader fencing、原 instance 精确失效、同 allocation、合法 admission，以及 digest、重复、过期、PID、host、job、stream 和 instance 不匹配负例。没有新增 pytest 文件。
+- 修复 current descriptor 与 `tools/summarize_runs.py` 的计时契约缺口：新 descriptor 固化 `created_at`，旧缺字段 descriptor 按当前严格设计拒绝。
+
+## 2026-08-25：Experiment 05 harness
+
+- 创建七场景的九节点 PBS 入口、allocation runner、常驻 rank wrapper、共享文件系统屏障、actor 进程组 lifecycle、故障时序和结构化 evidence。
+- rank 0–7 固定运行 Learner；rank 8 固定运行主、后继或候选 Syncer。Learner replacement 在原 rank 和 host 使用三个现有 authorization CLI 参数启动。
+- `syncer_failureous` 从确认 primary child 终止后等待 30 秒；`dual_syncer` 确认 candidate 运行并重叠观察 30 秒后终止 primary。
+- evidence 先验证 allocation、rank/host、屏障、时序、replacement、无 PBS actor 控制、child 回收和最终 Syncer receipt，再以严格四键逻辑与计算产品 PASS。
+- 固定复用 `20260824_144808` DDP/periodic-average 完整 pair；validator 验证 summary、resolved config、source identity 和 SHA-256，不执行 runtime latest 匹配。
+- 创建 `README.md`、`ADR.md`、`GLOSSARY.md` 和 `RUNBOOK.md`，明确本地、Miyabi 和 runtime-only 证据边界。
+
+## 2026-08-25：本地静态验证
+
+- `./do_experiments/full_protocol/experiment05/validate.py`：10/10 checks `PASS`。
+- `bash -n scripts/miyabi/agent/*.pbs do_experiments/full_protocol/experiment05/{submit.sh,run_experiment.pbs}`：通过。
+- Python AST/compile：全部修改和新增 Python 文件通过；Experiment 05 新函数、类和模块 docstring self-check 通过。
+- `fs_diloco/storage/schema.sql`：SQLite 内存解析通过。
+- `git diff --check`：通过。
+- Experiment 04 五个当前文件 SHA-256 与启动快照完全一致。
+- Login host 上的 `.venv/bin/ruff` 因 aarch64/x86_64 架构不匹配无法执行；后续按用户明确指示在一个 1 节点 interactive allocation 中补齐 Ruff 和 pytest。详情见 `failures.md`。
+- 没有创建实现 commit，没有 push、merge 或修改 `main`；没有提交任何 Experiment 05 九节点正式场景。
+
+## 2026-08-25：静态自审修正
+
+- 两个只读 reviewer 分别审查 production authorization 和 Experiment 05 harness。没有静态 blocking production transaction 错误；三项高风险设计缺口和 reviewer 指出的静态证据缺口均已处理。
+- Syncer startup 的每轮 initial admission 前先扫描 allocation-local receipt；已消费 receipt 不再重复报告新授权。
+- pre-actor wrapper manifest 固定 rank、host、wrapper PID 和一次性 capability 摘要。终止回执必须公开匹配 preimage，authority 才能失效旧 instance。
+- validity 现在关联 arrival/start/exit/done 的 wrapper PID，要求九个 barrier observation、actor PGID 消失、场景启动上限、primary Syncer 启动窗口、完整 resolved workload/quorum 和 authority merge counts。
+- 提交前 validator 改用 login-compatible shebang；aarch64 Python 仅传入 compute job。allocation 启动前要求完整 porcelain clean 和提交时的 `SOURCE_COMMIT`。
+- validator 增加 subprocess/import allowlist AST 审计、完整 Baseline workload/source/config 校验和逐文件 source snapshot。
+- 扩展现有测试，增加 transaction rollback、过期 authorization、host/placement/epoch、wrapper capability、receipt 文件名/重复键/metadata mutation 和 startup ordering 负例。
+
+## 2026-08-25：Miyabi interactive 静态与单元验证
+
+- 按用户明确允许，执行一次 interactive `qsub`：job `2798742.opbs`，`interact-g_n1`，1 节点 `mg0021`，请求 `00:30:00`；结束前正常 `exit`，`qstat` 确认无未完成作业。
+- Compute shell 确认 `PBS_JOBID=2798742.opbs`、有效 `PBS_NODEFILE`，默认 modules 为 `nvidia/25.9` 和 `nv-hpcx/25.9`，`.venv/bin/python` 为 aarch64 Python 3.13.13。
+- 对最终 21 个修改/新增 Python 文件执行 `.venv/bin/ruff check` 和 `.venv/bin/ruff format --check`：通过。日志：`logs/experiment05/spec01_2798742_ruff_final.log`。
+- 最终聚焦 pytest 覆盖 allocation-local reader/authority、leader fencing、schema、run initializer、Syncer composition 和 startup admission：`148 passed in 4.59s`。日志：`logs/experiment05/spec01_2798742_pytest_final.log`。
+- 首轮两个测试断言错误及恢复过程见 `failures.md`。未运行 MPI、训练、GPU/NCCL 或七个九节点正式场景。
+
+## 残余风险
+
+- 已通过受影响范围的 148 个聚焦测试，但没有运行 repository-wide pytest；未覆盖部分必须留到正式九节点 runtime 的 MPI、训练和故障时序行为。
+- 九节点唯一映射、跨节点时钟偏差、MPI 环境传播、信号送达、进程组清理、Syncer takeover、Learner replacement、loss 和计时门槛只能由 Miyabi runtime 证明。
+- wrapper capability 依赖 capability 只保存在 rank wrapper 内存且不传给 actor child。它防止只读取 manifest/authority 的 actor 伪造回执；同 Unix 用户主动读取其他进程内存不属于本实验 capability 的安全边界。
+- 固定 Baseline pair 具有共同且完整的历史 source identity，但不声称与尚未提交的 Experiment 05 候选 commit 相同。比较只用于诊断。
+- PBS 作业 shell 复用当前仓库和历史可运行脚本的默认 module 环境；正式运行仍需在作业日志确认 `module list`、MPI、CUDA、NCCL 和 Python 环境。
+
+## 建议的 Miyabi 验证顺序
+
+1. `normal`：先验证九节点映射、屏障、terminal、child-exit 和四项门槛。
+2. `stagger_4_4`：验证一个 30 秒批次边界。
+3. `stagger_3_3_2`：验证两个批次边界和 pre-quorum version 0。
+4. `learner_failure_simultaneous`：验证首个 allocation-local receipt、授权和同节点 replacement 闭环。
+5. `learner_failure_staggered`：组合 stagger 与 replacement。
+6. `syncer_failureous`：验证 authority 条件、SIGKILL 后 30 秒和 successor。
+7. `dual_syncer`：最后验证同节点候选、30 秒重叠和 authority takeover。
+
+每个场景先取得独立可审计 commit 身份和有效性证据。无效运行按 workflow 分类后再决定是否重试；不要把无效运行计为产品 FAIL。
+
+## 2026-08-25：本地阶段完成
+
+- 最终 create-only artifact：`reports/DOING/spec01/static_validation.json`。
+- Artifact SHA-256：`b35adf9429f204bfc2b233e08fe482f4610da89de47aad3f71f29e8502e13d4b`。
+- Source snapshot aggregate：`f5a5d8962cdd14b3b6a17bacd7cb5ee09c35743a7c960ffc5b0cb124e23c8d8e`。
+- Artifact mode：`0444`；10/10 static checks `PASS`；`scope=static_only`；`runtime_claims=[]`。
+- 当前状态：`ready for Miyabi validation`。

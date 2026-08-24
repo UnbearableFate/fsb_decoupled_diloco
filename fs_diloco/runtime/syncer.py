@@ -35,6 +35,11 @@ from ..storage.admission import (
     publish_admission_response,
     repair_rejected_admission_control,
 )
+from ..storage.allocation_local import (
+    iter_allocation_local_termination_receipt_paths,
+    read_allocation_local_termination_receipt,
+    read_allocation_local_wrapper_manifest,
+)
 from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes, safe_read_json
 from ..storage.authority import (
     AuthoritySchemaError,
@@ -54,6 +59,67 @@ if TYPE_CHECKING:
 
 class AdmissionInvariantError(RuntimeError):
     """An internal admission invariant failed and must terminate this candidate."""
+
+
+ALLOCATION_LOCAL_AUTHORIZATION_TTL_SECONDS = 300.0
+
+
+def _authorize_allocation_local_replacements(
+    loaded: LoadedRunDescriptor,
+    authority: LeaderAuthority,
+    leader: LeaderSession,
+    telemetry: ActorTelemetryWriter,
+    receipt_directory: Path,
+) -> None:
+    """Consume valid immutable SIGKILL receipts through the current fenced leader."""
+
+    manifest = read_allocation_local_wrapper_manifest(
+        loaded.paths.allocation_local_wrapper_manifest_json
+    )
+    if (
+        manifest.run_id != loaded.descriptor["run_id"]
+        or manifest.descriptor_sha256 != loaded.descriptor["descriptor_sha256"]
+        or manifest.pbs_job_id != os.environ.get("PBS_JOBID")
+    ):
+        raise RuntimeError("allocation-local wrapper manifest identity mismatches")
+    consumed_digests = {
+        str(row["termination_receipt_sha256"])
+        for row in authority.read.launch_requests()
+        if row["termination_receipt_sha256"] is not None
+    }
+    for path in iter_allocation_local_termination_receipt_paths(receipt_directory):
+        if path.stem in consumed_digests:
+            continue
+        try:
+            observation = read_allocation_local_termination_receipt(path)
+            wrapper = manifest.participants.get(observation.receipt.rank)
+            if wrapper is None:
+                raise ValueError("termination receipt rank is absent from wrapper manifest")
+            launch = leader.authorize_allocation_local_replacement(
+                command_id=f"authorize-allocation-local-{observation.receipt.content_sha256}",
+                receipt=observation.receipt,
+                expected_descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),
+                expected_wrapper_hostname=str(wrapper["hostname"]),
+                expected_wrapper_pid=int(wrapper["wrapper_pid"]),
+                expected_wrapper_capability_sha256=str(wrapper["wrapper_capability_sha256"]),
+                authorization_ttl_seconds=ALLOCATION_LOCAL_AUTHORIZATION_TTL_SECONDS,
+            )
+        except (OSError, ValueError, CommandConflictError, MembershipFenceError) as exc:
+            telemetry.event(
+                "allocation_local_replacement_rejected",
+                receipt_path=str(path),
+                error_type=type(exc).__name__,
+                error=str(exc)[:256],
+            )
+            continue
+        authority.committed_leader_lease(leader.token)
+        telemetry.event(
+            "allocation_local_replacement_authorized",
+            receipt_path=str(path),
+            request_id=str(launch["request_id"]),
+            stream_id=int(launch["stream_id"]),
+            replace_instance_id=str(launch["replace_instance_id"]),
+        )
 
 
 def _normal_merge_quorum_max(*, pending_count: int, quorum_min: int, quorum_max: int) -> int:
@@ -178,6 +244,7 @@ def run_fenced_syncer(
     attempt_id: str,
     renewer: Any,
     telemetry: ActorTelemetryWriter,
+    allocation_local_sigkill_receipt_dir: Path | None = None,
 ) -> None:
     """Run admission, merge, capacity, maintenance, and close under one leader token."""
 
@@ -280,6 +347,14 @@ def run_fenced_syncer(
     )
     while True:
         renewer.raise_if_failed()
+        if allocation_local_sigkill_receipt_dir is not None:
+            _authorize_allocation_local_replacements(
+                loaded,
+                authority,
+                leader,
+                telemetry,
+                allocation_local_sigkill_receipt_dir,
+            )
         _admit_requests(loaded, authority, leader, telemetry)
         _ingest_proposals(loaded, authority, leader, control, telemetry)
         latest = authority.read.latest_committed_version()

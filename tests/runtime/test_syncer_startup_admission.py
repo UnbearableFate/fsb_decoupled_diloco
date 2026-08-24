@@ -68,6 +68,85 @@ def _loaded():
     )
 
 
+def test_allocation_local_opt_in_is_explicit_and_fail_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Syncer accepts only the canonical receipt directory with scaling disabled."""
+
+    receipt_directory = tmp_path / "control" / "allocation_local_sigkill_receipts"
+    receipt_directory.mkdir(parents=True)
+    paths = SimpleNamespace(allocation_local_sigkill_receipts=receipt_directory)
+    disabled = SimpleNamespace(
+        config=SimpleNamespace(scaling=SimpleNamespace(enabled=False)),
+        paths=paths,
+    )
+    enabled = SimpleNamespace(
+        config=SimpleNamespace(scaling=SimpleNamespace(enabled=True)),
+        paths=paths,
+    )
+
+    assert syncer_entrypoint._allocation_local_sigkill_receipt_dir(None, enabled) is None
+    monkeypatch.setenv("PBS_JOBID", "100.opbs")
+    assert (
+        syncer_entrypoint._allocation_local_sigkill_receipt_dir(
+            str(receipt_directory.resolve()), disabled
+        )
+        == receipt_directory.resolve()
+    )
+    with pytest.raises(RuntimeError, match="scaling.enabled=false"):
+        syncer_entrypoint._allocation_local_sigkill_receipt_dir(
+            str(receipt_directory.resolve()), enabled
+        )
+    with pytest.raises(RuntimeError, match="absolute"):
+        syncer_entrypoint._allocation_local_sigkill_receipt_dir("relative", disabled)
+    with pytest.raises(RuntimeError, match="canonical"):
+        syncer_entrypoint._allocation_local_sigkill_receipt_dir(
+            str((tmp_path / "other").resolve()), disabled
+        )
+    monkeypatch.delenv("PBS_JOBID")
+    with pytest.raises(RuntimeError, match="PBS_JOBID"):
+        syncer_entrypoint._allocation_local_sigkill_receipt_dir(
+            str(receipt_directory.resolve()), disabled
+        )
+
+
+def test_allocation_local_receipts_are_authorized_before_each_startup_admission() -> None:
+    """Every opted-in startup pass consumes termination evidence before admission files."""
+
+    fences: list[SimpleNamespace] = []
+    authority = SimpleNamespace(
+        read=SimpleNamespace(current_contributor_fences=lambda: tuple(fences))
+    )
+    events: list[str] = []
+
+    def authorize() -> None:
+        """Record the allocation-local authorization phase."""
+
+        events.append("authorize")
+
+    def admit(*_args, **_kwargs) -> None:
+        """Record admission and complete bootstrap readiness on the second pass."""
+
+        events.append("admit")
+        if events.count("admit") == 2:
+            fences.extend((SimpleNamespace(), SimpleNamespace()))
+
+    clock = _Clock()
+    _admit_before_runtime_import(
+        _loaded(),
+        authority,
+        object(),
+        _Telemetry(),
+        admit=admit,
+        before_admit=authorize,
+        monotonic_clock=clock.monotonic,
+        sleep=clock.sleep,
+    )
+
+    assert events == ["authorize", "admit", "authorize", "admit"]
+
+
 def test_initial_requests_are_admitted_before_runtime_import() -> None:
     """Bootstrap readiness is reached before importing the training runtime."""
 

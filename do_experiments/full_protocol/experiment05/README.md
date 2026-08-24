@@ -1,0 +1,111 @@
+# Full Protocol Experiment 05
+
+Experiment 05 使用一个九节点 PBS allocation 运行一个 Full Protocol 场景。实验验证九个常驻 rank 完成统一屏障后，再启动八个 Learner 和 Syncer 流程的行为。
+
+当前完成状态为 `ready for Miyabi validation`：只证明本地静态检查和受影响范围单元测试通过，不表示九节点 runtime、故障注入、训练质量或四项产品门槛已经通过。
+
+## 场景
+
+每次提交只运行以下一个场景：
+
+| 场景 | 行为 |
+|---|---|
+| `normal` | 九 rank 屏障后同时放行八个 Learner 和主 Syncer。 |
+| `stagger_4_4` | Learner 按 4+4 两批启动，批次间隔继承 Experiment 04。 |
+| `stagger_3_3_2` | Learner 按 3+3+2 三批启动，批次间隔继承 Experiment 04。 |
+| `learner_failure_simultaneous` | 同时启动后终止一个 admitted Learner，并在原 rank、原 host、原 placement 完成合法 replacement。 |
+| `learner_failure_staggered` | 4+4 启动后终止一个 admitted Learner，并完成同节点合法 replacement。 |
+| `syncer_failureous` | 场景时间达到 60 秒且主 Syncer 取得 authority 后将其终止；实际终止后等待 30 秒，再启动后继 Syncer。 |
+| `dual_syncer` | 场景时间达到 30 秒后在第九个节点启动候选 Syncer；确认候选运行并重叠观察 30 秒，再终止原主 Syncer。 |
+
+Experiment 05 不提交 Baseline。`baseline_reference.json` 固定复用一组身份严格匹配的 DDP 和 periodic-average 结果。
+
+## 拓扑
+
+- PBS：`select=9:mpiprocs=1`，一个场景对应一个 allocation。
+- MPI：一个 rank 对应一个唯一节点。
+- rank 0–7：每个 rank 运行一个 Learner。
+- rank 8：运行主 Syncer；`dual_syncer` 的候选 Syncer也在此节点运行。
+- actor：rank wrapper 在独立进程组中启动的子进程，不是独立 PBS 作业。
+
+Learner replacement 必须使用原 `stream_id`、原 `placement_id`、旧 `instance_id` 和当前 allocation `PBS_JOBID` 创建的新 `launch_request`。replacement 不复用 bootstrap slot，也不绕过 admission。
+
+## 目录
+
+| 路径 | 用途 |
+|---|---|
+| `experiment.yaml` | Experiment 04 工作负载的 Experiment 05 固定配置；自动 scaling 关闭。 |
+| `baseline_reference.json` | 固定 DDP 和 periodic-average summary 身份。 |
+| `submit.sh` | login host 单场景提交入口；提交前运行静态 validator。 |
+| `run_experiment.pbs` | 九节点、25 分钟 PBS 作业入口。 |
+| `allocation_runner.py` | 生成场景配置、初始化 run、构造 MPI 命令、等待全部 rank 并生成场景 evidence。 |
+| `scenarios.py` | 七个场景的唯一名称、拓扑、延迟和门槛常量。 |
+| `harness_io.py` | create-only、fsync-backed、immutable JSON 证据原语。 |
+| `rank_wrapper.py` | 常驻 rank、共享文件系统屏障、actor 生命周期和故障时序。 |
+| `evidence.py` | 先判定有效性，再计算四项产品 PASS。 |
+| `validate.py` | 可执行本地静态 validator/self-check。 |
+| `ADR.md` | 架构决策和非目标。 |
+| `GLOSSARY.md` | Experiment 05 领域术语。 |
+| `RUNBOOK.md` | 静态检查、提交、监控、证据和清理步骤。 |
+
+## 与 Experiment 04 的差异
+
+Experiment 04 的 actor 是独立 PBS 作业。Experiment 05 不修改 Experiment 04，而是拥有独立的 launcher、wrapper、配置、validator 和文档。
+
+Experiment 05 的差异如下：
+
+1. 先取得九个节点，再通过统一屏障放行 actor。
+2. actor 是 allocation 内的子进程，不从 allocation 内调用 `qsub`。
+3. 预期故障向 actor 进程组发送 `SIGKILL`，不调用 `qdel`；rank wrapper 保持存活。
+4. Learner replacement 使用显式、leader-fenced 的 allocation-local 授权。
+5. 最终 Syncer 正常退出使用 authority epoch 与 immutable child-exit receipt 精确匹配，不使用 actor PBS `Exit_status`。
+6. loss 阈值为 `< 3.2`，并增加 canonical `training_time_seconds < 1200.0`。
+7. `normal`、`stagger_4_4` 和 `stagger_3_3_2` 使用 quorum 4–8；四个故障场景在初始化前固化为 quorum 4–4，与 Experiment 04 的当前场景定义一致。
+
+## 产品 PASS
+
+只有有效运行才计算产品 PASS。产品 PASS 仅为以下四项的逻辑与：
+
+```text
+final_authority_syncer_child_exit_zero
+and global_version == 25
+and isfinite(final_mean_loss) and final_mean_loss < 3.2
+and isfinite(training_time_seconds) and training_time_seconds < 1200.0
+```
+
+`training_time_seconds` 严格等于：
+
+```text
+control/summary.json.finalized_at - control/run_descriptor.json.created_at
+```
+
+`scenario_elapsed_seconds`、Baseline 比较、allocation `Exit_status` 和其他诊断字段不进入公式。任何有效性条件缺失时，结果分类为 `harness-failure`、`target-invalid` 或 `infra-invalid`，不计算产品 FAIL。
+
+## 入口
+
+本地静态检查：
+
+```bash
+./do_experiments/full_protocol/experiment05/validate.py
+```
+
+后续在 Miyabi login host 提交一个场景：
+
+```bash
+./do_experiments/full_protocol/experiment05/submit.sh normal
+```
+
+`submit.sh` 每次只执行一次场景 `qsub`。完整提交前条件和证据读取方法见 `RUNBOOK.md`。
+
+## 证据
+
+场景 evidence 是 create-only 结构化 JSON，记录：
+
+- 九节点 allocation、唯一 rank/host 映射和统一屏障；
+- pre-actor wrapper capability manifest，以及 actor start、termination 和 child-exit receipt；
+- 适用故障时序与同节点 replacement；
+- 无 actor `qsub`、无 `qdel` 和终态清理；
+- authority、summary 和 canonical 计时原始路径；
+- 有效性分类、四项产品门槛和独立 Baseline 比较。
+
+本地静态检查只能证明代码和配置不变量。只有后续七个场景的完整 Miyabi 运行证据才能支持 `ready to merge`。

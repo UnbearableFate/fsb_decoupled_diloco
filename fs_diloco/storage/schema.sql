@@ -535,6 +535,11 @@ CREATE TABLE launch_requests (
     bootstrap_slot INTEGER UNIQUE,
     role TEXT NOT NULL,
     reason TEXT NOT NULL,
+    authorization_source TEXT NOT NULL CHECK (authorization_source IN (
+        'bootstrap', 'pbs_scheduler', 'allocation_local_sigkill'
+    )),
+    termination_receipt_sha256 TEXT UNIQUE
+        CHECK (termination_receipt_sha256 IS NULL OR length(termination_receipt_sha256) = 64),
     stream_id INTEGER NOT NULL REFERENCES streams(stream_id),
     replace_instance_id TEXT REFERENCES learner_instances(instance_id),
     requested_by_epoch INTEGER NOT NULL CHECK (requested_by_epoch >= 1),
@@ -560,7 +565,36 @@ CREATE TABLE launch_requests (
     expires_at REAL,
     last_error TEXT,
     authorized_placement_id TEXT,
-    authorized_placement_epoch INTEGER
+    authorized_placement_epoch INTEGER,
+    CHECK (
+        (authorization_source = 'bootstrap'
+            AND role = 'bootstrap'
+            AND observation_key IS NULL
+            AND bootstrap_slot IS NOT NULL
+            AND termination_receipt_sha256 IS NULL)
+        OR (authorization_source = 'pbs_scheduler'
+            AND role IN ('replacement', 'scale_out')
+            AND observation_key IS NOT NULL
+            AND bootstrap_slot IS NULL
+            AND termination_receipt_sha256 IS NULL)
+        OR (authorization_source = 'allocation_local_sigkill'
+            AND role = 'replacement'
+            AND reason = 'allocation_local_sigkill'
+            AND observation_key IS NULL
+            AND bootstrap_slot IS NULL
+            AND termination_receipt_sha256 IS NOT NULL
+            AND replace_instance_id IS NOT NULL
+            AND state IN ('submitted', 'admitted')
+            AND pbs_job_id IS NOT NULL
+            AND evidence_source IN ('allocation_local_sigkill_receipt', 'registration')
+            AND expires_at > created_at
+            AND authorized_placement_id IS NOT NULL
+            AND authorized_placement_epoch >= 1
+            AND ((state = 'submitted' AND admitted_instance_id IS NULL
+                    AND reservation_released_at IS NULL)
+                OR (state = 'admitted' AND admitted_instance_id IS NOT NULL
+                    AND reservation_released_at IS NOT NULL)))
+    )
 );
 
 CREATE TABLE scheduler_operator_requests (

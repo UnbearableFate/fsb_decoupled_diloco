@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -136,6 +137,7 @@ def _populate_staging(
     config_sha256 = sha256_file(paths.resolved_config_yaml)
     descriptor = {
         "run_id": shared.run.run_id,
+        "created_at": time.time(),
         "shared_root": str(logical_root),
         "resolved_config_path": str(logical_root / "control/run_config.resolved.yaml"),
         "resolved_config_sha256": config_sha256,

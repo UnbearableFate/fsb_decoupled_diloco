@@ -22,6 +22,7 @@ from .paths import RunPaths
 
 _MUTABLE_SUBTREES = (
     "audit",
+    "control/allocation_local_sigkill_receipts",
     "control/scheduler_operator_requests",
     "control/syncer_epochs",
     "control/registration_requests",
@@ -33,6 +34,7 @@ _MUTABLE_SUBTREES = (
     "weights",
 )
 _MUTABLE_FILES = (
+    "control/allocation_local_wrapper_manifest.json",
     "control/terminal_close_request.json",
     "control/latest.json",
     "control/param_index.json",

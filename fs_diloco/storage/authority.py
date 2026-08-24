@@ -23,6 +23,7 @@ from typing import Any
 from ..protocol._validation import identity as validate_identity
 from ..protocol.authority import (
     Admission,
+    AllocationLocalTerminationReceipt,
     ContributorProgress,
     MergeFenceConflict,
     ProposalDisposition,
@@ -1521,6 +1522,210 @@ class LeaderSession:
 
         return self._command(command_id, "record_capacity_observation", request, operation)
 
+    def authorize_allocation_local_replacement(
+        self,
+        *,
+        command_id: str,
+        receipt: AllocationLocalTerminationReceipt,
+        expected_descriptor_sha256: str,
+        expected_wrapper_hostname: str,
+        expected_wrapper_pid: int,
+        expected_wrapper_capability_sha256: str,
+        authorization_ttl_seconds: float,
+    ) -> dict[str, Any]:
+        """Fence one locally SIGKILLed Learner and authorize its same-allocation successor."""
+
+        if not isinstance(receipt, AllocationLocalTerminationReceipt):
+            raise TypeError("receipt must be an AllocationLocalTerminationReceipt")
+        if len(expected_descriptor_sha256) != 64 or any(
+            character not in "0123456789abcdef" for character in expected_descriptor_sha256
+        ):
+            raise ValueError("expected_descriptor_sha256 must be a lowercase SHA-256 digest")
+        validate_identity(expected_wrapper_hostname, name="expected_wrapper_hostname")
+        if (
+            isinstance(expected_wrapper_pid, bool)
+            or not isinstance(expected_wrapper_pid, int)
+            or expected_wrapper_pid < 1
+        ):
+            raise ValueError("expected_wrapper_pid must be a positive integer")
+        if len(expected_wrapper_capability_sha256) != 64 or any(
+            character not in "0123456789abcdef" for character in expected_wrapper_capability_sha256
+        ):
+            raise ValueError(
+                "expected_wrapper_capability_sha256 must be a lowercase SHA-256 digest"
+            )
+        if (
+            isinstance(authorization_ttl_seconds, bool)
+            or not isinstance(authorization_ttl_seconds, (int, float))
+            or not 0.0 < float(authorization_ttl_seconds) < float("inf")
+        ):
+            raise ValueError("authorization_ttl_seconds must be finite and positive")
+        ttl = float(authorization_ttl_seconds)
+        request_id = f"allocation-local-{receipt.content_sha256}"
+        request = {
+            "receipt": receipt.as_dict(),
+            "expected_descriptor_sha256": expected_descriptor_sha256,
+            "expected_wrapper_hostname": expected_wrapper_hostname,
+            "expected_wrapper_pid": expected_wrapper_pid,
+            "expected_wrapper_capability_sha256": expected_wrapper_capability_sha256,
+            "authorization_ttl_seconds": ttl,
+        }
+        request_sha256 = hashlib.sha256(_canonical_json(request).encode("utf-8")).hexdigest()
+
+        def operation(connection: sqlite3.Connection) -> dict[str, Any]:
+            """Validate evidence, expire the exact old fence, and insert one launch atomically."""
+
+            controller = connection.execute(
+                "SELECT state FROM controller_state WHERE singleton=1"
+            ).fetchone()
+            if controller is None or controller["state"] != "open":
+                raise MembershipFenceError(
+                    "allocation-local replacement requires an open controller"
+                )
+            if receipt.run_id != self._authority._identity.run_id:
+                raise MembershipFenceError("termination receipt belongs to another run")
+            if receipt.descriptor_sha256 != expected_descriptor_sha256:
+                raise MembershipFenceError("termination receipt descriptor identity mismatches")
+            capability_sha256 = hashlib.sha256(
+                receipt.wrapper_capability.encode("utf-8")
+            ).hexdigest()
+            if (
+                receipt.rank >= 8
+                or receipt.hostname != expected_wrapper_hostname
+                or receipt.wrapper_pid != expected_wrapper_pid
+                or capability_sha256 != expected_wrapper_capability_sha256
+            ):
+                raise MembershipFenceError(
+                    "termination receipt does not match the pre-registered rank wrapper"
+                )
+            now = float(self._authority._wall_clock())
+            clock_skew = self._authority._max_clock_skew_seconds
+            if receipt.signal_observed_at > now + clock_skew:
+                raise MembershipFenceError("termination receipt observation is in the future")
+            if now - receipt.signal_observed_at > ttl:
+                raise MembershipFenceError("termination receipt observation is stale")
+            leader_row = connection.execute(
+                "SELECT * FROM syncer_leader WHERE singleton=1"
+            ).fetchone()
+            if (
+                leader_row is None
+                or leader_row["state"] != "active"
+                or leader_row["pbs_job_id"] is None
+                or str(leader_row["pbs_job_id"]) != receipt.pbs_job_id
+            ):
+                raise MembershipFenceError(
+                    "termination receipt does not match the authority-owning allocation"
+                )
+            if (
+                connection.execute(
+                    "SELECT 1 FROM launch_requests WHERE termination_receipt_sha256=?",
+                    (receipt.content_sha256,),
+                ).fetchone()
+                is not None
+            ):
+                raise MembershipFenceError("termination receipt was already consumed")
+            instance = connection.execute(
+                "SELECT * FROM learner_instances WHERE instance_id=?",
+                (receipt.instance_id,),
+            ).fetchone()
+            if (
+                instance is None
+                or instance["status"] != "admitted"
+                or int(instance["stream_id"]) != receipt.stream_id
+                or str(instance["hostname"]) != receipt.hostname
+                or int(instance["pid"]) != receipt.child_pid
+                or instance["pbs_job_id"] is None
+                or str(instance["pbs_job_id"]) != receipt.pbs_job_id
+            ):
+                raise MembershipFenceError(
+                    "termination receipt does not match the admitted Learner instance"
+                )
+            stream = connection.execute(
+                "SELECT * FROM streams WHERE stream_id=?", (receipt.stream_id,)
+            ).fetchone()
+            placement = connection.execute(
+                "SELECT * FROM placements WHERE placement_id=?",
+                (instance["placement_id"],),
+            ).fetchone()
+            if (
+                stream is None
+                or placement is None
+                or stream["current_instance_id"] != receipt.instance_id
+                or int(stream["current_stream_epoch"]) != int(instance["stream_epoch"])
+                or placement["current_instance_id"] != receipt.instance_id
+                or int(placement["current_placement_epoch"]) != int(instance["placement_epoch"])
+            ):
+                raise MembershipFenceError(
+                    "termination receipt instance is no longer the exact current owner"
+                )
+            if (
+                connection.execute(
+                    """
+                    SELECT 1 FROM launch_requests
+                    WHERE role<>'bootstrap' AND stream_id=?
+                        AND reservation_released_at IS NULL
+                    """,
+                    (receipt.stream_id,),
+                ).fetchone()
+                is not None
+            ):
+                raise MembershipFenceError("stream already has a launch reservation")
+            placement_id = str(instance["placement_id"])
+            placement_epoch = int(instance["placement_epoch"])
+            self._retire_in_transaction(
+                connection,
+                fence=self._fence_from_instance(instance),
+                reason="allocation_local_sigkill",
+                final_status="expired",
+            )
+            expires_at = now + ttl
+            connection.execute(
+                """
+                INSERT INTO launch_requests(
+                    request_id, observation_key, bootstrap_slot, role, reason,
+                    authorization_source, termination_receipt_sha256, stream_id,
+                    replace_instance_id, requested_by_epoch, state, request_sha256,
+                    created_at, updated_at, not_before, submission_attempts, pbs_job_id,
+                    scheduler_state, scheduler_observed_at, last_positive_evidence_at,
+                    reservation_released_at, evidence_source, admitted_instance_id,
+                    expires_at, last_error, authorized_placement_id,
+                    authorized_placement_epoch
+                ) VALUES (?, NULL, NULL, 'replacement', 'allocation_local_sigkill',
+                    'allocation_local_sigkill', ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, 0,
+                    ?, 'allocation_running', ?, ?, NULL, 'allocation_local_sigkill_receipt',
+                    NULL, ?, NULL, ?, ?)
+                """,
+                (
+                    request_id,
+                    receipt.content_sha256,
+                    receipt.stream_id,
+                    receipt.instance_id,
+                    self.token.epoch,
+                    request_sha256,
+                    now,
+                    now,
+                    now,
+                    receipt.pbs_job_id,
+                    receipt.signal_observed_at,
+                    now,
+                    expires_at,
+                    placement_id,
+                    placement_epoch,
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM launch_requests WHERE request_id=?", (request_id,)
+            ).fetchone()
+            assert row is not None
+            return dict(row)
+
+        return self._command(
+            command_id,
+            "authorize_allocation_local_replacement",
+            request,
+            operation,
+        )
+
     def plan_launch_request(
         self,
         *,
@@ -1650,10 +1855,12 @@ class LeaderSession:
             connection.execute(
                 """
                 INSERT INTO launch_requests(
-                    request_id, observation_key, bootstrap_slot, role, reason, stream_id,
+                    request_id, observation_key, bootstrap_slot, role, reason,
+                    authorization_source, termination_receipt_sha256, stream_id,
                     replace_instance_id, requested_by_epoch, state, request_sha256,
                     created_at, updated_at, not_before, submission_attempts, expires_at
-                ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, 0, ?)
+                ) VALUES (?, ?, NULL, ?, ?, 'pbs_scheduler', NULL, ?, ?, ?,
+                    'planned', ?, ?, ?, ?, 0, ?)
                 """,
                 (
                     request_id,
@@ -1746,6 +1953,8 @@ class LeaderSession:
             ).fetchone()
             if row is None or row["state"] != expected_state:
                 raise RuntimeError("launch request state changed")
+            if row["authorization_source"] != "pbs_scheduler":
+                raise RuntimeError("scheduler transitions require a PBS scheduler launch")
             now = float(self._authority._wall_clock())
             if state in {"failed", "expired", "manual_review"} and expected_state in {
                 "submission_unknown",
@@ -1837,6 +2046,8 @@ class LeaderSession:
             job_column = "pbs_job_id"
             if row is None:
                 raise RuntimeError("operator request names an unknown launch request")
+            if row["authorization_source"] != "pbs_scheduler":
+                raise RuntimeError("operator requests require a PBS scheduler launch")
             state_row = dict(row)
             state_row["pbs_job_id"] = row[job_column]
             actual_state_sha = scheduler_state_sha256(state_row)
@@ -2119,6 +2330,28 @@ class LeaderSession:
             if existing_instance is not None:
                 fence = self._fence_from_instance(existing_instance)
                 self._require_current_fence(connection, fence, allow_draining=True)
+                existing_launch = (
+                    None
+                    if existing_instance["launch_request_id"] is None
+                    else connection.execute(
+                        "SELECT * FROM launch_requests WHERE request_id=?",
+                        (existing_instance["launch_request_id"],),
+                    ).fetchone()
+                )
+                requires_exact_pbs = (
+                    existing_launch is not None
+                    and existing_launch["authorization_source"] == "allocation_local_sigkill"
+                )
+                same_pbs_job = (existing_instance["pbs_job_id"] is None and pbs_job_id is None) or (
+                    existing_instance["pbs_job_id"] is not None
+                    and pbs_job_id is not None
+                    and (
+                        str(existing_instance["pbs_job_id"]) == pbs_job_id
+                        if requires_exact_pbs
+                        else str(existing_instance["pbs_job_id"]).split(".", 1)[0]
+                        == pbs_job_id.split(".", 1)[0]
+                    )
+                )
                 if (
                     fence.placement_id != placement_id
                     or fence.stream_id != stream_id
@@ -2126,12 +2359,7 @@ class LeaderSession:
                     or existing_instance["launch_request_id"] != launch_request_id
                     or existing_instance["hostname"] != hostname
                     or int(existing_instance["pid"]) != pid
-                    or ((existing_instance["pbs_job_id"] is None) != (pbs_job_id is None))
-                    or (
-                        existing_instance["pbs_job_id"] is not None
-                        and str(existing_instance["pbs_job_id"]).split(".", 1)[0]
-                        != str(pbs_job_id).split(".", 1)[0]
-                    )
+                    or not same_pbs_job
                 ):
                     raise MembershipFenceError("instance ID was replayed with different admission")
                 return self._admission_result(connection, fence=fence)
@@ -2146,22 +2374,62 @@ class LeaderSession:
                 if (
                     int(launch_row["stream_id"]) != stream_id
                     or launch_row["replace_instance_id"] != replace_instance_id
-                    or launch_row["state"]
-                    not in {
+                ):
+                    raise MembershipFenceError("launch authorization does not match")
+                authorization_source = str(launch_row["authorization_source"])
+                if authorization_source == "allocation_local_sigkill":
+                    now = float(self._authority._wall_clock())
+                    old_instance = connection.execute(
+                        "SELECT * FROM learner_instances WHERE instance_id=?",
+                        (replace_instance_id,),
+                    ).fetchone()
+                    authorized_placement = connection.execute(
+                        "SELECT * FROM placements WHERE placement_id=?",
+                        (launch_row["authorized_placement_id"],),
+                    ).fetchone()
+                    if (
+                        launch_row["state"] != "submitted"
+                        or launch_row["expires_at"] is None
+                        or now >= float(launch_row["expires_at"])
+                        or pbs_job_id is None
+                        or str(launch_row["pbs_job_id"]) != pbs_job_id
+                        or replacement_reason != "authorized_replacement"
+                        or launch_row["authorized_placement_id"] != placement_id
+                        or authorized_placement is None
+                        or int(authorized_placement["current_placement_epoch"])
+                        != int(launch_row["authorized_placement_epoch"])
+                        or authorized_placement["current_instance_id"] is not None
+                        or stream["state"] != "available"
+                        or stream["current_instance_id"] is not None
+                        or old_instance is None
+                        or int(stream["current_stream_epoch"]) != int(old_instance["stream_epoch"])
+                        or old_instance["status"] != "expired"
+                        or old_instance["status_reason"] != "allocation_local_sigkill"
+                        or old_instance["hostname"] != hostname
+                        or old_instance["placement_id"] != placement_id
+                        or old_instance["pbs_job_id"] != pbs_job_id
+                    ):
+                        raise MembershipFenceError(
+                            "allocation-local launch authorization does not match"
+                        )
+                elif authorization_source == "pbs_scheduler":
+                    if launch_row["state"] not in {
                         "submitting",
                         "submission_unknown",
                         "submitted",
                         "started",
                         "terminal_uncertain",
-                    }
-                ):
-                    raise MembershipFenceError("launch authorization does not match")
-                if launch_row["pbs_job_id"] is None:
-                    raise RuntimeError("launch scheduler job evidence is pending")
-                if pbs_job_id is None or (
-                    str(launch_row["pbs_job_id"]).split(".", 1)[0] != pbs_job_id.split(".", 1)[0]
-                ):
-                    raise MembershipFenceError("launch scheduler job does not match")
+                    }:
+                        raise MembershipFenceError("launch authorization does not match")
+                    if launch_row["pbs_job_id"] is None:
+                        raise RuntimeError("launch scheduler job evidence is pending")
+                    if pbs_job_id is None or (
+                        str(launch_row["pbs_job_id"]).split(".", 1)[0]
+                        != pbs_job_id.split(".", 1)[0]
+                    ):
+                        raise MembershipFenceError("launch scheduler job does not match")
+                else:
+                    raise MembershipFenceError("launch authorization source is invalid")
             else:
                 assert bootstrap_slot is not None
                 if bootstrap_slot != stream_id:
@@ -2312,13 +2580,14 @@ class LeaderSession:
                 connection.execute(
                     """
                     INSERT INTO launch_requests(
-                        request_id, observation_key, bootstrap_slot, role, reason, stream_id,
+                        request_id, observation_key, bootstrap_slot, role, reason,
+                        authorization_source, termination_receipt_sha256, stream_id,
                         replace_instance_id, requested_by_epoch, state, request_sha256,
                         created_at, updated_at, not_before, submission_attempts, pbs_job_id,
                         scheduler_state, scheduler_observed_at, last_positive_evidence_at,
                         reservation_released_at, evidence_source, admitted_instance_id, expires_at
-                    ) VALUES (?, NULL, ?, 'bootstrap', 'initial_bootstrap', ?, NULL, ?,
-                        'admitted', ?, ?, ?, ?, 0, ?, 'admitted', ?, ?, ?,
+                    ) VALUES (?, NULL, ?, 'bootstrap', 'initial_bootstrap', 'bootstrap', NULL,
+                        ?, NULL, ?, 'admitted', ?, ?, ?, ?, 0, ?, 'admitted', ?, ?, ?,
                         'registration', ?, NULL)
                     """,
                     (
