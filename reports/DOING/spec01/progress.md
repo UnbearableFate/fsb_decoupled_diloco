@@ -85,8 +85,8 @@
 ## 2026-08-25：本地阶段完成
 
 - 最终 create-only artifact：`reports/DOING/spec01/static_validation.json`。
-- Artifact SHA-256：`4e031c1e2bb4868f5335fc3545d1a4ea2e2de8de95d440932e891ab994a28ec1`。
-- Source snapshot aggregate：`1d0a327af55f1692d7feb429a0f440c04b6eb1f78bbb29c2d5395a51b72e3af9`。
+- Artifact SHA-256：`53b496b0ce4e379bc4c0270c78d06191cd0025b320233862a9dba382931cf4c4`。
+- Source snapshot aggregate：`134ac5188fcfc807b72b3e90ebecb87c55dee3c6a82e219b6da6a989cad4a221`。
 - Artifact mode：`0444`；10/10 static checks `PASS`；`scope=static_only`；`runtime_claims=[]`。
 - 当前状态：`ready for Miyabi validation`。
 
@@ -98,3 +98,10 @@
 - 前三个作业均为 `INVALID/target-invalid`：九节点、屏障和启动时序 evidence 完整，但 actor 使用 `Path.resolve()` 后的底层 Python，无法加载 virtualenv 中的 `yaml`。没有产品 PASS/FAIL。
 - 在 1 节点 interactive job `2802384.opbs` 复现并确认根因：`.venv/bin/python` 可完整导入 actor 依赖，解析后的底层 Python 稳定缺少 `yaml`。
 - 当前修复保留 `.venv/bin/python` symlink，并在 PBS 的 MPI 前增加 actor 依赖 preflight。修复候选提交后，将从 `normal` 重新开始，只有前一场景有效且产品 PASS 才提交下一场景。
+
+## 2026-08-25：`normal` 第二个无效运行
+
+- 候选 `eb21f0553d8824e8e1260143779514be0b0f792f` 的唯一作业 `2802520.opbs` 运行 `00:23:19`，PBS `Exit_status=0`，evidence 为 `INVALID/target-invalid`，不计算产品结果。
+- virtualenv 修复通过真实 actor 路径：模型加载成功。Learner 随后因 descriptor 缺少 current `dataset_identity` 在创建数据游标时退出；没有 global update 和终态 summary。
+- 当前修复把 dataset 与 tokenizer 的完整不可变身份写入 descriptor，并在 loader 中与 resolved config 精确比对。
+- 1 节点 interactive job `2806594.opbs` 在 aarch64 venv 上验证修复：Ruff check/format check 通过，`tests/storage/test_run_initializer.py` 为 `19 passed in 1.84s`。修复候选提交后将再次只提交 `normal`。

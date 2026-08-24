@@ -201,6 +201,14 @@ def _check_config() -> None:
     sync = current["sync"]
     if sync["stop_after_outer_steps"] != 25 or current["training"]["inner_steps"] != 200:
         raise RuntimeError("Experiment 05 workload target is invalid")
+    descriptor_source = (PROJECT_ROOT / "fs_diloco/core/run_descriptor.py").read_text(
+        encoding="utf-8"
+    )
+    initializer_source = (PROJECT_ROOT / "fs_diloco/tools/init_run.py").read_text(encoding="utf-8")
+    if "descriptor_dataset_identity" not in descriptor_source or (
+        '"dataset_identity": descriptor_dataset_identity(shared)' not in initializer_source
+    ):
+        raise RuntimeError("run descriptor does not bind the current dataset identity")
 
 
 def _call_name(node: ast.Call) -> str:

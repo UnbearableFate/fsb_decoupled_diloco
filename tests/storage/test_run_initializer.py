@@ -81,6 +81,15 @@ def test_each_precomplete_crash_prefix_is_invisible_and_same_staging_retry_recov
     loaded = load_run_descriptor(config.run.shared_root)
     assert loaded.descriptor["shared_root"] == str(Path(config.run.shared_root).resolve())
     assert float(loaded.descriptor["created_at"]) >= 0.0
+    assert loaded.descriptor["dataset_identity"] == {
+        "dataset_name": loaded.config.data.dataset_name,
+        "dataset_config_name": loaded.config.data.dataset_config_name,
+        "revision": DATASET_COMMIT,
+        "train_split": loaded.config.data.train_split,
+        "block_size": loaded.config.data.block_size,
+        "tokenizer_name_or_path": loaded.config.model.name_or_path,
+        "tokenizer_revision": TOKENIZER_COMMIT,
+    }
     assert loaded.config.model.revision == MODEL_COMMIT
     assert loaded.config.data.revision == DATASET_COMMIT
     assert (

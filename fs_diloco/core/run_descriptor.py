@@ -23,12 +23,27 @@ def _sha256_json_without(payload: dict[str, Any], field: str) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def descriptor_dataset_identity(config: Config) -> dict[str, Any]:
+    """Return the immutable tokenized-dataset identity that fences data cursors."""
+
+    return {
+        "dataset_name": config.data.dataset_name,
+        "dataset_config_name": config.data.dataset_config_name,
+        "revision": config.data.revision,
+        "train_split": config.data.train_split,
+        "block_size": config.data.block_size,
+        "tokenizer_name_or_path": config.model.name_or_path,
+        "tokenizer_revision": config.model.tokenizer_revision or config.model.revision,
+    }
+
+
 def _validate_descriptor_shape(descriptor: dict[str, Any]) -> None:
     """Reject descriptors outside the minimal current startup contract."""
 
     required = {
         "run_id",
         "created_at",
+        "dataset_identity",
         "shared_root",
         "resolved_config_path",
         "resolved_config_sha256",
@@ -124,6 +139,8 @@ def load_run_descriptor(
     if sha256_file(config_path) != descriptor.get("resolved_config_sha256"):
         raise RuntimeError("resolved config checksum mismatch")
     config = load_config(config_path)
+    if descriptor_dataset_identity(config) != descriptor["dataset_identity"]:
+        raise RuntimeError("resolved config dataset identity does not match descriptor")
     if config.membership.stream_pool_size != descriptor["stream_pool_size"]:
         raise RuntimeError("resolved config stream pool size does not match descriptor")
     if config.membership.bootstrap_instances != descriptor["bootstrap_slots"]:

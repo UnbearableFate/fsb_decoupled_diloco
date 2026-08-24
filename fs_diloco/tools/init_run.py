@@ -17,6 +17,7 @@ from ..core.config import (
     resolved_config_bytes,
     write_resolved_config,
 )
+from ..core.run_descriptor import descriptor_dataset_identity
 from ..protocol.contributor import MembershipScope
 from ..storage.artifact_policy import build_artifact_policy
 from ..storage.atomic_io import atomic_write_json, sha256_file
@@ -63,6 +64,7 @@ def initialize_run(
         descriptor = json.loads(final_paths.run_descriptor_json.read_text(encoding="utf-8"))
         expected_descriptor_identity = {
             "run_id": shared.run.run_id,
+            "dataset_identity": descriptor_dataset_identity(shared),
             "shared_root": str(final_root),
             "resolved_config_sha256": expected_config_sha256,
         }
@@ -138,6 +140,7 @@ def _populate_staging(
     descriptor = {
         "run_id": shared.run.run_id,
         "created_at": time.time(),
+        "dataset_identity": descriptor_dataset_identity(shared),
         "shared_root": str(logical_root),
         "resolved_config_path": str(logical_root / "control/run_config.resolved.yaml"),
         "resolved_config_sha256": config_sha256,

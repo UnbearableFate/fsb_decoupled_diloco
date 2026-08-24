@@ -19,7 +19,7 @@
 
 - 现象：review 修正仍在落盘时生成的首个本地 artifact 使用旧 source snapshot；最终 create-only 输出因此检测到路径冲突。
 - 处置：未引用旧 artifact。删除预完成文件，在实现、测试和文档源稳定后重新执行 validator 并发布最终文件。
-- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `4e031c1e2bb4868f5335fc3545d1a4ea2e2de8de95d440932e891ab994a28ec1`，source snapshot `1d0a327af55f1692d7feb429a0f440c04b6eb1f78bbb29c2d5395a51b72e3af9`。
+- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `53b496b0ce4e379bc4c0270c78d06191cd0025b320233862a9dba382931cf4c4`，source snapshot `134ac5188fcfc807b72b3e90ebecb87c55dee3c6a82e219b6da6a989cad4a221`。
 - 分类：已恢复的 `harness-failure`，仅影响预完成本地静态证据。
 
 ## 首轮九节点运行使用了已解析的 Python 路径
@@ -31,6 +31,15 @@
 - 修复：MPI rank 命令、`PYTHON_BIN` 环境和 actor 命令改用 `Path.absolute()`，保留绝对 virtualenv symlink；PBS 在 MPI 前使用同一解释器显式导入 `torch`、`transformers`、`datasets`、`safetensors` 和 `yaml`。validator 增加禁止解析 virtualenv symlink 的回归检查。
 - 验证：1 节点 interactive job `2802384.opbs` / `mg0022` 证明 `.venv/bin/python` 可导入全部依赖，而解析后的底层解释器稳定复现缺少 `yaml`；修复后的 actor 环境 preflight 返回 0。
 - 分类：`target-invalid`。三个无效运行不计入有效优化实验。
+
+## `normal` 修复重试缺少 descriptor dataset identity
+
+- 候选 commit：`eb21f0553d8824e8e1260143779514be0b0f792f`；作业 `2802520.opbs`；walltime `00:23:19`；PBS `Exit_status=0`。
+- Evidence：`reports/DOING/spec01/artifacts/20260825_020237_e1_normal.json`，结果为 `INVALID/target-invalid`，`product_pass=null`。
+- 现象：virtualenv 修复有效，actor 完成依赖导入和模型加载；八个 Learner 随后在创建 `IndexedBlockCursor` 时报告 `KeyError: 'dataset_identity'`。没有更新进入 authority，Syncer 最终由 wrapper deadline 清理，终态 summary 不存在。
+- 根因：当前 Learner 数据游标要求 immutable `run_descriptor.json.dataset_identity`，但 run initializer 尚未生成该 current-design 字段，descriptor loader 也未验证配置与该身份一致。
+- 修复：descriptor 增加由 dataset name/config/revision/split/block size 和 tokenizer name/revision 构成的唯一 `dataset_identity`；initializer 生成该字段，loader 与 resolved config 精确比对，现有 run initializer 测试增加当前格式断言。validator 同步检查该契约，不保留旧 descriptor 兼容。
+- 分类：`target-invalid`。该无效运行不计算产品 PASS/FAIL，也不计入有效优化实验。
 
 ## 顺序执行策略修正
 
