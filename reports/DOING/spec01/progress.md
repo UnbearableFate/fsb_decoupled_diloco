@@ -117,4 +117,5 @@
 
 - 候选 `8e169e4d955a0170ddf098529cb174da9fd57844` 的作业 `2816034.opbs` 运行 `00:09:16`，PBS `Exit_status=0`。全部 validity conditions 为 true。
 - global version `25`、canonical time `536.2823133468628s`、final authority Syncer child exit 0 通过；final mean loss `3.2126585889607666` 未通过严格 `<3.2`，因此为有效 `FAIL/product-failure`。
-- Evidence 和 runtime 没有实现异常。保持与 Experiment 04 完全一致的 workload/config，使用同一 clean committed candidate 重复 `normal`；仍不提交下一场景。
+- Evidence 和 runtime 没有实现异常。保持与 Experiment 04 完全一致的 workload/config，使用同一 clean committed candidate 重复 `normal`。
+- 重复作业 `2817078.opbs`（source `1c632b46b0d3fbcc020ff4f1c20e1ca664b6308f`）取得首个正式 `PASS`：全部 validity conditions 与四项产品 gate 均为 true；global version `25`，loss `3.178198795430362`，canonical time `560.8272569179535s`，PBS `Exit_status=0`、walltime `00:09:40`。现在允许提交下一场景 `stagger_4_4`。

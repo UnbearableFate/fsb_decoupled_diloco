@@ -47,4 +47,12 @@ Experiment 04 在创建实施分支前的当前文件 SHA-256 如下。实施期
 
 Experiment 05 只固定复用身份严格匹配的既有 DDP 和 periodic-average summary。旧 Experiment 04 场景运行不能证明九节点 allocation、统一屏障、allocation-local replacement、最终 Syncer child-exit 或 Experiment 05 的四项产品门槛。Baseline 比较独立于场景产品 PASS。
 
-本地静态结果固定在 `reports/DOING/spec01/static_validation.json`，其 `source_snapshot.aggregate_sha256` 为 `c33709d0f360be32942a83698a60752ef47c8d100cedc8c228e2a4c68a8cccdc`。Compute-side Ruff 和 pytest 日志位于 `logs/experiment05/spec01_2798742_{ruff_final,pytest_final}.log`。本地阶段完成状态为 `ready for Miyabi validation`。
+本地静态结果固定在 `reports/DOING/spec01/static_validation.json`，其 `source_snapshot.aggregate_sha256` 为 `c33709d0f360be32942a83698a60752ef47c8d100cedc8c228e2a4c68a8cccdc`。Compute-side Ruff 和 pytest 日志位于 `logs/experiment05/spec01_2798742_{ruff_final,pytest_final}.log`。
+
+## 正式顺序运行结果
+
+| 场景 | PBS job | run ID | source commit | validity | 产品结果 | loss | canonical time |
+|---|---|---|---|---|---|---:|---:|
+| `normal` | `2817078.opbs` | `experiment05_e1_normal_20260825_054045` | `1c632b46b0d3fbcc020ff4f1c20e1ca664b6308f` | valid | PASS | 3.178198795430362 | 560.8272569179535s |
+
+只有表中前一场景为 valid/PASS 后才提交下一场景。所有无效尝试和有效产品失败均保留在 `failures.md`，不替代表中的正式 PASS。
