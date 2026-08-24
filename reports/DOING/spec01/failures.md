@@ -58,6 +58,13 @@
 - 运行无异常且 evidence 无错误。相同 runtime 配置的前一项完整 raw run 得到 loss `3.193641738444567`，说明当前门槛附近存在由合法 4–8 quorum 选择时序产生的结果波动；Experiment 05 必须与 Experiment 04 的 workload/config 完全一致，不能通过修改训练配置规避。
 - 处理：保留该有效产品 FAIL，使用同一个已提交、clean 候选重复 `normal`；未取得有效 PASS 前不提交下一场景。
 
+## `learner_failure_simultaneous` 首次有效运行产品 loss gate 失败
+
+- 候选 commit：`0681e598826e35c8bc2b294978c777521a47af35`；作业 `2820614.opbs`；walltime `00:09:24`；PBS `Exit_status=0`。
+- Evidence：`reports/DOING/spec01/artifacts/20260825_062201_e4_learner_failure_simultaneous.json`。全部 validity conditions 为 true，allocation-local SIGKILL、durable authorization、同 rank/stream/host/PBS/placement replacement、admission generation/placement epoch 推进和最终清理证据均成立。
+- 产品 gate：final authority Syncer child exit 0、global version 25、canonical time `545.005649805069s` 三项通过；final mean loss `3.200237239804119` 未满足严格 `<3.2`，仅超出 `0.00023723980411882772`。
+- 处理：保留该有效 `FAIL/product-failure`，不修改与 Experiment 04 绑定的 workload/config；使用同一个 committed runtime candidate 重复该场景，未取得有效 PASS 前不提交 `learner_failure_staggered`。
+
 ## 顺序执行策略修正
 
 - 用户要求严格顺序执行并在前一场景成功后再提交下一场景。
