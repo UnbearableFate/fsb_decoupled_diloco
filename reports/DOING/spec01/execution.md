@@ -55,5 +55,6 @@ Experiment 05 只固定复用身份严格匹配的既有 DDP 和 periodic-averag
 |---|---|---|---|---|---|---:|---:|
 | `normal` | `2817078.opbs` | `experiment05_e1_normal_20260825_054045` | `1c632b46b0d3fbcc020ff4f1c20e1ca664b6308f` | valid | PASS | 3.178198795430362 | 560.8272569179535s |
 | `stagger_4_4` | `2818209.opbs` | `experiment05_e2_stagger_4_4_20260825_055516` | `a8e4843f90cd2f2f288633a3362a492ce3face4e` | valid | PASS | 3.192401745803654 | 564.4812216758728s |
+| `stagger_3_3_2` | `2819427.opbs` | `experiment05_e3_stagger_3_3_2_20260825_060846` | `16cccf059af25e52f5e48c1b6fb8e1f73508d100` | valid | PASS | 3.161772160343826 | 577.0459885597229s |
 
 只有表中前一场景为 valid/PASS 后才提交下一场景。所有无效尝试和有效产品失败均保留在 `failures.md`，不替代表中的正式 PASS。
