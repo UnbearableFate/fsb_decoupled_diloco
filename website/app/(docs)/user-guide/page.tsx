@@ -64,7 +64,7 @@ export default function UserGuidePage() {
               <p>
                 功能路径使用 <code>full_protocol_functional.yaml</code>；正式固定容量路径使用
                 <code>full_protocol.yaml</code>；plan04 容量恢复实验使用
-                <code>do_experiments/full_protocol/experiment04/fault_experiment.yaml</code>。
+                <code>do_experiments/full_protocol/experiment04/experiment.yaml</code>。
               </p>
             </div>
           </li>

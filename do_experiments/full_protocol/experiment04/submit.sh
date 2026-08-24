@@ -28,19 +28,19 @@ case "$SCENARIO" in
     ;;
   learner_failure_simultaneous)
     EXPERIMENT_ID=4
-    CONFIG="$SCRIPT_DIR/fault_experiment.yaml"
+    CONFIG="$SCRIPT_DIR/experiment.yaml"
     ;;
   learner_failure_staggered)
     EXPERIMENT_ID=5
-    CONFIG="$SCRIPT_DIR/fault_experiment.yaml"
+    CONFIG="$SCRIPT_DIR/experiment.yaml"
     ;;
   syncer_failureous)
     EXPERIMENT_ID=6
-    CONFIG="$SCRIPT_DIR/fault_experiment.yaml"
+    CONFIG="$SCRIPT_DIR/experiment.yaml"
     ;;
   dual_syncer)
     EXPERIMENT_ID=7
-    CONFIG="$SCRIPT_DIR/fault_experiment.yaml"
+    CONFIG="$SCRIPT_DIR/experiment.yaml"
     ;;
   *)
     echo "Usage: bash do_experiments/full_protocol/experiment04/submit.sh SCENARIO" >&2

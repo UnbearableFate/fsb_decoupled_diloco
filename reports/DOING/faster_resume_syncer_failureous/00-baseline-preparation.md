@@ -5,7 +5,7 @@
 - 唯一允许的完整实验：`bash do_experiments/full_protocol/experiment04/submit.sh syncer_failureous`。
 - 本轮是优化前基线，不占用 10 次优化实验机会。
 - 优化实验计数：`0/10`。
-- 固定配置：`do_experiments/full_protocol/experiment04/fault_experiment.yaml`。
+- 固定配置：`do_experiments/full_protocol/experiment04/experiment.yaml`。
 - 配置 SHA-256：`4dceb465310170eff9c0bf8555f2d1cf7f5f43e019b5b02561ec6d7491142674`。
 - 验收条件：最终接管训练的 Syncer 正常退出、全局版本达到 25、最终平均 loss 小于 `3.2`。
 
