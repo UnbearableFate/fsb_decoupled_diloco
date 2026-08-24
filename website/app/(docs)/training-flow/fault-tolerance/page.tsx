@@ -54,7 +54,7 @@ export default function FaultTolerancePage() {
           <CodeReference module="fs_diloco.tools.init_run" symbol="initialize_run" />
           首先检查最终目录是否具有可验证的 <code>.complete</code>。完整运行会被精确复用；未完成运行只能在
           <CodeReference module="fs_diloco.storage.run_initializer" symbol="find_reserved_staging" />
-          找到与 run、源码和配置完全一致的预留时继续。
+          找到与 run ID、配置 checksum 和目标路径完全一致的预留时继续。
         </p>
         <div className="fault-outcomes">
           <article><span>中断在 identity reservation 前</span><p>没有所有权证据；下次初始化创建新的 staging。</p></article>
@@ -235,7 +235,7 @@ export default function FaultTolerancePage() {
       <section id="operator-checklist">
         <h2>排查顺序</h2>
         <ol className="diagnostic-checklist">
-          <li><strong>确认运行身份。</strong><p>核对 <code>run_id</code>、descriptor SHA-256、Git commit、source fingerprint 和 resolved config 路径。</p></li>
+          <li><strong>确认运行身份。</strong><p>核对 <code>run_id</code>、descriptor SHA-256、resolved config SHA-256 和规范配置路径。</p></li>
           <li><strong>读取 authority。</strong><p>确认 controller state、latest committed version、current leader epoch、current contributor fences 和 launch request 状态。</p></li>
           <li><strong>读取控制发布。</strong><p>比较 heartbeat、latest、drain 或 terminal 的 epoch 与 owner；缓存不一致时以 authority 为准。</p></li>
           <li><strong>保存外部证据。</strong><p>涉及 PBS 时保存 live 与 historical 查询结果；涉及文件时保存路径、大小、权限和摘要，不要先删除对象。</p></li>

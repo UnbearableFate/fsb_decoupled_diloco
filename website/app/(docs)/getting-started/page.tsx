@@ -67,10 +67,6 @@ export default function GettingStartedPage() {
             <strong>可用的 PBS 环境。</strong>
             提交前确认队列、literal group ID、节点资源和 walltime 均适用于当前 Miyabi 账户。
           </li>
-          <li>
-            <strong>默认使用干净源码。</strong>
-            只有明确接受 dirty source snapshot 时才使用 <code>--allow-dirty-snapshot</code>。
-          </li>
         </ul>
         <Callout title="计算节点边界" tone="warning">
           <p>
@@ -129,7 +125,7 @@ export default function GettingStartedPage() {
       <section id="initialize">
         <h2>初始化运行</h2>
         <p>
-          不带 <code>--submit</code> 运行 launcher。命令会验证配置和源码身份，
+          不带 <code>--submit</code> 运行 launcher。命令会验证配置和最小启动身份，
           创建新的不可变运行根目录，并在 JSON 输出中给出将要使用的 PBS 命令。
         </p>
         <CodeBlock label="Shell">{initialize}</CodeBlock>
@@ -178,7 +174,7 @@ export default function GettingStartedPage() {
         <p>
           命令成功表示这些显式断言成立，不等同于完整实验验收。正式验收还应运行
           <code>scripts/miyabi/agent/check_independent_run.pbs</code>，并保存
-          Checker 的结构化证据、源码身份、PBS job ID 与解析后的配置。
+          Checker 的结构化证据、PBS job ID 与解析后的配置。
         </p>
         <div className="next-callout">
           <div>

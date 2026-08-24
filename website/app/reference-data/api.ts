@@ -15,6 +15,7 @@ export type ApiCallableDoc = {
   visibility: string;
   signature: string;
   summary: string;
+  description: string;
   docstring: string | null;
   parameters: ApiParameterDoc[];
   returns: { type: string; description: string };
@@ -40,6 +41,7 @@ export type ApiClassDoc = {
   visibility: string;
   signature: string;
   summary: string;
+  description: string;
   docstring: string | null;
   bases: string[];
   decorators: string[];
@@ -57,6 +59,7 @@ export type ApiModuleDoc = {
   isPackage: boolean;
   visibility: string;
   summary: string;
+  description: string;
   docstring: string | null;
   exports: string[];
   variables: ApiFieldDoc[];

@@ -112,6 +112,87 @@ test("indexes every Python source file as a unique API module page", () => {
   }
 });
 
+// Every Reference page and callable entry must carry a multi-sentence source-derived explanation.
+test("generates detailed descriptions for every module, class, function, and method", () => {
+  assert.equal(apiManifest.schemaVersion, 2);
+  const sentenceCount = (value) => (value.match(/[。！？]/g) ?? []).length;
+  let classCount = 0;
+  let callableCount = 0;
+
+  for (const moduleDoc of apiManifest.modules) {
+    assert.ok(moduleDoc.description.length >= 80, moduleDoc.module);
+    assert.ok(sentenceCount(moduleDoc.description) >= 2, moduleDoc.module);
+    assert.notEqual(moduleDoc.description, moduleDoc.summary, moduleDoc.module);
+
+    for (const classDoc of moduleDoc.classes) {
+      classCount += 1;
+      assert.ok(classDoc.description.length >= 70, `${moduleDoc.module}.${classDoc.name}`);
+      assert.ok(
+        sentenceCount(classDoc.description) >= 2,
+        `${moduleDoc.module}.${classDoc.name}`,
+      );
+      for (const methodDoc of classDoc.methods) {
+        callableCount += 1;
+        assert.ok(
+          methodDoc.description.length >= 100,
+          `${moduleDoc.module}.${methodDoc.qualifiedName}`,
+        );
+        assert.ok(
+          sentenceCount(methodDoc.description) >= 2,
+          `${moduleDoc.module}.${methodDoc.qualifiedName}`,
+        );
+      }
+    }
+    for (const functionDoc of moduleDoc.functions) {
+      callableCount += 1;
+      assert.ok(
+        functionDoc.description.length >= 100,
+        `${moduleDoc.module}.${functionDoc.qualifiedName}`,
+      );
+      assert.ok(
+        sentenceCount(functionDoc.description) >= 2,
+        `${moduleDoc.module}.${functionDoc.qualifiedName}`,
+      );
+    }
+  }
+
+  assert.equal(classCount, apiManifest.stats.classes);
+  assert.equal(callableCount, apiManifest.stats.functions + apiManifest.stats.methods);
+});
+
+// The operator-facing tools need specific lifecycle semantics, not only generic AST inventory text.
+test("documents the complete fs_diloco.tools lifecycle and safety boundaries", async () => {
+  const toolsPackage = apiManifest.modules.find((item) => item.module === "fs_diloco.tools");
+  const launcher = apiManifest.modules.find(
+    (item) => item.module === "fs_diloco.tools.launch_independent_run",
+  );
+  const schedulerTool = apiManifest.modules.find(
+    (item) => item.module === "fs_diloco.tools.resolve_scheduler_uncertainty",
+  );
+  assert.match(toolsPackage?.description ?? "", /运行生命周期的操作员控制面/);
+  assert.match(launcher?.description ?? "", /先提交 Syncer 再逐个提交 bootstrap Learner/);
+  assert.match(schedulerTool?.description ?? "", /既不打开 authority 数据库，也不调用 PBS/);
+
+  const html = await (await render("/reference/fs_diloco/tools/launch_independent_run")).text();
+  assert.match(html, /职责与行为/);
+  assert.match(html, /部分失败时保留已接受的 job ID/);
+});
+
+// The package overview owns the cross-tool lifecycle diagram; child modules must not duplicate it.
+test("renders the lifecycle tree only on the fs_diloco.tools package page", async () => {
+  const toolsHtml = await (await render("/reference/fs_diloco/tools")).text();
+  assert.match(toolsHtml, /id="tools-lifecycle"/);
+  assert.match(toolsHtml, /它们在生命周期中的关系/);
+  assert.match(toolsHtml, /launch_independent_run/);
+  assert.match(toolsHtml, /request_terminal_close/);
+  assert.match(toolsHtml, /resolve_scheduler_uncertainty/);
+  assert.match(toolsHtml, /clean_run/);
+  assert.match(toolsHtml, /匹配的 PASS 证据/);
+
+  const childHtml = await (await render("/reference/fs_diloco/tools/analysis")).text();
+  assert.doesNotMatch(childHtml, /id="tools-lifecycle"/);
+});
+
 // Website-only commits must not change the revision used by generated Python source links.
 test("pins generated source links to the latest fs_diloco commit", () => {
   const sourceRevision = execFileSync(

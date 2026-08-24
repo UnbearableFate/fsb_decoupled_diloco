@@ -83,18 +83,14 @@ export default function ArchitecturePage() {
           </li>
           <li>
             <span>2</span>
-            <div><strong>绑定源码。</strong><p><CodeReference module="fs_diloco.core.source_identity" symbol="bind_source_identity" /> 记录 commit、dirty 状态和 source fingerprint。</p></div>
-          </li>
-          <li>
-            <span>3</span>
             <div><strong>固化外部输入。</strong><p>模型、tokenizer 与数据 revision 解析为 immutable identity。</p></div>
           </li>
           <li>
-            <span>4</span>
-            <div><strong>建立运行契约。</strong><p>SQLite schema、运行描述符、resolved config、源码清单和 artifact policy 写入 staging root；此时尚未创建模型版本。</p></div>
+            <span>3</span>
+            <div><strong>建立运行契约。</strong><p>SQLite schema、最小运行描述符、resolved config 和 artifact policy 写入 staging root；此时尚未创建模型版本。</p></div>
           </li>
           <li>
-            <span>5</span>
+            <span>4</span>
             <div><strong>无替换发布。</strong><p>Initializer 通过 hard link、fsync、identity reservation 和最后的 <code>.complete</code> marker 发布运行。</p></div>
           </li>
         </ol>
@@ -113,9 +109,9 @@ export default function ArchitecturePage() {
         <h2>Learner 路径</h2>
         <div className="sequence">
           {[
-            ["01", "Descriptor gate", "读取 immutable descriptor，核对 config 路径与期望源码身份。"],
+            ["01", "Descriptor gate", "读取 immutable descriptor，核对 run ID、config checksum、规范路径和拓扑数量。"],
             ["02", "Admission", "发布 instance request，等待带 contributor fence 的响应。"],
-            ["03", "Runtime import", "再次验证 admission 后才导入 Torch、加载模型并写 attestation。"],
+            ["03", "Runtime import", "再次验证 admission 后才导入 Torch并加载模型。"],
             ["04", "Local train", "从 cursor 构造确定性数据 shard，执行 inner optimizer step 并累计 token。"],
             ["05", "Publish cycle", "写入不可变 local parameter payload、proposal pointer 与 cycle receipt。"],
             ["06", "Ingestion barrier", "等待 receipt ack、drain 或 terminal，避免覆盖尚未摄取的 cycle。"],

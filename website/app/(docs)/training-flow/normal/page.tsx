@@ -42,9 +42,8 @@ export default function NormalTrainingPage() {
         <h2>1. 初始化运行</h2>
         <p>
           <CodeReference module="fs_diloco.core.config" symbol="resolve_config" />
-          读取 YAML，并补全 <code>run_id</code>、绝对 <code>shared_root</code> 和源码身份。
-          <CodeReference module="fs_diloco.core.source_identity" symbol="bind_source_identity" />
-          随后把 Git commit、dirty 状态和源码内容指纹绑定到配置。
+          读取 YAML，并补全 <code>run_id</code> 和绝对 <code>shared_root</code>。
+          Git 工作区状态不属于运行启动条件。
         </p>
         <ol className="source-steps">
           <li>
@@ -68,7 +67,7 @@ export default function NormalTrainingPage() {
               <strong>在 staging 目录构造完整运行。</strong>
               <p>
                 <CodeReference module="fs_diloco.tools.init_run" symbol="_populate_staging" />
-                写入 resolved config、run descriptor、source manifest、artifact policy、SQLite schema、
+                写入 resolved config、最小 run descriptor、artifact policy、SQLite schema、
                 <code>.identity</code> 和完成清单。
               </p>
             </div>
@@ -246,7 +245,7 @@ export default function NormalTrainingPage() {
           生成本轮记账结果。<code>effective_tokens &gt; 0</code> 时，Learner 发布参数 payload 和
           <CodeReference
             module="fs_diloco.protocol.proposal"
-            symbol="FullUpdateProposalV2"
+            symbol="FullUpdateProposal"
             kind="class"
           />
           ；有效 token 为 0 时，只发布 receipt，不伪造空 proposal。

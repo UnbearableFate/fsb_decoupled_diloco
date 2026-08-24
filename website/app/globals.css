@@ -2144,6 +2144,32 @@ td {
   background: rgba(7, 17, 15, 0.55);
 }
 
+.api-detailed-description {
+  margin-top: 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--mint-soft);
+}
+
+.api-detailed-description > h5 {
+  margin: 0 0 0.55rem;
+  color: var(--mint);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.api-detailed-description > p {
+  margin: 0;
+  color: var(--muted-strong);
+  line-height: 1.75;
+}
+
+.api-detailed-description > p + p {
+  margin-top: 0.7rem;
+}
+
 .source-docstring > h5,
 .api-detail-block > h5 {
   margin: 0;
@@ -2186,6 +2212,33 @@ td {
 
 .api-source-identity code {
   overflow-wrap: anywhere;
+}
+
+.tools-lifecycle-figure {
+  margin: 22px 0 0;
+}
+
+.tools-lifecycle-tree {
+  margin: 0;
+  padding: 20px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(7, 17, 15, 0.72);
+  color: var(--muted-strong);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.tools-lifecycle-tree code {
+  color: inherit;
+}
+
+.tools-lifecycle-figure figcaption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
 }
 
 .api-module-grid {

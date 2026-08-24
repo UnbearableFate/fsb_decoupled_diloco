@@ -85,7 +85,7 @@ export default function UserGuidePage() {
               <strong>在创建运行根目录前完成解析。</strong>
               <p>
                 <code>load_config()</code> 验证纯 YAML；<code>resolve_config()</code>
-                还会解析 run ID、shared root 和环境中的源码身份。
+                还会解析 run ID 和 shared root。
               </p>
             </div>
           </li>
@@ -173,7 +173,7 @@ export default function UserGuidePage() {
           </div>
           <div>
             <code>metrics/&lt;actor&gt;/...</code>
-            <p>按 actor attempt 写入的 JSONL 事件和运行环境 attestation。</p>
+            <p>按 actor attempt 写入的 JSONL 运行事件。</p>
           </div>
           <div>
             <code>audit/</code>
@@ -270,7 +270,7 @@ export default function UserGuidePage() {
         <CodeBlock label="Shell">{cleanup}</CodeBlock>
         <p>执行前至少保存：</p>
         <ul>
-          <li>精确命令、resolved config 与源码身份。</li>
+          <li>精确命令、resolved config 与 descriptor checksum。</li>
           <li>run ID、PBS job ID、Checker 状态与摘要指标。</li>
           <li>失败时的完整错误证据，或成功时的最小代表性证据。</li>
           <li>删除范围、文件数、字节数、可恢复性和 manifest 路径。</li>

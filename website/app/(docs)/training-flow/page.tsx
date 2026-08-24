@@ -171,7 +171,7 @@ export default function TrainingFlowPage() {
           <article>
             <span>BOOTSTRAP</span>
             <CodeReference module="fs_diloco.tools.init_run" symbol="initialize_run" />
-            <p>创建或精确恢复一个与源码、配置绑定的运行根目录。</p>
+            <p>创建或精确恢复一个与 run ID、配置 checksum 绑定的运行根目录。</p>
           </article>
           <article>
             <span>LEARNER ENTRY</span>

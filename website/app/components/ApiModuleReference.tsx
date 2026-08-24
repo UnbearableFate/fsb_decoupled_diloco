@@ -46,6 +46,17 @@ function SourceDocstring({ value }: { value: string | null }) {
   );
 }
 
+function DetailedDescription({ value }: { value: string }) {
+  return (
+    <div className="api-detailed-description">
+      <h5>职责与行为</h5>
+      {value.split("\n\n").map((paragraph) => (
+        <p key={paragraph}><InlineCodeText text={paragraph} /></p>
+      ))}
+    </div>
+  );
+}
+
 function FieldTable({
   fields,
   moduleDoc,
@@ -105,7 +116,7 @@ function CallableReference({
       </header>
       <h4><code>{callable.qualifiedName}</code></h4>
       <pre className="api-signature"><code>{callable.signature}</code></pre>
-      <p><InlineCodeText text={callable.summary} /></p>
+      <DetailedDescription value={callable.description} />
 
       {callable.decorators.length > 0 ? (
         <div className="api-decorators">
@@ -177,7 +188,7 @@ function ClassReference({
         <a href={apiSourceUrl(moduleDoc, classDoc.line)}>源码 L{classDoc.line} ↗</a>
       </header>
       <pre className="api-signature"><code>{classDoc.signature}</code></pre>
-      <p><InlineCodeText text={classDoc.summary} /></p>
+      <DetailedDescription value={classDoc.description} />
 
       {classDoc.bases.length > 0 || classDoc.decorators.length > 0 ? (
         <div className="api-class-meta">
@@ -241,11 +252,53 @@ function ModuleLinks({
   );
 }
 
+const toolsLifecycleTree = `一次完整运行
+├── 启动阶段：launch_independent_run
+│   ├── 初始化：init_run
+│   │   └── 创建或精确恢复 run 根目录、descriptor 与 SQLite authority
+│   └── 提交独立 PBS actor
+│       ├── Syncer
+│       └── bootstrap Learners
+├── 运行阶段
+│   ├── 观测：analysis
+│   │   └── 只读汇总 durable authority 中的运行状态与证据
+│   ├── 可选控制：request_terminal_close
+│   │   └── 发布不可变的人工关闭请求
+│   └── 可选控制：resolve_scheduler_uncertainty
+│       └── 发布调度状态裁决请求
+└── 终态后处理
+    ├── 前提：authority finalized 且存在匹配的 PASS 证据
+    └── 清理：clean_run
+        └── 重新校验运行与证据身份后，按策略清理冗余文件`;
+
+function ToolsLifecycleTree() {
+  return (
+    <section id="tools-lifecycle">
+      <h2>它们在生命周期中的关系</h2>
+      <p>
+        下图按“初始化与提交→运行期观测或控制→终态后清理”组织工具。
+        运行期的三个分支是按需执行的操作，不是必须依次执行的固定流程。
+      </p>
+      <figure className="tools-lifecycle-figure">
+        <pre className="tools-lifecycle-tree" aria-label="fs_diloco.tools 运行生命周期树状图">
+          <code>{toolsLifecycleTree}</code>
+        </pre>
+        <figcaption>
+          <code>request_terminal_close</code> 与 <code>resolve_scheduler_uncertainty</code>
+          只发布请求；它们不直接修改 authority 或绕过受 fencing 保护的处理路径。
+        </figcaption>
+      </figure>
+    </section>
+  );
+}
+
 export function ApiModuleReference({ moduleDoc }: { moduleDoc: ApiModuleDoc }) {
   const children = moduleChildren(moduleDoc.module);
   const adjacent = adjacentApiModules(moduleDoc.module);
+  const isToolsPackage = moduleDoc.module === "fs_diloco.tools";
   const toc = [
     { id: "module-overview", label: "模块概览" },
+    ...(isToolsPackage ? [{ id: "tools-lifecycle", label: "生命周期关系" }] : []),
     ...(children.length > 0 ? [{ id: "package-children", label: "下级模块" }] : []),
     ...(moduleDoc.variables.length > 0 ? [{ id: "module-variables", label: "模块变量" }] : []),
     ...(moduleDoc.classes.length > 0 ? [{ id: "module-classes", label: "类" }] : []),
@@ -308,12 +361,15 @@ export function ApiModuleReference({ moduleDoc }: { moduleDoc: ApiModuleDoc }) {
           <span>IMPORT PATH</span>
           <code>{moduleDoc.module}</code>
         </div>
+        <DetailedDescription value={moduleDoc.description} />
         <SourceDocstring value={moduleDoc.docstring} />
         <p className="api-source-identity">
           本页由当前 Python AST 生成，对应源码 revision <code>{apiManifest.sourceRevision.slice(0, 12)}</code>，
           文件 SHA-256 为 <code>{moduleDoc.sourceSha256}</code>。
         </p>
       </section>
+
+      {isToolsPackage ? <ToolsLifecycleTree /> : null}
 
       {children.length > 0 ? (
         <section id="package-children">

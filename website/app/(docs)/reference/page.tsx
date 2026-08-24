@@ -38,7 +38,6 @@ const tree = `/path/to/run/
 ├── run_config.resolved.yaml
 ├── control/
 │   ├── run_descriptor.json
-│   ├── run_source_manifest.json
 │   ├── artifact_policy.json
 │   ├── bootstrap_complete.json
 │   ├── param_index.json
@@ -131,13 +130,12 @@ export default function ReferencePage() {
               <div><dt><code>--config PATH</code></dt><dd>必填。当前 YAML 配置。</dd></div>
               <div><dt><code>--run-id ID</code></dt><dd>可选。安全身份组件；省略时自动生成。</dd></div>
               <div><dt><code>--shared-root PATH</code></dt><dd>可选。运行根目录；省略时位于项目 <code>runs/</code> 下。</dd></div>
-              <div><dt><code>--project-root PATH</code></dt><dd>默认当前目录。用于源码身份和 PBS 脚本路径。</dd></div>
+              <div><dt><code>--project-root PATH</code></dt><dd>默认当前目录。用于缺省运行目录和 PBS 脚本路径。</dd></div>
               <div><dt><code>--submit</code></dt><dd>实际调用 <code>qsub</code>。省略时仍会初始化 run。</dd></div>
               <div><dt><code>--actor-queue QUEUE</code></dt><dd>提交时必填。所有独立 actor 的 PBS 队列。</dd></div>
               <div><dt><code>--syncer-walltime HH:MM:SS</code></dt><dd>提交时必填，至少 10 分钟。</dd></div>
               <div><dt><code>--learner-walltime HH:MM:SS</code></dt><dd>提交时必填，至少 10 分钟。</dd></div>
               <div><dt><code>--log-root PATH</code></dt><dd>提交时必填。新的绝对 actor 日志目录。</dd></div>
-              <div><dt><code>--allow-dirty-snapshot</code></dt><dd>显式允许 dirty source bootstrap。</dd></div>
             </dl>
           </article>
 
@@ -148,8 +146,6 @@ export default function ReferencePage() {
               <div><dt><code>--config PATH</code></dt><dd>必填。当前 YAML 配置。</dd></div>
               <div><dt><code>--run-id ID</code></dt><dd>覆盖配置中的 run ID。</dd></div>
               <div><dt><code>--shared-root PATH</code></dt><dd>覆盖配置中的 shared root。</dd></div>
-              <div><dt><code>--project-root PATH</code></dt><dd>默认当前目录。</dd></div>
-              <div><dt><code>--allow-dirty-snapshot</code></dt><dd>允许 dirty source bootstrap。</dd></div>
             </dl>
           </article>
 
@@ -214,8 +210,8 @@ export default function ReferencePage() {
             <tbody>
               <tr>
                 <td><code>run</code></td>
-                <td><code>name=full_protocol</code>、<code>run_id=null</code>、<code>shared_root=null</code>、源码身份字段。</td>
-                <td>ID 只能使用安全字符；formal bootstrap 需要 commit 与 source fingerprint。</td>
+                <td><code>name=full_protocol</code>、<code>run_id=null</code>、<code>shared_root=null</code>。</td>
+                <td>ID 只能使用安全字符；shared root 不能为空。</td>
               </tr>
               <tr>
                 <td><code>model</code></td>
@@ -318,14 +314,14 @@ export default function ReferencePage() {
           raises={[
             { name: "ValueError", description: "文件不是 mapping、字段未知、类型错误或跨字段约束失败。" },
           ]}
-          note={<>该函数不解析 run ID 和 shared root，也不绑定源码身份；运行初始化通常使用 <code>resolve_config()</code>。</>}
+          note={<>该函数不解析 run ID 和 shared root；运行初始化通常使用 <code>resolve_config()</code>。</>}
           source={sourceUrl("fs_diloco/core/config.py", 360)}
         />
 
         <ApiEntry
           id="api-resolve-config"
           signature="resolve_config(path, *, run_id=None, shared_root=None, project_root=None) -> Config"
-          summary="解析运行期配置：应用显式覆盖和受支持的源码身份环境变量，生成缺省 run ID 与 shared root，并执行完整校验。"
+          summary="解析运行期配置：应用显式覆盖，生成缺省 run ID 与 shared root，并执行完整校验。"
           parameters={[
             { name: "path", type: "str | pathlib.Path", description: "输入 YAML 路径。" },
             { name: "run_id", type: "str | None", description: "可选运行 ID 覆盖。" },
@@ -334,39 +330,22 @@ export default function ReferencePage() {
           ]}
           returns={<>字段完整、路径已解析的 <code>Config</code>。</>}
           raises={[
-            { name: "ValueError", description: "配置无效，或 formal identity 环境要求未满足。" },
+            { name: "ValueError", description: "配置字段或跨字段约束无效。" },
           ]}
           source={sourceUrl("fs_diloco/core/config.py", 382)}
         />
 
         <ApiEntry
-          id="api-source-identity"
-          signature="capture_source_identity(project_root: str | Path) -> dict[str, Any]"
-          summary="计算当前 Git commit、所覆盖源码是否 dirty，以及按文件内容构造的 SHA-256 source fingerprint。"
-          parameters={[
-            { name: "project_root", type: "str | pathlib.Path", description: "包含当前 Git checkout 的项目根目录。" },
-          ]}
-          returns={<>包含 <code>git_commit</code>、<code>git_dirty</code>、<code>source_scopes</code>、文件清单和 <code>source_fingerprint</code> 的字典。</>}
-          raises={[
-            { name: "subprocess.CalledProcessError", description: "Git 查询失败。" },
-          ]}
-          note="指纹使用源码内容，不依赖文件 mtime。"
-          source={sourceUrl("fs_diloco/core/source_identity.py", 80)}
-        />
-
-        <ApiEntry
           id="api-initialize-run"
-          signature="initialize_run(config, *, project_root, allow_dirty_snapshot=False, fault_hook=None) -> dict[str, Any]"
+          signature="initialize_run(config, *, fault_hook=None) -> dict[str, Any]"
           summary="创建或验证一个 crash-recoverable、no-replace 的运行根目录，并发布 authority、运行身份和 immutable bootstrap marker。全局版本 0 由首个 Syncer 提交。"
           parameters={[
-            { name: "config", type: "Config", description: "已经解析且绑定源码身份的配置。" },
-            { name: "project_root", type: "str | pathlib.Path", description: "用于 source lock 和脚本身份的项目根目录。" },
-            { name: "allow_dirty_snapshot", type: "bool", description: "是否显式允许 dirty source。默认 false。" },
+            { name: "config", type: "Config", description: "已经解析且具有 run ID 和 shared root 的配置。" },
             { name: "fault_hook", type: "Callable[[str], None] | None", description: "仅用于受控 fault-injection 测试的回调。" },
           ]}
           returns="包含 descriptor、bootstrap 元数据和 recovered 标记的 JSON-compatible 字典。"
           raises={[
-            { name: "ValueError", description: "配置缺少 resolved identity，或 dirty source 未被允许。" },
+            { name: "ValueError", description: "配置缺少 resolved run ID 或 shared root。" },
             { name: "FileExistsError", description: "目标身份与已存在或预留的运行根目录冲突。" },
             { name: "RuntimeError", description: "已有 manifest、identity 或对象完整性校验失败。" },
           ]}
@@ -376,8 +355,8 @@ export default function ReferencePage() {
 
         <ApiEntry
           id="api-load-descriptor"
-          signature="load_run_descriptor(shared_root, *, expected_run_id=None, expected_git_commit=None, expected_git_dirty=None, expected_source_fingerprint=None, expected_descriptor_sha256=None) -> LoadedRunDescriptor"
-          summary="验证 descriptor 自哈希、协议/schema、运行路径、resolved config、source manifest 与可选期望身份。"
+          signature="load_run_descriptor(shared_root, *, expected_run_id=None, expected_descriptor_sha256=None) -> LoadedRunDescriptor"
+          summary="验证 descriptor 自哈希、协议/schema、运行路径、resolved config checksum 与可选期望身份。"
           parameters={[
             { name: "shared_root", type: "str | pathlib.Path", description: "已完成 bootstrap 的运行根目录。" },
             { name: "expected_*", type: "optional identity fields", description: "提交命令携带的期望运行身份；提供后必须精确匹配。" },
@@ -458,7 +437,7 @@ export default function ReferencePage() {
               <tr><td><code>updates/latest/</code></td><td>每个稳定 contributor 的最新 proposal pointer。</td><td>对应 admitted Learner；原子替换。</td></tr>
               <tr><td><code>weights/epochs/</code></td><td>按 Syncer epoch 发布的全局权重。</td><td>当前 Syncer；不可变。</td></tr>
               <tr><td><code>optim/epochs/</code></td><td>与全局权重同 publication 的 outer state。</td><td>当前 Syncer；不可变。</td></tr>
-              <tr><td><code>metrics/</code></td><td>Actor JSONL 事件与 immutable runtime attestation。</td><td>各 actor。</td></tr>
+              <tr><td><code>metrics/</code></td><td>Actor JSONL 运行事件。</td><td>各 actor。</td></tr>
               <tr><td><code>audit/</code></td><td>有界归档 batch、partition 与 command receipt。</td><td>当前 Syncer。</td></tr>
             </tbody>
           </table>

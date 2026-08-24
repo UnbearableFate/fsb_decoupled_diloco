@@ -16,7 +16,7 @@ export const apiModuleIndex = [
   {
     "module": "fs_diloco.core",
     "route": "/reference/fs_diloco/core",
-    "summary": "集中提供配置、源码身份、运行描述符和制品版本契约。",
+    "summary": "集中提供配置、运行描述符和制品版本契约。",
     "isPackage": true,
     "visibility": "public",
     "package": "fs_diloco.core",
@@ -48,7 +48,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.core",
     "counts": {
       "classes": 18,
-      "functions": 17,
+      "functions": 16,
       "methods": 3
     }
   },
@@ -68,40 +68,14 @@ export const apiModuleIndex = [
   {
     "module": "fs_diloco.core.run_descriptor",
     "route": "/reference/fs_diloco/core/run_descriptor",
-    "summary": "读取并验证不可变运行描述符、源码身份和配置身份。",
+    "summary": "读取并验证最小不可变运行描述符和配置身份。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.core",
     "counts": {
       "classes": 2,
-      "functions": 6,
+      "functions": 3,
       "methods": 1
-    }
-  },
-  {
-    "module": "fs_diloco.core.source_identity",
-    "route": "/reference/fs_diloco/core/source_identity",
-    "summary": "计算运行源码范围、Git 状态和内容指纹。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.core",
-    "counts": {
-      "classes": 0,
-      "functions": 5,
-      "methods": 0
-    }
-  },
-  {
-    "module": "fs_diloco.core.versions",
-    "route": "/reference/fs_diloco/core/versions",
-    "summary": "定义可独立演进的 Full Protocol 制品版本号。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.core",
-    "counts": {
-      "classes": 0,
-      "functions": 0,
-      "methods": 0
     }
   },
   {
@@ -289,7 +263,7 @@ export const apiModuleIndex = [
   {
     "module": "fs_diloco.protocol.cycle_receipt",
     "route": "/reference/fs_diloco/protocol/cycle_receipt",
-    "summary": "定义 CycleReceiptV1 的严格序列化边界。",
+    "summary": "定义 CycleReceipt 的严格序列化边界。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.protocol",
@@ -328,7 +302,7 @@ export const apiModuleIndex = [
   {
     "module": "fs_diloco.protocol.proposal",
     "route": "/reference/fs_diloco/protocol/proposal",
-    "summary": "定义 FullUpdateProposalV2 的严格序列化边界。",
+    "summary": "定义 FullUpdateProposal 的严格序列化边界。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.protocol",
@@ -660,7 +634,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 1,
       "functions": 2,
-      "methods": 54
+      "methods": 52
     }
   },
   {
@@ -822,12 +796,12 @@ export const apiModuleIndex = [
 ] as const;
 
 export const apiReferenceStats = {
-  "modules": 63,
+  "modules": 61,
   "packages": 9,
   "classes": 103,
-  "functions": 307,
-  "methods": 321,
-  "fields": 554,
-  "variables": 53,
-  "symbols": 1338
+  "functions": 298,
+  "methods": 319,
+  "fields": 542,
+  "variables": 32,
+  "symbols": 1294
 } as const;

@@ -59,7 +59,7 @@ npm test
 
 | 位置 | 职责 | 维护方式 |
 | --- | --- | --- |
-| `scripts/generate_reference.py` | 解析 Python AST，计算源码身份并生成 Reference 数据 | 手工维护生成规则和模块摘要 |
+| `scripts/generate_reference.py` | 解析 Python AST，记录文档对应 revision，并生成模块、类与 callable 的详细 Reference 数据 | 手工维护模块职责说明和源码派生的符号说明规则 |
 | `app/reference-data/api-manifest.json` | 保存完整模块、符号、签名和依赖数据 | 运行生成器，禁止手工编辑 |
 | `app/reference-data/api-index.ts` | 为 Reference 总览、左侧导航和搜索提供轻量索引 | 运行生成器，禁止手工编辑 |
 | `app/reference-data/api.ts` | 提供模块查询、相邻页面和源码链接 | 接口结构变化时手工维护 |

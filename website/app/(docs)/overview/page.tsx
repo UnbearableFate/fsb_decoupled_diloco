@@ -56,7 +56,7 @@ export default function OverviewPage() {
             <span>01</span>
             <h3>严格运行身份</h3>
             <p>
-              初始化时固化配置、源码指纹、模型、tokenizer、数据集与运行描述符。
+              初始化时固化配置 checksum、模型、tokenizer、数据集与最小运行描述符。
               Actor 必须加载相同的 resolved config。
             </p>
           </article>
@@ -85,10 +85,10 @@ export default function OverviewPage() {
             </p>
           </article>
         </div>
-        <Callout title="当前版本策略" tone="note">
+        <Callout title="当前格式策略" tone="note">
           <p>
-            配置必须使用当前 <code>config_schema_version</code>。项目当前阶段不提供旧配置、
-            旧协议或旧运行目录的兼容层。
+            系统只接受当前代码定义的配置、协议与运行目录形态，不设置格式版本字段，也不提供
+            历史格式兼容层。
           </p>
         </Callout>
       </section>
@@ -107,7 +107,7 @@ export default function OverviewPage() {
             <tbody>
               <tr>
                 <td><strong>Initializer</strong></td>
-                <td>解析并验证配置，绑定源码身份，创建全局版本 0。</td>
+                <td>解析并验证配置，发布运行契约；首个 Syncer 创建全局版本 0。</td>
                 <td>新的运行根目录及其不可变 bootstrap 内容。</td>
               </tr>
               <tr>

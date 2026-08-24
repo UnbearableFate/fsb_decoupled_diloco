@@ -79,7 +79,7 @@ export default function ConceptsPage() {
               保存 Safetensors 或编码后的 outer state。路径、大小和 SHA-256 绑定到 authority row。
             </p>
             <p>
-              receipt、attestation 和 audit batch 保存可独立复核的运行事实。
+              receipt、运行事件和 audit batch 保存可独立复核的运行事实。
             </p>
           </article>
         </div>
