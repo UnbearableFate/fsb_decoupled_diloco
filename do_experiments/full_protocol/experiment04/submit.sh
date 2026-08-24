@@ -52,9 +52,9 @@ case "$SCENARIO" in
 esac
 
 case "$(hostname)" in
-  miyabi-g*) ;;
+  miyabi-g*|miyabi-c*) ;;
   *)
-    echo "Run this script on a Miyabi login host (miyabi-g*)." >&2
+    echo "Run this script on a Miyabi login host (miyabi-g* or miyabi-c*)." >&2
     exit 2
     ;;
 esac

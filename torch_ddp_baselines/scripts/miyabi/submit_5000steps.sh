@@ -7,9 +7,9 @@ PBS_SCRIPT="$PROJECT_ROOT/torch_ddp_baselines/scripts/miyabi/run_gpt2_wikitext2_
 STAMP="$(date +%Y%m%d_%H%M%S)"
 
 case "$(hostname)" in
-  miyabi-g*) ;;
+  miyabi-g*|miyabi-c*) ;;
   *)
-    echo "Run this script on a Miyabi login host (miyabi-g*)." >&2
+    echo "Run this script on a Miyabi login host (miyabi-g* or miyabi-c*)." >&2
     exit 2
     ;;
 esac

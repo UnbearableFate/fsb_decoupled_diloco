@@ -6,7 +6,7 @@
 
 ## 前置条件
 
-1. 登录 Miyabi 的 `miyabi-g*` login host。不要在 PBS allocation 内运行提交命令。
+1. 登录 Miyabi 的 `miyabi-g*` 或 `miyabi-c*` login host。不要在 PBS allocation 内运行提交命令。
 2. 进入仓库根目录，确认 `.venv/bin/python` 可执行。
 3. 提交正式证据前，提交或清理 formal source scopes 内的改动。本 README 也属于 `do_experiments` scope，未提交时会触发拒绝。
 4. 检查当前队列和项目限制：

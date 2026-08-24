@@ -10,9 +10,9 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd -P)"
 
 case "$(hostname)" in
-  miyabi-g*) ;;
+  miyabi-g*|miyabi-c*) ;;
   *)
-    echo "Run this script on a Miyabi login host (miyabi-g*)." >&2
+    echo "Run this script on a Miyabi login host (miyabi-g* or miyabi-c*)." >&2
     exit 2
     ;;
 esac
