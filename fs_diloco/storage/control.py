@@ -12,9 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Literal
 
-from ..core.versions import CONTROL_FORMAT_VERSION, SYNCER_HEARTBEAT_FORMAT_VERSION
 from ..protocol.contributor import ContributorFence
-from ..protocol.cycle_receipt import CycleReceiptV1
+from ..protocol.cycle_receipt import CycleReceipt
 from .atomic_io import atomic_write_json, publish_immutable_bytes, safe_read_json
 from .leader_lease import CommittedLeaderLease, LeaderToken, StaleLeaderTokenError
 from .paths import RunPaths
@@ -62,7 +61,6 @@ class ControlPublisher:
         if time.time() >= lease.lease_expires_at:
             raise StaleLeaderTokenError("committed leader lease already expired")
         payload = {
-            "format_version": SYNCER_HEARTBEAT_FORMAT_VERSION,
             "run_id": self.token.run_id,
             "epoch": self.token.epoch,
             "owner_id": self.token.owner_id,
@@ -78,7 +76,6 @@ class ControlPublisher:
 
     def publish_latest(self, version: CommittedVersion) -> dict[str, Any]:
         payload = {
-            "format_version": CONTROL_FORMAT_VERSION,
             "kind": "latest",
             "run_id": self.token.run_id,
             "epoch": self.token.epoch,
@@ -102,7 +99,6 @@ class ControlPublisher:
         )
         digest = _publish_json(pointer, payload)
         head = {
-            "format_version": CONTROL_FORMAT_VERSION,
             "kind": "latest_head",
             "run_id": self.token.run_id,
             "epoch": self.token.epoch,
@@ -118,7 +114,6 @@ class ControlPublisher:
     def publish_terminal(self, payload: dict[str, Any]) -> Path:
         terminal = {
             **payload,
-            "format_version": CONTROL_FORMAT_VERSION,
             "kind": "terminal",
             "run_id": self.token.run_id,
             "epoch": self.token.epoch,
@@ -131,7 +126,6 @@ class ControlPublisher:
         atomic_write_json(
             self.paths.summary_json,
             {
-                "format_version": CONTROL_FORMAT_VERSION,
                 "run_id": self.token.run_id,
                 "authority": "full_protocol",
                 "all_learners_stopped": terminal.get("state") == "finalized",
@@ -150,7 +144,6 @@ class ControlPublisher:
         """Publish the current leader's immutable epoch-fenced drain control."""
 
         drain = {
-            "format_version": CONTROL_FORMAT_VERSION,
             "kind": "drain",
             "run_id": self.token.run_id,
             "epoch": self.token.epoch,
@@ -172,7 +165,6 @@ class ControlPublisher:
         message: str,
     ) -> Path:
         payload = {
-            "format_version": CONTROL_FORMAT_VERSION,
             "kind": "candidate_error",
             "run_id": self.token.run_id,
             "epoch": self.token.epoch,
@@ -191,12 +183,11 @@ class ControlPublisher:
 
     def publish_receipt_ack(
         self,
-        receipt: CycleReceiptV1,
+        receipt: CycleReceipt,
         *,
         descriptor_sha256: str,
     ) -> Path:
         payload = {
-            "format_version": CONTROL_FORMAT_VERSION,
             "kind": "receipt_ack",
             "run_id": self.token.run_id,
             "descriptor_sha256": descriptor_sha256,
@@ -300,14 +291,13 @@ def wait_for_receipt_barrier(
     *,
     run_id: str,
     descriptor_sha256: str,
-    receipt: CycleReceiptV1,
+    receipt: CycleReceipt,
     timeout_seconds: float,
     poll_seconds: float,
     max_clock_skew_seconds: float,
 ) -> ReceiptBarrierResult:
     deadline = time.monotonic() + float(timeout_seconds)
     expected = {
-        "format_version": CONTROL_FORMAT_VERSION,
         "kind": "receipt_ack",
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,
@@ -400,7 +390,6 @@ def _valid_heartbeat(
     max_clock_skew_seconds: float,
 ) -> bool:
     fields = {
-        "format_version",
         "run_id",
         "epoch",
         "owner_id",
@@ -417,8 +406,7 @@ def _valid_heartbeat(
     renewed_at = heartbeat.get("renewed_at")
     expires_at = heartbeat.get("lease_expires_at")
     if (
-        heartbeat.get("format_version") != SYNCER_HEARTBEAT_FORMAT_VERSION
-        or heartbeat.get("run_id") != run_id
+        heartbeat.get("run_id") != run_id
         or isinstance(epoch, bool)
         or not isinstance(epoch, int)
         or epoch < 1
@@ -448,7 +436,6 @@ def _valid_heartbeat(
 
 def _valid_latest_head(head: Any, *, run_id: str, epoch: int, owner_id: str) -> bool:
     fields = {
-        "format_version",
         "kind",
         "run_id",
         "epoch",
@@ -461,8 +448,7 @@ def _valid_latest_head(head: Any, *, run_id: str, epoch: int, owner_id: str) -> 
         return False
     version = head.get("version")
     return (
-        head.get("format_version") == CONTROL_FORMAT_VERSION
-        and head.get("kind") == "latest_head"
+        head.get("kind") == "latest_head"
         and head.get("run_id") == run_id
         and head.get("epoch") == epoch
         and head.get("owner_id") == owner_id
@@ -483,7 +469,6 @@ def _valid_latest_payload(
     version: int,
 ) -> bool:
     fields = {
-        "format_version",
         "kind",
         "run_id",
         "epoch",
@@ -510,8 +495,7 @@ def _valid_latest_payload(
     tokens = payload.get("direct_weight_tokens_applied")
     published_at = payload.get("published_at")
     return (
-        payload.get("format_version") == CONTROL_FORMAT_VERSION
-        and payload.get("kind") == "latest"
+        payload.get("kind") == "latest"
         and payload.get("run_id") == run_id
         and payload.get("epoch") == epoch
         and payload.get("owner_id") == owner_id
@@ -652,7 +636,6 @@ def publish_terminal_ack(
     final_update_id: str | None,
 ) -> Path:
     payload = {
-        "format_version": CONTROL_FORMAT_VERSION,
         "kind": "terminal_ack",
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,

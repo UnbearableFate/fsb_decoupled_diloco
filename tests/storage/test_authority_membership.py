@@ -11,8 +11,8 @@ import pytest
 
 from fs_diloco.protocol.authority import MergeFenceConflict
 from fs_diloco.protocol.contributor import ContributorFence, MembershipScope
-from fs_diloco.protocol.cycle_receipt import CycleReceiptV1
-from fs_diloco.protocol.proposal import FullUpdateProposalV2
+from fs_diloco.protocol.cycle_receipt import CycleReceipt
+from fs_diloco.protocol.proposal import FullUpdateProposal
 from fs_diloco.storage.authority import (
     AuthorityIdentity,
     LeaderAuthority,
@@ -42,9 +42,7 @@ class Clock:
 def open_authority(tmp_path: Path, clock: Clock, *, streams: int = 2) -> LeaderAuthority:
     """Create an initialized authority with the requested fixed stream pool."""
 
-    identity = AuthorityIdentity(
-        "run-current", "source-fingerprint", hashlib.sha256(b"config").hexdigest()
-    )
+    identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
     scope = MembershipScope(streams)
     database = tmp_path / "authority.sqlite3"
     initialize_authority(database, identity, scope, wall_clock=clock)
@@ -126,11 +124,11 @@ def ingest_update(
     *,
     sequence: int = 1,
     ordinal: int = 0,
-) -> FullUpdateProposalV2:
+) -> FullUpdateProposal:
     """Publish and ingest one receipt-linked update from a current fence."""
 
     update_id = f"00000000-0000-4000-8000-{ordinal * 1000 + sequence:012d}"
-    receipt = CycleReceiptV1.from_dict(
+    receipt = CycleReceipt.from_dict(
         receipt_payload(
             cycle_seq=sequence,
             stable_contributor_key=fence.stable_contributor_key,
@@ -141,7 +139,7 @@ def ingest_update(
     leader.ingest_cycle_receipt(
         command_id=f"receipt-{fence.instance_id}-{sequence}", receipt=receipt
     )
-    proposal = FullUpdateProposalV2.from_dict(
+    proposal = FullUpdateProposal.from_dict(
         proposal_payload(
             cycle_seq=sequence,
             stable_contributor_key=fence.stable_contributor_key,
@@ -318,7 +316,7 @@ def test_draining_preserves_only_declared_final_update_and_stop_terminalizes_it(
         final = ingest_update(leader, tmp_path, fence, ordinal=0)
         assert final.update_id == final_update_id
 
-        wrong_receipt = CycleReceiptV1.from_dict(
+        wrong_receipt = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
                 previous_receipt_id="receipt-0-1",

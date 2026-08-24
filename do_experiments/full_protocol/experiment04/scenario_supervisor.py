@@ -13,7 +13,6 @@ import math
 import os
 import random
 import sqlite3
-import stat
 import subprocess
 import sys
 import tempfile
@@ -24,13 +23,11 @@ from types import ModuleType
 from typing import Any
 
 from fs_diloco.core.config import Config, load_config
-from fs_diloco.core.source_identity import capture_source_identity
 from fs_diloco.protocol.contributor import ContributorFence
 from fs_diloco.runtime.pbs_scheduler import PBSScheduler, normalize_job_id
 from fs_diloco.storage.audit_archive import read_logical_authority_rows
 from fs_diloco.storage.paths import RunPaths
 from fs_diloco.tools.launch_independent_run import launch
-
 
 ACTOR_QUEUE = "regular-g"
 ACTOR_WALLTIME = "00:25:00"
@@ -549,8 +546,6 @@ def _append_summary(
         row
         for row in rows
         if row.get("run_kind") == "torch_ddp_baseline"
-        and row.get("git_commit") == current.get("git_commit")
-        and row.get("source_fingerprint") == current.get("source_fingerprint")
         and row.get("optimizer_steps_min") == str(BASELINE_OPTIMIZER_STEPS)
         and row.get("optimizer_steps_max") == str(BASELINE_OPTIMIZER_STEPS)
     ]
@@ -591,39 +586,6 @@ def _append_summary(
     )
     _atomic_json(comparison_output, comparison, create_only=True)
     return current, comparison
-
-
-def _attestations(run_root: Path) -> list[dict[str, Any]]:
-    """Read immutable actor attestations and validate path/content identity."""
-
-    root = run_root / "metrics/attestations"
-    payloads: list[dict[str, Any]] = []
-    for path in sorted(root.glob("*/*/*.json")):
-        metadata = path.lstat()
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o222:
-            raise RuntimeError(f"actor attestation is not immutable: {path}")
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(payload, dict):
-            raise RuntimeError(f"actor attestation is not an object: {path}")
-        claimed_sha256 = payload.get("attestation_sha256")
-        canonical = json.dumps(
-            {key: value for key, value in payload.items() if key != "attestation_sha256"},
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
-        if claimed_sha256 != hashlib.sha256(canonical).hexdigest():
-            raise RuntimeError(f"actor attestation checksum is invalid: {path}")
-        expected = (
-            root
-            / str(payload.get("actor_kind"))
-            / str(payload.get("actor_id"))
-            / (f"{payload.get('attempt_id')}.json")
-        )
-        if path != expected:
-            raise RuntimeError(f"actor attestation path does not match its identity: {path}")
-        payloads.append(payload)
-    return payloads
 
 
 def _authority_evidence(
@@ -867,55 +829,6 @@ def _authority_evidence(
     if any(path.stat().st_mode & 0o222 for path in live_weight_objects if path.is_file()):
         raise RuntimeError("the final live syncer weight is mutable")
 
-    attestations = _attestations(run_root)
-    descriptor = json.loads((run_root / "control/run_descriptor.json").read_text(encoding="utf-8"))
-    if not isinstance(descriptor, dict):
-        raise RuntimeError("run descriptor is not a JSON object")
-    if any(
-        row.get("run_id") != descriptor.get("run_id")
-        or row.get("descriptor_sha256") != descriptor.get("descriptor_sha256")
-        or row.get("source_fingerprint") != descriptor.get("source_fingerprint")
-        for row in attestations
-    ):
-        raise RuntimeError("actor attestation identity differs from the run descriptor")
-    expected_actors = {
-        ("learner", str(row["instance_id"])): (
-            str(row["instance_id"]),
-            normalize_job_id(str(row["pbs_job_id"])),
-        )
-        for row in instances
-    }
-    expected_actors.update(
-        {
-            ("syncer", str(row["owner_id"])): (
-                None,
-                normalize_job_id(str(row["pbs_job_id"])),
-            )
-            for row in epochs
-        }
-    )
-    observed_actors: dict[tuple[str, str], tuple[str, str]] = {}
-    for row in attestations:
-        key = (str(row.get("actor_kind")), str(row.get("actor_id")))
-        attempt_id = row.get("attempt_id")
-        scheduler_job_id = row.get("scheduler_job_id")
-        if (
-            key in observed_actors
-            or not isinstance(attempt_id, str)
-            or not attempt_id
-            or not isinstance(scheduler_job_id, str)
-            or not scheduler_job_id
-        ):
-            raise RuntimeError("actor attestations do not contain unique complete actor attempts")
-        observed_actors[key] = (attempt_id, normalize_job_id(scheduler_job_id))
-    if set(observed_actors) != set(expected_actors):
-        raise RuntimeError("actor attestations do not cover the exact authority actors")
-    for key, (expected_attempt, expected_job) in expected_actors.items():
-        actual_attempt, actual_job = observed_actors[key]
-        if actual_job != expected_job or (
-            expected_attempt is not None and actual_attempt != expected_attempt
-        ):
-            raise RuntimeError("actor attestation identity is not bound to its authority row")
     return {
         "integrity_check": [row[0] for row in integrity],
         "controller": controller,
@@ -931,8 +844,6 @@ def _authority_evidence(
         "bootstrap_launches": bootstrap_launches,
         "replacement": replacement_evidence,
         "capacity_observations": capacity,
-        "actor_attestations": attestations,
-        "distinct_actor_hosts": sorted({str(row["hostname"]) for row in attestations}),
     }
 
 
@@ -1040,7 +951,6 @@ def _evidence_paths(
         project_root / "runs/summary.csv",
         run_root / "control/run_descriptor.json",
         run_root / "control/run_config.resolved.yaml",
-        run_root / "control/run_source_manifest.json",
         run_root / "control/syncer_metadata.sqlite3",
         run_root / "control/summary.json",
         run_root / "control/stop.json",
@@ -1050,8 +960,6 @@ def _evidence_paths(
     ]
     if log_root.is_dir():
         candidates.extend(path for path in log_root.rglob("*") if path.is_file())
-    if (run_root / "metrics/attestations").is_dir():
-        candidates.extend((run_root / "metrics/attestations").rglob("*.json"))
     return sorted(
         {str(path.resolve()) for path in candidates if path.is_file() and not path.is_symlink()}
     )
@@ -1090,7 +998,6 @@ def supervise(
         raise RuntimeError("scenario config uses the wrong terminal ownership policy")
     owned_jobs: set[str] = set()
     timeline: dict[str, Any] = {
-        "format_version": 1,
         "scenario": scenario_name,
         "run_id": run_id,
         "events": [],
@@ -1105,15 +1012,11 @@ def supervise(
             shared_root=str(run_root),
             project_root=project_root,
             submit=False,
-            allow_dirty_snapshot=False,
             syncer_walltime=ACTOR_WALLTIME,
             learner_walltime=ACTOR_WALLTIME,
             log_root=log_root,
             actor_queue=ACTOR_QUEUE,
         )
-        source = capture_source_identity(project_root)
-        if source["git_dirty"]:
-            raise RuntimeError("formal source scopes became dirty after initialization")
         origin_monotonic = time.monotonic()
         origin_wall = time.time()
         primary_syncer = _qsub(prepared["syncer_qsub"], role="syncer_primary")
@@ -1149,7 +1052,6 @@ def supervise(
             raise RuntimeError("registered learner batches do not submit exactly eight jobs")
 
         submission_receipt = {
-            "format_version": 1,
             "submission_status": "submitted",
             "scenario": scenario_name,
             "actor_queue": ACTOR_QUEUE,
@@ -1324,18 +1226,11 @@ def supervise(
             comparison_output=comparison_output,
         )
         return {
-            "artifact_version": 1,
             "status": "PASS" if not errors else "FAIL",
             "gate": f"plan04_experiment_{scenario.experiment_id}",
             "experiment_id": str(scenario.experiment_id),
             "scenario": scenario_name,
             "requirements_covered": sorted(set(requirements_covered)),
-            "source": {
-                "commit": source["git_commit"],
-                "dirty": source["git_dirty"],
-                "scopes": source["source_scopes"],
-                "fingerprint": source["source_fingerprint"],
-            },
             "environment": {
                 "python": sys.version,
                 "pbs_job_id": os.environ.get("PBS_JOBID"),
@@ -1384,24 +1279,12 @@ def supervise(
         timeline["failure"] = {"type": type(exc).__name__, "message": str(exc)}
         timeline["cleanup"] = cleanup
         _atomic_json(log_root / "scenario_state.json", timeline)
-        try:
-            source = capture_source_identity(project_root)
-            source_projection: dict[str, Any] | None = {
-                "commit": source["git_commit"],
-                "dirty": source["git_dirty"],
-                "scopes": source["source_scopes"],
-                "fingerprint": source["source_fingerprint"],
-            }
-        except Exception:
-            source_projection = None
         return {
-            "artifact_version": 1,
             "status": "FAIL",
             "gate": f"plan04_experiment_{scenario.experiment_id}",
             "experiment_id": str(scenario.experiment_id),
             "scenario": scenario_name,
             "requirements_covered": [_scenario_requirement(scenario)],
-            "source": source_projection,
             "environment": {
                 "python": sys.version,
                 "pbs_job_id": os.environ.get("PBS_JOBID"),

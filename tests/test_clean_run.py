@@ -30,7 +30,6 @@ def _completed_run(project: Path, name: str = "completed-run") -> tuple[Path, Pa
     descriptor = {
         "run_id": name,
         "descriptor_sha256": f"descriptor-{name}",
-        "source_fingerprint": "sha256:test-source",
     }
     (run / "control" / "run_descriptor.json").write_text(json.dumps(descriptor), encoding="utf-8")
     policy = run / "control" / "artifact_policy.json"
@@ -65,7 +64,6 @@ def _completed_run(project: Path, name: str = "completed-run") -> tuple[Path, Pa
     evidence.write_text(
         json.dumps(
             {
-                "artifact_version": 1,
                 "status": "PASS",
                 "errors": [],
                 "run_root": str(run),

@@ -249,19 +249,18 @@ def _matching_pass_evidence(
     run_id: str,
     summary: dict[str, Any],
 ) -> dict[str, Any]:
-    """Require a PASS artifact whose source, run, terminal, and cleanup targets match."""
+    """Require a PASS artifact whose run, terminal, and cleanup targets match."""
 
     evidence = _load_json(evidence_path, label="completion evidence")
     if (
-        evidence.get("artifact_version") != 1
-        or evidence.get("status") != "PASS"
+        evidence.get("status") != "PASS"
         or evidence.get("errors") != []
     ):
         raise CleanupRefusedError("completion evidence is not an error-free PASS")
 
     identity = evidence.get("identity")
     if not isinstance(identity, dict):
-        raise CleanupRefusedError("completion evidence has no source identity")
+        raise CleanupRefusedError("completion evidence has no run identity")
     evidence_run_root = evidence.get("run_root")
     if not isinstance(evidence_run_root, str):
         raise CleanupRefusedError("completion evidence has no run_root")
@@ -299,10 +298,6 @@ def _matching_pass_evidence(
         descriptor.get("descriptor_sha256") or ""
     ):
         raise CleanupRefusedError("completion evidence descriptor identity does not match")
-    if str(identity.get("source_fingerprint") or "") != str(
-        descriptor.get("source_fingerprint") or ""
-    ):
-        raise CleanupRefusedError("completion evidence source identity does not match")
     return evidence
 
 
@@ -524,7 +519,6 @@ def _manifest(plan: CleanupPlan, *, status: str) -> dict[str, Any]:
 
     return {
         "tool": "fs_diloco.tools.clean_run",
-        "format_version": 1,
         "status": status,
         "run_id": plan.run_id,
         "run_root": str(plan.run_root),

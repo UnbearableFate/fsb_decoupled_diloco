@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -66,11 +66,9 @@ def test_summarize_run_projects_current_read_only_authority(
         ),
         identity=SimpleNamespace(
             run_id="run-current",
-            source_fingerprint="sha256:" + "1" * 64,
             config_sha256="2" * 64,
             as_dict=lambda: {
                 "run_id": "run-current",
-                "source_fingerprint": "sha256:" + "1" * 64,
                 "config_sha256": "2" * 64,
             },
         ),

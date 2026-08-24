@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from fs_diloco.protocol.contributor import MembershipScope
-from fs_diloco.protocol.cycle_receipt import CycleReceiptV1
+from fs_diloco.protocol.cycle_receipt import CycleReceipt
 from fs_diloco.storage.authority import AuthorityIdentity, LeaderAuthority, initialize_authority
 from tests.support.protocol import admit_contributor, receipt_payload
 
@@ -17,9 +17,7 @@ from tests.support.protocol import admit_contributor, receipt_payload
 def leader_for(tmp_path: Path):
     """Open an authority leader with one admitted stream incarnation."""
 
-    identity = AuthorityIdentity(
-        "run-current", "source-fingerprint", hashlib.sha256(b"config").hexdigest()
-    )
+    identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
     scope = MembershipScope(1)
     database = tmp_path / "authority.sqlite3"
     initialize_authority(database, identity, scope, wall_clock=lambda: 100.0)
@@ -35,9 +33,9 @@ def test_contributor_progress_advances_only_contiguous_receipt_chain(tmp_path: P
 
     authority, leader, fence = leader_for(tmp_path)
     try:
-        first = CycleReceiptV1.from_dict(receipt_payload(fence=fence.as_dict()))
+        first = CycleReceipt.from_dict(receipt_payload(fence=fence.as_dict()))
         first_progress = leader.ingest_cycle_receipt(command_id="receipt-1", receipt=first)
-        second = CycleReceiptV1.from_dict(
+        second = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
                 previous_receipt_id=first.receipt_id,
@@ -70,9 +68,9 @@ def test_contributor_progress_rejects_sequence_hole_and_cursor_mismatch(tmp_path
 
     authority, leader, fence = leader_for(tmp_path)
     try:
-        first = CycleReceiptV1.from_dict(receipt_payload(fence=fence.as_dict()))
+        first = CycleReceipt.from_dict(receipt_payload(fence=fence.as_dict()))
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=first)
-        hole = CycleReceiptV1.from_dict(
+        hole = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=3,
                 previous_receipt_id=first.receipt_id,
@@ -85,7 +83,7 @@ def test_contributor_progress_rejects_sequence_hole_and_cursor_mismatch(tmp_path
         with pytest.raises(ValueError, match="contiguous"):
             leader.ingest_cycle_receipt(command_id="receipt-hole", receipt=hole)
 
-        mismatch = CycleReceiptV1.from_dict(
+        mismatch = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
                 previous_receipt_id=first.receipt_id,

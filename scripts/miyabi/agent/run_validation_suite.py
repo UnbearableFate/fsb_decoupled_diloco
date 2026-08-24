@@ -4,22 +4,19 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
 import importlib.metadata
 import json
 import os
-from pathlib import Path
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
 import time
-from typing import Any, Literal, Sequence
 import xml.etree.ElementTree as ET
-
-from fs_diloco.core.source_identity import capture_source_identity
-
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal, Sequence
 
 REQUIREMENTS = ("P05-R08",)
 FOCUSED_TESTS = (
@@ -90,15 +87,6 @@ def default_steps(*, npm_bin: str = "npm") -> tuple[ValidationStep, ...]:
             "command",
         ),
     )
-
-
-def _source_projection(identity: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "commit": identity["git_commit"],
-        "dirty": identity["git_dirty"],
-        "scopes": identity["source_scopes"],
-        "fingerprint": identity["source_fingerprint"],
-    }
 
 
 def _packages() -> dict[str, str]:
@@ -204,14 +192,10 @@ def _parse_junit(path: Path) -> dict[str, int]:
 
 def _validate_artifact(payload: dict[str, Any], *, raw_log: Path, output: Path) -> None:
     required = {
-        "artifact_version",
         "status",
         "gate",
         "experiment_id",
         "requirements_covered",
-        "source_identity",
-        "config_schema_identity",
-        "protocol_schema_identity",
         "environment",
         "workload_identity",
         "metrics",
@@ -221,7 +205,7 @@ def _validate_artifact(payload: dict[str, Any], *, raw_log: Path, output: Path) 
     }
     if set(payload) != required:
         raise RuntimeError("validation artifact has an unexpected top-level schema")
-    if payload["artifact_version"] != 1 or payload["status"] not in {
+    if payload["status"] not in {
         "PASS",
         "FAIL",
         "BLOCKED",
@@ -229,10 +213,6 @@ def _validate_artifact(payload: dict[str, Any], *, raw_log: Path, output: Path) 
         raise RuntimeError("validation artifact identity is invalid")
     if payload["requirements_covered"] != list(REQUIREMENTS):
         raise RuntimeError("validation artifact requirement ownership is invalid")
-    if payload["config_schema_identity"] is not None:
-        raise RuntimeError("validation artifact must not claim one runtime config")
-    if payload["protocol_schema_identity"] is not None:
-        raise RuntimeError("validation artifact must not claim one runtime schema")
     if payload["workload_identity"] is not None:
         raise RuntimeError("validation artifact must not claim one runtime workload")
     evidence = payload["evidence_paths"]
@@ -280,14 +260,8 @@ def _validate_artifact(payload: dict[str, Any], *, raw_log: Path, output: Path) 
     errors = payload["errors"]
     if not isinstance(errors, list) or any(not isinstance(error, str) for error in errors):
         raise RuntimeError("validation artifact errors are invalid")
-    source = payload["source_identity"]
     if payload["status"] == "PASS" and (
         errors
-        or not isinstance(source, dict)
-        or source.get("dirty") is not False
-        or not source.get("commit")
-        or not source.get("scopes")
-        or not source.get("fingerprint")
         or not steps
         or any(step.get("returncode") != 0 for step in steps)
         or any(
@@ -335,15 +309,11 @@ def run_validation(
     errors: list[str] = []
     metrics: list[dict[str, Any]] = []
     log_lines = [f"project_root={project_root}", f"started_at={time.time()}"]
-    source_before: dict[str, Any] | None = None
     status = "BLOCKED"
     try:
-        source_before = capture_source_identity(project_root)
         prerequisite_error = _environment_error(environment)
         if prerequisite_error is not None:
             errors.append(prerequisite_error)
-        elif source_before["git_dirty"]:
-            errors.append("validation source scopes are dirty")
         else:
             status = "PASS"
             step_environment = os.environ.copy()
@@ -417,10 +387,6 @@ def run_validation(
                     )
                     status = "FAIL"
                     break
-            source_after = capture_source_identity(project_root)
-            if source_after != source_before:
-                errors.append("source identity changed during validation")
-                status = "FAIL"
     except Exception as exc:
         errors.append(f"{type(exc).__name__}: {exc}")
         status = "BLOCKED"
@@ -428,14 +394,10 @@ def run_validation(
     log_lines.append(f"finished_at={time.time()}")
     _publish_new(raw_log, "\n".join(log_lines) + "\n")
     artifact = {
-        "artifact_version": 1,
         "status": status,
         "gate": "U1-one-node-validation",
         "experiment_id": "plan05-current-suite",
         "requirements_covered": list(REQUIREMENTS),
-        "source_identity": None if source_before is None else _source_projection(source_before),
-        "config_schema_identity": None,
-        "protocol_schema_identity": None,
         "environment": environment,
         "workload_identity": None,
         "metrics": {"steps": metrics},

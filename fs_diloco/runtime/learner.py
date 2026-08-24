@@ -4,19 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import time
 import uuid
 from typing import Any
 
 import torch
 
-from ..core.run_descriptor import LoadedRunDescriptor, write_actor_attestation
-from ..core.versions import (
-    CYCLE_RECEIPT_FORMAT_VERSION,
-    PROPOSAL_FORMAT_VERSION,
-    PROPOSAL_POINTER_FORMAT_VERSION,
-)
+from ..core.run_descriptor import LoadedRunDescriptor
 from ..modeling.hf_data import build_indexed_batch_iterator
 from ..modeling.hf_model import choose_device, load_causal_lm_and_tokenizer
 from ..modeling.outer_optim import outer_optimizer_step
@@ -29,7 +23,12 @@ from ..modeling.param_index import (
 )
 from ..modeling.training import build_inner_optimizer_and_scheduler
 from ..observability.logging_utils import ActorTelemetryWriter
+from ..protocol.cycle_receipt import CycleReceipt, canonical_receipt_relative_path
+from ..protocol.data_cursor import IndexedBlockCursor
+from ..protocol.proposal import FullUpdateProposal, canonical_update_relative_path
+from ..protocol.token_accounting import TrainingSegmentAccumulator
 from ..storage.admission import AdmissionContext
+from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes
 from ..storage.control import (
     latest_cache_signature,
     publish_terminal_ack,
@@ -37,10 +36,14 @@ from ..storage.control import (
     wait_for_current_latest,
     wait_for_receipt_barrier,
 )
-from ..protocol.cycle_receipt import CycleReceiptV1, canonical_receipt_relative_path
-from ..protocol.data_cursor import IndexedBlockCursor
-from ..protocol.proposal import FullUpdateProposalV2, canonical_update_relative_path
-from ..protocol.token_accounting import TrainingSegmentAccumulator
+from ..storage.object_store import tensor_schema_sha256
+from ..storage.tensor_codec import (
+    dtype_from_name,
+    load_global_weights_flat,
+    load_global_weights_into_model,
+    load_outer_state,
+    publish_safetensors_immutable,
+)
 from .adoption import (
     AdoptionContext,
     PublishResult,
@@ -50,15 +53,6 @@ from .adoption import (
 from .learner_control import (
     completed_local_steps_from_cycle,
     should_poll_latest_after_inner_step,
-)
-from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes
-from ..storage.object_store import tensor_schema_sha256
-from ..storage.tensor_codec import (
-    dtype_from_name,
-    load_global_weights_flat,
-    load_global_weights_into_model,
-    load_outer_state,
-    publish_safetensors_immutable,
 )
 
 
@@ -158,27 +152,6 @@ def run_admitted_learner(
     device = choose_device()
     model, tokenizer = load_causal_lm_and_tokenizer(config.model)
     model.to(device)
-    write_actor_attestation(
-        loaded,
-        actor_kind="learner",
-        actor_id=actor_id,
-        attempt_id=attempt_id,
-        runtime_evidence={
-            "torch_version": torch.__version__,
-            "cuda_runtime_version": torch.version.cuda,
-            "gpu_driver_version": os.environ.get("NVIDIA_DRIVER_VERSION"),
-            "module_environment": os.environ.get("LOADEDMODULES", "").split(":")
-            if os.environ.get("LOADEDMODULES")
-            else [],
-            "resource_allocation": {
-                "pbs_job_id": os.environ.get("PBS_JOBID"),
-                "device": str(device),
-                "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
-            },
-        },
-        scheduler_job_id=os.environ.get("PBS_JOBID"),
-        accelerator_identity=os.environ.get("CUDA_VISIBLE_DEVICES") or str(device),
-    )
     telemetry.event("admitted", fence=admission.fence.as_dict(), device=str(device))
 
     initial = wait_for_current_latest(
@@ -453,7 +426,7 @@ def run_admitted_learner(
         raise TimeoutError("terminal acknowledgement was not finalized by a current leader")
 
     def wait_for_ingestion(
-        receipt: CycleReceiptV1,
+        receipt: CycleReceipt,
         *,
         final_update_id: str | None,
     ) -> bool:
@@ -662,9 +635,8 @@ def run_admitted_learner(
                     }
                 ]
             )
-        receipt = CycleReceiptV1.from_dict(
+        receipt = CycleReceipt.from_dict(
             {
-                "cycle_receipt_format_version": CYCLE_RECEIPT_FORMAT_VERSION,
                 "run_id": config.run.run_id,
                 "stable_contributor_key": fence.stable_contributor_key,
                 "cycle_seq": cycle_seq,
@@ -708,9 +680,8 @@ def run_admitted_learner(
         assert payload_relative is not None
         assert payload_publication is not None
         assert schema_digest is not None
-        proposal = FullUpdateProposalV2.from_dict(
+        proposal = FullUpdateProposal.from_dict(
             {
-                "proposal_format_version": PROPOSAL_FORMAT_VERSION,
                 "run_id": config.run.run_id,
                 "stable_contributor_key": fence.stable_contributor_key,
                 "cycle_seq": receipt.cycle_seq,
@@ -749,7 +720,6 @@ def run_admitted_learner(
         atomic_write_json(
             paths.update_pointer_path(fence.stable_contributor_key),
             {
-                "format_version": PROPOSAL_POINTER_FORMAT_VERSION,
                 "run_id": config.run.run_id,
                 "stable_contributor_key": fence.stable_contributor_key,
                 "cycle_seq": receipt.cycle_seq,

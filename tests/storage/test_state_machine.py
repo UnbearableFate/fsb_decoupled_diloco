@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
 
 from fs_diloco.protocol.contributor import MembershipScope
 from fs_diloco.storage.authority import AuthorityIdentity, LeaderAuthority, initialize_authority
@@ -69,9 +70,7 @@ def test_membership_state_machine_has_one_current_incarnation(
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         now = [100.0]
-        identity = AuthorityIdentity(
-            "run-current", "source-fingerprint", hashlib.sha256(b"config").hexdigest()
-        )
+        identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
         scope = MembershipScope(1)
         database = root / "authority.sqlite3"
         initialize_authority(database, identity, scope, wall_clock=lambda: now[0])

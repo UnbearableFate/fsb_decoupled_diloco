@@ -10,11 +10,10 @@ import fs_diloco.storage.admission as admission_module
 from fs_diloco.protocol.contributor import ContributorFence
 from fs_diloco.protocol.data_cursor import ContributorResumeState
 from fs_diloco.storage.admission import (
-    ADMISSION_RESPONSE_FORMAT_VERSION,
     admission_request_error,
     admission_request_sha256,
-    publish_admission_request_with_sha256,
     publish_admission_disposition,
+    publish_admission_request_with_sha256,
     publish_admission_response,
 )
 from fs_diloco.storage.atomic_io import read_json
@@ -88,7 +87,6 @@ def test_admission_response_carries_last_planned_update_identity(tmp_path: Path)
     )
 
     response = read_json(path)
-    assert response["format_version"] == ADMISSION_RESPONSE_FORMAT_VERSION == 3
     assert response["fence"] == fence.as_dict()
     assert response["resume"]["last_update_id"] == last_update_id
 

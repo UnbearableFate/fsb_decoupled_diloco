@@ -13,9 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.config import resolve_config
-from ..core.source_identity import bind_source_identity
 from .init_run import initialize_run
-
 
 _WALLTIME_RE = re.compile(r"^[0-9]{2,4}:[0-5][0-9]:[0-5][0-9]$")
 _QUEUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -109,7 +107,6 @@ def launch(
     shared_root: str | None,
     project_root: str | Path,
     submit: bool,
-    allow_dirty_snapshot: bool,
     syncer_walltime: str | None = None,
     learner_walltime: str | None = None,
     log_root: str | Path | None = None,
@@ -141,12 +138,7 @@ def launch(
         shared_root=shared_root,
         project_root=project_root,
     )
-    bind_source_identity(config, project_root)
-    initialized = initialize_run(
-        config,
-        project_root=project_root,
-        allow_dirty_snapshot=allow_dirty_snapshot,
-    )
+    initialized = initialize_run(config)
     descriptor = initialized["descriptor"]
     shared = config
     variables = ",".join(
@@ -236,13 +228,14 @@ def launch(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Initialize a run, optionally submit actors, and print the receipt."""
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--run-id")
     parser.add_argument("--shared-root")
     parser.add_argument("--project-root", default=os.getcwd())
     parser.add_argument("--submit", action="store_true")
-    parser.add_argument("--allow-dirty-snapshot", action="store_true")
     parser.add_argument(
         "--log-root",
         help="absolute actor log directory; required with --submit",
@@ -266,7 +259,6 @@ def main(argv: list[str] | None = None) -> None:
         shared_root=args.shared_root,
         project_root=args.project_root,
         submit=args.submit,
-        allow_dirty_snapshot=args.allow_dirty_snapshot,
         syncer_walltime=args.syncer_walltime,
         learner_walltime=args.learner_walltime,
         log_root=args.log_root,

@@ -1,4 +1,3 @@
-config_schema_version: 4
 run:
   name: plan04_full_protocol
 model:

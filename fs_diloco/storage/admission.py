@@ -27,12 +27,6 @@ from .atomic_io import (
 from .control import read_current_control
 from .paths import RunPaths
 
-
-ADMISSION_REQUEST_FORMAT_VERSION = 2
-ADMISSION_RESPONSE_FORMAT_VERSION = 3
-ADMISSION_REJECTION_FORMAT_VERSION = 2
-ADMISSION_CURRENT_FORMAT_VERSION = 2
-ADMISSION_DISPOSITION_FORMAT_VERSION = 2
 _ADMISSION_PUBLICATION_VISIBILITY_GRACE_SECONDS = 2.0
 _ADMISSION_PUBLICATION_VISIBILITY_POLL_SECONDS = 0.05
 
@@ -118,7 +112,6 @@ def publish_admission_request_with_sha256(
     hostname = socket.gethostname()
     accelerator = os.environ.get("CUDA_VISIBLE_DEVICES") or "cpu"
     payload = {
-        "format_version": ADMISSION_REQUEST_FORMAT_VERSION,
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,
         "instance_id": instance_id,
@@ -191,7 +184,6 @@ def admission_request_error(
     if request.get("run_id") != run_id or request.get("descriptor_sha256") != descriptor_sha256:
         return "ForeignAdmissionRequest", "request run or descriptor identity does not match"
     expected = {
-        "format_version",
         "run_id",
         "descriptor_sha256",
         "hostname",
@@ -206,11 +198,8 @@ def admission_request_error(
         "placement_id",
         "admission_token_sha256",
     }
-    if (
-        request.get("format_version") != ADMISSION_REQUEST_FORMAT_VERSION
-        or set(request) != expected
-    ):
-        return "MalformedAdmissionRequest", "request fields or format version are invalid"
+    if set(request) != expected:
+        return "MalformedAdmissionRequest", "request fields are invalid"
     try:
         _require_identity(request["hostname"], name="hostname")
         _require_nonnegative_integer(request["pid"], name="pid")
@@ -256,7 +245,6 @@ def publish_admission_response(
     actor_id = str(request["instance_id"])
     attempt_id = actor_id
     payload = {
-        "format_version": ADMISSION_RESPONSE_FORMAT_VERSION,
         "run_id": request["run_id"],
         "descriptor_sha256": request["descriptor_sha256"],
         "actor_id": actor_id,
@@ -305,7 +293,6 @@ def publish_admission_rejection(
 ) -> Path:
     actor_id, attempt_id = _request_actor_attempt(request)
     payload = {
-        "format_version": ADMISSION_REJECTION_FORMAT_VERSION,
         "run_id": request["run_id"],
         "descriptor_sha256": request["descriptor_sha256"],
         "actor_id": actor_id,
@@ -460,7 +447,6 @@ def _decode_admission_response_control(
     """Decode one exact epoch response into its sole fence and resume state."""
 
     expected = {
-        "format_version": ADMISSION_RESPONSE_FORMAT_VERSION,
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,
         "actor_id": actor_id,
@@ -511,7 +497,6 @@ def _admission_current_payload(
     response_sha256: str,
 ) -> dict[str, Any]:
     return {
-        "format_version": ADMISSION_CURRENT_FORMAT_VERSION,
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,
         "leader_epoch": int(epoch),
@@ -578,7 +563,6 @@ def _raise_durable_admission_rejection(
         if disposition is None:
             raise RuntimeError(f"malformed admission disposition: {disposition_path}")
     expected = {
-        "format_version": ADMISSION_DISPOSITION_FORMAT_VERSION,
         "request_sha256": request_sha256,
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,
@@ -655,7 +639,6 @@ def _validate_rejection_control(
     owner_id: str,
 ) -> None:
     expected = {
-        "format_version": ADMISSION_REJECTION_FORMAT_VERSION,
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,
         "actor_id": actor_id,
@@ -692,7 +675,6 @@ def publish_admission_disposition(
         raise ValueError("admission disposition outcome must be admitted or rejected")
     request_sha = admission_request_sha256(request)
     payload = {
-        "format_version": ADMISSION_DISPOSITION_FORMAT_VERSION,
         "request_sha256": request_sha,
         "run_id": request["run_id"],
         "descriptor_sha256": request["descriptor_sha256"],
@@ -752,7 +734,6 @@ def dispose_invalid_admission_request(
         original, identity = _read_hot_request(request_path)
     request_sha = hashlib.sha256(original).hexdigest()
     history_payload = {
-        "format_version": ADMISSION_REQUEST_FORMAT_VERSION,
         "kind": "invalid_admission_request",
         "request_sha256": request_sha,
         "raw_base64": base64.b64encode(original).decode("ascii"),
@@ -760,7 +741,6 @@ def dispose_invalid_admission_request(
     history = paths.registration_history_path(request_sha)
     _publish_json(history, history_payload)
     disposition_payload = {
-        "format_version": ADMISSION_DISPOSITION_FORMAT_VERSION,
         "request_sha256": request_sha,
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,
@@ -809,7 +789,6 @@ def _validate_invalid_admission_disposition(
     if safe_read_json(history) != history_payload:
         raise RuntimeError("invalid admission history does not match the raw request")
     expected_fields = {
-        "format_version",
         "request_sha256",
         "run_id",
         "descriptor_sha256",
@@ -824,7 +803,6 @@ def _validate_invalid_admission_disposition(
     if (
         not isinstance(disposition, dict)
         or set(disposition) != expected_fields
-        or disposition.get("format_version") != ADMISSION_DISPOSITION_FORMAT_VERSION
         or disposition.get("request_sha256") != request_sha
     ):
         raise RuntimeError("invalid admission disposition fields are invalid")
@@ -856,7 +834,6 @@ def _validate_admission_disposition(
 
     request_sha = admission_request_sha256(request)
     expected = {
-        "format_version": ADMISSION_DISPOSITION_FORMAT_VERSION,
         "request_sha256": request_sha,
         "run_id": request["run_id"],
         "descriptor_sha256": request["descriptor_sha256"],

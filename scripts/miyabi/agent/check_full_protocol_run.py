@@ -15,20 +15,9 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from fs_diloco.core.config import config_to_dict, load_config
-from fs_diloco.core.source_identity import capture_source_identity
-from fs_diloco.core.versions import (
-    ACTOR_ATTESTATION_FORMAT_VERSION,
-    AUTHORITY_SCHEMA_VERSION,
-    CONTROL_FORMAT_VERSION,
-    PROTOCOL_VERSION,
-)
 from fs_diloco.protocol.contributor import ContributorFence, MembershipScope
-from fs_diloco.storage.authority import (
-    AuthorityIdentity,
-    AuthorityReader,
-    ddl_bundle_sha256,
-)
 from fs_diloco.storage.audit_archive import read_logical_authority_rows
+from fs_diloco.storage.authority import AuthorityIdentity, AuthorityReader, ddl_bundle_sha256
 from fs_diloco.storage.paths import RunPaths
 from fs_diloco.storage.run_initializer import validate_completed_run_for_actor
 
@@ -81,16 +70,6 @@ def _rows(connection: sqlite3.Connection, query: str) -> list[dict[str, Any]]:
     return [dict(row) for row in connection.execute(query).fetchall()]
 
 
-def _source_identity(project_root: Path) -> dict[str, Any]:
-    captured = capture_source_identity(project_root)
-    return {
-        "commit": captured["git_commit"],
-        "dirty": captured["git_dirty"],
-        "scopes": captured["source_scopes"],
-        "fingerprint": captured["source_fingerprint"],
-    }
-
-
 def _package_provenance() -> dict[str, str]:
     packages: dict[str, str] = {}
     for distribution in ("torch", "transformers", "datasets", "safetensors", "PyYAML"):
@@ -109,70 +88,6 @@ def _pbs_nodes() -> list[str]:
     if not path.is_file():
         return []
     return sorted({line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line})
-
-
-def _attestations(run_root: Path) -> list[dict[str, Any]]:
-    root = run_root / "metrics/attestations"
-    try:
-        root_metadata = root.lstat()
-    except FileNotFoundError:
-        return []
-    if not stat.S_ISDIR(root_metadata.st_mode):
-        raise RuntimeError("actor attestation root is not a directory")
-    attestations: list[dict[str, Any]] = []
-    identities: set[tuple[str, str, str]] = set()
-    required_fields = {
-        "format_version",
-        "run_id",
-        "descriptor_sha256",
-        "source_fingerprint",
-        "source_lock_sha256",
-        "model_identity",
-        "tokenizer_identity",
-        "dataset_identity",
-        "actor_kind",
-        "actor_id",
-        "attempt_id",
-        "hostname",
-        "pid",
-        "python_version",
-        "runtime_evidence",
-        "scheduler_job_id",
-        "accelerator_identity",
-        "observed_at",
-        "attestation_sha256",
-    }
-    for path in sorted(root.rglob("*.json")):
-        _protocol_file(run_root, path.relative_to(run_root).as_posix())
-        _require_immutable_file(path, label="actor attestation")
-        payload = _read_json(path)
-        if (
-            set(payload) != required_fields
-            or payload.get("format_version") != ACTOR_ATTESTATION_FORMAT_VERSION
-        ):
-            raise RuntimeError(f"actor attestation schema is invalid: {path}")
-        identity = (
-            str(payload["actor_kind"]),
-            str(payload["actor_id"]),
-            str(payload["attempt_id"]),
-        )
-        expected_path = root / identity[0] / identity[1] / f"{identity[2]}.json"
-        if identity in identities or path != expected_path:
-            raise RuntimeError(f"actor attestation identity/path is invalid: {path}")
-        if identity[0] not in {"learner", "syncer"}:
-            raise RuntimeError(f"actor attestation kind is invalid: {path}")
-        runtime_evidence = payload["runtime_evidence"]
-        if not isinstance(runtime_evidence, dict) or set(runtime_evidence) != {
-            "torch_version",
-            "cuda_runtime_version",
-            "gpu_driver_version",
-            "module_environment",
-            "resource_allocation",
-        }:
-            raise RuntimeError(f"actor runtime evidence is invalid: {path}")
-        identities.add(identity)
-        attestations.append(payload)
-    return attestations
 
 
 def _sha256(path: Path) -> str:
@@ -268,40 +183,24 @@ def _scenario_expectations(fault_scenario: str) -> tuple[str, ...]:
     raise ValueError(f"unregistered Full Protocol fault scenario: {fault_scenario}")
 
 
-def _scheduler_job_spans_multiple_hosts(
-    scheduler_job_hosts: dict[str, list[str]], *, expected_scheduler_jobs: int
-) -> bool:
-    """Reject multi-host identity only for independent scalar actor jobs."""
-
-    return expected_scheduler_jobs > 1 and any(
-        len(job_hosts) != 1 for job_hosts in scheduler_job_hosts.values()
-    )
-
-
 def _evidence_paths(
     *,
     run_root: Path,
     log_root: Path,
-    attestations: list[dict[str, Any]],
 ) -> list[str]:
     """Collect exact regular evidence files for the completed run and scheduler topology."""
 
     candidates = [
         run_root / "control/run_descriptor.json",
         run_root / "control/run_config.resolved.yaml",
-        run_root / "control/run_source_manifest.json",
         run_root / "control/syncer_metadata.sqlite3",
         run_root / "control/summary.json",
         run_root / "control/stop.json",
-        log_root / "source_identity.json",
         log_root / "init_run.json",
         log_root / "summary.json",
         log_root / "syncer_takeover.json",
         log_root / "syncer_primary_fault_boundary.json",
     ]
-    attestation_root = run_root / "metrics/attestations"
-    if attestations and attestation_root.is_dir():
-        candidates.extend(sorted(attestation_root.rglob("*.json")))
     if log_root.is_dir():
         candidates.extend(
             path for path in log_root.rglob("*") if path.is_file() and not path.is_symlink()
@@ -330,7 +229,6 @@ def validate_run(
     gate: str,
     experiment_id: str,
     requirement_id: str,
-    project_root: Path,
     run_root: Path,
     log_root: Path,
     expected_global_steps: int,
@@ -347,14 +245,12 @@ def validate_run(
     validate_completed_run_for_actor(run_root)
     descriptor_path = run_root / "control/run_descriptor.json"
     resolved_config_path = run_root / "control/run_config.resolved.yaml"
-    source_manifest_path = run_root / "control/run_source_manifest.json"
     summary_path = run_root / "control/summary.json"
     stop_path = run_root / "control/stop.json"
     database_path = run_root / "control/syncer_metadata.sqlite3"
     for path, label in (
         (descriptor_path, "run descriptor"),
         (resolved_config_path, "resolved config"),
-        (source_manifest_path, "source manifest"),
         (summary_path, "terminal summary"),
         (stop_path, "terminal stop"),
         (database_path, "authority database"),
@@ -370,7 +266,6 @@ def validate_run(
         database,
         AuthorityIdentity(
             run_id=str(descriptor.get("run_id", "")),
-            source_fingerprint=str(descriptor.get("source_fingerprint", "")),
             config_sha256=str(descriptor.get("resolved_config_sha256", "")),
         ),
         MembershipScope(expected_contributors),
@@ -461,19 +356,6 @@ def validate_run(
         errors.append("run descriptor self-checksum is invalid")
     if descriptor.get("resolved_config_sha256") != _sha256(resolved_config_path):
         errors.append("resolved config checksum differs from the run descriptor")
-    source_manifest = _read_json(source_manifest_path)
-    if descriptor.get("source_manifest_sha256") != _sha256(
-        source_manifest_path
-    ) or source_manifest.get("manifest_sha256") != _json_sha256_without(
-        source_manifest, "manifest_sha256"
-    ):
-        errors.append("source manifest checksum is invalid")
-    if any(
-        source_manifest.get(field) != descriptor.get(field)
-        for field in ("git_commit", "git_dirty", "source_fingerprint")
-    ):
-        errors.append("source manifest identity differs from the run descriptor")
-
     if int(config.get("training", {}).get("inner_steps", -1)) != expected_inner_steps:
         errors.append("resolved inner_steps does not equal the registered workload")
     if int(config.get("sync", {}).get("stop_after_outer_steps", -1)) != expected_global_steps:
@@ -488,21 +370,14 @@ def validate_run(
         errors.append(f"SQLite integrity failed: {integrity}")
     if len(schema_meta) != 1:
         errors.append("authority schema identity is missing")
-    elif (
-        int(schema_meta[0]["schema_version"]) != AUTHORITY_SCHEMA_VERSION
-        or int(descriptor.get("schema_version", -1)) != AUTHORITY_SCHEMA_VERSION
-        or int(schema_meta[0]["protocol_version"]) != PROTOCOL_VERSION
-        or int(descriptor.get("protocol_version", -1)) != PROTOCOL_VERSION
-        or schema_meta[0]["ddl_sha256"] != ddl_bundle_sha256()
-    ):
-        errors.append("authority schema identity differs from the run descriptor")
+    elif schema_meta[0]["ddl_sha256"] != ddl_bundle_sha256():
+        errors.append("authority DDL checksum differs from the current schema")
     if (
         len(run_identity) != 1
         or any(
             run_identity[0].get(name) != descriptor.get(descriptor_name)
             for name, descriptor_name in (
                 ("run_id", "run_id"),
-                ("source_fingerprint", "source_fingerprint"),
                 ("config_sha256", "resolved_config_sha256"),
             )
         )
@@ -521,14 +396,12 @@ def validate_run(
         terminal_row = terminal[0]
         expected_stop = {
             **terminal_row,
-            "format_version": CONTROL_FORMAT_VERSION,
             "kind": "terminal",
             "run_id": str(descriptor["run_id"]),
             "epoch": int(terminal_row["finalized_by_epoch"]),
             "owner_id": str(terminal_row["finalized_by_owner_id"]),
         }
         expected_summary = {
-            "format_version": CONTROL_FORMAT_VERSION,
             "run_id": str(descriptor["run_id"]),
             "authority": "full_protocol",
             "all_learners_stopped": terminal_row["state"] == "finalized",
@@ -740,68 +613,33 @@ def validate_run(
     if balance != 0 or (rollup is not None and int(rollup["direct_outstanding"]) != 0):
         errors.append(f"token ledger is unbalanced: {balance}")
 
-    attestations = _attestations(run_root)
-    learner_attestations = [row for row in attestations if row.get("actor_kind") == "learner"]
-    syncer_attestations = [row for row in attestations if row.get("actor_kind") == "syncer"]
-    learner_instance_ids = {str(row.get("actor_id")) for row in learner_attestations}
-    attested_learner_attempts = {
-        (str(row["actor_id"]), str(row["attempt_id"])) for row in learner_attestations
-    }
-    expected_learner_attempts = {
-        (str(row["instance_id"]), str(row["instance_id"])) for row in instances
-    }
-    attested_syncer_owners = {str(row["actor_id"]) for row in syncer_attestations}
-    expected_syncer_owners = {str(row["owner_id"]) for row in epochs}
-    hosts = {str(row.get("hostname")) for row in attestations}
     scheduler_job_ids = {
-        str(row["scheduler_job_id"])
-        for row in attestations
-        if isinstance(row.get("scheduler_job_id"), str) and row["scheduler_job_id"]
+        str(row["pbs_job_id"])
+        for row in (*instances, *epochs)
+        if isinstance(row.get("pbs_job_id"), str) and row["pbs_job_id"]
     }
-    scheduler_job_hosts = {
-        job_id: sorted(
-            {str(row["hostname"]) for row in attestations if row.get("scheduler_job_id") == job_id}
-        )
-        for job_id in sorted(scheduler_job_ids)
+    authority_hosts = {
+        str(row["hostname"])
+        for row in (*instances, *epochs)
+        if isinstance(row.get("hostname"), str) and row["hostname"]
     }
     pbs_job_id = os.environ.get("PBS_JOBID")
     nodes = _pbs_nodes()
     launch_topology: dict[str, Any] | None = None
-    if any(
-        row.get("attestation_sha256") != _json_sha256_without(row, "attestation_sha256")
-        or row.get("run_id") != descriptor.get("run_id")
-        or row.get("descriptor_sha256") != descriptor.get("descriptor_sha256")
-        or row.get("source_fingerprint") != descriptor.get("source_fingerprint")
-        for row in attestations
-    ):
-        errors.append("an actor attestation has an invalid checksum or run identity")
-    if {str(row["instance_id"]) for row in instances} != learner_instance_ids:
-        errors.append("learner attestations do not cover every admitted instance")
-    if attested_learner_attempts != expected_learner_attempts:
-        errors.append("learner attestations do not match exact durable incarnations")
-    if len(syncer_attestations) != syncer_epoch_count:
-        errors.append("syncer attestations do not cover every expected candidate")
-    if attested_syncer_owners != expected_syncer_owners:
-        errors.append("syncer attestations do not match exact durable epoch owners")
-    if len(hosts) != expected_hosts:
-        errors.append(f"attested topology used {len(hosts)} hosts, expected {expected_hosts}")
+    if len(authority_hosts) != expected_hosts:
+        errors.append(
+            f"authority rows used {len(authority_hosts)} hosts, expected {expected_hosts}"
+        )
     if len(scheduler_job_ids) != expected_scheduler_jobs:
         errors.append(
-            f"actor attestations used {len(scheduler_job_ids)} scheduler jobs, "
+            f"authority rows used {len(scheduler_job_ids)} scheduler jobs, "
             f"expected {expected_scheduler_jobs}"
         )
-    if _scheduler_job_spans_multiple_hosts(
-        scheduler_job_hosts,
-        expected_scheduler_jobs=expected_scheduler_jobs,
-    ):
-        errors.append("an actor scheduler job is attested on more than one host")
     if expected_scheduler_jobs == 1:
-        if len(nodes) != expected_hosts or set(nodes) != hosts:
-            errors.append("PBS nodefile and actor attestations describe different topologies")
+        if len(nodes) != expected_hosts or set(nodes) != authority_hosts:
+            errors.append("PBS nodefile and authority rows describe different topologies")
         if not pbs_job_id or scheduler_job_ids != {pbs_job_id}:
-            errors.append("actor attestations are not bound to the current full PBS job ID")
-    elif len(attestations) != expected_scheduler_jobs:
-        errors.append("independent scheduler jobs are not one-to-one with actor attempts")
+            errors.append("authority rows are not bound to the current full PBS job ID")
     if expected_scheduler_jobs > 1:
         receipt_path = log_root / "submission_receipt.json"
         if not receipt_path.is_file():
@@ -822,24 +660,22 @@ def validate_run(
                 errors.append("independent submission receipt is not complete and exact")
             else:
                 expected_job_ids = {syncer_job_id, *learner_job_ids}
-                learner_attestation_jobs = {
-                    str(row["actor_id"]): str(row["scheduler_job_id"])
-                    for row in learner_attestations
+                authority_learner_jobs = {
+                    str(row["pbs_job_id"])
+                    for row in instances
+                    if isinstance(row.get("pbs_job_id"), str) and row["pbs_job_id"]
                 }
-                expected_learner_jobs = {
-                    str(row["instance_id"]): str(row["pbs_job_id"]) for row in instances
-                }
-                syncer_attestation_jobs = {
-                    str(row["scheduler_job_id"]) for row in syncer_attestations
+                authority_syncer_jobs = {
+                    str(row["pbs_job_id"])
+                    for row in epochs
+                    if isinstance(row.get("pbs_job_id"), str) and row["pbs_job_id"]
                 }
                 if (
                     scheduler_job_ids != expected_job_ids
-                    or learner_attestation_jobs != expected_learner_jobs
-                    or syncer_attestation_jobs != {syncer_job_id}
+                    or authority_learner_jobs != set(learner_job_ids)
+                    or authority_syncer_jobs != {syncer_job_id}
                 ):
-                    errors.append(
-                        "actor attestations do not match the independent submission receipt"
-                    )
+                    errors.append("authority rows do not match the independent submission receipt")
                 launch_topology = {
                     "actor_queue": receipt["actor_queue"],
                     "syncer_job_id": syncer_job_id,
@@ -866,27 +702,6 @@ def validate_run(
             ):
                 errors.append("syncer takeover evidence does not prove the registered fault layer")
 
-    source = _source_identity(project_root)
-    if (
-        descriptor.get("git_commit") != source["commit"]
-        or descriptor.get("source_fingerprint") != source["fingerprint"]
-    ):
-        errors.append("descriptor source identity differs from the validation target")
-    if bool(descriptor.get("git_dirty")) or source["dirty"]:
-        errors.append("validation source is dirty")
-    captured_source_path = log_root / "source_identity.json"
-    if not captured_source_path.is_file():
-        errors.append("allocation source identity evidence is missing")
-    else:
-        captured_source = _read_json(captured_source_path)
-        if (
-            captured_source.get("git_commit") != source["commit"]
-            or captured_source.get("git_dirty") != source["dirty"]
-            or captured_source.get("source_fingerprint") != source["fingerprint"]
-            or captured_source.get("source_scopes") != source["scopes"]
-        ):
-            errors.append("allocation and validation source identities differ")
-
     objects = _verify_publication_objects(run_root, versions, errors)
     cursor_terminal = {
         str(row["stable_contributor_key"]): int(row["data_cursor"]) for row in progress
@@ -904,18 +719,12 @@ def validate_run(
     }
     if cursor_terminal != receipt_cursor_terminal:
         errors.append("terminal contributor cursors differ from durable receipt history")
-    topology = {
-        f"{row['actor_kind']}:{row['actor_id']}:{row['attempt_id']}": row["hostname"]
-        for row in attestations
-    }
     evidence_paths = _evidence_paths(
         run_root=run_root,
         log_root=log_root,
-        attestations=attestations,
     )
     schema = schema_meta[0] if len(schema_meta) == 1 else None
     return {
-        "artifact_version": 1,
         "status": "PASS" if not errors else "FAIL",
         "gate": gate,
         "experiment_id": experiment_id,
@@ -923,28 +732,16 @@ def validate_run(
         "fault_scenario": fault_scenario,
         "syncer_takeover_boundary_version": syncer_takeover_boundary_version,
         "run_root": str(run_root),
-        "source_identity": source,
-        "config_schema_identity": {
-            "version": config.get("config_schema_version"),
-            "sha256": descriptor.get("resolved_config_sha256"),
-        },
-        "protocol_schema_identity": (
-            None
-            if schema is None
-            else {
-                "version": int(schema["schema_version"]),
-                "ddl_sha256": schema["ddl_sha256"],
-            }
-        ),
+        "configuration_sha256": descriptor.get("resolved_config_sha256"),
+        "authority_ddl_sha256": None if schema is None else schema["ddl_sha256"],
         "environment": {
             "interpreter": {"executable": sys.executable, "version": sys.version},
             "packages": _package_provenance(),
             "pbs_job_id": pbs_job_id,
             "nodes": nodes,
+            "authority_hosts": sorted(authority_hosts),
             "actor_scheduler_job_ids": sorted(scheduler_job_ids),
-            "actor_scheduler_job_hosts": scheduler_job_hosts,
             "launch_topology": launch_topology,
-            "topology": topology,
         },
         "workload_identity": {
             "configured_local_steps": expected_inner_steps,
@@ -968,8 +765,6 @@ def validate_run(
             "direct_dropped_tokens": (None if rollup is None else int(rollup["direct_dropped"])),
             "token_balance": balance,
             "publication_object_count": len(objects),
-            "learner_attestation_count": len(learner_attestations),
-            "syncer_attestation_count": len(syncer_attestations),
         },
         "evidence_paths": evidence_paths,
         "cleanup": {
@@ -980,8 +775,6 @@ def validate_run(
         "identity": {
             "run_id": descriptor.get("run_id"),
             "descriptor_sha256": descriptor.get("descriptor_sha256"),
-            "source_fingerprint": descriptor.get("source_fingerprint"),
-            "schema_version": descriptor.get("schema_version"),
         },
         "workload": {
             "contributors": expected_contributors,
@@ -994,10 +787,8 @@ def validate_run(
             "expected_hosts": expected_hosts,
             "expected_scheduler_jobs": expected_scheduler_jobs,
             "expected_actor_queue": expected_actor_queue,
-            "attested_hosts": sorted(hosts),
-            "attested_scheduler_job_ids": sorted(scheduler_job_ids),
-            "learner_attestation_count": len(learner_attestations),
-            "syncer_attestation_count": len(syncer_attestations),
+            "authority_hosts": sorted(authority_hosts),
+            "authority_scheduler_job_ids": sorted(scheduler_job_ids),
         },
         "authority": {
             "integrity": integrity,
@@ -1060,20 +851,12 @@ def _diagnostic_artifact(
 ) -> dict[str, Any]:
     """Build a schema-complete non-PASS artifact from an unavailable or failed gate."""
 
-    try:
-        source: dict[str, Any] | None = _source_identity(args.project_root.resolve())
-    except Exception:
-        source = None
     evidence_paths = _partial_evidence_paths(
         args.run_root.resolve(),
         args.log_root.resolve(),
         args.output.resolve(),
     )
-    source_helper = args.project_root.resolve() / "scripts/miyabi/agent/capture_source_identity.py"
-    if not evidence_paths and source_helper.is_file():
-        evidence_paths = [str(source_helper)]
     return {
-        "artifact_version": 1,
         "status": status,
         "gate": args.gate,
         "experiment_id": args.experiment_id,
@@ -1081,9 +864,8 @@ def _diagnostic_artifact(
         "fault_scenario": args.fault_scenario,
         "syncer_takeover_boundary_version": args.syncer_takeover_boundary_version,
         "run_root": str(args.run_root.resolve()),
-        "source_identity": source,
-        "config_schema_identity": None,
-        "protocol_schema_identity": None,
+        "configuration_sha256": None,
+        "authority_ddl_sha256": None,
         "environment": {
             "interpreter": {"executable": sys.executable, "version": sys.version},
             "packages": _package_provenance(),
@@ -1106,16 +888,14 @@ def _diagnostic_artifact(
 
 
 _REQUIRED_ARTIFACT_FIELDS = {
-    "artifact_version",
     "status",
     "gate",
     "experiment_id",
     "requirements_covered",
     "fault_scenario",
     "syncer_takeover_boundary_version",
-    "source_identity",
-    "config_schema_identity",
-    "protocol_schema_identity",
+    "configuration_sha256",
+    "authority_ddl_sha256",
     "environment",
     "workload_identity",
     "metrics",
@@ -1129,8 +909,6 @@ def validate_gate_artifact(payload: dict[str, Any], *, output: Path) -> None:
     missing = sorted(_REQUIRED_ARTIFACT_FIELDS - set(payload))
     if missing:
         raise RuntimeError(f"gate artifact is missing fields: {missing}")
-    if payload["artifact_version"] != 1:
-        raise RuntimeError("gate artifact version must be 1")
     if (
         isinstance(payload["syncer_takeover_boundary_version"], bool)
         or not isinstance(payload["syncer_takeover_boundary_version"], int)
@@ -1170,16 +948,10 @@ def validate_gate_artifact(payload: dict[str, Any], *, output: Path) -> None:
     if not isinstance(cleanup["eligible"], bool) or not isinstance(cleanup["targets"], list):
         raise RuntimeError("gate artifact cleanup types are invalid")
     if payload["status"] == "PASS":
-        source = payload["source_identity"]
         if (
             errors
-            or not isinstance(source, dict)
-            or source.get("dirty") is not False
-            or not source.get("commit")
-            or not source.get("scopes")
-            or not source.get("fingerprint")
-            or not isinstance(payload["config_schema_identity"], dict)
-            or not isinstance(payload["protocol_schema_identity"], dict)
+            or not isinstance(payload["configuration_sha256"], str)
+            or not isinstance(payload["authority_ddl_sha256"], str)
             or not isinstance(payload["workload_identity"], dict)
             or cleanup["eligible"] is not True
         ):
@@ -1193,7 +965,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--gate", type=_safe_identifier, required=True)
     parser.add_argument("--experiment-id", type=_safe_identifier, required=True)
     parser.add_argument("--requirement-id", type=_safe_identifier, required=True)
-    parser.add_argument("--project-root", type=Path, required=True)
     parser.add_argument("--run-root", type=Path, required=True)
     parser.add_argument("--log-root", type=Path, required=True)
     parser.add_argument("--expected-global-steps", type=_positive_integer, required=True)
@@ -1242,7 +1013,6 @@ def main(argv: list[str] | None = None) -> None:
                 gate=args.gate,
                 experiment_id=args.experiment_id,
                 requirement_id=args.requirement_id,
-                project_root=args.project_root.resolve(),
                 run_root=args.run_root.resolve(),
                 log_root=args.log_root.resolve(),
                 expected_global_steps=args.expected_global_steps,

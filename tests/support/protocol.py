@@ -11,9 +11,8 @@ from typing import Any
 import torch
 
 from fs_diloco.protocol.contributor import ContributorFence
-from fs_diloco.protocol.cycle_receipt import CycleReceiptV1
-from fs_diloco.protocol.proposal import FullUpdateProposalV2, canonical_update_relative_path
-from fs_diloco.core.versions import CYCLE_RECEIPT_FORMAT_VERSION, PROPOSAL_FORMAT_VERSION
+from fs_diloco.protocol.cycle_receipt import CycleReceipt
+from fs_diloco.protocol.proposal import FullUpdateProposal, canonical_update_relative_path
 from fs_diloco.storage.atomic_io import publish_immutable_bytes
 from fs_diloco.storage.object_store import tensor_schema_sha256
 from fs_diloco.storage.tensor_codec import publish_safetensors_immutable, tensor_content_sha256
@@ -99,7 +98,6 @@ def receipt_payload(
 
     update_id = update_id or f"00000000-0000-4000-8000-{cycle_seq:012d}"
     return {
-        "cycle_receipt_format_version": CYCLE_RECEIPT_FORMAT_VERSION,
         "run_id": run_id,
         "stable_contributor_key": stable_contributor_key,
         "cycle_seq": cycle_seq,
@@ -136,7 +134,6 @@ def proposal_payload(
 
     update_id = update_id or f"00000000-0000-4000-8000-{cycle_seq:012d}"
     return {
-        "proposal_format_version": PROPOSAL_FORMAT_VERSION,
         "run_id": run_id,
         "stable_contributor_key": stable_contributor_key,
         "cycle_seq": cycle_seq,
@@ -165,19 +162,19 @@ def proposal_payload(
     }
 
 
-def receipt(**kwargs: Any) -> CycleReceiptV1:
+def receipt(**kwargs: Any) -> CycleReceipt:
     """Decode a generated receipt through the production strict parser."""
 
-    return CycleReceiptV1.from_dict(receipt_payload(**kwargs))
+    return CycleReceipt.from_dict(receipt_payload(**kwargs))
 
 
-def proposal(**kwargs: Any) -> FullUpdateProposalV2:
+def proposal(**kwargs: Any) -> FullUpdateProposal:
     """Decode a generated proposal through the production strict parser."""
 
-    return FullUpdateProposalV2.from_dict(proposal_payload(**kwargs))
+    return FullUpdateProposal.from_dict(proposal_payload(**kwargs))
 
 
-def publish_proposal_payload(run_root: Path, proposal: FullUpdateProposalV2) -> None:
+def publish_proposal_payload(run_root: Path, proposal: FullUpdateProposal) -> None:
     """Publish the payload bytes named by a generated proposal."""
 
     publication = publish_immutable_bytes(

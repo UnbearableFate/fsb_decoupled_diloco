@@ -11,7 +11,7 @@ import torch
 from fs_diloco.modeling.hf_model import TinyCausalLM
 from fs_diloco.modeling.outer_optim import init_outer_state
 from fs_diloco.modeling.param_index import build_param_index, flatten_trainable_params
-from fs_diloco.protocol.proposal import FullUpdateProposalV2
+from fs_diloco.protocol.proposal import FullUpdateProposal
 from fs_diloco.storage.atomic_io import publish_immutable_bytes
 from fs_diloco.storage.object_store import ArtifactIdentityError, tensor_schema_sha256
 from fs_diloco.storage.tensor_codec import (
@@ -25,7 +25,7 @@ from fs_diloco.storage.tensor_codec import (
 from tests.support.protocol import proposal_payload
 
 
-def _update_proposal(run_root: Path, value: float = 1.0) -> FullUpdateProposalV2:
+def _update_proposal(run_root: Path, value: float = 1.0) -> FullUpdateProposal:
     """Publish one BF16 update and return its exact accepted proposal identity."""
 
     payload = proposal_payload()
@@ -44,7 +44,7 @@ def _update_proposal(run_root: Path, value: float = 1.0) -> FullUpdateProposalV2
             "tensor_numel": 1,
         }
     )
-    return FullUpdateProposalV2.from_dict(payload)
+    return FullUpdateProposal.from_dict(payload)
 
 
 def _replace_immutable(path: Path, payload: bytes) -> None:

@@ -1,7 +1,5 @@
 CREATE TABLE schema_meta (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-    schema_version INTEGER NOT NULL CHECK (schema_version = 13),
-    protocol_version INTEGER NOT NULL CHECK (protocol_version = 5),
     ddl_sha256 TEXT NOT NULL CHECK (length(ddl_sha256) = 64),
     schema_fingerprint TEXT NOT NULL CHECK (length(schema_fingerprint) = 64),
     created_at REAL NOT NULL CHECK (created_at >= 0)
@@ -10,7 +8,6 @@ CREATE TABLE schema_meta (
 CREATE TABLE run_identity (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     run_id TEXT NOT NULL UNIQUE,
-    source_fingerprint TEXT NOT NULL,
     config_sha256 TEXT NOT NULL CHECK (length(config_sha256) = 64),
     stream_pool_size INTEGER NOT NULL CHECK (stream_pool_size > 0)
 );
@@ -51,7 +48,6 @@ CREATE TABLE syncer_epochs (
     final_state TEXT CHECK (final_state IN ('released', 'expired', 'error')),
     final_at REAL,
     superseded_by_epoch INTEGER,
-    source_fingerprint TEXT NOT NULL,
     config_sha256 TEXT NOT NULL CHECK (length(config_sha256) = 64),
     UNIQUE(epoch, owner_id)
 );

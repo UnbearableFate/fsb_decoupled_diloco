@@ -112,10 +112,6 @@ class RunPaths:
         return self.control / "run_descriptor.json"
 
     @property
-    def run_source_manifest_json(self) -> Path:
-        return self.control / "run_source_manifest.json"
-
-    @property
     def latest_json(self) -> Path:
         return self.control / "latest.json"
 
@@ -151,9 +147,6 @@ class RunPaths:
 
     def actor_metrics_path(self, actor_kind: str, actor_id: str, attempt_id: str) -> Path:
         return self.metrics / actor_kind / actor_id / f"{attempt_id}.jsonl"
-
-    def actor_attestation_path(self, actor_kind: str, actor_id: str, attempt_id: str) -> Path:
-        return self.metrics / "attestations" / actor_kind / actor_id / f"{attempt_id}.json"
 
     @staticmethod
     def owner_short(owner_id: str) -> str:

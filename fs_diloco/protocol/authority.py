@@ -9,7 +9,7 @@ from typing import Generic, TypeVar
 from ._validation import identity, sha256, strict_float, strict_int
 from .contributor import ContributorFence
 from .data_cursor import ContributorResumeState
-from .proposal import FullUpdateProposalV2
+from .proposal import FullUpdateProposal
 
 
 class ProposalDisposition(str, Enum):
@@ -76,7 +76,7 @@ class TerminalState(str, Enum):
 
 @dataclass(frozen=True)
 class SelectionCandidate:
-    proposal: FullUpdateProposalV2
+    proposal: FullUpdateProposal
     selection_credit: int
 
     def __post_init__(self) -> None:

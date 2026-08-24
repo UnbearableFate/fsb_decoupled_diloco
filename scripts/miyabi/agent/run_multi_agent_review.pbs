@@ -697,7 +697,6 @@ for result_path in result_paths:
     )
 
 summary = {
-    "schema_version": 3,
     "plan_id": plan_id,
     "review_id": review_id,
     "review_kind": review_kind,

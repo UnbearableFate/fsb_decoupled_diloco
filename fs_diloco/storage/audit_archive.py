@@ -55,7 +55,7 @@ def publish_command_receipt(paths: RunPaths, row: dict[str, Any]) -> Path:
     }
     if set(row) != expected_fields:
         raise ValueError("archived command receipt has unexpected fields")
-    payload: dict[str, Any] = {"format_version": 1, **row}
+    payload: dict[str, Any] = dict(row)
     payload["content_sha256"] = hashlib.sha256(_canonical(payload)).hexdigest()
     target = command_receipt_path(paths, str(row["command_id"]))
     _command_receipt_parent(paths, str(row["command_id"]), create=True)
@@ -74,14 +74,13 @@ def read_command_receipt(paths: RunPaths, command_id: str) -> dict[str, Any] | N
     if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o222:
         raise RuntimeError("archived command receipt is not an immutable regular file")
     payload = read_json(target)
-    if payload.get("format_version") != 1 or payload.get("command_id") != command_id:
+    if payload.get("command_id") != command_id:
         raise RuntimeError("archived command receipt identity is invalid")
     recorded = payload.get("content_sha256")
     content = {key: value for key, value in payload.items() if key != "content_sha256"}
     if recorded != hashlib.sha256(_canonical(content)).hexdigest():
         raise RuntimeError("archived command receipt content hash is invalid")
     expected_fields = {
-        "format_version",
         "command_id",
         "command_kind",
         "request_sha256",
@@ -104,7 +103,7 @@ def read_command_receipt(paths: RunPaths, command_id: str) -> dict[str, Any] | N
         or not isinstance(payload["committed_at"], (int, float))
     ):
         raise RuntimeError("archived command receipt fields are invalid")
-    return {key: payload[key] for key in expected_fields - {"format_version", "content_sha256"}}
+    return {key: payload[key] for key in expected_fields - {"content_sha256"}}
 
 
 def build_audit_batch(
@@ -127,7 +126,6 @@ def build_audit_batch(
         key=lambda item: (str(item["table"]), str(item["primary_key"])),
     )
     payload: dict[str, Any] = {
-        "format_version": 1,
         "batch_id": batch_id,
         "record_kind": record_kind,
         "cutoff_version": cutoff_version,
@@ -150,8 +148,6 @@ def publish_audit_batch(paths: RunPaths, payload: dict[str, Any]) -> tuple[Path,
 
 
 def validate_audit_batch(payload: dict[str, Any]) -> None:
-    if payload.get("format_version") != 1:
-        raise ValueError("unsupported audit batch version")
     recorded = payload.get("content_sha256")
     content = {key: value for key, value in payload.items() if key != "content_sha256"}
     actual = hashlib.sha256(_canonical(content)).hexdigest()
@@ -205,7 +201,6 @@ def build_audit_partition(
     if len(set(batch_ids)) != len(batch_ids):
         raise ValueError("audit partition source batch IDs must be unique")
     partition: dict[str, Any] = {
-        "format_version": 1,
         "partition_id": partition_id,
         "record_kind": record_kind,
         "source_batches": [
@@ -225,8 +220,6 @@ def build_audit_partition(
 
 
 def validate_audit_partition(payload: dict[str, Any]) -> None:
-    if payload.get("format_version") != 1:
-        raise ValueError("unsupported audit partition version")
     _safe_component(payload.get("partition_id"), name="partition_id")
     _safe_component(payload.get("record_kind"), name="record_kind")
     recorded = payload.get("content_sha256")
@@ -287,7 +280,6 @@ def publish_audit_partition(
     raw = _canonical(payload) + b"\n"
     publication = publish_immutable_bytes(target, raw)
     manifest: dict[str, Any] = {
-        "format_version": 1,
         "partition_id": partition_id,
         "record_kind": kind,
         "partition_relative_path": paths.relative(target),
@@ -314,7 +306,6 @@ def validate_audit_partition_manifest(
     if recorded != hashlib.sha256(_canonical(content)).hexdigest():
         raise ValueError("audit partition manifest hash mismatch")
     expected = {
-        "format_version": 1,
         "partition_id": partition["partition_id"],
         "record_kind": partition["record_kind"],
         "partition_relative_path": paths.relative(

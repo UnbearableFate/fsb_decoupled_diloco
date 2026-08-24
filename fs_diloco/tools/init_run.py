@@ -6,9 +6,7 @@ import argparse
 import hashlib
 import json
 import os
-import platform
 import sys
-import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -18,22 +16,16 @@ from ..core.config import (
     resolved_config_bytes,
     write_resolved_config,
 )
-from ..core.source_identity import bind_source_identity
-from ..core.versions import (
-    AUTHORITY_SCHEMA_VERSION,
-    PROTOCOL_VERSION,
-    RUN_DESCRIPTOR_FORMAT_VERSION,
-    SOURCE_MANIFEST_FORMAT_VERSION,
-)
 from ..protocol.contributor import MembershipScope
-from ..storage.atomic_io import atomic_write_json, sha256_file
 from ..storage.artifact_policy import build_artifact_policy
+from ..storage.atomic_io import atomic_write_json, sha256_file
+from ..storage.authority import AuthorityIdentity, initialize_authority
 from ..storage.paths import RunPaths, prepare_authority_dirs
 from ..storage.run_initializer import (
+    build_complete_manifest,
     claim_identity_reservation,
     create_staging_root,
     find_reserved_staging,
-    build_complete_manifest,
     publish_staged_run,
     remove_completed_staging,
     validate_completed_run,
@@ -41,7 +33,6 @@ from ..storage.run_initializer import (
     write_complete_source,
     write_run_identity,
 )
-from ..storage.authority import AuthorityIdentity, initialize_authority
 
 
 def _sha256_json(payload: dict[str, Any]) -> str:
@@ -52,24 +43,14 @@ def _sha256_json(payload: dict[str, Any]) -> str:
 def initialize_run(
     config: Config,
     *,
-    project_root: str | Path,
-    allow_dirty_snapshot: bool = False,
     fault_hook: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
-    """Create or exactly recover one source-bound run with the current stream protocol."""
+    """Create or exactly recover one config-bound run with the current protocol."""
 
     config.validate()
     shared = config
     if not shared.run.run_id or not shared.run.shared_root:
         raise ValueError("resolved run_id and shared_root are required")
-    if not shared.run.git_commit:
-        raise ValueError("run bootstrap requires run.git_commit")
-    if not shared.run.source_fingerprint:
-        raise ValueError("run bootstrap requires run.source_fingerprint")
-    if shared.run.git_dirty is not False and not allow_dirty_snapshot:
-        raise ValueError("formal bootstrap requires clean source or --allow-dirty-snapshot")
-
-    project_root = Path(project_root).resolve()
     final_root = Path(shared.run.shared_root).resolve()
     final_paths = RunPaths(final_root)
     expected_config_sha256 = hashlib.sha256(resolved_config_bytes(config)).hexdigest()
@@ -83,9 +64,6 @@ def initialize_run(
             "run_id": shared.run.run_id,
             "shared_root": str(final_root),
             "resolved_config_sha256": expected_config_sha256,
-            "source_fingerprint": shared.run.source_fingerprint,
-            "git_commit": shared.run.git_commit,
-            "git_dirty": shared.run.git_dirty,
         }
         mismatches = {
             key: (descriptor.get(key), value)
@@ -107,7 +85,6 @@ def initialize_run(
         staging_root = create_staging_root(final_root)
         _populate_staging(
             config,
-            project_root=project_root,
             staging_root=staging_root,
             logical_root=final_root,
         )
@@ -120,7 +97,6 @@ def initialize_run(
         identity = validate_identity_file(staging_root / ".identity")
         expected_identity = {
             "run_id": shared.run.run_id,
-            "source_fingerprint": shared.run.source_fingerprint,
             "config_sha256": expected_config_sha256,
             "logical_root": str(final_root),
         }
@@ -147,11 +123,10 @@ def initialize_run(
 def _populate_staging(
     config: Config,
     *,
-    project_root: Path,
     staging_root: Path,
     logical_root: Path,
 ) -> None:
-    """Populate an unpublished run root with the current immutable identities."""
+    """Populate an unpublished run root with the minimal immutable startup contract."""
 
     shared = config
     paths = RunPaths(staging_root)
@@ -159,60 +134,18 @@ def _populate_staging(
     write_resolved_config(config, paths.resolved_config_yaml)
     write_resolved_config(config, paths.run_root_config_yaml)
     config_sha256 = sha256_file(paths.resolved_config_yaml)
-    lock_path = project_root / "uv.lock"
-    source_manifest = {
-        "format_version": SOURCE_MANIFEST_FORMAT_VERSION,
-        "git_commit": shared.run.git_commit,
-        "git_dirty": shared.run.git_dirty,
-        "source_fingerprint": shared.run.source_fingerprint,
-        "project_root": str(project_root),
-        "uv_lock_sha256": sha256_file(lock_path) if lock_path.is_file() else None,
-        "python_entrypoint": "python -m fs_diloco.tools.init_run",
-        "python_version": platform.python_version(),
-        "platform": platform.platform(),
-        "created_at": time.time(),
-    }
-    source_manifest["manifest_sha256"] = _sha256_json(source_manifest)
-    atomic_write_json(paths.run_source_manifest_json, source_manifest)
-    schema_version = AUTHORITY_SCHEMA_VERSION
     descriptor = {
-        "format_version": RUN_DESCRIPTOR_FORMAT_VERSION,
         "run_id": shared.run.run_id,
         "shared_root": str(logical_root),
         "resolved_config_path": str(logical_root / "control/run_config.resolved.yaml"),
         "resolved_config_sha256": config_sha256,
-        "source_manifest_path": str(logical_root / "control/run_source_manifest.json"),
-        "source_manifest_sha256": sha256_file(paths.run_source_manifest_json),
-        "source_fingerprint": shared.run.source_fingerprint,
-        "git_commit": shared.run.git_commit,
-        "git_dirty": shared.run.git_dirty,
         "bootstrap_slots": int(shared.membership.bootstrap_instances),
         "stream_pool_size": int(shared.membership.stream_pool_size),
-        "protocol_version": PROTOCOL_VERSION,
-        "schema_version": schema_version,
-        "source_lock_sha256": source_manifest["uv_lock_sha256"],
-        "model_identity": {
-            "name_or_path": shared.model.name_or_path,
-            "revision": shared.model.revision,
-        },
-        "tokenizer_identity": {
-            "name_or_path": shared.model.name_or_path,
-            "revision": shared.model.tokenizer_revision or shared.model.revision,
-        },
-        "dataset_identity": {
-            "name": shared.data.dataset_name,
-            "config_name": shared.data.dataset_config_name,
-            "revision": shared.data.revision,
-            "train_split": shared.data.train_split,
-            "block_size": shared.data.block_size,
-        },
-        "created_at": time.time(),
     }
     descriptor["descriptor_sha256"] = _sha256_json(descriptor)
     atomic_write_json(paths.run_descriptor_json, descriptor)
     identity = AuthorityIdentity(
         run_id=shared.run.run_id,
-        source_fingerprint=shared.run.source_fingerprint,
         config_sha256=config_sha256,
     )
     membership_scope = MembershipScope(shared.membership.stream_pool_size)
@@ -228,7 +161,6 @@ def _populate_staging(
     write_run_identity(
         staging_root,
         run_id=shared.run.run_id,
-        source_fingerprint=shared.run.source_fingerprint,
         config_sha256=config_sha256,
         logical_root=logical_root,
     )
@@ -240,29 +172,25 @@ def _populate_staging(
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the one fresh-run initialization command line."""
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--run-id")
     parser.add_argument("--shared-root")
-    parser.add_argument("--project-root", default=os.getcwd())
-    parser.add_argument("--allow-dirty-snapshot", action="store_true")
     return parser
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Resolve the config and initialize its immutable run root."""
+
     args = build_parser().parse_args(argv)
     config = resolve_config(
         args.config,
         run_id=args.run_id,
         shared_root=args.shared_root,
-        project_root=args.project_root,
     )
-    bind_source_identity(config, args.project_root)
-    result = initialize_run(
-        config,
-        project_root=args.project_root,
-        allow_dirty_snapshot=args.allow_dirty_snapshot,
-    )
+    result = initialize_run(config)
     json.dump(result, sys.stdout, sort_keys=True, indent=2)
     sys.stdout.write("\n")
 

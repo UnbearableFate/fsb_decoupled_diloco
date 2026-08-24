@@ -8,8 +8,7 @@
 
 1. 登录 Miyabi 的 `miyabi-g*` 或 `miyabi-c*` login host。不要在 PBS allocation 内运行提交命令。
 2. 进入仓库根目录，确认 `.venv/bin/python` 可执行。
-3. 提交正式证据前，提交或清理 formal source scopes 内的改动。本 README 也属于 `do_experiments` scope，未提交时会触发拒绝。
-4. 检查当前队列和项目限制：
+3. 检查当前队列和项目限制：
 
    ```bash
    qstat --rscuse
@@ -19,7 +18,7 @@
 
    一个 Full Protocol 场景初始会使用 1 个 Supervisor、1 个 Syncer 和 8 个 Learner job。故障恢复或双 Syncer 场景还会产生一个额外 actor job。可以并行提交不同场景，但必须先确认队列资源和 concurrent-job limit 容得下全部 job。
 
-`submit.sh` 会在 `qsub` 前再次检查 host、PBS 上下文、formal source scopes、全部 agent PBS 脚本的 shell 语法，以及 `#PBS -W group_list=xg24i002` 是否为有效字面值。请始终通过该脚本提交，不要绕过这些检查直接运行 PBS 脚本。
+`submit.sh` 会在 `qsub` 前再次检查 host、PBS 上下文、全部 agent PBS 脚本的 shell 语法，以及 `#PBS -W group_list=xg24i002` 是否为有效字面值。Git 工作区存在未提交修改不会阻止提交。请始终通过该脚本提交，不要绕过这些启动检查直接运行 PBS 脚本。
 
 ## 选择场景
 
@@ -51,7 +50,7 @@ runs/torch_ddp_baselines/<RUN_ID>/
 logs/torch_ddp_baselines/<RUN_ID>/
 ```
 
-`normal` 的当前比较实现会从 `runs/summary.csv` 中选择与当前 run 具有相同 `git_commit` 和 `source_fingerprint` 的 Baseline，并要求 `ddp` 和 `periodic_average` 各恰好一条。已满足该条件时不要重复提交 Baseline；否则候选结果不唯一，`normal` 的结果汇总会失败。如需提交新 Baseline，应等待两种模式都完成并写入 `runs/summary.csv` 后再提交 `normal`。
+`normal` 的当前比较实现会从 `runs/summary.csv` 中选择优化步数为 5,000 的 Baseline，并要求 `ddp` 和 `periodic_average` 各恰好一条。比较结果会明确列出模型、数据、优化器和 contributor 数量的身份差异。已满足该条件时不要重复提交 Baseline；否则候选结果不唯一，本次运行只记录结果而不生成比较。如需提交新 Baseline，应等待两种模式都完成并写入 `runs/summary.csv` 后再提交 `normal`。
 
 ## 提交 Full Protocol 场景
 
@@ -71,7 +70,6 @@ bash do_experiments/full_protocol/experiment04/submit.sh learner_failure_stagger
 
 ```text
 supervisor_job_id=<PBS_JOB_ID>
-source_commit=<GIT_COMMIT>
 experiment_id=<EXPERIMENT_ID>
 scenario=<SCENARIO>
 run_id=<RUN_ID>

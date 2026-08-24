@@ -13,12 +13,12 @@ import pytest
 import torch
 from safetensors.torch import save
 
+import fs_diloco.storage.atomic_io as atomic_io_module
 from fs_diloco.protocol.contributor import MembershipScope
 from fs_diloco.storage.atomic_io import publish_immutable_bytes
 from fs_diloco.storage.authority import AuthorityIdentity, LeaderAuthority, initialize_authority
 from fs_diloco.storage.leader_lease import StaleLeaderTokenError
 from fs_diloco.storage.tensor_codec import tensor_content_sha256
-import fs_diloco.storage.atomic_io as atomic_io_module
 from tests.support.protocol import (
     admit_contributor,
     proposal,
@@ -74,9 +74,7 @@ def metadata_for_bytes(weight: bytes, optim: bytes, theta_sha256: str) -> dict[s
 def open_authority(tmp_path: Path, clock: Clock) -> LeaderAuthority:
     """Open the sole authority schema for publication tests."""
 
-    identity = AuthorityIdentity(
-        "run-current", "source-fingerprint", hashlib.sha256(b"config").hexdigest()
-    )
+    identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
     scope = MembershipScope(1)
     database = tmp_path / "authority.sqlite3"
     initialize_authority(database, identity, scope, wall_clock=clock)

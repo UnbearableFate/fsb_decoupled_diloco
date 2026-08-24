@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, is_dataclass
 import json
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +53,6 @@ def summarize_run(shared_root: str | Path) -> dict[str, Any]:
                 "shared_root": str(loaded.paths.shared_root),
                 "run_id": loaded.identity.run_id,
                 "descriptor_sha256": loaded.descriptor["descriptor_sha256"],
-                "source_fingerprint": loaded.identity.source_fingerprint,
                 "config_sha256": loaded.identity.config_sha256,
             },
             "authority": _json_value(authority.read.metadata()),

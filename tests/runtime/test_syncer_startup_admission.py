@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import subprocess
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,7 +14,6 @@ from fs_diloco.runtime import syncer_entrypoint
 from fs_diloco.runtime.syncer_entrypoint import _admit_before_runtime_import
 from fs_diloco.storage.authority import AuthoritySchemaError
 from fs_diloco.storage.leader_lease import StaleLeaderTokenError
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -214,7 +213,7 @@ def test_candidate_cleanup_preserves_primary_failure_and_surfaces_release_failur
     """Candidate cleanup preserves a primary failure and otherwise surfaces release loss."""
 
     config_path = tmp_path / "resolved.yaml"
-    config_path.write_text("config_schema_version: 4\n", encoding="utf-8")
+    config_path.write_text("{}\n", encoding="utf-8")
     token = SimpleNamespace(epoch=1, owner_id="owner-1")
     closed: list[bool] = []
     release_calls: list[bool] = []
@@ -323,7 +322,6 @@ def test_candidate_cleanup_preserves_primary_failure_and_surfaces_release_failur
         identity=SimpleNamespace(
             as_dict=lambda: {
                 "run_id": "run-current",
-                "source_fingerprint": "source",
                 "config_sha256": "a" * 64,
             }
         ),

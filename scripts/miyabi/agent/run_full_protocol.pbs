@@ -46,7 +46,6 @@ checker=(
   --gate "$GATE"
   --experiment-id "$EXPERIMENT_ID"
   --requirement-id "$REQUIREMENT_ID"
-  --project-root "$PROJECT_ROOT"
   --run-root "$SHARED_ROOT"
   --log-root "$LOG_ROOT"
   --expected-global-steps "$EXPECTED_GLOBAL_STEPS"

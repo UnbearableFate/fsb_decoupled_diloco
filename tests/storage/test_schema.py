@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from fs_diloco.core.versions import AUTHORITY_SCHEMA_VERSION
 from fs_diloco.protocol.contributor import MembershipScope
 from fs_diloco.storage import authority as authority_module
 from fs_diloco.storage.authority import (
@@ -27,7 +26,6 @@ def identity() -> AuthorityIdentity:
 
     return AuthorityIdentity(
         "run-current",
-        "source-fingerprint",
         hashlib.sha256(b"config").hexdigest(),
     )
 
@@ -43,7 +41,6 @@ def test_fresh_schema_initializes_reopens_and_is_integral(tmp_path: Path) -> Non
         tables = set(authority.read.table_names())
         assert authority.read.integrity_check() == ("ok",)
         assert metadata.ddl_sha256 == ddl_bundle_sha256()
-        assert metadata.schema_version == AUTHORITY_SCHEMA_VERSION == 13
         assert {
             "streams",
             "learner_instances",
@@ -119,7 +116,7 @@ def test_open_rejects_membership_and_run_identity_mismatch(tmp_path: Path) -> No
     with pytest.raises(AuthoritySchemaError, match="membership scope"):
         AuthorityReader(database, identity(), MembershipScope(2))
 
-    other = AuthorityIdentity("other-run", "source-fingerprint", identity().config_sha256)
+    other = AuthorityIdentity("other-run", identity().config_sha256)
     with pytest.raises(AuthoritySchemaError, match="identity"):
         LeaderAuthority(database, other, scope)
 
@@ -144,22 +141,6 @@ def test_query_reader_rejects_symlinked_authority_identity_files(tmp_path: Path)
     marker.symlink_to(real_marker)
     with pytest.raises(AuthoritySchemaError, match="immutable regular file"):
         AuthorityReader(database, identity(), scope)
-
-
-def test_noncurrent_authority_schema_revision_fails_with_explicit_diagnostic(
-    tmp_path: Path,
-) -> None:
-    """Unsupported SQLite user versions fail with a clear schema diagnostic."""
-
-    database = tmp_path / "authority.sqlite3"
-    scope = MembershipScope(1)
-    initialize_authority(database, identity(), scope)
-    connection = sqlite3.connect(database)
-    connection.execute("PRAGMA user_version=4")
-    connection.close()
-
-    with pytest.raises(AuthoritySchemaError, match="user_version"):
-        LeaderAuthority(database, identity(), scope)
 
 
 def test_open_detects_out_of_band_ddl_even_when_metadata_hash_is_unchanged(

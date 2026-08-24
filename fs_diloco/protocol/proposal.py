@@ -1,14 +1,13 @@
-"""Strict wire boundary for FullUpdateProposalV2."""
+"""Strict wire boundary for FullUpdateProposal."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
 import posixpath
+from dataclasses import asdict, dataclass
 from typing import Any
 
-from ..core.versions import PROPOSAL_FORMAT_VERSION
 from ._validation import (
     decode_json_object,
     identity,
@@ -42,10 +41,9 @@ def _validate_relative_path(value: Any, *, expected: str) -> str:
 
 
 @dataclass(frozen=True)
-class FullUpdateProposalV2:
+class FullUpdateProposal:
     """Describe one complete parameter proposal bound to a cycle receipt and fence."""
 
-    proposal_format_version: int
     run_id: str
     stable_contributor_key: str
     cycle_seq: int
@@ -75,11 +73,6 @@ class FullUpdateProposalV2:
     def __post_init__(self) -> None:
         """Reject proposals with inconsistent work, cursor, payload, or membership identity."""
 
-        version = strict_int(
-            self.proposal_format_version, name="proposal_format_version", minimum=1
-        )
-        if version != PROPOSAL_FORMAT_VERSION:
-            raise ValueError(f"unsupported proposal_format_version: {version}")
         identity(self.run_id, name="run_id")
         stable_key = identity(self.stable_contributor_key, name="stable_contributor_key")
         strict_int(self.cycle_seq, name="cycle_seq", minimum=1)
@@ -142,18 +135,17 @@ class FullUpdateProposalV2:
         object.__setattr__(self, "created_at", created_at)
 
     @classmethod
-    def from_json(cls, raw: bytes | str, *, max_bytes: int = 256 * 1024) -> "FullUpdateProposalV2":
+    def from_json(cls, raw: bytes | str, *, max_bytes: int = 256 * 1024) -> "FullUpdateProposal":
         return cls.from_dict(
-            decode_json_object(raw, name="FullUpdateProposalV2", max_bytes=max_bytes)
+            decode_json_object(raw, name="FullUpdateProposal", max_bytes=max_bytes)
         )
 
     @classmethod
-    def from_dict(cls, value: Any) -> "FullUpdateProposalV2":
+    def from_dict(cls, value: Any) -> "FullUpdateProposal":
         """Decode the exact current proposal schema without accepting legacy fields."""
 
-        payload = require_mapping(value, name="FullUpdateProposalV2")
+        payload = require_mapping(value, name="FullUpdateProposal")
         fields = {
-            "proposal_format_version",
             "run_id",
             "stable_contributor_key",
             "cycle_seq",
@@ -180,12 +172,7 @@ class FullUpdateProposalV2:
             "tensor_numel",
             "created_at",
         }
-        require_exact_fields(payload, required=fields, name="FullUpdateProposalV2")
-        version = strict_int(
-            payload["proposal_format_version"], name="proposal_format_version", minimum=1
-        )
-        if version != PROPOSAL_FORMAT_VERSION:
-            raise ValueError(f"unsupported proposal_format_version: {version}")
+        require_exact_fields(payload, required=fields, name="FullUpdateProposal")
         fence = ContributorFence.from_dict(payload["contributor_fence"])
         stable_key = identity(payload["stable_contributor_key"], name="stable_contributor_key")
         if fence.stable_contributor_key != stable_key:
@@ -232,7 +219,6 @@ class FullUpdateProposalV2:
         if tensor_dtype not in {"float32", "bfloat16"}:
             raise ValueError(f"unsupported tensor_dtype: {tensor_dtype}")
         result = cls(
-            proposal_format_version=version,
             run_id=identity(payload["run_id"], name="run_id"),
             stable_contributor_key=stable_key,
             cycle_seq=cycle_seq,

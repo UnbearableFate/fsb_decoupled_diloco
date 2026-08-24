@@ -8,7 +8,6 @@ from typing import Any
 import torch
 
 from ..storage.atomic_io import read_json
-from ..core.versions import PARAM_INDEX_FORMAT_VERSION
 
 
 def dtype_name(dtype: torch.dtype) -> str:
@@ -35,7 +34,6 @@ def build_param_index(
         )
         offset += numel
     return {
-        "format_version": PARAM_INDEX_FORMAT_VERSION,
         "model_name_or_path": model_name_or_path,
         "trainable_only": trainable_only,
         "total_numel": offset,
@@ -44,9 +42,11 @@ def build_param_index(
 
 
 def load_param_index(path: str | Path) -> dict[str, Any]:
+    """Load the sole current parameter-index representation."""
+
     payload = read_json(path)
-    if payload.get("format_version") != PARAM_INDEX_FORMAT_VERSION:
-        raise ValueError(f"unsupported param index format: {payload.get('format_version')}")
+    if not isinstance(payload, dict):
+        raise ValueError("parameter index must be a mapping")
     return payload
 
 
@@ -140,7 +140,7 @@ def flat_to_named_tensors(
 
 
 def validate_matching_index(param_index: dict[str, Any], other: dict[str, Any]) -> None:
-    keys = ["format_version", "model_name_or_path", "trainable_only", "total_numel"]
+    keys = ["model_name_or_path", "trainable_only", "total_numel"]
     for key in keys:
         if param_index.get(key) != other.get(key):
             raise ValueError(

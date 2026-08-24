@@ -84,7 +84,6 @@ import sys
 fault_marker = pathlib.Path(sys.argv[1])
 target = pathlib.Path(sys.argv[2])
 payload = {
-    "artifact_version": 1,
     "primary_exit_status": int(sys.argv[3]),
     "primary_pid": int(sys.argv[4]),
     "fault_boundary": json.loads(fault_marker.read_text(encoding="utf-8")),

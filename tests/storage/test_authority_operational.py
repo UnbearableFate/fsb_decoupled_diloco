@@ -10,8 +10,8 @@ import pytest
 
 from fs_diloco.core.config import MaintenanceSection
 from fs_diloco.protocol.contributor import ContributorFence, MembershipScope
-from fs_diloco.protocol.cycle_receipt import CycleReceiptV1
-from fs_diloco.protocol.proposal import FullUpdateProposalV2
+from fs_diloco.protocol.cycle_receipt import CycleReceipt
+from fs_diloco.protocol.proposal import FullUpdateProposal
 from fs_diloco.protocol.scheduler import (
     SchedulerOperatorAction,
     SchedulerOperatorRequest,
@@ -66,7 +66,6 @@ def _identity() -> AuthorityIdentity:
 
     return AuthorityIdentity(
         "run-current",
-        "source-fingerprint",
         hashlib.sha256(b"config").hexdigest(),
     )
 
@@ -215,16 +214,16 @@ def _ingest_cycle(
     fence: dict[str, object],
     *,
     sequence: int,
-    previous: CycleReceiptV1 | None,
+    previous: CycleReceipt | None,
     stable_contributor_key: str = "0",
     update_ordinal: int | None = None,
-) -> tuple[CycleReceiptV1, FullUpdateProposalV2]:
+) -> tuple[CycleReceipt, FullUpdateProposal]:
     """Ingest one contiguous receipt and its published proposal."""
 
     update_id = (
         f"00000000-0000-4000-8000-{(sequence if update_ordinal is None else update_ordinal):012d}"
     )
-    receipt = CycleReceiptV1.from_dict(
+    receipt = CycleReceipt.from_dict(
         receipt_payload(
             cycle_seq=sequence,
             previous_receipt_id=None if previous is None else previous.receipt_id,
@@ -239,7 +238,7 @@ def _ingest_cycle(
     leader.ingest_cycle_receipt(
         command_id=f"receipt-{stable_contributor_key}-{sequence}", receipt=receipt
     )
-    proposal = FullUpdateProposalV2.from_dict(
+    proposal = FullUpdateProposal.from_dict(
         proposal_payload(
             cycle_seq=sequence,
             receipt_sha256=receipt.immutable_sha256(),
@@ -315,7 +314,7 @@ def test_authority_token_rollup_balances_receipt_only_and_applied_fates(tmp_path
         )
         leader.ingest_cycle_receipt(
             command_id="receipt-only-2",
-            receipt=CycleReceiptV1.from_dict(skipped_payload),
+            receipt=CycleReceipt.from_dict(skipped_payload),
         )
         summary = authority.read.token_ledger_summary()
         assert summary.adjudicated_processed == 16
@@ -377,7 +376,7 @@ def test_sql_fair_selection_uses_committed_count_before_version_ties(tmp_path: P
             authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
         )
         fences: dict[str, dict[str, object]] = {}
-        receipts: dict[str, CycleReceiptV1] = {}
+        receipts: dict[str, CycleReceipt] = {}
         sequences = {key: 1 for key in keys}
         for index, key in enumerate(keys):
             fence = admit_contributor(
@@ -470,7 +469,7 @@ def test_replacement_returns_full_contiguous_resume_state(tmp_path: Path) -> Non
             pid=1,
             pbs_job_id="1.opbs",
         )
-        receipt = CycleReceiptV1.from_dict(
+        receipt = CycleReceipt.from_dict(
             receipt_payload(
                 fence=first.fence.as_dict(),
                 stable_contributor_key="0",
@@ -478,7 +477,7 @@ def test_replacement_returns_full_contiguous_resume_state(tmp_path: Path) -> Non
             )
         )
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
-        proposal = FullUpdateProposalV2.from_dict(
+        proposal = FullUpdateProposal.from_dict(
             proposal_payload(
                 fence=first.fence.as_dict(),
                 stable_contributor_key="0",
@@ -848,7 +847,7 @@ def test_terminal_final_receipt_ack_preserves_zero_gap_and_balanced_tokens(
         )
         leader.ingest_cycle_receipt(
             command_id="receipt-1",
-            receipt=CycleReceiptV1.from_dict(payload),
+            receipt=CycleReceipt.from_dict(payload),
         )
         leader.initialize_genesis(
             command_id="v0",
@@ -964,7 +963,7 @@ def test_terminal_ack_rejects_a_missing_proposal_promised_by_final_receipt(
         )
         fence_payload = _current_fence(leader)
         fence = ContributorFence.from_dict(fence_payload)
-        receipt = CycleReceiptV1.from_dict(receipt_payload(fence=fence_payload))
+        receipt = CycleReceipt.from_dict(receipt_payload(fence=fence_payload))
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
         leader.initialize_genesis(
             command_id="v0",
@@ -1032,7 +1031,7 @@ def test_terminal_close_accepts_only_one_contiguous_current_cycle_and_matching_u
             previous=None,
             stable_contributor_key="0",
         )
-        extra = CycleReceiptV1.from_dict(
+        extra = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
                 previous_receipt_id=receipt.receipt_id,
@@ -1125,7 +1124,6 @@ def test_scheduler_operator_request_is_expected_state_cas_and_audited(tmp_path: 
             uncertainty_timeout_seconds=30.0,
         )
         request = SchedulerOperatorRequest(
-            format_version=1,
             request_id="scheduler-op-1",
             launch_request_id=row["request_id"],
             action=SchedulerOperatorAction.CONFIRM_JOB_ID,
@@ -1154,7 +1152,6 @@ def test_scheduler_operator_request_is_expected_state_cas_and_audited(tmp_path: 
         assert submitted["reservation_released_at"] is None
 
         stale = SchedulerOperatorRequest(
-            format_version=1,
             request_id="scheduler-op-stale",
             launch_request_id=row["request_id"],
             action=SchedulerOperatorAction.MARK_FAILED,
@@ -1191,7 +1188,6 @@ def test_scheduler_operator_request_is_expected_state_cas_and_audited(tmp_path: 
         )
         assert second_uncertain["uncertainty_deadline"] == 140.0
         failed_request = SchedulerOperatorRequest(
-            format_version=1,
             request_id="scheduler-op-failed",
             launch_request_id=row["request_id"],
             action=SchedulerOperatorAction.MARK_FAILED,
@@ -1229,7 +1225,7 @@ def test_terminal_ack_can_precede_final_proposal_visibility_and_merge(tmp_path: 
         )
         leader.begin_terminal_close(command_id="close", reason="target reached")
         update_id = "00000000-0000-4000-8000-000000000099"
-        receipt = CycleReceiptV1.from_dict(
+        receipt = CycleReceipt.from_dict(
             receipt_payload(
                 fence=fence_payload,
                 stable_contributor_key="0",
@@ -1249,7 +1245,7 @@ def test_terminal_ack_can_precede_final_proposal_visibility_and_merge(tmp_path: 
         )
         assert authority.read.update_status(update_id) is None
 
-        proposal = FullUpdateProposalV2.from_dict(
+        proposal = FullUpdateProposal.from_dict(
             proposal_payload(
                 fence=fence_payload,
                 stable_contributor_key="0",
@@ -1430,8 +1426,8 @@ def test_online_archive_retains_each_current_receipt_until_terminal_ack(
             publication_id="publication-v0",
             **publish_checkpoint_pair(tmp_path, version=0),
         )
-        receipts: dict[str, CycleReceiptV1] = {}
-        proposals: dict[str, FullUpdateProposalV2] = {}
+        receipts: dict[str, CycleReceipt] = {}
+        proposals: dict[str, FullUpdateProposal] = {}
         for index in range(2):
             key = str(index)
             receipts[key], proposals[key] = _ingest_cycle(

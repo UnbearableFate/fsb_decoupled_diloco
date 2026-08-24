@@ -33,7 +33,6 @@ class SchedulerOperatorAction(str, Enum):
 
 @dataclass(frozen=True)
 class SchedulerOperatorRequest:
-    format_version: int
     request_id: str
     launch_request_id: str
     action: SchedulerOperatorAction
@@ -44,8 +43,6 @@ class SchedulerOperatorRequest:
     evidence_source: str | None = None
 
     def __post_init__(self) -> None:
-        if self.format_version != 1:
-            raise ValueError("unsupported scheduler operator request version")
         identity(self.request_id, name="request_id")
         identity(self.launch_request_id, name="launch_request_id")
         if not isinstance(self.action, SchedulerOperatorAction):
@@ -68,7 +65,6 @@ class SchedulerOperatorRequest:
     def from_dict(cls, value: Any) -> "SchedulerOperatorRequest":
         payload = require_mapping(value, name="SchedulerOperatorRequest")
         fields = {
-            "format_version",
             "request_id",
             "launch_request_id",
             "action",
@@ -80,7 +76,6 @@ class SchedulerOperatorRequest:
         }
         require_exact_fields(payload, required=fields, name="SchedulerOperatorRequest")
         return cls(
-            format_version=payload["format_version"],
             request_id=payload["request_id"],
             launch_request_id=payload["launch_request_id"],
             action=SchedulerOperatorAction(payload["action"]),

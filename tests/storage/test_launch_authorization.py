@@ -19,7 +19,7 @@ from fs_diloco.storage.authority import (
 def _authority(tmp_path: Path) -> LeaderAuthority:
     """Create one initialized single-stream authority for launch tests."""
 
-    identity = AuthorityIdentity("run-current", "source", hashlib.sha256(b"config").hexdigest())
+    identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
     scope = MembershipScope(1)
     database = tmp_path / "authority.sqlite3"
     initialize_authority(database, identity, scope, wall_clock=lambda: 100.0)

@@ -9,9 +9,9 @@ import pytest
 import torch
 
 from fs_diloco.core.config import Config
-from fs_diloco.protocol.authority import SelectionBatch, SelectionCandidate, SelectionAttempt
+from fs_diloco.protocol.authority import SelectionAttempt, SelectionBatch, SelectionCandidate
 from fs_diloco.protocol.merge import normalized_update_weights, weighted_average_tensors
-from fs_diloco.protocol.proposal import FullUpdateProposalV2
+from fs_diloco.protocol.proposal import FullUpdateProposal
 from fs_diloco.runtime.services import merge as merge_module
 from fs_diloco.runtime.services.merge import MergeService
 from fs_diloco.storage.object_store import ArtifactIdentityError, tensor_schema_sha256
@@ -37,7 +37,7 @@ def test_token_staleness_weighting_and_average() -> None:
     assert torch.all(result > torch.tensor([1.0, 3.0]))
 
 
-def _published_proposal(run_root: Path) -> FullUpdateProposalV2:
+def _published_proposal(run_root: Path) -> FullUpdateProposal:
     """Publish one exact update used by pre-publication failure tests."""
 
     payload = proposal_payload()
@@ -54,7 +54,7 @@ def _published_proposal(run_root: Path) -> FullUpdateProposalV2:
             ),
         }
     )
-    return FullUpdateProposalV2.from_dict(payload)
+    return FullUpdateProposal.from_dict(payload)
 
 
 class _Leader:

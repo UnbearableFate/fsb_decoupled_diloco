@@ -22,7 +22,6 @@ if [[ -n "${PBS_JOBID:-}" ]]; then
   exit 2
 fi
 
-command -v git >/dev/null
 command -v qsub >/dev/null
 command -v rg >/dev/null
 
@@ -39,18 +38,6 @@ LEARNER_WALLTIME="00:10:00"
 test -x "$PYTHON_BIN"
 test -f "$CONFIG"
 test -f "$LAUNCHER_SCRIPT"
-
-# Formal source identity requires these scopes to be clean. Untracked review
-# outputs below reports/ do not affect the run identity.
-SOURCE_STATUS="$(
-  git -C "$PROJECT_ROOT" status --short --untracked-files=all -- \
-    fs_diloco configs scripts/miyabi tests pyproject.toml README.md docs
-)"
-if [[ -n "$SOURCE_STATUS" ]]; then
-  echo "Formal source scopes are not clean:" >&2
-  echo "$SOURCE_STATUS" >&2
-  exit 2
-fi
 
 # Enforce the repository's mandatory PBS pre-submit checks.
 bash -n "$PROJECT_ROOT"/scripts/miyabi/agent/*.pbs
@@ -69,8 +56,6 @@ RUN_ID="independent_8l1s_50x10_${STAMP}"
 SHARED_ROOT="$PROJECT_ROOT/runs/full_protocol/$RUN_ID"
 LOG_ROOT="$PROJECT_ROOT/logs/qsub_$RUN_ID"
 LAUNCHER_LOG="$PROJECT_ROOT/logs/qsub_independent_launcher_${STAMP}.log"
-SOURCE_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
-
 for value in "$PROJECT_ROOT" "$PYTHON_BIN" "$CONFIG" "$RUN_ID" "$SHARED_ROOT" "$LOG_ROOT"; do
   if [[ "$value" == *","* || "$value" == *"="* || "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
     echo "PBS variable value contains an unsupported character: $value" >&2
@@ -103,7 +88,6 @@ fi
 
 printf '%s\n' \
   "launcher_job_id=$LAUNCHER_JOB_ID" \
-  "source_commit=$SOURCE_COMMIT" \
   "run_id=$RUN_ID" \
   "actor_queue=$ACTOR_QUEUE" \
   "shared_root=$SHARED_ROOT" \

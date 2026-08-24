@@ -20,7 +20,6 @@ from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ..core.versions import AUTHORITY_SCHEMA_VERSION, PROPOSAL_FORMAT_VERSION, PROTOCOL_VERSION
 from ..protocol._validation import identity as validate_identity
 from ..protocol.authority import (
     Admission,
@@ -29,16 +28,16 @@ from ..protocol.authority import (
     ProposalDisposition,
     PublicationIntent,
     ReadStatus,
-    SelectionBatch,
     SelectionAttempt,
+    SelectionBatch,
     SelectionCandidate,
     TerminalState,
     TokenLedgerSummary,
 )
 from ..protocol.contributor import ContributorFence, MembershipScope
-from ..protocol.cycle_receipt import CycleReceiptV1
+from ..protocol.cycle_receipt import CycleReceipt
 from ..protocol.data_cursor import ContributorResumeState
-from ..protocol.proposal import FullUpdateProposalV2
+from ..protocol.proposal import FullUpdateProposal
 from ..protocol.scheduler import (
     SchedulerOperatorAction,
     SchedulerOperatorRequest,
@@ -59,7 +58,6 @@ from .leader_lease import (
     StaleLeaderTokenError,
 )
 from .paths import RunPaths
-
 
 AUTHORITY_APPLICATION_ID = 0x46534450  # "FSDP"
 BASE_SCHEMA_NAME = "schema.sql"
@@ -95,19 +93,24 @@ class MembershipFenceError(RuntimeError):
 
 @dataclass(frozen=True)
 class AuthorityIdentity:
-    run_id: str
-    source_fingerprint: str
-    config_sha256: str
+    """Bind one authority database to its run and resolved configuration."""
+
+    run_id: str  # Logical run identifier stored in the authority database.
+    config_sha256: str  # Digest of the immutable resolved configuration.
 
     def __post_init__(self) -> None:
-        if not self.run_id or not self.source_fingerprint:
-            raise ValueError("run_id and source_fingerprint must not be empty")
+        """Reject empty run IDs and malformed configuration digests."""
+
+        if not self.run_id:
+            raise ValueError("run_id must not be empty")
         if len(self.config_sha256) != 64 or any(
             character not in "0123456789abcdef" for character in self.config_sha256
         ):
             raise ValueError("config_sha256 must be a lowercase SHA-256 digest")
 
     def as_dict(self) -> dict[str, str]:
+        """Return the authority identity as a plain mapping."""
+
         return asdict(self)
 
 
@@ -115,8 +118,6 @@ class AuthorityIdentity:
 class AuthorityMetadata:
     """Describe the exact current authority schema identity."""
 
-    schema_version: int
-    protocol_version: int
     ddl_sha256: str
     schema_fingerprint: str
 
@@ -273,20 +274,16 @@ def initialize_authority(
             _configure_connection(connection, busy_timeout_ms=busy_timeout_ms)
             connection.executescript("BEGIN IMMEDIATE;\n" + schema + "\nCOMMIT;\n")
             connection.execute(f"PRAGMA application_id={AUTHORITY_APPLICATION_ID}")
-            connection.execute(f"PRAGMA user_version={AUTHORITY_SCHEMA_VERSION}")
             fingerprint = _schema_fingerprint(connection)
             now = float(wall_clock())
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """
                 INSERT INTO schema_meta(
-                    singleton, schema_version, protocol_version, ddl_sha256,
-                    schema_fingerprint, created_at
-                ) VALUES (1, ?, ?, ?, ?, ?)
+                    singleton, ddl_sha256, schema_fingerprint, created_at
+                ) VALUES (1, ?, ?, ?)
                 """,
                 (
-                    AUTHORITY_SCHEMA_VERSION,
-                    PROTOCOL_VERSION,
                     ddl_sha,
                     fingerprint,
                     now,
@@ -295,12 +292,11 @@ def initialize_authority(
             connection.execute(
                 """
                 INSERT INTO run_identity(
-                    singleton, run_id, source_fingerprint, config_sha256, stream_pool_size
-                ) VALUES (1, ?, ?, ?, ?)
+                    singleton, run_id, config_sha256, stream_pool_size
+                ) VALUES (1, ?, ?, ?)
                 """,
                 (
                     identity.run_id,
-                    identity.source_fingerprint,
                     identity.config_sha256,
                     membership_scope.stream_pool_size,
                 ),
@@ -317,8 +313,6 @@ def initialize_authority(
         database_linked = True
         fsync_directory(path.parent)
         marker_payload = {
-            "authority_schema_version": AUTHORITY_SCHEMA_VERSION,
-            "protocol_version": PROTOCOL_VERSION,
             "ddl_sha256": ddl_sha,
             "schema_fingerprint": fingerprint,
             "identity": identity.as_dict(),
@@ -338,8 +332,6 @@ def initialize_authority(
     finally:
         temporary_path.unlink(missing_ok=True)
     return AuthorityMetadata(
-        schema_version=AUTHORITY_SCHEMA_VERSION,
-        protocol_version=PROTOCOL_VERSION,
         ddl_sha256=ddl_sha,
         schema_fingerprint=fingerprint,
     )
@@ -372,8 +364,6 @@ def _validate_open(
         raise AuthoritySchemaError("authority metadata is incomplete")
     actual_fingerprint = _schema_fingerprint(connection)
     expected = {
-        "schema_version": AUTHORITY_SCHEMA_VERSION,
-        "protocol_version": PROTOCOL_VERSION,
         "ddl_sha256": expected_ddl,
         "schema_fingerprint": actual_fingerprint,
     }
@@ -388,8 +378,6 @@ def _validate_open(
     if int(identity_row["stream_pool_size"]) != membership_scope.stream_pool_size:
         raise AuthoritySchemaError("authority membership scope mismatch")
     marker_expectations: dict[str, Any] = {
-        "authority_schema_version": AUTHORITY_SCHEMA_VERSION,
-        "protocol_version": PROTOCOL_VERSION,
         "ddl_sha256": expected_ddl,
         "schema_fingerprint": actual_fingerprint,
         "identity": identity.as_dict(),
@@ -404,8 +392,6 @@ def _validate_open(
         raise AuthoritySchemaError("bootstrap marker fields are not the current exact shape")
     if int(connection.execute("PRAGMA application_id").fetchone()[0]) != AUTHORITY_APPLICATION_ID:
         raise AuthoritySchemaError("authority application_id mismatch")
-    if int(connection.execute("PRAGMA user_version").fetchone()[0]) != AUTHORITY_SCHEMA_VERSION:
-        raise AuthoritySchemaError("authority user_version mismatch")
     if int(connection.execute("PRAGMA foreign_keys").fetchone()[0]) != 1:
         raise AuthoritySchemaError("foreign key enforcement is disabled")
     if str(connection.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "delete":
@@ -415,8 +401,6 @@ def _validate_open(
     if int(connection.execute("PRAGMA busy_timeout").fetchone()[0]) != int(busy_timeout_ms):
         raise AuthoritySchemaError("busy_timeout does not match the configured value")
     return AuthorityMetadata(
-        schema_version=AUTHORITY_SCHEMA_VERSION,
-        protocol_version=PROTOCOL_VERSION,
         ddl_sha256=expected_ddl,
         schema_fingerprint=actual_fingerprint,
     )
@@ -877,8 +861,8 @@ class LeaderAuthority:
                 """
                 INSERT INTO syncer_epochs(
                     epoch, owner_id, pbs_job_id, hostname, pid, acquired_at,
-                    last_renewed_at, source_fingerprint, config_sha256
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    last_renewed_at, config_sha256
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     epoch,
@@ -888,7 +872,6 @@ class LeaderAuthority:
                     process_id,
                     now,
                     now,
-                    self._identity.source_fingerprint,
                     self._identity.config_sha256,
                 ),
             )
@@ -1026,7 +1009,7 @@ class LeaderSession:
         self.token = token
 
     def ingest_cycle_receipt(
-        self, *, command_id: str, receipt: CycleReceiptV1
+        self, *, command_id: str, receipt: CycleReceipt
     ) -> ContributorProgress:
         """Commit one exact contiguous receipt and advance its stable stream progress."""
 
@@ -1158,7 +1141,7 @@ class LeaderSession:
         return _decode_progress(result)
 
     def ingest_proposal(
-        self, *, command_id: str, proposal: FullUpdateProposalV2
+        self, *, command_id: str, proposal: FullUpdateProposal
     ) -> ProposalDisposition:
         """Ingest proposal metadata whose promised receipt and fence are current."""
 
@@ -4213,7 +4196,7 @@ class LeaderSession:
     def _require_proposal_receipt(
         self,
         connection: sqlite3.Connection,
-        proposal: FullUpdateProposalV2,
+        proposal: FullUpdateProposal,
     ) -> sqlite3.Row:
         """Require the proposal to exactly match its previously ingested receipt promise."""
 
@@ -4269,7 +4252,7 @@ class LeaderSession:
     def _record_observation(
         self,
         connection: sqlite3.Connection,
-        proposal: FullUpdateProposalV2,
+        proposal: FullUpdateProposal,
         disposition: ProposalDisposition,
     ) -> int:
         cursor = connection.execute(
@@ -4369,7 +4352,7 @@ class LeaderSession:
         self,
         connection: sqlite3.Connection,
         *,
-        proposal: FullUpdateProposalV2,
+        proposal: FullUpdateProposal,
         disposition: str,
         fingerprint: str,
         diagnostic: str,
@@ -4421,7 +4404,7 @@ class LeaderSession:
     def _advance_proposal_frontier(
         self,
         connection: sqlite3.Connection,
-        proposal: FullUpdateProposalV2,
+        proposal: FullUpdateProposal,
         observation_id: int,
     ) -> None:
         self._advance_frontier_values(
@@ -4591,7 +4574,7 @@ class LeaderSession:
         self,
         connection: sqlite3.Connection,
         *,
-        receipt: CycleReceiptV1,
+        receipt: CycleReceipt,
         now: float,
     ) -> None:
         self._ensure_token_rollup(connection, now=now)
@@ -5420,12 +5403,11 @@ def _decode_committed_version(row: Mapping[str, Any]) -> CommittedVersion:
     )
 
 
-def _decode_proposal(row: Mapping[str, Any]) -> FullUpdateProposalV2:
+def _decode_proposal(row: Mapping[str, Any]) -> FullUpdateProposal:
     """Reconstruct a current proposal from its normalized authority row."""
 
-    return FullUpdateProposalV2.from_dict(
+    return FullUpdateProposal.from_dict(
         {
-            "proposal_format_version": PROPOSAL_FORMAT_VERSION,
             "run_id": row["run_id"],
             "stable_contributor_key": row["stable_contributor_key"],
             "cycle_seq": row["cycle_seq"],

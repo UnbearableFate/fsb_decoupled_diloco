@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import signal
+from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from fs_diloco.protocol.contributor import MembershipScope
 from fs_diloco.runtime.syncer import _pause_candidate_at_fault_boundary
 from fs_diloco.storage.authority import (
     AuthorityIdentity,
     LeaderAuthority,
     initialize_authority,
 )
-from fs_diloco.protocol.contributor import MembershipScope
 
 
 class RecordingAuthority:
@@ -87,7 +87,6 @@ def test_syncer_fault_boundary_orders_quiesce_marker_and_sigstop(
         "authority-outside-transaction",
     ]
     assert json.loads(marker.read_text(encoding="utf-8")) == {
-        "format_version": 1,
         "pid": 4242,
         "epoch": 7,
         "owner_id": "syncer-owner",
@@ -103,7 +102,7 @@ def test_syncer_fault_boundary_refuses_an_active_authority_transaction(
     """The fault boundary refuses to proceed while SQLite owns a transaction."""
 
     database = tmp_path / "authority.sqlite3"
-    identity = AuthorityIdentity("run", "source", "a" * 64)
+    identity = AuthorityIdentity("run", "a" * 64)
     scope = MembershipScope(1)
     initialize_authority(database, identity, scope)
     with LeaderAuthority(database, identity, scope) as authority:

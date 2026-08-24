@@ -11,8 +11,8 @@ import pytest
 
 from fs_diloco.protocol.authority import ProposalDisposition
 from fs_diloco.protocol.contributor import ContributorFence, MembershipScope
-from fs_diloco.protocol.cycle_receipt import CycleReceiptV1
-from fs_diloco.protocol.proposal import FullUpdateProposalV2
+from fs_diloco.protocol.cycle_receipt import CycleReceipt
+from fs_diloco.protocol.proposal import FullUpdateProposal
 from fs_diloco.storage.authority import AuthorityIdentity, LeaderAuthority, initialize_authority
 from tests.support.protocol import (
     admit_contributor,
@@ -25,9 +25,7 @@ from tests.support.protocol import (
 def open_authority(tmp_path: Path):
     """Open an authority leader with one admitted stream incarnation."""
 
-    identity = AuthorityIdentity(
-        "run-current", "source-fingerprint", hashlib.sha256(b"config").hexdigest()
-    )
+    identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
     scope = MembershipScope(1)
     database = tmp_path / "authority.sqlite3"
     initialize_authority(database, identity, scope, wall_clock=lambda: 100.0)
@@ -44,11 +42,11 @@ def build_cycle(
     fence: ContributorFence,
     *,
     cycle_seq: int,
-    previous: CycleReceiptV1 | None = None,
-) -> tuple[CycleReceiptV1, FullUpdateProposalV2]:
+    previous: CycleReceipt | None = None,
+) -> tuple[CycleReceipt, FullUpdateProposal]:
     """Ingest one receipt and publish its matching proposal payload."""
 
-    receipt = CycleReceiptV1.from_dict(
+    receipt = CycleReceipt.from_dict(
         receipt_payload(
             cycle_seq=cycle_seq,
             previous_receipt_id=None if previous is None else previous.receipt_id,
@@ -59,7 +57,7 @@ def build_cycle(
         )
     )
     leader.ingest_cycle_receipt(command_id=f"receipt-{cycle_seq}", receipt=receipt)
-    proposal = FullUpdateProposalV2.from_dict(
+    proposal = FullUpdateProposal.from_dict(
         proposal_payload(
             cycle_seq=cycle_seq,
             receipt_sha256=receipt.immutable_sha256(),
@@ -114,7 +112,7 @@ def test_replay_collision_and_logical_conflict_are_explicit_and_audited(
             receipt_sha256=receipt.immutable_sha256(),
             fence=fence.as_dict(),
         )
-        conflict = FullUpdateProposalV2.from_dict(conflict_payload)
+        conflict = FullUpdateProposal.from_dict(conflict_payload)
         publish_proposal_payload(tmp_path, conflict)
         assert (
             leader.ingest_proposal(command_id="logical-conflict", proposal=conflict)
@@ -193,7 +191,7 @@ def test_quarantine_hot_rows_are_bounded_for_distinct_conflicts(tmp_path: Path) 
         receipt, accepted = build_cycle(leader, tmp_path, fence, cycle_seq=1)
         leader.ingest_proposal(command_id="accept", proposal=accepted)
         for index in range(100, 170):
-            conflict = FullUpdateProposalV2.from_dict(
+            conflict = FullUpdateProposal.from_dict(
                 proposal_payload(
                     cycle_seq=1,
                     update_id=f"00000000-0000-4000-8000-{index:012d}",
@@ -296,7 +294,7 @@ def test_frontier_foreign_key_and_active_proposal_bound(tmp_path: Path) -> None:
     database = tmp_path / "authority.sqlite3"
     try:
         previous = None
-        proposals: list[FullUpdateProposalV2] = []
+        proposals: list[FullUpdateProposal] = []
         for sequence in range(1, 7):
             previous, proposal = build_cycle(
                 leader,

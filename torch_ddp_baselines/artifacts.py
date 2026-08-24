@@ -19,7 +19,6 @@ import yaml
 
 from .config import BaselineConfig, config_to_dict
 
-
 RANK_METRIC_FIELDS = (
     "timestamp",
     "mode",
@@ -68,12 +67,6 @@ class BaselineRunPaths:
         """Return the fully resolved YAML snapshot path."""
 
         return self.root / "resolved_config.yaml"
-
-    @property
-    def source_identity(self) -> Path:
-        """Return the source commit evidence path."""
-
-        return self.root / "source_identity.json"
 
     @property
     def metrics_dir(self) -> Path:
@@ -193,9 +186,8 @@ def initialize_run(
     mode: str,
     run_id: str,
     runtimes: list[dict[str, Any]],
-    source_identity: dict[str, Any],
 ) -> None:
-    """Claim a fresh run root and record immutable config, source, and topology."""
+    """Claim a fresh run root and record immutable config and topology."""
 
     paths.root.mkdir(parents=True, exist_ok=True)
     if paths.manifest.exists() or list(paths.root.glob("metrics/rank_*.csv")):
@@ -204,18 +196,7 @@ def initialize_run(
     paths.logs_dir.mkdir(parents=True, exist_ok=True)
     paths.heartbeats_dir.mkdir(parents=True, exist_ok=True)
     paths.final_checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    required_source_fields = {
-        "git_commit",
-        "git_dirty",
-        "source_fingerprint",
-        "source_scopes",
-    }
-    if set(source_identity) != required_source_fields:
-        raise ValueError("baseline source identity has the wrong fields")
-    if source_identity["git_dirty"] is not False:
-        raise ValueError("formal baseline source identity must be clean")
     manifest = {
-        "format_version": 1,
         "run_id": run_id,
         "run_root": str(paths.root),
         "mode": mode,
@@ -227,7 +208,6 @@ def initialize_run(
         "periodic_average_interval": config.distributed.periodic_average_interval,
         "created_at": time.time(),
         "pbs_job_id": os.environ.get("PBS_JOBID"),
-        "source_identity": dict(source_identity),
         "runtimes": runtimes,
     }
     _exclusive_json(paths.manifest, manifest)
@@ -235,7 +215,6 @@ def initialize_run(
         paths.resolved_config,
         yaml.safe_dump(config_to_dict(config), sort_keys=False),
     )
-    atomic_write_json(paths.source_identity, dict(source_identity))
 
 
 def append_csv(path: Path, row: dict[str, Any], fieldnames: tuple[str, ...]) -> None:
@@ -269,7 +248,6 @@ def write_heartbeat(
     atomic_write_json(
         paths.rank_heartbeat(rank),
         {
-            "format_version": 1,
             "timestamp": time.time(),
             "rank": rank,
             "hostname": hostname,

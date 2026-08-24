@@ -5,40 +5,36 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
 import signal
 import sqlite3
 import time
 import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from ..core.run_descriptor import LoadedRunDescriptor, write_actor_attestation
-from ..core.versions import PROPOSAL_POINTER_FORMAT_VERSION
+from ..core.run_descriptor import LoadedRunDescriptor
 from ..observability.logging_utils import ActorTelemetryWriter
+from ..protocol.authority import MergeFenceConflict
+from ..protocol.contributor import ContributorFence
+from ..protocol.cycle_receipt import (
+    CycleReceipt,
+    canonical_receipt_relative_path,
+    contributor_fence_namespace,
+)
+from ..protocol.data_cursor import ContributorResumeState
+from ..protocol.proposal import FullUpdateProposal
 from ..storage.admission import (
-    ADMISSION_CURRENT_FORMAT_VERSION,
-    ADMISSION_RESPONSE_FORMAT_VERSION,
     AdmissionRequestObservation,
     admission_request_error,
     admission_request_sha256,
     archive_disposed_admission_request,
     dispose_invalid_admission_request,
     iter_admission_requests,
-    publish_admission_response,
     publish_admission_disposition,
     publish_admission_rejection,
+    publish_admission_response,
     repair_rejected_admission_control,
 )
-from ..storage.control import ControlPublisher
-from ..protocol.contributor import ContributorFence
-from ..protocol.cycle_receipt import (
-    CycleReceiptV1,
-    canonical_receipt_relative_path,
-    contributor_fence_namespace,
-)
-from ..protocol.data_cursor import ContributorResumeState
-from ..protocol.authority import MergeFenceConflict
-from ..protocol.proposal import FullUpdateProposalV2
 from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes, safe_read_json
 from ..storage.authority import (
     AuthoritySchemaError,
@@ -48,6 +44,7 @@ from ..storage.authority import (
     MembershipFenceError,
     is_retryable_sqlite_contention,
 )
+from ..storage.control import ControlPublisher
 from ..storage.leader_lease import StaleLeaderTokenError
 from .pbs_scheduler import PBSScheduler
 
@@ -160,7 +157,6 @@ def _pause_candidate_at_fault_boundary(
         atomic_write_json(
             marker,
             {
-                "format_version": 1,
                 "pid": os.getpid(),
                 "epoch": leader.token.epoch,
                 "owner_id": leader.token.owner_id,
@@ -205,26 +201,6 @@ def run_fenced_syncer(
         "cuda"
         if config.syncer.device == "cuda"
         else ("cuda" if config.syncer.device == "auto" and torch.cuda.is_available() else "cpu")
-    )
-    write_actor_attestation(
-        loaded,
-        actor_kind="syncer",
-        actor_id=token.owner_id,
-        attempt_id=attempt_id,
-        runtime_evidence={
-            "torch_version": torch.__version__,
-            "cuda_runtime_version": torch.version.cuda,
-            "gpu_driver_version": os.environ.get("NVIDIA_DRIVER_VERSION"),
-            "module_environment": os.environ.get("LOADEDMODULES", "").split(":")
-            if os.environ.get("LOADEDMODULES")
-            else [],
-            "resource_allocation": {
-                "pbs_job_id": os.environ.get("PBS_JOBID"),
-                "device": str(device),
-            },
-        },
-        scheduler_job_id=os.environ.get("PBS_JOBID"),
-        accelerator_identity=os.environ.get("CUDA_VISIBLE_DEVICES") or str(device),
     )
     telemetry.event("syncer_runtime_ready", epoch=token.epoch, device=str(device))
     renewer.raise_if_failed()
@@ -715,7 +691,6 @@ def _repair_current_admission_controls(
         for pointer_path in current_directory.glob("*.json"):
             if pointer_path.stem not in current_keys:
                 tombstone = {
-                    "format_version": ADMISSION_CURRENT_FORMAT_VERSION,
                     "kind": "superseded",
                     "run_id": descriptor["run_id"],
                     "leader_epoch": leader.token.epoch,
@@ -775,7 +750,6 @@ def _existing_admission_resume(
             raise RuntimeError("existing admission response is malformed")
         return None
     expected = {
-        "format_version": ADMISSION_RESPONSE_FORMAT_VERSION,
         "run_id": loaded.descriptor["run_id"],
         "descriptor_sha256": loaded.descriptor["descriptor_sha256"],
         "actor_id": actor_id,
@@ -826,7 +800,7 @@ def _resume_from_progress(fence: ContributorFence, progress: Any) -> Contributor
 
 
 def _terminal_snapshot_allows_proposal(
-    proposal: FullUpdateProposalV2,
+    proposal: FullUpdateProposal,
     *,
     controller: dict[str, Any],
     terminal_fences: tuple[dict[str, Any], ...],
@@ -857,14 +831,13 @@ def _terminal_snapshot_allows_proposal(
 def _current_proposal_from_pointer(
     loaded: LoadedRunDescriptor,
     fence: ContributorFence,
-) -> FullUpdateProposalV2 | None:
+) -> FullUpdateProposal | None:
     """Read the single current proposal named by a contributor's repairable pointer."""
 
     pointer = safe_read_json(loaded.paths.update_pointer_path(fence.stable_contributor_key))
     if pointer is None:
         return None
     fields = {
-        "format_version",
         "run_id",
         "stable_contributor_key",
         "cycle_seq",
@@ -893,8 +866,7 @@ def _current_proposal_from_pointer(
         raise ValueError("proposal pointer SHA-256 must be a lowercase digest")
     expected_path = f"updates/proposals/{fence.stable_contributor_key}/{update_id}.json"
     if (
-        pointer["format_version"] != PROPOSAL_POINTER_FORMAT_VERSION
-        or pointer["run_id"] != loaded.descriptor["run_id"]
+        pointer["run_id"] != loaded.descriptor["run_id"]
         or pointer["stable_contributor_key"] != fence.stable_contributor_key
         or pointer["proposal_path"] != expected_path
     ):
@@ -902,7 +874,7 @@ def _current_proposal_from_pointer(
     raw_proposal = safe_read_json(loaded.paths.shared_root / expected_path)
     if raw_proposal is None:
         raise ValueError("proposal pointer target is missing or malformed")
-    proposal = FullUpdateProposalV2.from_dict(raw_proposal)
+    proposal = FullUpdateProposal.from_dict(raw_proposal)
     if (
         proposal.run_id != loaded.descriptor["run_id"]
         or proposal.stable_contributor_key != fence.stable_contributor_key
@@ -925,7 +897,7 @@ def _ingest_proposals(
     """Ingest receipts and every current proposal before reconsidering a merge."""
 
     current_fences = authority.read.current_contributor_fences()
-    observed_receipts: dict[str, CycleReceiptV1] = {}
+    observed_receipts: dict[str, CycleReceipt] = {}
     for fence in current_fences:
         progress = authority.read.contributor_progress(fence.stable_contributor_key)
         sequences = (
@@ -939,7 +911,7 @@ def _ingest_proposals(
             if not path.exists():
                 continue
             try:
-                receipt = CycleReceiptV1.from_json(path.read_bytes())
+                receipt = CycleReceipt.from_json(path.read_bytes())
                 if receipt.contributor_fence != fence or receipt.cycle_seq != sequence:
                     raise ValueError("receipt object does not match its current fence path")
                 leader.ingest_cycle_receipt(

@@ -7,17 +7,16 @@ from dataclasses import replace
 
 import pytest
 
-from fs_diloco.protocol.proposal import FullUpdateProposalV2
-from fs_diloco.core.versions import PROPOSAL_FORMAT_VERSION
+from fs_diloco.protocol.proposal import FullUpdateProposal
 from tests.support.protocol import proposal_payload
 
 
-def test_proposal_v2_strict_round_trip() -> None:
+def test_proposal_strict_round_trip() -> None:
     """The current proposal wire shape must survive canonical serialization exactly."""
 
-    proposal = FullUpdateProposalV2.from_dict(proposal_payload())
+    proposal = FullUpdateProposal.from_dict(proposal_payload())
 
-    assert FullUpdateProposalV2.from_json(proposal.canonical_bytes()) == proposal
+    assert FullUpdateProposal.from_json(proposal.canonical_bytes()) == proposal
     assert len(proposal.immutable_sha256()) == 64
 
 
@@ -32,33 +31,33 @@ def test_proposal_v2_strict_round_trip() -> None:
         ("base_global_version", True, "must be an integer"),
     ],
 )
-def test_proposal_v2_rejects_invalid_scalars(field: str, value: object, message: str) -> None:
+def test_proposal_rejects_invalid_scalars(field: str, value: object, message: str) -> None:
     """Proposal scalar invariants are enforced before authority ingestion."""
 
     payload = proposal_payload()
     payload[field] = value
 
     with pytest.raises(ValueError, match=message):
-        FullUpdateProposalV2.from_dict(payload)
+        FullUpdateProposal.from_dict(payload)
 
 
-def test_proposal_v2_rejects_step_cursor_and_token_mismatch() -> None:
+def test_proposal_rejects_step_cursor_and_token_mismatch() -> None:
     """Proposal step, cursor, and token intervals must remain internally consistent."""
 
     step = proposal_payload()
     step["local_step_end"] = 9
     with pytest.raises(ValueError, match="local_step_end"):
-        FullUpdateProposalV2.from_dict(step)
+        FullUpdateProposal.from_dict(step)
 
     cursor = proposal_payload()
     cursor["data_cursor_end"] = cursor["data_cursor_start"]
     with pytest.raises(ValueError, match="data_cursor_end"):
-        FullUpdateProposalV2.from_dict(cursor)
+        FullUpdateProposal.from_dict(cursor)
 
     tokens = proposal_payload()
     tokens["processed_tokens_this_cycle"] = 9
     with pytest.raises(ValueError, match="processed tokens"):
-        FullUpdateProposalV2.from_dict(tokens)
+        FullUpdateProposal.from_dict(tokens)
 
 
 @pytest.mark.parametrize(
@@ -70,44 +69,39 @@ def test_proposal_v2_rejects_step_cursor_and_token_mismatch() -> None:
         "updates/payloads/learner-0/not-the-update.safetensors",
     ],
 )
-def test_proposal_v2_rejects_untrusted_payload_paths(path: str) -> None:
+def test_proposal_rejects_untrusted_payload_paths(path: str) -> None:
     """Proposal payload paths cannot escape or target staging namespaces."""
 
     payload = proposal_payload()
     payload["payload_relative_path"] = path
 
     with pytest.raises(ValueError, match="payload_relative_path|staging"):
-        FullUpdateProposalV2.from_dict(payload)
+        FullUpdateProposal.from_dict(payload)
 
 
-def test_proposal_v2_rejects_unknown_fields_versions_and_duplicate_json_keys() -> None:
-    """Strict proposal decoding rejects unsupported, ambiguous, and extended payloads."""
+def test_proposal_rejects_unknown_fields_and_duplicate_json_keys() -> None:
+    """Strict proposal decoding rejects ambiguous and extended payloads."""
 
     unknown = proposal_payload()
     unknown["future"] = 1
     with pytest.raises(ValueError, match="unknown fields"):
-        FullUpdateProposalV2.from_dict(unknown)
-
-    version = proposal_payload()
-    version["proposal_format_version"] = PROPOSAL_FORMAT_VERSION - 1
-    with pytest.raises(ValueError, match="unsupported proposal_format_version"):
-        FullUpdateProposalV2.from_dict(version)
+        FullUpdateProposal.from_dict(unknown)
 
     with pytest.raises(ValueError, match="duplicate key"):
-        FullUpdateProposalV2.from_json('{"proposal_format_version":3,"proposal_format_version":3}')
+        FullUpdateProposal.from_json('{"run_id":"a","run_id":"b"}')
 
 
-def test_proposal_v2_enforces_json_size_limit() -> None:
+def test_proposal_enforces_json_size_limit() -> None:
     """The parser bounds untrusted proposal JSON before decoding it."""
 
     with pytest.raises(ValueError, match="exceeds"):
-        FullUpdateProposalV2.from_json("{} " * 100, max_bytes=8)
+        FullUpdateProposal.from_json("{} " * 100, max_bytes=8)
 
 
 def test_direct_proposal_construction_cannot_bypass_validation() -> None:
     """Dataclass replacement cannot bypass proposal validation."""
 
-    proposal = FullUpdateProposalV2.from_dict(proposal_payload())
+    proposal = FullUpdateProposal.from_dict(proposal_payload())
 
     with pytest.raises(ValueError, match="payload_relative_path"):
         replace(proposal, payload_relative_path="/tmp/untrusted.safetensors")

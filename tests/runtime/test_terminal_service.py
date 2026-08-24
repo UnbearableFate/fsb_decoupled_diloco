@@ -68,7 +68,7 @@ class MergeProbe:
 def _runtime(tmp_path: Path, clock: VirtualClock, *, max_terminal_merges: int):
     """Create one initialized terminal runtime with an admitted stream."""
 
-    identity = AuthorityIdentity("run-current", "source", hashlib.sha256(b"config").hexdigest())
+    identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
     scope = MembershipScope(1)
     database = tmp_path / "authority.sqlite3"
     initialize_authority(database, identity, scope, wall_clock=clock.wall)
@@ -95,7 +95,6 @@ def _runtime(tmp_path: Path, clock: VirtualClock, *, max_terminal_merges: int):
         config=config,
         identity=DescriptorAuthorityIdentity(
             run_id="run-current",
-            source_fingerprint="source",
             config_sha256=hashlib.sha256(b"config").hexdigest(),
         ),
     )

@@ -1,4 +1,4 @@
-"""Versioned run-artifact classification and generic-cleanup safety policy."""
+"""Run-artifact classification and generic-cleanup safety policy."""
 
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ GENERIC_CLEANUP_CLASSES = frozenset(
 
 @dataclass(frozen=True)
 class ArtifactPolicy:
-    format_version: int
     classes: Mapping[ArtifactClass, tuple[str, ...]]
     generic_cleanup_forbidden: tuple[str, ...]
     policy_sha256: str
@@ -36,14 +35,13 @@ class ArtifactPolicy:
     @classmethod
     def from_dict(cls, value: Any) -> "ArtifactPolicy":
         if not isinstance(value, dict) or set(value) != {
-            "format_version",
             "classes",
             "generic_cleanup_forbidden",
             "policy_sha256",
         }:
             raise ValueError("artifact policy fields are invalid")
-        if value["format_version"] != 1 or not isinstance(value["classes"], dict):
-            raise ValueError("unsupported artifact policy")
+        if not isinstance(value["classes"], dict):
+            raise ValueError("artifact policy classes must be a mapping")
         expected_classes = {
             item.value for item in ArtifactClass if item is not ArtifactClass.UNKNOWN
         }
@@ -66,7 +64,6 @@ class ArtifactPolicy:
         if value["policy_sha256"] != actual:
             raise ValueError("artifact policy checksum mismatch")
         return cls(
-            format_version=1,
             classes=classes,
             generic_cleanup_forbidden=normalized_forbidden,
             policy_sha256=actual,
@@ -105,7 +102,6 @@ def build_artifact_policy() -> dict[str, Any]:
     """Build the sole current retention policy for authority and generated artifacts."""
 
     policy: dict[str, Any] = {
-        "format_version": 1,
         "classes": {
             "authority": [
                 ".identity",
@@ -114,7 +110,6 @@ def build_artifact_policy() -> dict[str, Any]:
                 "control/bootstrap_complete.json",
                 "control/run_descriptor.json",
                 "control/run_config.resolved.yaml",
-                "control/run_source_manifest.json",
                 "control/artifact_policy.json",
                 "control/syncer_metadata.sqlite3",
                 "control/param_index.json",
@@ -126,7 +121,6 @@ def build_artifact_policy() -> dict[str, Any]:
                 "control/syncer_epochs/**",
                 "updates/receipts/**",
                 "updates/proposals/**",
-                "metrics/attestations/**",
             ],
             "audit": ["audit", "audit/**"],
             "telemetry": ["metrics", "metrics/**", "logs", "logs/**"],

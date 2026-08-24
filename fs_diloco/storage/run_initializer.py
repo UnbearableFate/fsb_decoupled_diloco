@@ -11,16 +11,14 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ..core.versions import RUN_IDENTITY_FORMAT_VERSION
+from .artifact_policy import ArtifactPolicy
 from .atomic_io import (
     atomic_write_json,
     fsync_directory,
     read_json,
     sha256_file,
 )
-from .artifact_policy import ArtifactPolicy
 from .paths import RunPaths
-
 
 _MUTABLE_SUBTREES = (
     "audit",
@@ -48,9 +46,7 @@ _MUTABLE_FILES = (
 
 FaultHook = Callable[[str], None]
 _RUN_IDENTITY_FIELDS = {
-    "format_version",
     "run_id",
-    "source_fingerprint",
     "config_sha256",
     "logical_root",
     "identity_sha256",
@@ -80,16 +76,13 @@ def write_run_identity(
     staging_root: Path,
     *,
     run_id: str,
-    source_fingerprint: str,
     config_sha256: str,
     logical_root: Path,
 ) -> Path:
     """Write the sole exact immutable run identity into an unpublished root."""
 
     payload = {
-        "format_version": RUN_IDENTITY_FORMAT_VERSION,
         "run_id": run_id,
-        "source_fingerprint": source_fingerprint,
         "config_sha256": config_sha256,
         "logical_root": str(logical_root),
     }
@@ -123,11 +116,8 @@ def _validate_run_identity_payload(payload: Any) -> None:
     if (
         not isinstance(payload, dict)
         or set(payload) != _RUN_IDENTITY_FIELDS
-        or payload.get("format_version") != RUN_IDENTITY_FORMAT_VERSION
         or not isinstance(payload.get("run_id"), str)
         or not payload["run_id"]
-        or not isinstance(payload.get("source_fingerprint"), str)
-        or not payload["source_fingerprint"]
         or not isinstance(payload.get("logical_root"), str)
         or not Path(payload["logical_root"]).is_absolute()
         or not isinstance(payload.get("config_sha256"), str)
@@ -166,7 +156,6 @@ def build_complete_manifest(staging_root: Path, *, logical_root: Path) -> dict[s
             }
         )
     manifest: dict[str, Any] = {
-        "format_version": 2,
         "logical_root": str(logical_root),
         "directories": directories,
         "objects": objects,
@@ -424,8 +413,6 @@ def _validate_manifest_self_hash(manifest: dict[str, Any]) -> None:
 
 
 def _validate_manifest_structure(manifest: dict[str, Any]) -> None:
-    if manifest.get("format_version") != 2:
-        raise RuntimeError("unsupported complete manifest version")
     directories = manifest.get("directories")
     objects = manifest.get("objects")
     mutable_prefixes = manifest.get("mutable_prefixes")
@@ -582,27 +569,11 @@ def _validate_completed_protocol_identity(final_root: Path, *, validate_authorit
         paths.resolved_config_yaml.resolve()
     ):
         raise RuntimeError("run descriptor config path mismatch")
-    if Path(str(descriptor.get("source_manifest_path", ""))).resolve() != (
-        paths.run_source_manifest_json.resolve()
-    ):
-        raise RuntimeError("run descriptor source path mismatch")
     if sha256_file(paths.resolved_config_yaml) != descriptor.get("resolved_config_sha256"):
         raise RuntimeError("resolved config checksum mismatch")
-    if sha256_file(paths.run_source_manifest_json) != descriptor.get("source_manifest_sha256"):
-        raise RuntimeError("source manifest checksum mismatch")
-    source = read_json(paths.run_source_manifest_json)
-    source_sha = source.get("manifest_sha256")
-    source_content = {key: value for key, value in source.items() if key != "manifest_sha256"}
-    if source_sha != hashlib.sha256(canonical_json_bytes(source_content)).hexdigest():
-        raise RuntimeError("source manifest self-checksum mismatch")
-    for field in ("git_commit", "git_dirty", "source_fingerprint"):
-        if source.get(field) != descriptor.get(field):
-            raise RuntimeError(f"source manifest {field} mismatch")
     identity = validate_identity_file(paths.run_identity_file)
     identity_checks = {
-        "format_version": RUN_IDENTITY_FORMAT_VERSION,
         "run_id": descriptor.get("run_id"),
-        "source_fingerprint": descriptor.get("source_fingerprint"),
         "config_sha256": descriptor.get("resolved_config_sha256"),
         "logical_root": str(final_root),
     }
@@ -627,7 +598,6 @@ def _validate_completed_protocol_identity(final_root: Path, *, validate_authorit
         paths.sqlite_db,
         AuthorityIdentity(
             run_id=str(descriptor.get("run_id", "")),
-            source_fingerprint=str(descriptor.get("source_fingerprint", "")),
             config_sha256=str(descriptor.get("resolved_config_sha256", "")),
         ),
         scope,

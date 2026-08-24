@@ -34,24 +34,12 @@ if [[ "$EXPECTED_CONTRIBUTORS" -ne "$expected_learners" ]]; then
 fi
 
 mkdir -p "$LOG_ROOT"
-source_json="$LOG_ROOT/source_identity.json"
-source_env="$LOG_ROOT/source_identity.env"
-"$PYTHON_BIN" "$PROJECT_ROOT/scripts/miyabi/agent/capture_source_identity.py" \
-  --project-root "$PROJECT_ROOT" \
-  --output-json "$source_json" \
-  --output-env "$source_env" \
-  > "$LOG_ROOT/source_identity.log"
-source "$source_env"
 
 init_args=(
   --config "$CONFIG"
   --run-id "$RUN_ID"
   --shared-root "$SHARED_ROOT"
-  --project-root "$PROJECT_ROOT"
 )
-if [[ "${FS_DILOCO_ALLOW_DIRTY_SNAPSHOT:-0}" == 1 ]]; then
-  init_args+=(--allow-dirty-snapshot)
-fi
 init_json="$LOG_ROOT/init_run.json"
 "$PYTHON_BIN" -m fs_diloco.tools.init_run "${init_args[@]}" > "$init_json"
 
@@ -63,23 +51,16 @@ import sys
 descriptor = json.load(open(sys.argv[1], encoding="utf-8"))["descriptor"]
 print(descriptor["resolved_config_path"])
 print(descriptor["descriptor_sha256"])
-print(descriptor["git_commit"])
-print(descriptor["source_fingerprint"])
-print(int(bool(descriptor["git_dirty"])))
 print(descriptor["stream_pool_size"])
 print(descriptor["bootstrap_slots"])
 PY
 )
 RESOLVED_CONFIG="${descriptor_fields[0]}"
 FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256="${descriptor_fields[1]}"
-FS_DILOCO_EXPECTED_GIT_COMMIT="${descriptor_fields[2]}"
-FS_DILOCO_EXPECTED_SOURCE_FINGERPRINT="${descriptor_fields[3]}"
-FS_DILOCO_GIT_DIRTY="${descriptor_fields[4]}"
-if [[ "${descriptor_fields[5]}" -ne "$EXPECTED_CONTRIBUTORS" || "${descriptor_fields[6]}" -ne "$EXPECTED_CONTRIBUTORS" ]]; then
+if [[ "${descriptor_fields[2]}" -ne "$EXPECTED_CONTRIBUTORS" || "${descriptor_fields[3]}" -ne "$EXPECTED_CONTRIBUTORS" ]]; then
   echo "Descriptor stream/bootstrap topology does not match allocation $EXPECTED_CONTRIBUTORS" >&2
   exit 2
 fi
-export FS_DILOCO_REQUIRE_SOURCE_IDENTITY=1
 
 MPI_ENV_ARGS=(
   "PROJECT_ROOT=$PROJECT_ROOT"
@@ -94,12 +75,6 @@ MPI_ENV_ARGS=(
   "SYNCER_OMP_NUM_THREADS=$SYNCER_OMP_NUM_THREADS"
   "LEARNER_OMP_NUM_THREADS=$LEARNER_OMP_NUM_THREADS"
   "FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256=$FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256"
-  "FS_DILOCO_EXPECTED_GIT_COMMIT=$FS_DILOCO_EXPECTED_GIT_COMMIT"
-  "FS_DILOCO_EXPECTED_SOURCE_FINGERPRINT=$FS_DILOCO_EXPECTED_SOURCE_FINGERPRINT"
-  "FS_DILOCO_GIT_COMMIT=$FS_DILOCO_EXPECTED_GIT_COMMIT"
-  "FS_DILOCO_SOURCE_FINGERPRINT=$FS_DILOCO_EXPECTED_SOURCE_FINGERPRINT"
-  "FS_DILOCO_GIT_DIRTY=$FS_DILOCO_GIT_DIRTY"
-  "FS_DILOCO_REQUIRE_SOURCE_IDENTITY=1"
   "FS_DILOCO_FAULT_SCENARIO=${FS_DILOCO_FAULT_SCENARIO:-none}"
   "SYNCER_TAKEOVER_BOUNDARY_VERSION=$SYNCER_TAKEOVER_BOUNDARY_VERSION"
   "HF_HOME=${HF_HOME:-}"

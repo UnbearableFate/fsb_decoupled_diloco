@@ -69,7 +69,7 @@ fragment 恢复比 full 更复杂，因为权威状态是 fragment version vecto
 
 2026-08-06 的 Plan 02 Phase 0 可行性门禁进一步冻结了这个范围：Miyabi 计算节点可以查询并提交标量作业，显式设为 rerunable 后也可提交 PBS job array；自动 recovery/scaling保持opt-in。rerunable array允许scheduler以同一个PBS job ID重新运行新的物理incarnation，因此实现使用独立`learner_li_<uuid4>`和admission generation，不能只把job ID当作exactly-once键。同时，旧writer若无限期暂停在SQLite writer transaction内，新候选者只能安全等待，不能仅靠lease timeout自动接管；此时仍需要有审计的operator/scheduler终止动作。单节点和跨节点`SIGSTOP`/`SIGKILL` writer-lock边界、两向时钟区间、共享SQLite争抢、scheduler终态、依赖锁指纹和source-gated runtime write的详细证据见`reports/DOING/fsb_decoupled_diloco_plan_02/artifacts/20260806-095900_phase0-feasibility_pass.json`；array不可用时的独立manifest fallback历史实测证据保留在`reports/DOING/fsb_decoupled_diloco_plan_02/artifacts/20260806-011200_phase0-feasibility_pass.json`。
 
-2026-08-07 的Plan 02 Phase 2审查整改后9节点验收进一步把上述可行性转为已验证协议：full HA dynamic使用schema v3、固定8-stream pool、fenced registration/admission、幂等capacity observation和PBS launch outbox；merge observation与其global version在一个transaction提交，starvation generation也与对应observation原子分配，scheduler-bearing registration在durable receipt绑定精确job ID前保持pending，token/no-progress stop进入持久close-and-drain。8个bootstrap成员中永久终止一个后，只由两个不同low observation创建一个replacement request并恢复8个current成员，duplicate physical job未获得第二次admission，最终generation-scoped drain/ack闭合到v120。该run每cycle执行51 local steps并处理1,516,128 tokens；completed Checker对MEM-01至MEM-20返回`PASS`。相同source/config/model/data/seed/v120的static/dynamic matched run分别为101.949秒和47.348秒，按冻结公式测得0正overhead，小于5%门槛。证据见`reports/DOING/fsb_decoupled_diloco_plan_02/artifacts/20260807-014345_phase2-completed_pass.json`和`20260807-014003_phase2-matched-performance_pass.json`。这些是恢复、动态成员和控制面性能结论，不是训练质量结论；自动recovery/scaling仍默认关闭，需显式配置和审查walltime/queue。
+2026-08-07 的Plan 02 Phase 2审查整改后9节点验收进一步把上述可行性转为已验证协议：full HA dynamic使用当前authority schema、固定8-stream pool、fenced registration/admission、幂等capacity observation和PBS launch outbox；merge observation与其global version在一个transaction提交，starvation generation也与对应observation原子分配，scheduler-bearing registration在durable receipt绑定精确job ID前保持pending，token/no-progress stop进入持久close-and-drain。8个bootstrap成员中永久终止一个后，只由两个不同low observation创建一个replacement request并恢复8个current成员，duplicate physical job未获得第二次admission，最终generation-scoped drain/ack闭合到v120。该run每cycle执行51 local steps并处理1,516,128 tokens；completed Checker对MEM-01至MEM-20返回`PASS`。相同source/config/model/data/seed/v120的static/dynamic matched run分别为101.949秒和47.348秒，按冻结公式测得0正overhead，小于5%门槛。证据见`reports/DOING/fsb_decoupled_diloco_plan_02/artifacts/20260807-014345_phase2-completed_pass.json`和`20260807-014003_phase2-matched-performance_pass.json`。这些是恢复、动态成员和控制面性能结论，不是训练质量结论；自动recovery/scaling仍默认关闭，需显式配置和审查walltime/queue。
 
 ### 4.4 Fragment 何时真正有收益
 
@@ -220,8 +220,8 @@ runtime 需要删除历史，研究又希望保留证据。可以把两者分层
 
 ## 9. 近期可展开的工作
 
-截至 2026-07-18，E/Q 第一轮计划已补齐 source identity、三 seed 单变量实验、统一 validation、固定 proposal surface、并行 publication、物化剥离、staleness/策略质量矩阵和 syncer 共置成本账本。terminal partial-merge 的三 seed predecessor/post 配对也已闭合：配对均值 -0.000330，所有 seed 都远低于 ε=.01，因此按条件计划不引入 outer-LR scaling。
+截至 2026-07-18，E/Q 第一轮计划已补齐三 seed 单变量实验、统一 validation、固定 proposal surface、并行 publication、物化剥离、staleness/策略质量矩阵和 syncer 共置成本账本。terminal partial-merge 的三 seed predecessor/post 配对也已闭合：配对均值 -0.000330，所有 seed 都远低于 ε=.01，因此按条件计划不引入 outer-LR scaling。
 
 下一阶段最自然的工作是 base-relative displacement 数值 oracle 与 matched-token 对照；同时明确“每 learner 5000 local steps AND 50 outer merges”的联合完成谓词。系统侧可在更大模型/更慢存储下寻找 fragment 与 8 节点共置的 crossover，并建立 no-communication learner 基线；恢复侧可从同 allocation 故障注入扩展到独立 PBS 角色启动与重启。
 
-这些方向应继续复用现有 source fingerprint、resolved-config diff、三 seed、独立 validation 与时间账本纪律，避免重新依赖 local loss 或单次异步 walltime 作质量/性能判断。
+这些方向应继续复用 resolved-config diff、三 seed、独立 validation 与时间账本纪律，避免重新依赖 local loss 或单次异步 walltime 作质量/性能判断。

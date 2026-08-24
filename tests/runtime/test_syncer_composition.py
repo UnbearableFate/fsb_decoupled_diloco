@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 import sqlite3
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from fs_diloco.core.config import Config
 from fs_diloco.core.run_descriptor import DescriptorAuthorityIdentity, LoadedRunDescriptor
-from fs_diloco.core.versions import PROPOSAL_POINTER_FORMAT_VERSION
 from fs_diloco.protocol.authority import ProposalDisposition
 from fs_diloco.protocol.contributor import ContributorFence, MembershipScope
-from fs_diloco.protocol.cycle_receipt import CycleReceiptV1, canonical_receipt_relative_path
-from fs_diloco.protocol.proposal import FullUpdateProposalV2
+from fs_diloco.protocol.cycle_receipt import CycleReceipt, canonical_receipt_relative_path
+from fs_diloco.protocol.proposal import FullUpdateProposal
 from fs_diloco.runtime.syncer import (
     _admit_requests,
     _ingest_proposals,
@@ -28,8 +27,8 @@ from fs_diloco.storage.admission import (
 )
 from fs_diloco.storage.atomic_io import atomic_write_json, read_json
 from fs_diloco.storage.authority import (
-    AuthoritySchemaError,
     AuthorityIdentity,
+    AuthoritySchemaError,
     CommandConflictError,
     LeaderAuthority,
     initialize_authority,
@@ -204,13 +203,12 @@ def _loaded(paths: RunPaths, *, config_sha256: str) -> LoadedRunDescriptor:
         config=Config(),
         identity=DescriptorAuthorityIdentity(
             run_id="run-current",
-            source_fingerprint="source",
             config_sha256=config_sha256,
         ),
     )
 
 
-def _publish_proposal_pointer(paths: RunPaths, candidate: FullUpdateProposalV2) -> None:
+def _publish_proposal_pointer(paths: RunPaths, candidate: FullUpdateProposal) -> None:
     """Publish one immutable proposal and make it current for its contributor."""
 
     relative_path = (
@@ -222,7 +220,6 @@ def _publish_proposal_pointer(paths: RunPaths, candidate: FullUpdateProposalV2) 
     atomic_write_json(
         paths.update_pointer_path(candidate.stable_contributor_key),
         {
-            "format_version": PROPOSAL_POINTER_FORMAT_VERSION,
             "run_id": candidate.run_id,
             "stable_contributor_key": candidate.stable_contributor_key,
             "cycle_seq": candidate.cycle_seq,
@@ -242,7 +239,7 @@ def test_duplicate_bootstrap_request_is_rejected_after_first_admission(
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
     config_sha256 = hashlib.sha256(b"config").hexdigest()
-    identity = AuthorityIdentity("run-current", "source", config_sha256)
+    identity = AuthorityIdentity("run-current", config_sha256)
     scope = MembershipScope(1)
     initialize_authority(paths.sqlite_db, identity, scope)
     telemetry = _Telemetry()
@@ -294,7 +291,7 @@ def test_replacement_request_consumes_exact_launch_authorization(
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
     config_sha256 = hashlib.sha256(b"config").hexdigest()
-    identity = AuthorityIdentity("run-current", "source", config_sha256)
+    identity = AuthorityIdentity("run-current", config_sha256)
     scope = MembershipScope(1)
     initialize_authority(paths.sqlite_db, identity, scope, wall_clock=lambda: 100.0)
     telemetry = _Telemetry()
@@ -401,7 +398,7 @@ def test_receipt_ingest_propagates_integrity_failures(
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
     fence = ContributorFence.from_dict(contributor_fence())
-    receipt = CycleReceiptV1.from_dict(receipt_payload(fence=fence.as_dict()))
+    receipt = CycleReceipt.from_dict(receipt_payload(fence=fence.as_dict()))
     receipt_path = paths.shared_root / canonical_receipt_relative_path(fence, 1)
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
     receipt_path.write_bytes(receipt.canonical_bytes())
@@ -524,7 +521,7 @@ def test_proposal_receipt_ack_waits_for_proposal_ingestion(tmp_path: Path) -> No
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
     fence = ContributorFence.from_dict(contributor_fence())
-    receipt = CycleReceiptV1.from_dict(receipt_payload(fence=fence.as_dict()))
+    receipt = CycleReceipt.from_dict(receipt_payload(fence=fence.as_dict()))
     receipt_path = paths.shared_root / canonical_receipt_relative_path(fence, receipt.cycle_seq)
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
     receipt_path.write_bytes(receipt.canonical_bytes())
@@ -723,7 +720,7 @@ def test_receipt_ingest_retries_only_sqlite_contention(
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
     fence = ContributorFence.from_dict(contributor_fence())
-    receipt = CycleReceiptV1.from_dict(receipt_payload(fence=fence.as_dict()))
+    receipt = CycleReceipt.from_dict(receipt_payload(fence=fence.as_dict()))
     receipt_path = paths.shared_root / canonical_receipt_relative_path(fence, 1)
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
     receipt_path.write_bytes(receipt.canonical_bytes())

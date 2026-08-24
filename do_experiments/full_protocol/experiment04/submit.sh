@@ -77,20 +77,8 @@ TIMEOUT_SECONDS=1380
 test -x "$PYTHON_BIN"
 test -f "$CONFIG"
 test -f "$PBS_SCRIPT"
-command -v git >/dev/null
 command -v qsub >/dev/null
 command -v rg >/dev/null
-
-# SOURCE_STATUS="$(
-#   git -C "$PROJECT_ROOT" status --short --untracked-files=all -- \
-#     fs_diloco configs do_experiments scripts/miyabi tests tools torch_ddp_baselines \
-#     pyproject.toml README.md docs plans/00-RESEARCH_PLAN.md website/app website/scripts
-# )"
-# if [[ -n "$SOURCE_STATUS" ]]; then
-#   echo "Formal source scopes are not clean:" >&2
-#   echo "$SOURCE_STATUS" >&2
-#   exit 2
-# fi
 
 bash -n "$PROJECT_ROOT"/scripts/miyabi/agent/*.pbs
 bash -n "$PBS_SCRIPT"
@@ -108,8 +96,6 @@ RUN_ROOT="$PROJECT_ROOT/runs/full_protocol/$RUN_ID"
 LOG_ROOT="$PROJECT_ROOT/logs/plan04/$RUN_ID"
 SUPERVISOR_LOG="$PROJECT_ROOT/logs/plan04/${RUN_ID}_supervisor.log"
 EVIDENCE_OUTPUT="$PROJECT_ROOT/reports/DOING/plan04/artifacts/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
-SOURCE_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
-
 for value in \
   "$PROJECT_ROOT" "$PYTHON_BIN" "$CONFIG" "$SCENARIO" "$RUN_ID" \
   "$RUN_ROOT" "$LOG_ROOT" "$EVIDENCE_OUTPUT"; do
@@ -140,7 +126,6 @@ fi
 
 printf '%s\n' \
   "supervisor_job_id=$SUPERVISOR_JOB_ID" \
-  "source_commit=$SOURCE_COMMIT" \
   "experiment_id=$EXPERIMENT_ID" \
   "scenario=$SCENARIO" \
   "run_id=$RUN_ID" \

@@ -8,7 +8,6 @@ import time
 from typing import Any, Callable
 
 from ...core.run_descriptor import LoadedRunDescriptor
-from ...core.versions import CONTROL_FORMAT_VERSION
 from ...protocol.contributor import ContributorFence
 from ...storage.authority import LeaderAuthority, LeaderSession
 from ...storage.control import ControlPublisher, iter_terminal_acks
@@ -223,8 +222,7 @@ class TerminalService:
                 generation = payload.get("generation")
                 final_cycle_seq = payload.get("final_cycle_seq")
                 if (
-                    payload.get("format_version") != CONTROL_FORMAT_VERSION
-                    or payload.get("kind") != "terminal_ack"
+                    payload.get("kind") != "terminal_ack"
                     or payload.get("run_id") != self.loaded.descriptor["run_id"]
                     or payload.get("descriptor_sha256")
                     != self.loaded.descriptor["descriptor_sha256"]

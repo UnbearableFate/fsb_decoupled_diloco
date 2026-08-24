@@ -1,4 +1,4 @@
-"""Strict wire boundary for CycleReceiptV1."""
+"""Strict wire boundary for CycleReceipt."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import json
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from ..core.versions import CYCLE_RECEIPT_FORMAT_VERSION
 from ._validation import (
     decode_json_object,
     identity,
@@ -51,10 +50,9 @@ def canonical_receipt_relative_path(fence: ContributorFence, cycle_seq: int) -> 
 
 
 @dataclass(frozen=True)
-class CycleReceiptV1:
+class CycleReceipt:
     """Record one contiguous learner cycle and its optional promised proposal."""
 
-    cycle_receipt_format_version: int
     run_id: str
     stable_contributor_key: str
     cycle_seq: int
@@ -77,13 +75,6 @@ class CycleReceiptV1:
     def __post_init__(self) -> None:
         """Reject any receipt whose identity, accounting, cursor, or fence is inconsistent."""
 
-        version = strict_int(
-            self.cycle_receipt_format_version,
-            name="cycle_receipt_format_version",
-            minimum=1,
-        )
-        if version != CYCLE_RECEIPT_FORMAT_VERSION:
-            raise ValueError(f"unsupported cycle_receipt_format_version: {version}")
         identity(self.run_id, name="run_id")
         stable_key = identity(self.stable_contributor_key, name="stable_contributor_key")
         sequence = strict_int(self.cycle_seq, name="cycle_seq", minimum=1)
@@ -143,16 +134,15 @@ class CycleReceiptV1:
         object.__setattr__(self, "created_at", created_at)
 
     @classmethod
-    def from_json(cls, raw: bytes | str, *, max_bytes: int = 256 * 1024) -> "CycleReceiptV1":
-        return cls.from_dict(decode_json_object(raw, name="CycleReceiptV1", max_bytes=max_bytes))
+    def from_json(cls, raw: bytes | str, *, max_bytes: int = 256 * 1024) -> "CycleReceipt":
+        return cls.from_dict(decode_json_object(raw, name="CycleReceipt", max_bytes=max_bytes))
 
     @classmethod
-    def from_dict(cls, value: Any) -> "CycleReceiptV1":
+    def from_dict(cls, value: Any) -> "CycleReceipt":
         """Decode the exact current receipt schema without accepting legacy fields."""
 
-        payload = require_mapping(value, name="CycleReceiptV1")
+        payload = require_mapping(value, name="CycleReceipt")
         fields = {
-            "cycle_receipt_format_version",
             "run_id",
             "stable_contributor_key",
             "cycle_seq",
@@ -172,14 +162,7 @@ class CycleReceiptV1:
             "contributor_fence",
             "created_at",
         }
-        require_exact_fields(payload, required=fields, name="CycleReceiptV1")
-        version = strict_int(
-            payload["cycle_receipt_format_version"],
-            name="cycle_receipt_format_version",
-            minimum=1,
-        )
-        if version != CYCLE_RECEIPT_FORMAT_VERSION:
-            raise ValueError(f"unsupported cycle_receipt_format_version: {version}")
+        require_exact_fields(payload, required=fields, name="CycleReceipt")
         sequence = strict_int(payload["cycle_seq"], name="cycle_seq", minimum=1)
         previous_id = payload["previous_receipt_id"]
         previous_digest = payload["previous_receipt_sha256"]
@@ -237,7 +220,6 @@ class CycleReceiptV1:
         if created_at < 0.0:
             raise ValueError("created_at must be >= 0")
         return cls(
-            cycle_receipt_format_version=version,
             run_id=identity(payload["run_id"], name="run_id"),
             stable_contributor_key=stable_key,
             cycle_seq=sequence,

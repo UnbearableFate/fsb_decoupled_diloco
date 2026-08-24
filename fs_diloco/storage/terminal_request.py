@@ -12,9 +12,6 @@ from .atomic_io import publish_immutable_bytes, safe_read_json
 from .paths import RunPaths
 
 
-MANUAL_TERMINAL_REQUEST_FORMAT_VERSION = 1
-
-
 def publish_manual_terminal_request(
     paths: RunPaths,
     *,
@@ -29,7 +26,6 @@ def publish_manual_terminal_request(
     if not math.isfinite(timestamp):
         raise ValueError("manual terminal request timestamp must be finite")
     body = {
-        "format_version": MANUAL_TERMINAL_REQUEST_FORMAT_VERSION,
         "kind": "manual_terminal_close",
         "run_id": run_id,
         "descriptor_sha256": descriptor_sha256,
@@ -57,7 +53,6 @@ def read_manual_terminal_request(
     if payload is None:
         return None
     required = {
-        "format_version",
         "kind",
         "run_id",
         "descriptor_sha256",
@@ -69,7 +64,6 @@ def read_manual_terminal_request(
     reason = payload.get("reason")
     if (
         set(payload) != required
-        or payload.get("format_version") != MANUAL_TERMINAL_REQUEST_FORMAT_VERSION
         or payload.get("kind") != "manual_terminal_close"
         or payload.get("run_id") != run_id
         or payload.get("descriptor_sha256") != descriptor_sha256

@@ -17,8 +17,6 @@ from fs_diloco.core.config import (
     resolve_config,
     resolved_config_bytes,
 )
-from fs_diloco.core.versions import CONFIG_SCHEMA_VERSION
-
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = tuple(sorted((ROOT / "configs").rglob("*.yaml")))
@@ -42,8 +40,6 @@ def test_repository_configs_use_the_one_strict_schema(path: Path) -> None:
     config = load_config(path)
     payload = yaml.safe_load(path.read_text(encoding="utf-8"))
 
-    assert config.config_schema_version == CONFIG_SCHEMA_VERSION
-    assert payload["config_schema_version"] == CONFIG_SCHEMA_VERSION
     assert set(payload) <= {field.name for field in dataclasses.fields(Config)}
     assert 1 <= config.sync.quorum_min <= config.membership.stream_pool_size
     assert config.membership.bootstrap_instances <= config.membership.stream_pool_size
@@ -187,13 +183,8 @@ def test_unknown_top_level_keys_are_rejected(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("content", "message"),
     [
-        ("config_schema_version: true\n", "config_schema_version must be an integer"),
         ("sync:\n  scan_interval_seconds: '0.5'\n", "scan_interval_seconds must be a number"),
         ("run:\n  name: invalid/name\n", "run.name must be a safe"),
-        (
-            "run:\n  source_fingerprint: sha256:short\n",
-            "run.source_fingerprint must be a sha256 digest",
-        ),
     ],
 )
 def test_config_rejects_invalid_current_types_and_identities(
@@ -215,8 +206,7 @@ def test_direct_weight_stop_round_trips_through_the_only_config_type(tmp_path: P
 
     path = tmp_path / "config.yaml"
     path.write_text(
-        f"""config_schema_version: {CONFIG_SCHEMA_VERSION}
-model:
+        """model:
   name_or_path: synthetic-tiny
 data:
   dataset_name: synthetic
@@ -235,14 +225,9 @@ sync:
     assert yaml.safe_load(resolved_config_bytes(config))["sync"] == payload["sync"]
 
 
-def test_resolution_owns_run_identity_and_path_substitution(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Runtime resolution binds source identity and expands the run-root template once."""
+def test_resolution_owns_run_identity_and_path_substitution(tmp_path: Path) -> None:
+    """Runtime resolution expands the run-root template exactly once."""
 
-    monkeypatch.setenv("FS_DILOCO_GIT_COMMIT", "a" * 40)
-    monkeypatch.setenv("FS_DILOCO_GIT_DIRTY", "0")
-    monkeypatch.setenv("FS_DILOCO_SOURCE_FINGERPRINT", "sha256:" + "b" * 64)
     config = resolve_config(
         ROOT / "configs/full_protocol.yaml",
         run_id="identity-test",
@@ -252,9 +237,6 @@ def test_resolution_owns_run_identity_and_path_substitution(
 
     assert config.run.run_id == "identity-test"
     assert config.run.shared_root == str(tmp_path / "identity-test")
-    assert config.run.git_commit == "a" * 40
-    assert config.run.git_dirty is False
-    assert config.run.source_fingerprint == "sha256:" + "b" * 64
 
 
 @pytest.mark.parametrize(

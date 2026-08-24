@@ -11,8 +11,8 @@ import pytest
 
 import fs_diloco.storage.authority as authority_module
 from fs_diloco.protocol.contributor import MembershipScope
-from fs_diloco.protocol.cycle_receipt import CycleReceiptV1
-from fs_diloco.protocol.proposal import FullUpdateProposalV2
+from fs_diloco.protocol.cycle_receipt import CycleReceipt
+from fs_diloco.protocol.proposal import FullUpdateProposal
 from fs_diloco.storage.authority import (
     AuthorityIdentity,
     CommandConflictError,
@@ -45,9 +45,7 @@ def open_authority(tmp_path: Path, clock: Clock) -> LeaderAuthority:
     """Open the sole authority schema with a single-stream membership."""
 
     database = tmp_path / "authority.sqlite3"
-    identity = AuthorityIdentity(
-        "run-current", "source-fingerprint", hashlib.sha256(b"config").hexdigest()
-    )
+    identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
     scope = MembershipScope(1)
     initialize_authority(database, identity, scope, wall_clock=clock)
     return LeaderAuthority(
@@ -192,10 +190,10 @@ def test_typed_receipt_proposal_selection_and_successor_commit_flow(tmp_path: Pa
         token = authority.acquire_leader(owner_id="owner-1", hostname="host", pid=1)
         leader = authority.open_leader(token)
         fence = admit_contributor(leader).as_dict()
-        receipt = CycleReceiptV1.from_dict(receipt_payload(fence=fence))
+        receipt = CycleReceipt.from_dict(receipt_payload(fence=fence))
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
         proposal_data = proposal_payload(receipt_sha256=receipt.immutable_sha256(), fence=fence)
-        proposal = FullUpdateProposalV2.from_dict(proposal_data)
+        proposal = FullUpdateProposal.from_dict(proposal_data)
         publish_proposal_payload(tmp_path, proposal)
 
         assert (
@@ -253,7 +251,7 @@ def test_commit_fault_boundaries_roll_back_and_exact_retry(
     with open_authority(root, clock) as authority:
         token = authority.acquire_leader(owner_id="owner-1", hostname="host", pid=1)
         leader = authority.open_leader(token)
-        proposal: FullUpdateProposalV2 | None = None
+        proposal: FullUpdateProposal | None = None
         if lifecycle == "v0":
             intent = leader.prepare_publication(
                 command_id="prepare-v0",
@@ -265,9 +263,9 @@ def test_commit_fault_boundaries_roll_back_and_exact_retry(
             expected_before = None
         else:
             fence = admit_contributor(leader).as_dict()
-            receipt = CycleReceiptV1.from_dict(receipt_payload(fence=fence))
+            receipt = CycleReceipt.from_dict(receipt_payload(fence=fence))
             leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
-            proposal = FullUpdateProposalV2.from_dict(
+            proposal = FullUpdateProposal.from_dict(
                 proposal_payload(receipt_sha256=receipt.immutable_sha256(), fence=fence)
             )
             publish_proposal_payload(root, proposal)
@@ -350,11 +348,11 @@ def test_proposal_must_match_every_shared_receipt_field(
         token = authority.acquire_leader(owner_id="owner-1", hostname="host", pid=1)
         leader = authority.open_leader(token)
         fence = admit_contributor(leader).as_dict()
-        receipt = CycleReceiptV1.from_dict(receipt_payload(fence=fence))
+        receipt = CycleReceipt.from_dict(receipt_payload(fence=fence))
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
         payload = proposal_payload(receipt_sha256=receipt.immutable_sha256(), fence=fence)
         payload.update(changes)
-        proposal = FullUpdateProposalV2.from_dict(payload)
+        proposal = FullUpdateProposal.from_dict(payload)
         publish_proposal_payload(tmp_path, proposal)
 
         with pytest.raises(ValueError, match="immutable fields"):
@@ -378,14 +376,14 @@ def test_newer_accepted_proposal_supersedes_old_pending_after_insert(tmp_path: P
         token = authority.acquire_leader(owner_id="owner-1", hostname="host", pid=1)
         leader = authority.open_leader(token)
         fence = admit_contributor(leader).as_dict()
-        first_receipt = CycleReceiptV1.from_dict(receipt_payload(fence=fence))
+        first_receipt = CycleReceipt.from_dict(receipt_payload(fence=fence))
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=first_receipt)
-        first = FullUpdateProposalV2.from_dict(
+        first = FullUpdateProposal.from_dict(
             proposal_payload(receipt_sha256=first_receipt.immutable_sha256(), fence=fence)
         )
         publish_proposal_payload(tmp_path, first)
         leader.ingest_proposal(command_id="proposal-1", proposal=first)
-        second_receipt = CycleReceiptV1.from_dict(
+        second_receipt = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
                 previous_receipt_id=first_receipt.receipt_id,
@@ -396,7 +394,7 @@ def test_newer_accepted_proposal_supersedes_old_pending_after_insert(tmp_path: P
             )
         )
         leader.ingest_cycle_receipt(command_id="receipt-2", receipt=second_receipt)
-        second = FullUpdateProposalV2.from_dict(
+        second = FullUpdateProposal.from_dict(
             proposal_payload(
                 cycle_seq=2,
                 receipt_sha256=second_receipt.immutable_sha256(),

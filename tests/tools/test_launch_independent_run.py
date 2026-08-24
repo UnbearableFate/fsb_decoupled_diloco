@@ -55,15 +55,6 @@ def test_launch_uses_one_syncer_and_scalar_learner_jobs(
     monkeypatch.setattr(launch_independent_run, "resolve_config", lambda *args, **kwargs: config)
     monkeypatch.setattr(
         launch_independent_run,
-        "bind_source_identity",
-        lambda *_args, **_kwargs: {
-            "git_commit": "a" * 40,
-            "git_dirty": False,
-            "source_fingerprint": "sha256:" + "b" * 64,
-        },
-    )
-    monkeypatch.setattr(
-        launch_independent_run,
         "initialize_run",
         lambda *args, **kwargs: {"descriptor": descriptor, "bootstrap": {}},
     )
@@ -74,7 +65,6 @@ def test_launch_uses_one_syncer_and_scalar_learner_jobs(
         shared_root=config.run.shared_root,
         project_root=tmp_path,
         submit=False,
-        allow_dirty_snapshot=False,
         actor_queue="debug-g",
     )
 
@@ -103,11 +93,6 @@ def test_submit_returns_every_scalar_actor_job_id(
     monkeypatch.setattr(launch_independent_run, "resolve_config", lambda *args, **kwargs: config)
     monkeypatch.setattr(
         launch_independent_run,
-        "bind_source_identity",
-        lambda *_args, **_kwargs: {},
-    )
-    monkeypatch.setattr(
-        launch_independent_run,
         "initialize_run",
         lambda *args, **kwargs: {"descriptor": descriptor, "bootstrap": {}},
     )
@@ -127,7 +112,6 @@ def test_submit_returns_every_scalar_actor_job_id(
         shared_root=config.run.shared_root,
         project_root=tmp_path,
         submit=True,
-        allow_dirty_snapshot=False,
         syncer_walltime="00:10:00",
         learner_walltime="00:10:00",
         log_root=tmp_path / "logs",
@@ -160,9 +144,6 @@ def test_submission_receipts_are_create_only_and_preserve_partial_acceptance(
     }
     monkeypatch.setattr(launch_independent_run, "resolve_config", lambda *args, **kwargs: config)
     monkeypatch.setattr(
-        launch_independent_run, "bind_source_identity", lambda *_args, **_kwargs: {}
-    )
-    monkeypatch.setattr(
         launch_independent_run,
         "initialize_run",
         lambda *args, **kwargs: {"descriptor": descriptor, "bootstrap": {}},
@@ -186,7 +167,6 @@ def test_submission_receipts_are_create_only_and_preserve_partial_acceptance(
         shared_root=config.run.shared_root,
         project_root=tmp_path,
         submit=True,
-        allow_dirty_snapshot=False,
         syncer_walltime="00:10:00",
         learner_walltime="00:10:00",
         log_root=tmp_path / "logs",
@@ -214,7 +194,6 @@ def test_submission_receipts_are_create_only_and_preserve_partial_acceptance(
             shared_root=config.run.shared_root,
             project_root=tmp_path,
             submit=True,
-            allow_dirty_snapshot=False,
             syncer_walltime="00:10:00",
             learner_walltime="00:10:00",
             log_root=tmp_path / "logs",

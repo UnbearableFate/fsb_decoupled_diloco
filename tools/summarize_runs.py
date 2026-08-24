@@ -26,15 +26,12 @@ from fs_diloco.protocol.contributor import ContributorFence
 from fs_diloco.storage.audit_archive import read_logical_authority_rows
 from fs_diloco.storage.paths import RunPaths
 
-
 CSV_FIELDS = (
     "run_id",
     "run_dir",
     "run_kind",
     "status",
     "mode",
-    "git_commit",
-    "source_fingerprint",
     "pbs_job_ids",
     "model_name_or_path",
     "model_revision",
@@ -292,7 +289,6 @@ def _parse_baseline_run(run_dir: Path) -> dict[str, Any]:
         training_time_seconds=training_time,
     )
     beta1, beta2 = _optimizer_betas(optimizer, path=config_path)
-    source = _mapping(manifest, "source_identity", path=manifest_path)
     micro_batch = _integer(training, "micro_batch_size", path=config_path)
     accumulation = _integer(training, "gradient_accumulation_steps", path=config_path)
     block_size = _integer(data, "block_size", path=config_path)
@@ -304,8 +300,6 @@ def _parse_baseline_run(run_dir: Path) -> dict[str, Any]:
         "run_kind": "torch_ddp_baseline",
         "status": "completed",
         "mode": mode,
-        "git_commit": _text(source, "git_commit", path=manifest_path),
-        "source_fingerprint": _text(source, "source_fingerprint", path=manifest_path),
         "pbs_job_ids": _text(manifest, "pbs_job_id", path=manifest_path),
         "model_name_or_path": _text(model, "name_or_path", path=config_path),
         "model_revision": _text(model, "revision", path=config_path),
@@ -458,12 +452,10 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
     summary_path = run_dir / "control" / "summary.json"
     descriptor_path = run_dir / "control" / "run_descriptor.json"
     config_path = run_dir / "control" / "run_config.resolved.yaml"
-    source_path = run_dir / "control" / "run_source_manifest.json"
     authority_path = run_dir / "control" / "syncer_metadata.sqlite3"
     summary = _load_json_object(summary_path)
     descriptor = _load_json_object(descriptor_path)
     config = _load_yaml_object(config_path)
-    source = _load_json_object(source_path)
     if (
         summary.get("authority") != "full_protocol"
         or summary.get("all_learners_stopped") is not True
@@ -580,8 +572,6 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
         "run_kind": "fs_diloco_full_protocol",
         "status": "completed",
         "mode": "full_protocol",
-        "git_commit": _text(source, "git_commit", path=source_path),
-        "source_fingerprint": _text(source, "source_fingerprint", path=source_path),
         "pbs_job_ids": ";".join(pbs_job_ids),
         "model_name_or_path": _text(model, "name_or_path", path=config_path),
         "model_revision": _optional_text(model, "revision", path=config_path),
@@ -772,7 +762,6 @@ def build_comparisons(rows: Sequence[dict[str, str]]) -> dict[str, Any]:
     for full_protocol in full_protocol_runs:
         for baseline in baselines:
             identity_fields = (
-                "source_fingerprint",
                 "model_name_or_path",
                 "model_revision",
                 "model_dtype",
@@ -833,7 +822,6 @@ def build_comparisons(rows: Sequence[dict[str, str]]) -> dict[str, Any]:
                 }
             )
     return {
-        "format_version": 1,
         "threshold": COMPARISON_THRESHOLD,
         "comparison_count": len(comparisons),
         "comparisons": comparisons,

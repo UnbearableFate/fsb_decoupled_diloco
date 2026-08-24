@@ -17,8 +17,7 @@ from ..protocol.scheduler import (
     SchedulerOperatorAction,
     SchedulerOperatorRequest,
 )
-from ..storage.atomic_io import publish_immutable_bytes
-from ..storage.atomic_io import read_json
+from ..storage.atomic_io import publish_immutable_bytes, read_json
 from ..storage.paths import RunPaths
 
 
@@ -46,7 +45,6 @@ def build_request(
     )
     request_id = "scheduler-op-" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:32]
     return SchedulerOperatorRequest(
-        format_version=1,
         request_id=request_id,
         launch_request_id=launch_request_id,
         action=SchedulerOperatorAction(action),

@@ -40,8 +40,6 @@ def main(argv: list[str] | None = None) -> None:
     loaded = load_run_descriptor(
         args.shared_root,
         expected_descriptor_sha256=os.environ.get("FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256"),
-        expected_git_commit=os.environ.get("FS_DILOCO_EXPECTED_GIT_COMMIT"),
-        expected_source_fingerprint=os.environ.get("FS_DILOCO_EXPECTED_SOURCE_FINGERPRINT"),
     )
     config_path = Path(args.config).resolve()
     if config_path != loaded.paths.resolved_config_yaml.resolve():

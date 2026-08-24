@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 import os
 import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
 
@@ -175,15 +175,13 @@ def main(argv: list[str] | None = None) -> None:
     loaded = load_run_descriptor(
         args.shared_root,
         expected_descriptor_sha256=os.environ.get("FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256"),
-        expected_git_commit=os.environ.get("FS_DILOCO_EXPECTED_GIT_COMMIT"),
-        expected_source_fingerprint=os.environ.get("FS_DILOCO_EXPECTED_SOURCE_FINGERPRINT"),
     )
     if Path(args.config).resolve() != loaded.paths.resolved_config_yaml.resolve():
         raise RuntimeError("syncer candidate must use the immutable descriptor config")
     # Opening the strict authority is deliberately after the immutable
     # descriptor/bootstrap gate. It is the only writable runtime adapter.
-    from ..storage.control import ControlPublisher
     from ..storage.authority import AuthorityIdentity, LeaderAuthority
+    from ..storage.control import ControlPublisher
     from ..storage.leader_lease import LeaseUnavailableError
 
     config = loaded.config

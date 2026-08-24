@@ -16,7 +16,6 @@ import yaml
 
 from .adoption_rules import validate_global_adoption_config
 from .constants import DEFAULT_RUNS_DIR
-from .versions import CONFIG_SCHEMA_VERSION
 
 T = TypeVar("T")
 
@@ -95,12 +94,11 @@ def _validate_config_value(value: Any, annotation: Any, path: str) -> None:
 
 @dataclass
 class RunSection(ConfigSection):
-    name: str = "full_protocol"
-    run_id: str | None = None
-    shared_root: str | None = None
-    git_commit: str | None = None
-    git_dirty: bool | None = None
-    source_fingerprint: str | None = None
+    """Name one run and locate its shared filesystem root."""
+
+    name: str = "full_protocol"  # Safe component used by generated run IDs.
+    run_id: str | None = None  # Unique logical run identifier after resolution.
+    shared_root: str | None = None  # Shared directory visible to every actor.
 
 
 @dataclass
@@ -266,7 +264,6 @@ class MaintenanceSection(ConfigSection):
 
 @dataclass
 class Config(ConfigSection):
-    config_schema_version: int = CONFIG_SCHEMA_VERSION
     run: RunSection = field(default_factory=RunSection)
     model: ModelSection = field(default_factory=ModelSection)
     data: DataSection = field(default_factory=DataSection)
@@ -294,8 +291,6 @@ class Config(ConfigSection):
             _validate_config_value(value, annotation, field_info.name)
             if isinstance(value, ConfigSection):
                 value.validate(path=field_info.name)
-        if self.config_schema_version != CONFIG_SCHEMA_VERSION:
-            raise ValueError(f"config_schema_version must be exactly {CONFIG_SCHEMA_VERSION}")
 
 
 def _coerce_scalar(value: Any, target_type: Any) -> Any:
@@ -367,18 +362,6 @@ def _default_run_id(name: str) -> str:
     return time.strftime("%Y%m%d_%H%M%S") + f"_{name}"
 
 
-def _environment_flag(name: str, *, default: bool = False) -> bool:
-    value = os.environ.get(name)
-    if value is None:
-        return default
-    normalized = value.strip().lower()
-    if normalized in {"1", "true", "yes", "on"}:
-        return True
-    if normalized in {"0", "false", "no", "off"}:
-        return False
-    raise ValueError(f"{name} must be a boolean flag")
-
-
 def resolve_config(
     path: str | Path,
     *,
@@ -386,22 +369,9 @@ def resolve_config(
     shared_root: str | None = None,
     project_root: str | Path | None = None,
 ) -> Config:
+    """Resolve runtime identity and paths without imposing repository-state policy."""
+
     config = _parse_config(path)
-    git_commit = os.environ.get("FS_DILOCO_GIT_COMMIT")
-    source_fingerprint = os.environ.get("FS_DILOCO_SOURCE_FINGERPRINT")
-    if git_commit:
-        config.run.git_commit = git_commit
-    if "FS_DILOCO_GIT_DIRTY" in os.environ:
-        config.run.git_dirty = _environment_flag("FS_DILOCO_GIT_DIRTY")
-    if source_fingerprint:
-        config.run.source_fingerprint = source_fingerprint
-    if _environment_flag("FS_DILOCO_REQUIRE_SOURCE_IDENTITY") and (
-        not config.run.git_commit or not config.run.source_fingerprint
-    ):
-        raise ValueError(
-            "formal run requires source identity: set FS_DILOCO_GIT_COMMIT and "
-            "FS_DILOCO_SOURCE_FINGERPRINT"
-        )
     if run_id is not None:
         config.run.run_id = run_id
     if config.run.run_id is None:
@@ -427,16 +397,6 @@ def _normalize_and_validate(config: Config) -> Config:
         raise ValueError("run.run_id must be a safe non-empty identity component")
     if config.run.shared_root is not None and not config.run.shared_root:
         raise ValueError("run.shared_root must not be empty when set")
-    if (
-        config.run.git_commit is not None
-        and _IMMUTABLE_HUB_REVISION.fullmatch(config.run.git_commit) is None
-    ):
-        raise ValueError("run.git_commit must be a 40-character lowercase commit SHA")
-    if (
-        config.run.source_fingerprint is not None
-        and re.fullmatch(r"sha256:[0-9a-f]{64}", config.run.source_fingerprint) is None
-    ):
-        raise ValueError("run.source_fingerprint must be a sha256 digest")
     for name, value in (
         ("model.name_or_path", config.model.name_or_path),
         ("data.dataset_name", config.data.dataset_name),

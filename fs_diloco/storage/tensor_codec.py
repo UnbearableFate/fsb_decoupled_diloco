@@ -11,7 +11,7 @@ from safetensors.torch import save
 
 from ..modeling.outer_optim import state_from_tensors, state_to_tensors
 from ..modeling.param_index import flat_to_named_tensors, load_flat_into_model
-from ..protocol.proposal import FullUpdateProposalV2
+from ..protocol.proposal import FullUpdateProposal
 from .atomic_io import ImmutablePublication, publish_immutable_bytes
 from .object_store import (
     decode_safetensors_bytes,
@@ -88,7 +88,7 @@ def encode_outer_state(
 
 def load_update_vector(
     run_root: str | Path,
-    proposal: FullUpdateProposalV2,
+    proposal: FullUpdateProposal,
     *,
     device: str | torch.device = "cpu",
     dtype: torch.dtype = torch.float32,

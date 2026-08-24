@@ -9,12 +9,12 @@ from types import SimpleNamespace
 import pytest
 
 from fs_diloco.core.config import MembershipSection, ScalingSection
+from fs_diloco.protocol.contributor import MembershipScope
 from fs_diloco.protocol.scheduler import (
     SchedulerOperatorAction,
     SchedulerOperatorRequest,
     scheduler_state_sha256,
 )
-from fs_diloco.protocol.contributor import MembershipScope
 from fs_diloco.runtime.pbs_scheduler import PBSJobObservation
 from fs_diloco.runtime.services.dynamic_capacity import DynamicCapacityService
 from fs_diloco.storage.atomic_io import publish_immutable_bytes
@@ -44,7 +44,7 @@ class Clock:
 def _identity() -> AuthorityIdentity:
     """Return the stable authority identity used by capacity fixtures."""
 
-    return AuthorityIdentity("run-current", "source", hashlib.sha256(b"config").hexdigest())
+    return AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
 
 
 def _runtime(tmp_path: Path, clock: Clock, *, streams: int = 2):
@@ -353,7 +353,6 @@ def test_lost_qsub_result_never_resubmits_and_ends_in_manual_review(tmp_path: Pa
         assert len(scheduler.submissions) == 1
 
         request = SchedulerOperatorRequest(
-            format_version=1,
             request_id="operator-mark-failed",
             launch_request_id=str(reviewed["request_id"]),
             action=SchedulerOperatorAction.MARK_FAILED,
