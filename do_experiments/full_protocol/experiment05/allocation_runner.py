@@ -145,7 +145,7 @@ def _mpi_command(
 
     environment = {
         "PROJECT_ROOT": str(args.project_root.resolve()),
-        "PYTHON_BIN": str(args.python_bin.resolve()),
+        "PYTHON_BIN": str(args.python_bin.absolute()),
         "RUN_ID": str(args.run_id),
         "RUN_ROOT": str(args.run_root.resolve()),
         "LOG_ROOT": str(args.log_root.resolve()),
@@ -177,7 +177,7 @@ def _mpi_command(
         str(WORLD_SIZE),
         "/usr/bin/env",
         *(f"{name}={value}" for name, value in environment.items()),
-        str(args.python_bin.resolve()),
+        str(args.python_bin.absolute()),
         str(
             args.project_root.resolve()
             / "do_experiments/full_protocol/experiment05/rank_wrapper.py"
@@ -185,7 +185,7 @@ def _mpi_command(
         "--project-root",
         str(args.project_root.resolve()),
         "--python-bin",
-        str(args.python_bin.resolve()),
+        str(args.python_bin.absolute()),
         "--config",
         str(resolved_config.resolve()),
         "--run-root",

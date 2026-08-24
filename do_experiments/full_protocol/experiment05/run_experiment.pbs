@@ -41,6 +41,25 @@ printf 'PBS_JOBID=%s\nPBS_NODEFILE=%s\nPROJECT_ROOT=%s\nSCENARIO=%s\nRUN_ID=%s\n
   "$PBS_JOBID" "$PBS_NODEFILE" "$PROJECT_ROOT" "$SCENARIO" "$RUN_ID" "$SOURCE_COMMIT"
 printf 'PBS_HOST %s\n' $(sort -u "$PBS_NODEFILE")
 
+"$PYTHON_BIN" - <<'PY'
+"""Fail before MPI when the compute-side actor environment is incomplete."""
+
+import datasets
+import safetensors
+import torch
+import transformers
+import yaml
+
+print(
+    "ACTOR_ENV_READY",
+    f"torch={torch.__version__}",
+    f"transformers={transformers.__version__}",
+    f"datasets={datasets.__version__}",
+    f"safetensors={safetensors.__version__}",
+    f"pyyaml={yaml.__version__}",
+)
+PY
+
 "$PYTHON_BIN" \
   "$PROJECT_ROOT/do_experiments/full_protocol/experiment05/validate.py" \
   --output "$STATIC_VALIDATION_OUTPUT"

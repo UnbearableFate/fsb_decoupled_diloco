@@ -360,6 +360,10 @@ def _check_rank_wrapper_contract() -> None:
     )
     if any(fragment not in allocation for fragment in mpi_fragments):
         raise RuntimeError("MPI mapping or per-scenario quorum construction changed")
+    if "args.python_bin.resolve()" in allocation or "args.python_bin.resolve()" in source:
+        raise RuntimeError("actor launch must preserve the project virtualenv symlink")
+    if "args.python_bin.absolute()" not in allocation or "args.python_bin.absolute()" not in source:
+        raise RuntimeError("actor launch does not preserve an absolute virtualenv path")
     if '"-x" in command' not in allocation or '"mca_base_env_list" in command' not in allocation:
         raise RuntimeError("MPI environment mixing guard is missing")
     syncer_function = source[source.index("def _run_syncer_rank") : source.index("def _cleanup")]

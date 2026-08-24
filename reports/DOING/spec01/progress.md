@@ -85,7 +85,16 @@
 ## 2026-08-25：本地阶段完成
 
 - 最终 create-only artifact：`reports/DOING/spec01/static_validation.json`。
-- Artifact SHA-256：`b35adf9429f204bfc2b233e08fe482f4610da89de47aad3f71f29e8502e13d4b`。
-- Source snapshot aggregate：`f5a5d8962cdd14b3b6a17bacd7cb5ee09c35743a7c960ffc5b0cb124e23c8d8e`。
+- Artifact SHA-256：`4e031c1e2bb4868f5335fc3545d1a4ea2e2de8de95d440932e891ab994a28ec1`。
+- Source snapshot aggregate：`1d0a327af55f1692d7feb429a0f440c04b6eb1f78bbb29c2d5395a51b72e3af9`。
 - Artifact mode：`0444`；10/10 static checks `PASS`；`scope=static_only`；`runtime_claims=[]`。
 - 当前状态：`ready for Miyabi validation`。
+
+## 2026-08-25：正式运行首轮与顺序策略
+
+- 按 workflow 提交本地实现候选 `3a87d9fd077da4c9fe0217b0fdb50a16c2892f9a`，提交前工作树 clean。
+- 初始作业身份：`2800647` normal、`2800648` stagger_4_4、`2800649` stagger_3_3_2、`2800650` learner_failure_simultaneous、`2800651` learner_failure_staggered、`2800652` syncer_failureous、`2800653` dual_syncer。
+- 用户随后要求严格顺序执行。前三个作业已由调度器按时间顺序结束；后四个仍排队，已执行 operator `qdel` 取消，未启动且不作为实验结果。
+- 前三个作业均为 `INVALID/target-invalid`：九节点、屏障和启动时序 evidence 完整，但 actor 使用 `Path.resolve()` 后的底层 Python，无法加载 virtualenv 中的 `yaml`。没有产品 PASS/FAIL。
+- 在 1 节点 interactive job `2802384.opbs` 复现并确认根因：`.venv/bin/python` 可完整导入 actor 依赖，解析后的底层 Python 稳定缺少 `yaml`。
+- 当前修复保留 `.venv/bin/python` symlink，并在 PBS 的 MPI 前增加 actor 依赖 preflight。修复候选提交后，将从 `normal` 重新开始，只有前一场景有效且产品 PASS 才提交下一场景。

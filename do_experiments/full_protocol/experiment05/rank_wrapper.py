@@ -119,7 +119,7 @@ def _context(args: argparse.Namespace) -> RankContext:
         raise ValueError("timeout-seconds must be positive")
     return RankContext(
         project_root=args.project_root.resolve(),
-        python_bin=args.python_bin.resolve(),
+        python_bin=args.python_bin.absolute(),
         config=args.config.resolve(),
         run_root=args.run_root.resolve(),
         log_root=args.log_root.resolve(),
