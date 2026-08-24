@@ -83,6 +83,13 @@
 - 影响：五个 run 的 runtime、validity 条件和产品数值本身完整，但其顶层结构化 artifact 不满足 create-only evidence 的可复验完整性，因此不得作为正式七场景 PASS，也不得继续提交场景 6。
 - 修复：publisher 先完成唯一 JSON 编码/解码规范化，再对规范化对象计算 content digest；validator 增加嵌套整数 key 的 round-trip self-check。旧文件保持 immutable，不做原地修补。修复候选提交后从 `normal` 严格顺序重跑。
 
+## JSON digest 修复后的 `normal` 首次产品 loss gate 失败
+
+- 候选 commit：`d77e96d8eeb228b7158fe87b66577cd5e8e6ec2d`；作业 `2827710.opbs`；walltime `00:09:28`；PBS `Exit_status=0`。
+- Artifact `20260825_073527_e1_normal.json` 已由 authoritative `read_immutable_json()` 成功复验 content digest，全部 validity conditions 为 true。
+- final authority Syncer child exit 0、global version 25、canonical time `548.2140431404114s` 通过；loss `3.201027151439339` 未满足 `<3.2`，因此为有效 `FAIL/product-failure`。
+- 处理：保持唯一 current workload/config，重复 `normal`；未取得 artifact-integrity + valid + product PASS 前不提交下一场景。
+
 ## 顺序执行策略修正
 
 - 用户要求严格顺序执行并在前一场景成功后再提交下一场景。

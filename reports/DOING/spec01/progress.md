@@ -130,4 +130,5 @@
 
 - 用 `read_immutable_json()` 复验后，以上 normal 至 learner_failure_staggered 五个 PASS artifacts 均因整数 version keys 在 JSON 编码前后排序语义不同而 content digest mismatch。
 - 这些运行保留为 runtime 诊断证据，但不再计入正式七场景 PASS；场景 6 未提交。publisher 改为先 JSON round-trip 规范化再计算 digest，validator 增加整数 key round-trip 检查。
-- 1 节点 interactive job `2827525.opbs` 使用 aarch64 venv 完成 Ruff check/format check 和包含新 round-trip 回归的 validator，均 PASS。修复提交后从 `normal` 重新严格顺序执行。
+- 1 节点 interactive job `2827525.opbs` 使用 aarch64 venv 完成 Ruff check/format check 和包含新 round-trip 回归的 validator，均 PASS。
+- 新 `normal` 作业 `2827710.opbs` 的 artifact 已通过 `read_immutable_json()` digest 复验，全部 validity 成立，但 loss `3.201027151439339` 未通过产品门槛；其余三项 gate 通过，canonical time `548.2140431404114s`。保持相同配置重跑 `normal`，仍不提交下一场景。
