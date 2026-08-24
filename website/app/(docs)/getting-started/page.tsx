@@ -172,9 +172,8 @@ export default function GettingStartedPage() {
         </p>
         <CodeBlock label="Shell">{verify}</CodeBlock>
         <p>
-          命令成功表示这些显式断言成立，不等同于完整实验验收。正式验收还应运行
-          <code>scripts/miyabi/agent/check_independent_run.pbs</code>，并保存
-          Checker 的结构化证据、PBS job ID 与解析后的配置。
+          命令成功表示这些显式断言成立，不等同于完整实验验收。正式验收应使用
+          对应实验定义的 Checker，并保存结构化证据、PBS job ID 与解析后的配置。
         </p>
         <div className="next-callout">
           <div>

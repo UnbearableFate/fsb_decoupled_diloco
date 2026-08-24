@@ -115,12 +115,6 @@ export default function UserGuidePage() {
           推荐入口是 <code>fs_diloco.tools.launch_independent_run</code>。它先提交一个
           Syncer job，再按 bootstrap slot 逐个提交 Learner scalar job。此入口不使用 job array。
         </p>
-        <h3>单个多节点 allocation</h3>
-        <p>
-          <code>scripts/miyabi/agent/run_full_protocol.pbs</code> 预留一个多节点 allocation，
-          随后由 <code>run_full_protocol_allocation.sh</code> 启动各 rank。
-          该路径适合受控验证和 fault scenario，不替代独立 actor 的运行模型。
-        </p>
         <div className="table-wrap">
           <table>
             <thead>
