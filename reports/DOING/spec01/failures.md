@@ -65,6 +65,12 @@
 - 产品 gate：final authority Syncer child exit 0、global version 25、canonical time `545.005649805069s` 三项通过；final mean loss `3.200237239804119` 未满足严格 `<3.2`，仅超出 `0.00023723980411882772`。
 - 处理：保留该有效 `FAIL/product-failure`，不修改与 Experiment 04 绑定的 workload/config；使用同一个 committed runtime candidate 重复该场景，未取得有效 PASS 前不提交 `learner_failure_staggered`。
 
+## `learner_failure_simultaneous` 第二次有效运行产品 loss gate 失败
+
+- 候选 commit：`8ab27c7f715bf504e2394397d98742bbaddceb86`；作业 `2822107.opbs`；walltime `00:09:31`；PBS `Exit_status=0`。
+- 全部 validity/replacement 条件再次成立，global version 25、canonical time `552.191009759903s` 和 final authority Syncer child exit 0 通过；loss `3.200850253403187` 以 `0.000850253403187` 未通过。
+- 与首次相同，这是无 runtime/evidence 错误的有效 `FAIL/product-failure`。继续保持唯一 Experiment 04 workload，不调参；再次重复当前场景，下一场景仍未提交。
+
 ## 顺序执行策略修正
 
 - 用户要求严格顺序执行并在前一场景成功后再提交下一场景。
