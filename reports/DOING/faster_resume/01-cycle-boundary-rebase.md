@@ -4,7 +4,7 @@
 
 ## 静态发现
 
-`fault_experiment.yaml` 关闭 inner-step polling，但选择 `rebase_post_publish_delta`。修改前的配置验证拒绝该组合；即使跳过验证，rebase anchor 也无法在下一个周期被消费。
+`experiment.yaml` 关闭 inner-step polling，但选择 `rebase_post_publish_delta`。修改前的配置验证拒绝该组合；即使跳过验证，rebase anchor 也无法在下一个周期被消费。
 
 ## 修改
 

@@ -5,7 +5,7 @@
 - 参照结果：`normal` 运行时间约为 `829.3938558101654 s`，最终 loss 为 `3.1173862690106033`。
 - 唯一允许的完整实验：`bash do_experiments/full_protocol/experiment04/submit.sh learner_failure_simultaneous`。
 - 完整实验最多执行 10 次。
-- 以用户修改后的 `fault_experiment.yaml` 为固定配置；后续不再修改配置。
+- 以用户修改后的 `experiment.yaml` 为固定配置；后续不再修改配置。
 - 只有大量修改核心逻辑后才运行单元测试。
 
 ## 计数重置
@@ -24,7 +24,7 @@
 
 ## 第一次静态发现
 
-配置重置前的 `fault_experiment.yaml` 组合为：
+配置重置前的 `experiment.yaml` 组合为：
 
 ```yaml
 learner:

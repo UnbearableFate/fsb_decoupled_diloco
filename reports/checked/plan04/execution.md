@@ -12,7 +12,7 @@
 ## 当前设计
 
 - Baseline 只保留 GPT-2/WikiText-2 的 8-rank DDP 与 periodic-average 两种模式。两者均执行 5,000 optimizer steps；periodic-average 每 200 steps 同步一次，共 25 次。
-- Full Protocol 只保留 `experiment.yaml` 与 `fault_experiment.yaml` 两份当前配置。两者均为 GPT-2/WikiText-2、200 local steps、25 global steps、8 个 bootstrap job 和 4 个 proposal 的固定 merge 阈值。
+- Full Protocol 只保留 `experiment.yaml`当前配置。两者均为 GPT-2/WikiText-2、200 local steps、25 global steps、8 个 bootstrap job 和 4 个 proposal 的固定 merge 阈值。
 - `submit.sh baseline` 提交两种 standalone baseline；其余七个场景由一个 supervisor 提交独立 learner/syncer actor。旧 Full Protocol baseline、旧 timed config 和 2,000-step baseline 已删除。
 - Terminal 由 `global_target` 自动关闭，不等待全部 8 个 learner admission。3+3+2 场景在第二批提交前记录低于 quorum 时 global version 未推进的证据。
 - 正常场景使用统一 summary 工具记录与两种 baseline 的比较。比较结果只用于诊断，不影响 PASS/FAIL。

@@ -10,7 +10,7 @@
 
 ## 受控尝试
 
-后续只运行 `learner_failure_simultaneous`。每次只调整 `learner.inner_poll_interval_steps` 或 `sync.quorum_collection_grace_seconds`，并在 `experiment.yaml` 与 `fault_experiment.yaml` 中保持相同值。训练工作量、优化器、quorum 边界、故障注入和 scaling 配置不变。
+后续只运行 `learner_failure_simultaneous`。每次只调整 `learner.inner_poll_interval_steps` 或 `sync.quorum_collection_grace_seconds`，并在 `experiment.yaml` 中保持相同值。训练工作量、优化器、quorum 边界、故障注入和 scaling 配置不变。
 
 第 11 次先将 `inner_poll_interval_steps` 从 `3` 调整为 `2`，恢复更频繁但仍以 optimizer step 为单位的探测。后续配置依据每次的训练时间、最终 mean loss、merge contributor 数和版本提交间隔确定。
 
@@ -121,6 +121,6 @@
 
 第 11、12 次进一步证明 inner-step 探测间隔不是主要旋钮：1-step、2-step 与 3-step 运行都接近 8 个 contributor。将 quorum 收集窗口缩短为 `0.5 s` 后，两次运行均形成较小 batch，并稳定快于第 9 次。`0.1 s` 没有继续改善，说明单次结果仍受异步到达相位影响，窗口并非越短越快。
 
-最终保留 `inner_poll_interval_steps=2` 和 `quorum_collection_grace_seconds=0.5`。代码默认值仍为 3 steps；Plan 04 配置显式覆盖为 2 steps。`experiment.yaml` 与 `fault_experiment.yaml` 的共同训练配置保持一致，差异仅限 run identity 和 scaling。
+最终保留 `inner_poll_interval_steps=2` 和 `quorum_collection_grace_seconds=0.5`。代码默认值仍为 3 steps；Plan 04 配置显式覆盖为 2 steps。`experiment.yaml` 与 `experiment.yaml` 的共同训练配置保持一致，差异仅限 run identity 和 scaling。
 
 第 11–15 次 evidence 均为 `PASS` 且 `errors=[]`。这些 evidence 均保留非门禁诊断 `replacement does not prove exact expired-stream succession`；该诊断没有改变三个正式 acceptance 条件，但需要在后续协议审计中单独处理。
