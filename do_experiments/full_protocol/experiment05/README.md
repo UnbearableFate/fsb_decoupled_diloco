@@ -18,7 +18,7 @@ Experiment 05 使用一个九节点 PBS allocation 运行一个 Full Protocol �
 | `syncer_failureous` | 场景时间达到 60 秒且主 Syncer 取得 authority 后将其终止；实际终止后等待 30 秒，再启动后继 Syncer。 |
 | `dual_syncer` | 场景时间达到 30 秒后在第九个节点启动候选 Syncer；确认候选运行并重叠观察 30 秒，再终止原主 Syncer。 |
 
-Experiment 05 不提交 Baseline。`baseline_reference.json` 固定复用一组身份严格匹配的 DDP 和 periodic-average 结果。
+Experiment 05 不提交 Baseline。`baseline_reference.json` 通过 SHA-256 固定复用已验证并纳入版本控制的 Spec 01 summary 中一组 DDP 和 periodic-average 结果；不依赖可能已清理的历史 run payload。
 
 ## 拓扑
 

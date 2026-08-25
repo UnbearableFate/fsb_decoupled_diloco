@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import math
@@ -505,50 +506,46 @@ def _baseline_comparison(
     reference_path: Path,
     row: dict[str, Any],
 ) -> dict[str, Any]:
-    """Compare against the two fixed exact baseline summaries without runtime selection."""
-
-    from tools.summarize_runs import parse_completed_run
+    """Compare against two exact tracked baseline rows without runtime selection."""
 
     reference = _json_object(reference_path)
     baselines = reference.get("baselines")
-    workload = reference.get("workload_identity", {})
-    shared_source = reference.get("shared_source_identity", {})
     if not isinstance(baselines, list) or len(baselines) != 2:
         raise RuntimeError("baseline reference must name exactly two runs")
+    summary_path = project_root / str(reference.get("summary_csv_path", ""))
+    if _sha256(summary_path) != reference.get("summary_csv_sha256"):
+        raise RuntimeError("fixed baseline summary CSV digest mismatch")
+    with summary_path.open(newline="", encoding="utf-8") as handle:
+        summary_rows = list(csv.DictReader(handle))
     results: list[dict[str, Any]] = []
     for item in baselines:
         if not isinstance(item, dict):
             raise RuntimeError("baseline reference entry is invalid")
-        summary_path = project_root / str(item["summary_path"])
-        source_path = project_root / str(item["source_identity_path"])
-        config_path = summary_path.parent / "resolved_config.yaml"
-        if _sha256(summary_path) != item["summary_sha256"]:
-            raise RuntimeError("fixed baseline summary digest mismatch")
-        if _sha256(config_path) != workload.get("resolved_config_sha256"):
-            raise RuntimeError("fixed baseline config digest mismatch")
-        if _sha256(source_path) != shared_source.get("source_identity_sha256"):
-            raise RuntimeError("fixed baseline source digest mismatch")
-        source = _json_object(source_path)
-        if any(
-            source.get(key) != shared_source.get(key)
-            for key in ("git_commit", "git_dirty", "source_fingerprint")
-        ):
-            raise RuntimeError("fixed baseline source identity mismatch")
-        baseline = parse_completed_run(summary_path.parent)
-        if baseline["run_id"] != item["run_id"] or baseline["mode"] != item["mode"]:
-            raise RuntimeError("fixed baseline identity mismatch")
+        matches = [
+            candidate
+            for candidate in summary_rows
+            if candidate.get("run_id") == item.get("run_id")
+            and candidate.get("mode") == item.get("mode")
+            and candidate.get("run_kind") == "torch_ddp_baseline"
+            and candidate.get("status") == "completed"
+        ]
+        if len(matches) != 1:
+            raise RuntimeError("fixed baseline row identity mismatch")
+        baseline = matches[0]
+        final_loss = float(baseline["final_mean_loss"])
+        training_time = float(baseline["training_time_seconds"])
+        if not math.isfinite(final_loss) or not math.isfinite(training_time):
+            raise RuntimeError("fixed baseline row metrics are not finite")
         results.append(
             {
                 "mode": baseline["mode"],
                 "run_id": baseline["run_id"],
-                "summary_path": str(summary_path.resolve()),
-                "source_identity_path": str(source_path.resolve()),
-                "resolved_config_path": str(config_path.resolve()),
-                "final_mean_loss": baseline["final_mean_loss"],
-                "training_time_seconds": baseline["training_time_seconds"],
-                "loss_difference": row["final_mean_loss"] - baseline["final_mean_loss"],
-                "training_time_difference_seconds": row["training_time_seconds"]
-                - baseline["training_time_seconds"],
+                "summary_csv_path": str(summary_path.resolve()),
+                "shared_source_identity": reference.get("shared_source_identity"),
+                "final_mean_loss": final_loss,
+                "training_time_seconds": training_time,
+                "loss_difference": row["final_mean_loss"] - final_loss,
+                "training_time_difference_seconds": row["training_time_seconds"] - training_time,
             }
         )
     return {"status": "complete", "references": results}
@@ -969,17 +966,8 @@ def build_evidence(
     except (OSError, RuntimeError, ValueError) as exc:
         reference_payload = {}
         errors.append(f"baseline reference read failed: {exc}")
-    for item in reference_payload.get("baselines", []):
-        if isinstance(item, dict):
-            summary_candidate = project_root / str(item.get("summary_path", ""))
-            source_candidate = project_root / str(item.get("source_identity_path", ""))
-            raw_paths.update(
-                (
-                    summary_candidate,
-                    source_candidate,
-                    summary_candidate.parent / "resolved_config.yaml",
-                )
-            )
+    summary_csv_candidate = project_root / str(reference_payload.get("summary_csv_path", ""))
+    raw_paths.add(summary_csv_candidate)
     try:
         baseline = (
             _baseline_comparison(project_root, baseline_reference, summary_row)

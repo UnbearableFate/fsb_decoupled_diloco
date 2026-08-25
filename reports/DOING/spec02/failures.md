@@ -17,3 +17,7 @@
 ## 2026-08-26T01:29:19+09:00 · `48c3d2a7` · `harness-failure`
 
 首次网站 Reference 生成发现 `fs_diloco.storage.allocation_local` 缺少生成器模块说明，生成器按 coverage contract 拒绝继续。补充该当前模块的 summary/description 后，生成成功：63 modules、1,403 symbols。随后首轮 rendered HTML 测试因 `website/app/site.ts` 的 source revision 仍指向旧提交而得到 `22 pass, 1 fail`；更新为实现提交 `48c3d2a7…d42f` 后，重跑为 `23 pass, 0 fail`。TypeScript 和 ESLint 检查同时通过。证据：`logs/spec02/2880907_website_reference.log`、`2880907_website_reference_retry.log`、`2880907_website_test.log` 和 `2880907_website_test_retry.log`。
+
+## 2026-08-26T01:34:33+09:00 · `fa644731` · `harness-failure`
+
+首个 clean-candidate login-side static artifact 为 `FAIL`，唯一失败项是 `fixed_baseline_reference`。此前 Spec 01 报告完成后，忽略目录 `runs/torch_ddp_baselines/...` 的历史大对象已被清理；旧 validator 仍要求这些运行目录存在。当前设计改为 SHA-256 固定已验证且纳入版本控制的 `reports/DOING/spec01/experiment05_summary.csv`，精确选择 DDP 和 periodic-average 两行，不扫描历史 run 目录或模糊匹配。Baseline 仍只作诊断，不进入产品 PASS。失败 artifact：`logs/spec02/spec02_static_validation_fa64473.json`（SHA-256 `3a40fa18bbfd14001a023e89491f3586226078b618d36bab4107ef372308fb05`）。

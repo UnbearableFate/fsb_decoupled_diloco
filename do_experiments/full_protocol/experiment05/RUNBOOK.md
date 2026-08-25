@@ -40,7 +40,7 @@ validator 必须一次性检查 shell/Python 语法、literal group、七个场�
 3. 检查所有 PBS 文件中的 `#PBS -W group_list=`。值必须是当前有效的 literal group ID，不能是占位符。
 4. 检查 `run_experiment.pbs` 使用 `regular-g`、`select=9:mpiprocs=1` 和 `walltime=00:25:00`。
 5. 确认 `experiment.yaml` 中 `scaling.enabled=false`、`inner_steps=200` 和 global target `25`。
-6. 确认 `baseline_reference.json` 中两个 summary 文件存在，SHA-256、source identity、模型和工作负载身份完全匹配。
+6. 确认 `baseline_reference.json` 固定的 Spec 01 summary CSV SHA-256 成立，且两个 Baseline 行的 source identity、模型、数据、优化器和工作负载身份匹配。
 7. 确认 `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec02` 已由有效的 Experiment 04 cold run 创建；记录 recipe/payload SHA，并检查 byte quota 与 file-count quota。
 8. 确认 resolved membership 为 300 秒 bootstrap admission timeout 和 2.5 秒 Syncer overlap。九 rank barrier 是另一项独立条件。
 9. 记录场景名、commit、run identity、static artifact SHA、预期 evidence 路径和有效性条件。

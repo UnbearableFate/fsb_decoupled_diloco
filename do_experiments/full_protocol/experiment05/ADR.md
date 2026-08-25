@@ -75,7 +75,7 @@ canonical 时间严格使用 `control/summary.json.finalized_at - control/run_de
 
 ### Baseline 引用在实现时固定
 
-Experiment 05 不提交 Baseline。`baseline_reference.json` 固定一组 source identity、工作负载和模型身份一致的完整 DDP 与 periodic-average summary。运行时不进行 `latest` 或模糊匹配。引用缺失或身份不匹配只使比较未完成，不改变场景产品 PASS。
+Experiment 05 不提交 Baseline。`baseline_reference.json` 以 SHA-256 固定 Spec 01 已验证 summary CSV 中一组 source identity、工作负载和模型身份一致的 DDP 与 periodic-average 行。运行时不扫描历史 run 目录，也不做模糊匹配。引用缺失或身份不匹配只使比较未完成，不改变场景产品 PASS。
 
 ## 非目标
 

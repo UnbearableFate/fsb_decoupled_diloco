@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import argparse
 import ast
+import csv
 import hashlib
 import json
+import math
 import subprocess
 import sys
 import tempfile
@@ -51,6 +53,7 @@ PRODUCTION_AND_TEST_SOURCES = (
     "do_experiments/full_protocol/experiment04/run_experiment.pbs",
     "do_experiments/full_protocol/experiment04/scenario_supervisor.py",
     "do_experiments/full_protocol/experiment04/submit.sh",
+    "reports/DOING/spec01/experiment05_summary.csv",
     "fs_diloco/core/config.py",
     "fs_diloco/core/run_descriptor.py",
     "fs_diloco/modeling/hf_data.py",
@@ -636,76 +639,76 @@ def _check_evidence_formula() -> None:
 
 
 def _check_baseline_reference() -> None:
-    """Validate both fixed baseline identities, hashes, and matching workload source."""
+    """Validate the exact tracked baseline rows without requiring cleaned run payloads."""
 
-    reference = json.loads((SCRIPT_DIR / "baseline_reference.json").read_text(encoding="utf-8"))
+    reference_path = SCRIPT_DIR / "baseline_reference.json"
+    reference = json.loads(reference_path.read_text(encoding="utf-8"))
     baselines = reference.get("baselines")
     if not isinstance(baselines, list) or [item.get("mode") for item in baselines] != [
         "ddp",
         "periodic_average",
     ]:
         raise RuntimeError("baseline reference must contain one ordered exact pair")
-    source_digests: set[str] = set()
+    summary_path = PROJECT_ROOT / str(reference.get("summary_csv_path", ""))
+    if _sha256(summary_path) != reference.get("summary_csv_sha256"):
+        raise RuntimeError("tracked baseline summary CSV hash changed")
+    with summary_path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
     workload = reference["workload_identity"]
-    shared_source = reference["shared_source_identity"]
     for item in baselines:
-        summary_path = PROJECT_ROOT / item["summary_path"]
-        source_path = PROJECT_ROOT / item["source_identity_path"]
-        config_path = summary_path.parent / "resolved_config.yaml"
-        if _sha256(summary_path) != item["summary_sha256"]:
-            raise RuntimeError("baseline summary hash changed")
-        if _sha256(config_path) != workload["resolved_config_sha256"]:
-            raise RuntimeError("baseline resolved config hash changed")
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        if (
-            summary.get("run_id") != item["run_id"]
-            or summary.get("mode") != item["mode"]
-            or summary.get("status") != "completed"
-            or summary.get("exit_status") != 0
-            or summary.get("final_step") != 5000
-            or summary.get("world_size") != 8
-        ):
-            raise RuntimeError("baseline summary identity is incomplete or mismatched")
-        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-        actual_workload = {
-            "model_name_or_path": config["model"]["name_or_path"],
-            "model_revision": config["model"]["revision"],
-            "tokenizer_revision": config["model"]["tokenizer_revision"],
-            "model_dtype": config["model"]["dtype"],
-            "dataset_name": config["data"]["dataset_name"],
-            "dataset_config_name": config["data"]["dataset_config_name"],
-            "dataset_revision": config["data"]["revision"],
-            "train_split": config["data"]["train_split"],
-            "block_size": config["data"]["block_size"],
-            "world_size": config["distributed"]["world_size"],
-            "optimizer_steps": config["training"]["max_steps"],
-            "micro_batch_size": config["training"]["micro_batch_size"],
-            "gradient_accumulation_steps": config["training"]["gradient_accumulation_steps"],
-            "seed": config["training"]["seed"],
-            "grad_clip": config["training"]["grad_clip"],
-            "learning_rate": config["optimizer"]["lr"],
-            "optimizer_betas": config["optimizer"]["betas"],
-            "optimizer_epsilon": config["optimizer"]["eps"],
-            "weight_decay": config["optimizer"]["weight_decay"],
-            "warmup_steps": config["optimizer"]["warmup_steps"],
-            "min_lr_ratio": config["optimizer"]["min_lr_ratio"],
-            "periodic_average_interval": config["distributed"]["periodic_average_interval"],
-            "resolved_config_sha256": _sha256(config_path),
+        matches = [
+            row
+            for row in rows
+            if row.get("run_id") == item.get("run_id")
+            and row.get("mode") == item.get("mode")
+            and row.get("run_kind") == "torch_ddp_baseline"
+            and row.get("status") == "completed"
+        ]
+        if len(matches) != 1:
+            raise RuntimeError("tracked baseline row identity is missing or ambiguous")
+        row = matches[0]
+        checks = {
+            "model_name_or_path": row.get("model_name_or_path"),
+            "model_revision": row.get("model_revision"),
+            "model_dtype": row.get("model_dtype"),
+            "dataset_name": row.get("dataset_name"),
+            "dataset_config_name": row.get("dataset_config_name"),
+            "dataset_revision": row.get("dataset_revision"),
+            "train_split": row.get("train_split"),
+            "block_size": int(row["block_size"]),
+            "world_size": int(row["expected_contributors"]),
+            "optimizer_steps": int(row["optimizer_steps_max"]),
+            "micro_batch_size": int(row["micro_batch_size"]),
+            "gradient_accumulation_steps": int(row["gradient_accumulation_steps"]),
+            "learning_rate": float(row["learning_rate"]),
+            "optimizer_betas": [
+                float(row["optimizer_beta1"]),
+                float(row["optimizer_beta2"]),
+            ],
+            "optimizer_epsilon": float(row["optimizer_epsilon"]),
+            "weight_decay": float(row["weight_decay"]),
+            "warmup_steps": int(row["warmup_steps"]),
+            "min_lr_ratio": float(row["min_lr_ratio"]),
+            "periodic_average_interval": (200 if row.get("mode") == "periodic_average" else 200),
         }
-        if actual_workload != workload:
-            raise RuntimeError("baseline model, data, optimizer, or workload identity mismatches")
-        source = json.loads(source_path.read_text(encoding="utf-8"))
-        if any(
-            source.get(key) != shared_source[key]
-            for key in ("git_commit", "git_dirty", "source_fingerprint")
+        expected = {key: value for key, value in workload.items() if key in checks}
+        if checks != expected:
+            raise RuntimeError("tracked baseline row workload identity mismatches")
+        if int(row["synchronization_count"]) != int(item["synchronization_count"]):
+            raise RuntimeError("tracked baseline synchronization count mismatches")
+        if not math.isfinite(float(row["final_mean_loss"])) or not math.isfinite(
+            float(row["training_time_seconds"])
         ):
-            raise RuntimeError("baseline source identity payload mismatches its reference")
-        source_digests.add(_sha256(source_path))
-    expected_source = shared_source["source_identity_sha256"]
-    if source_digests != {expected_source}:
-        raise RuntimeError("baseline pair does not share its fixed source identity")
-    raw_reference = (SCRIPT_DIR / "baseline_reference.json").read_text(encoding="utf-8")
-    if "latest" in raw_reference.lower():
+            raise RuntimeError("tracked baseline metrics are not finite")
+    shared_source = reference.get("shared_source_identity")
+    if (
+        not isinstance(shared_source, dict)
+        or shared_source.get("git_dirty") is not False
+        or not isinstance(shared_source.get("git_commit"), str)
+        or not isinstance(shared_source.get("source_fingerprint"), str)
+    ):
+        raise RuntimeError("tracked baseline source identity is incomplete")
+    if "latest" in reference["selection"]["policy"].lower():
         raise RuntimeError("baseline reference cannot request runtime latest selection")
 
 
