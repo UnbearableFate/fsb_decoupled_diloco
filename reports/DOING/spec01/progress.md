@@ -132,4 +132,5 @@
 - 这些运行保留为 runtime 诊断证据，但不再计入正式七场景 PASS；场景 6 未提交。publisher 改为先 JSON round-trip 规范化再计算 digest，validator 增加整数 key round-trip 检查。
 - 1 节点 interactive job `2827525.opbs` 使用 aarch64 venv 完成 Ruff check/format check 和包含新 round-trip 回归的 validator，均 PASS。
 - 新 `normal` 作业 `2827710.opbs` 的 artifact 已通过 `read_immutable_json()` digest 复验，全部 validity 成立，但 loss `3.201027151439339` 未通过产品门槛；其余三项 gate 通过，canonical time `548.2140431404114s`。
-- 重复作业 `2833129.opbs`（source `0ad2ee567fd7938f504a74eca81cfba524ace8f2`）取得新证据链首项正式 PASS：`read_immutable_json()` 接受且 canonical digest 相等，全部 validity 与四项产品 gate 为 true；global version `25`、loss `3.1933576685376464`、canonical time `560.2712149620056s`，PBS exit 0。现在允许重新提交 `stagger_4_4`。
+- 重复作业 `2833129.opbs`（source `0ad2ee567fd7938f504a74eca81cfba524ace8f2`）取得新证据链首项正式 PASS：`read_immutable_json()` 接受且 canonical digest 相等，全部 validity 与四项产品 gate 为 true；global version `25`、loss `3.1933576685376464`、canonical time `560.2712149620056s`，PBS exit 0。
+- `stagger_4_4` 作业 `2837423.opbs`（source `397c952dce79aafd1317c90307951be823ac253e`）artifact digest、全部 validity 和 `0s/30s` 启动时序通过，但 loss `3.211173518113792` 未过；canonical time `557.5079343318939s`。保持配置重跑该场景，不提交下一项。

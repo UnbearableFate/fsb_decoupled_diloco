@@ -90,6 +90,12 @@
 - final authority Syncer child exit 0、global version 25、canonical time `548.2140431404114s` 通过；loss `3.201027151439339` 未满足 `<3.2`，因此为有效 `FAIL/product-failure`。
 - 处理：保持唯一 current workload/config，重复 `normal`；未取得 artifact-integrity + valid + product PASS 前不提交下一场景。
 
+## JSON digest 修复后的 `stagger_4_4` 首次产品 loss gate 失败
+
+- 候选 commit `397c952dce79aafd1317c90307951be823ac253e`；作业 `2837423.opbs`；walltime `00:09:37`；PBS exit 0。
+- Artifact `20260825_092656_e2_stagger_4_4.json` 通过 `read_immutable_json()`，全部 validity 和两批 `0s/30s` 时序成立。
+- final authority Syncer child exit 0、global version 25、canonical time `557.5079343318939s` 通过；loss `3.211173518113792` 未通过。保留有效产品 FAIL，保持相同配置重跑该场景。
+
 ## 顺序执行策略修正
 
 - 用户要求严格顺序执行并在前一场景成功后再提交下一场景。
