@@ -11,17 +11,17 @@
     "scenarios_and_topology": true,
     "shell_syntax": true
   },
-  "content_sha256": "4a449f49eb4592b2d478be99c93ade560f1b6ec14ac75d9b34e68cba40b9b3ea",
+  "content_sha256": "c430a345b62618e16285fd6404d29ce77ffbaa0ae2eca991cc187cd9c5f2910e",
   "errors": [],
   "kind": "experiment05_static_validation",
   "runtime_claims": [],
   "scope": "static_only",
   "source_snapshot": {
-    "aggregate_sha256": "c4eea7940abe84453319fe292bc3eaeaf982751afc249e9a6e8f8b54682575d8",
+    "aggregate_sha256": "d0d3730472fcf63362a3dab6c221fa38600a328e1390be4f4d674554d61a2c0c",
     "files": {
       "do_experiments/full_protocol/experiment05/ADR.md": "a18519c0081b899c9379887635eb9f7a0a99e684f3de61fe5e04596a53cd8949",
       "do_experiments/full_protocol/experiment05/GLOSSARY.md": "527c6aeb728df43a64a7dc319b9d6440ce0f4b3ce8dc03f334b8ea8340a244b5",
-      "do_experiments/full_protocol/experiment05/README.md": "f5d19f89bedc8de429edc2b090067e4dd902cfb306d5e863bbf42216fd2f8537",
+      "do_experiments/full_protocol/experiment05/README.md": "9dbd1b0d39a96b96b3ca8729a67ba2e19ce242afb26ab8c9f65aa091a10621d2",
       "do_experiments/full_protocol/experiment05/RUNBOOK.md": "fc12c5868c0da8fc4b809eb8ce7ab046214bb6bf9a38351597cd3c9c4266a1e3",
       "do_experiments/full_protocol/experiment05/allocation_runner.py": "f8e7531c5fdcbbefa818c4a5474bbb97f3825ea6ea09ac3783b0ec432c94d09f",
       "do_experiments/full_protocol/experiment05/baseline_reference.json": "840e0b4a56e046fd84f1dac11a773683761f0b170682b1e4469aa245674485fb",
@@ -32,7 +32,7 @@
       "do_experiments/full_protocol/experiment05/run_experiment.pbs": "733b28ce1dccc25d598ee0e5da1ac09a789a9423bc95d15fbfd655925f2e5501",
       "do_experiments/full_protocol/experiment05/scenarios.py": "64bb4c2ad183e20451a0769f0a20ac7fa1d8506d70c0bcc4181589c784e48929",
       "do_experiments/full_protocol/experiment05/submit.sh": "729f9924509f9f84596989f030715abef3dcdcf88ef4cfc3a3033d168ccbbc6f",
-      "do_experiments/full_protocol/experiment05/validate.py": "8409df4da21721edb991f244e7ee6e7e2f061849943d80a71d5485481fd03fdb",
+      "do_experiments/full_protocol/experiment05/validate.py": "d3a4c22387e3abf647f4f0b9aebcdbfc0aa628b384958e44e9da23faba537e0c",
       "fs_diloco/core/run_descriptor.py": "b72e2fbf23d9c2d87d3534ec4244d80a1c045576fb7d7cf64275b957d90866fd",
       "fs_diloco/protocol/authority.py": "41d6753be3111f94e91005d5a12fb710f102c9099ee54e76cddac5b704bcde0e",
       "fs_diloco/runtime/syncer.py": "c39e9fef0164dd5185f72b0bcc5f985a7ff5ff01ec0cd82db93154e2072c179b",
@@ -48,7 +48,8 @@
       "tests/storage/test_launch_authorization.py": "ce426fd6904b879bdc5e2fef75c6e70382dc46236a7de4b56798bd185495ed28",
       "tests/storage/test_leader_authority_commands.py": "57e5e382e04536e254c3d203f8e9e0ff88f68705595e9e3717632d475cc64104",
       "tests/storage/test_run_initializer.py": "ed03ce4e9d15173f4434376b99a760d88cab20c21be66ed099a9cfbb68a6d511",
-      "tests/storage/test_schema.py": "754df99ce22182f42a6142fb2abdc54bcfd9234e5d973cc7e34168a184588054"
+      "tests/storage/test_schema.py": "754df99ce22182f42a6142fb2abdc54bcfd9234e5d973cc7e34168a184588054",
+      "tools/summarize_runs.py": "9774570d2f5ac42a827e5324c14cc237eda0894984cfbcef6d6968f6d7d63625"
     }
   },
   "status": "PASS"

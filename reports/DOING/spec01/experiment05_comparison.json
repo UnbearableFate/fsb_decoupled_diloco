@@ -1,0 +1,454 @@
+{
+  "comparison_count": 14,
+  "comparisons": [
+    {
+      "baseline_mode": "ddp",
+      "baseline_run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e1_normal_20260825_110444",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.935430471599102,
+          "full_protocol": 3.189458129685372,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.08653846873364568
+        },
+        "training_time_seconds": {
+          "baseline": 1155.6813073158264,
+          "full_protocol": 561.7729110717773,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.5139032642341985
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "periodic_average",
+      "baseline_run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e1_normal_20260825_110444",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.998907296359539,
+          "full_protocol": 3.189458129685372,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.06354008793707894
+        },
+        "training_time_seconds": {
+          "baseline": 1003.6455323696136,
+          "full_protocol": 561.7729110717773,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.44026761146893384
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "ddp",
+      "baseline_run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e2_stagger_4_4_20260825_111934",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.935430471599102,
+          "full_protocol": 3.1914904034510254,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.08723079436878375
+        },
+        "training_time_seconds": {
+          "baseline": 1155.6813073158264,
+          "full_protocol": 594.0258584022522,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.48599509688191583
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          3000
+        ]
+      }
+    },
+    {
+      "baseline_mode": "periodic_average",
+      "baseline_run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e2_stagger_4_4_20260825_111934",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.998907296359539,
+          "full_protocol": 3.1914904034510254,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.06421775935697263
+        },
+        "training_time_seconds": {
+          "baseline": 1003.6455323696136,
+          "full_protocol": 594.0258584022522,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.4081318162202613
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          3000
+        ]
+      }
+    },
+    {
+      "baseline_mode": "ddp",
+      "baseline_run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e3_stagger_3_3_2_20260825_122407",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.935430471599102,
+          "full_protocol": 3.1610120278783143,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.0768478621659618
+        },
+        "training_time_seconds": {
+          "baseline": 1155.6813073158264,
+          "full_protocol": 581.6072342395782,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.49674081378852336
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "periodic_average",
+      "baseline_run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e3_stagger_3_3_2_20260825_122407",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.998907296359539,
+          "full_protocol": 3.1610120278783143,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.05405459905865006
+        },
+        "training_time_seconds": {
+          "baseline": 1003.6455323696136,
+          "full_protocol": 581.6072342395782,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.4205053323294333
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "ddp",
+      "baseline_run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e4_learner_failure_simultaneous_20260825_132943",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.935430471599102,
+          "full_protocol": 3.20221055559814,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.09088278076424916
+        },
+        "training_time_seconds": {
+          "baseline": 1155.6813073158264,
+          "full_protocol": 559.3549916744232,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.5159954668008125
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2400,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "periodic_average",
+      "baseline_run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e4_learner_failure_simultaneous_20260825_132943",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.998907296359539,
+          "full_protocol": 3.20221055559814,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.06779244543017271
+        },
+        "training_time_seconds": {
+          "baseline": 1003.6455323696136,
+          "full_protocol": 559.3549916744232,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.44267674828006015
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2400,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "ddp",
+      "baseline_run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e5_learner_failure_staggered_20260825_134354",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.935430471599102,
+          "full_protocol": 3.190118473768234,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.08676342520570354
+        },
+        "training_time_seconds": {
+          "baseline": 1155.6813073158264,
+          "full_protocol": 565.1592206954956,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.5109731228515509
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "periodic_average",
+      "baseline_run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e5_learner_failure_staggered_20260825_134354",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.998907296359539,
+          "full_protocol": 3.190118473768234,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.06376028283395478
+        },
+        "training_time_seconds": {
+          "baseline": 1003.6455323696136,
+          "full_protocol": 565.1592206954956,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.43689360190629156
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "ddp",
+      "baseline_run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e6_syncer_failureous_20260825_145035",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.935430471599102,
+          "full_protocol": 3.202461651824415,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.09096832059518857
+        },
+        "training_time_seconds": {
+          "baseline": 1155.6813073158264,
+          "full_protocol": 573.692373752594,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.5035894669915134
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "periodic_average",
+      "baseline_run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e6_syncer_failureous_20260825_145035",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.998907296359539,
+          "full_protocol": 3.202461651824415,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.06787617466934584
+        },
+        "training_time_seconds": {
+          "baseline": 1003.6455323696136,
+          "full_protocol": 573.692373752594,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.4283914437419927
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "ddp",
+      "baseline_run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e7_dual_syncer_20260825_152714",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.935430471599102,
+          "full_protocol": 3.20284746626392,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.09109975427867659
+        },
+        "training_time_seconds": {
+          "baseline": 1155.6813073158264,
+          "full_protocol": 552.3906223773956,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.5220216690530606
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    },
+    {
+      "baseline_mode": "periodic_average",
+      "baseline_run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "comparable_identity": true,
+      "full_protocol_run_id": "experiment05_e7_dual_syncer_20260825_152714",
+      "identity_mismatches": [],
+      "investigation_required": false,
+      "metrics": {
+        "final_mean_loss": {
+          "baseline": 2.998907296359539,
+          "full_protocol": 3.20284746626392,
+          "increase_exceeds_threshold": false,
+          "relative_difference": 0.0680048263418979
+        },
+        "training_time_seconds": {
+          "baseline": 1003.6455323696136,
+          "full_protocol": 552.3906223773956,
+          "increase_exceeds_threshold": false,
+          "relative_difference": -0.44961582096300695
+        }
+      },
+      "optimizer_step_ranges": {
+        "baseline": [
+          5000,
+          5000
+        ],
+        "full_protocol": [
+          2600,
+          2800
+        ]
+      }
+    }
+  ],
+  "threshold": 0.3
+}

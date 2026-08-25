@@ -19,7 +19,7 @@
 
 - 现象：review 修正仍在落盘时生成的首个本地 artifact 使用旧 source snapshot；最终 create-only 输出因此检测到路径冲突。
 - 处置：未引用旧 artifact。删除预完成文件，在实现、测试和文档源稳定后重新执行 validator 并发布最终文件。
-- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `e7e54568df92e46d5650d90e1b500613e5d0e95d65a03ceb69a220208854043a`，source snapshot `c4eea7940abe84453319fe292bc3eaeaf982751afc249e9a6e8f8b54682575d8`。
+- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `75424ce08ee72c18de4f0a7847fb417290e7f9968d0e0c834a3b47b1a660be05`，source snapshot `d0d3730472fcf63362a3dab6c221fa38600a328e1390be4f4d674554d61a2c0c`。
 - 分类：已恢复的 `harness-failure`，仅影响预完成本地静态证据。
 
 ## 首轮九节点运行使用了已解析的 Python 路径

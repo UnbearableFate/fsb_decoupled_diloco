@@ -85,8 +85,8 @@
 ## 2026-08-25：本地阶段完成
 
 - 最终 create-only artifact：`reports/DOING/spec01/static_validation.json`。
-- Artifact SHA-256：`e7e54568df92e46d5650d90e1b500613e5d0e95d65a03ceb69a220208854043a`。
-- Source snapshot aggregate：`c4eea7940abe84453319fe292bc3eaeaf982751afc249e9a6e8f8b54682575d8`。
+- Artifact SHA-256：`75424ce08ee72c18de4f0a7847fb417290e7f9968d0e0c834a3b47b1a660be05`。
+- Source snapshot aggregate：`d0d3730472fcf63362a3dab6c221fa38600a328e1390be4f4d674554d61a2c0c`。
 - Artifact mode：`0444`；10/10 static checks `PASS`；`scope=static_only`；`runtime_claims=[]`。
 - 当前状态：`ready for Miyabi validation`。
 
@@ -130,4 +130,9 @@
 - `stagger_3_3_2` 作业 `2852182.opbs`（source `a1a0166af54f4c8ea30d79cb632521c23a2ad683`）取得 reader-valid/valid/PASS；`0s/30s/60s` 三批时序成立，global version `25`、loss `3.1610120278783143`、canonical time `581.6072342395782s`，PBS exit 0。
 - `learner_failure_simultaneous` 作业 `2855912.opbs`（source `ec402fa0998197bdfd9215f02da68ac6279aa3f0`）取得 reader-valid/valid/PASS；rank 0 在约 60s 被 SIGKILL，replacement 保持同 host/PBS/stream/placement，epoch/generation 由 1 推进至 2，最终 exit 0。global version `25`、loss `3.20221055559814`、canonical time `559.3549916744232s`。
 - `learner_failure_staggered` 作业 `2856285.opbs`（source `25aaa7845bd5295fd3302fd27e4dc74d6087d2a2`）取得 reader-valid/valid/PASS；`0s/30s` 启动、约 60s SIGKILL、同 rank 0/host `mg0954`/PBS/placement replacement 及最终清理均成立。global version `25`、loss `3.190118473768234`、canonical time `565.1592206954956s`。
-- `syncer_failureous` 作业 `2857337.opbs`（source `44aab3b2d50dc31aa8b7bb47c0b03b13053d493f`）取得 reader-valid/valid/PASS；rank 8 primary 在约 60s SIGKILL，观察终止后等待 `30.001595s` 在同 rank/host/PBS/wrapper 启动 successor，authority epoch 1 expired 并由 epoch 2 supersede，final authority child exit 0。global version `25`、loss `3.202461651824415`、canonical time `573.692373752594s`。现在允许提交 `dual_syncer`。
+- `syncer_failureous` 作业 `2857337.opbs`（source `44aab3b2d50dc31aa8b7bb47c0b03b13053d493f`）取得 reader-valid/valid/PASS；rank 8 primary 在约 60s SIGKILL，观察终止后等待 `30.001595s` 在同 rank/host/PBS/wrapper 启动 successor，authority epoch 1 expired 并由 epoch 2 supersede，final authority child exit 0。global version `25`、loss `3.202461651824415`、canonical time `573.692373752594s`。
+- `dual_syncer` 作业 `2858226.opbs`（source `d435ba7b100c52c2d9658303033bb781bf37dd62`）取得 reader-valid/valid/PASS；两个 Syncer 在 rank 8/host `mg1003`/同 PBS wrapper 重叠 `30.025521993637085s`，authority 始终单一，primary epoch 1 过期后 candidate 获取 epoch 2 并作为 final authority child exit 0。global version `25`、loss `3.20284746626392`、canonical time `552.3906223773956s`。
+- 七个 current-design 场景均已取得 reader-valid、valid、产品 PASS。随后以精确七个 run 目录和两项固定 Baseline 调用 `tools/summarize_runs.py`，生成 `experiment05_summary.csv`（9 rows）与 `experiment05_comparison.json`（14 comparisons）。
+- 最终 1 节点 interactive job `2859866.opbs` 在 aarch64 `.venv` 上复核 branch-point 以来的 21 个 Python 文件：Ruff check 与 format check 通过；六个现有 owner test files 共 `148 passed in 8.00s`。日志为 `logs/experiment05/spec01_2859866_{ruff_final,pytest_final}.log`。
+- Experiment 04 五个文件的最终 SHA-256 与启动快照逐项一致。最终报告位于 `reports/DOING/spec01/experiment05_report.md`。
+- 为使 `tools/summarize_runs.py` 的 CSV 输出通过 repository `git diff --check`，固定 `lineterminator="\n"`，不改变列或数据。1 节点 job `2859993.opbs` 上 Ruff 和包含该工具的 source-snapshot validator 均 PASS；随后重新生成最终 CSV。

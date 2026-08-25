@@ -89,7 +89,7 @@ control/summary.json.finalized_at - control/run_descriptor.json.created_at
 ./do_experiments/full_protocol/experiment05/validate.py
 ```
 
-后续在 Miyabi login host 提交一个场景：
+在 Miyabi login host 提交一个场景：
 
 ```bash
 ./do_experiments/full_protocol/experiment05/submit.sh normal
@@ -108,4 +108,4 @@ control/summary.json.finalized_at - control/run_descriptor.json.created_at
 - authority、summary 和 canonical 计时原始路径；
 - 有效性分类、四项产品门槛和独立 Baseline 比较。
 
-本地静态检查只能证明代码和配置不变量。只有后续七个场景的完整 Miyabi 运行证据才能支持 `ready to merge`。
+本地静态检查只能证明代码和配置不变量。七个场景的完整 Miyabi 运行结果、`tools/summarize_runs.py` 汇总和结论见 `../../../reports/DOING/spec01/experiment05_report.md`。

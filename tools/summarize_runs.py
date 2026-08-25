@@ -704,7 +704,12 @@ def _write_rows_atomic(output_path: Path, rows: Sequence[dict[str, Any]]) -> Non
     from io import StringIO
 
     buffer = StringIO(newline="")
-    writer = csv.DictWriter(buffer, fieldnames=CSV_FIELDS, extrasaction="raise")
+    writer = csv.DictWriter(
+        buffer,
+        fieldnames=CSV_FIELDS,
+        extrasaction="raise",
+        lineterminator="\n",
+    )
     writer.writeheader()
     writer.writerows(rows)
     _atomic_text(output_path, buffer.getvalue())

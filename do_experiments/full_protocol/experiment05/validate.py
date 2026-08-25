@@ -56,6 +56,7 @@ PRODUCTION_AND_TEST_SOURCES = (
     "fs_diloco/storage/run_initializer.py",
     "fs_diloco/storage/schema.sql",
     "fs_diloco/tools/init_run.py",
+    "tools/summarize_runs.py",
     "tests/runtime/test_syncer_composition.py",
     "tests/runtime/test_syncer_startup_admission.py",
     "tests/storage/test_launch_authorization.py",
