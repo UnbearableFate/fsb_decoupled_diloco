@@ -53,6 +53,6 @@ Experiment 05 只固定复用身份严格匹配的既有 DDP 和 periodic-averag
 
 | 场景 | PBS job | run ID | source commit | validity | 产品结果 | loss | canonical time |
 |---|---|---|---|---|---|---:|---:|
-| _待 JSON digest 修复候选重跑_ | — | — | — | — | — | — | — |
+| `normal` | `2833129.opbs` | `experiment05_e1_normal_20260825_083814` | `0ad2ee567fd7938f504a74eca81cfba524ace8f2` | valid | PASS | 3.1933576685376464 | 560.2712149620056s |
 
 只有 artifact 可由 `read_immutable_json()` 复验、场景 valid 且产品 PASS 后才进入本表并允许提交下一场景。早期五个 runtime PASS 因顶层 artifact digest mismatch 已从正式结果撤回；原始运行、无效尝试和有效产品失败均保留在 `progress.md` 与 `failures.md`。
