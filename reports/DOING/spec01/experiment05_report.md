@@ -110,3 +110,11 @@ Baseline 比较仅用于诊断，不进入产品 PASS：
 6. 汇总 CSV 默认使用 CRLF，无法通过 repository `git diff --check`；`tools/summarize_runs.py` 固定输出 LF，并重新生成相同九行数据。
 
 所有无效尝试、旧 gate 运行和修复证据记录在 `reports/DOING/spec01/failures.md` 与 `progress.md`。这些运行不进入本报告的正式七场景结果。
+
+## 最终验证与结论
+
+- 静态 artifact 为 PASS，SHA-256 `75424ce08ee72c18de4f0a7847fb417290e7f9968d0e0c834a3b47b1a660be05`，source snapshot `d0d3730472fcf63362a3dab6c221fa38600a328e1390be4f4d674554d61a2c0c`。
+- 最终 compute job `2860048.opbs` 在 aarch64 `.venv` 复核 22 个 Python 文件：Ruff check/format check 均通过，聚焦测试 `148 passed in 8.22s`。
+- Experiment 04 五个文件的 SHA-256 与执行前快照一致；Miyabi 无未结束作业。
+
+Experiment 05 的七个场景均 reader-valid、有效且满足四项产品门槛。固定 Baseline 汇总和最终报告已生成，需求矩阵 16 项均有静态、测试或 runtime 证据，实验目标完成。

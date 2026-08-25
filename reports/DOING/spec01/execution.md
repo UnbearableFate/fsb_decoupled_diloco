@@ -48,7 +48,7 @@ Experiment 04 在创建实施分支前的当前文件 SHA-256 如下。实施期
 
 Experiment 05 只固定复用身份严格匹配的既有 DDP 和 periodic-average summary。旧 Experiment 04 场景运行不能证明九节点 allocation、统一屏障、allocation-local replacement、最终 Syncer child-exit 或 Experiment 05 的四项产品门槛。Baseline 比较独立于场景产品 PASS。
 
-本地静态结果固定在 `reports/DOING/spec01/static_validation.json`，其 `source_snapshot.aggregate_sha256` 为 `d0d3730472fcf63362a3dab6c221fa38600a328e1390be4f4d674554d61a2c0c`。最终 compute-side Ruff 和 pytest 日志位于 `logs/experiment05/spec01_2859866_{ruff_final,pytest_final}.log`。
+本地静态结果固定在 `reports/DOING/spec01/static_validation.json`，其 `source_snapshot.aggregate_sha256` 为 `d0d3730472fcf63362a3dab6c221fa38600a328e1390be4f4d674554d61a2c0c`。最终 compute-side Ruff 和 pytest 日志位于 `logs/experiment05/spec01_2860048_{ruff_final,pytest_final}.log`。
 
 ## 正式顺序运行结果
 
