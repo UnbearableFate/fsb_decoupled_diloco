@@ -52,6 +52,7 @@ MODULE_SUMMARIES = {
     "fs_diloco.runtime.syncer_entrypoint": "验证候选身份、获取 leader lease 并启动 Syncer。",
     "fs_diloco.storage": "汇集 Full Protocol 的持久化适配器。",
     "fs_diloco.storage.admission": "在 Learner 导入 Torch 前提供文件系统 admission 请求和响应边界。",
+    "fs_diloco.storage.allocation_local": "验证 allocation-local wrapper 和终止回执身份。",
     "fs_diloco.storage.artifact_policy": "分类版本化运行制品并限制通用清理范围。",
     "fs_diloco.storage.atomic_io": "提供原子写入、不可变发布和安全读取的文件系统原语。",
     "fs_diloco.storage.audit_archive": "发布不可变 authority 审计批次并执行离线去重。",
@@ -244,6 +245,10 @@ MODULE_DESCRIPTIONS = {
     "fs_diloco.storage.admission": (
         "该模块实现 Learner 导入 Torch 前使用的文件系统 admission 请求、响应和处置边界。"
         "它发布带内容身份的不可变请求，校验和读取 accept/reject 控制，归档已处理请求，并修复可再生缓存；所有解析对 symlink、字段漂移和失效 incarnation 采用失败关闭行为。"
+    ),
+    "fs_diloco.storage.allocation_local": (
+        "该模块读取 Experiment 05 allocation-local wrapper capability manifest 和 Learner 终止回执。"
+        "读取端要求 create-only 常规文件、固定字段、内容摘要、rank/host/PBS 身份和 capability preimage 一致，再把类型化证据交给 leader-fenced authority command。"
     ),
     "fs_diloco.storage.artifact_policy": (
         "该模块定义运行制品的分类规则和通用清理权限。"

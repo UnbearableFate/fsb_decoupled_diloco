@@ -13,3 +13,7 @@
 ## 2026-08-26T01:23:45+09:00 · `6991be0b` · `product-failure`
 
 首次真实 GPT-2/WikiText-2 cold smoke 在数据构建阶段失败。Syncer 已成功下载固定 revision 的数据，但 tokenizer 返回 Hugging Face `BatchEncoding`（实现 `Mapping`，不是内建 `dict`）；builder 因类型检查过窄报 `DataArtifactError: tokenizer returned invalid input_ids`。Learner 尚未取得 latest，该运行不产生产品结论。已改为接受非字符串 `Mapping`/`Sequence` 合同，并把固定预处理测试改为 BatchEncoding-like `UserDict`。证据：`logs/spec02/spec02_smoke_cold_2880907/syncer.log` 和 `logs/spec02/2880907_real_smoke_driver.log`。
+
+## 2026-08-26T01:29:19+09:00 · `48c3d2a7` · `harness-failure`
+
+首次网站 Reference 生成发现 `fs_diloco.storage.allocation_local` 缺少生成器模块说明，生成器按 coverage contract 拒绝继续。补充该当前模块的 summary/description 后，生成成功：63 modules、1,403 symbols。随后首轮 rendered HTML 测试因 `website/app/site.ts` 的 source revision 仍指向旧提交而得到 `22 pass, 1 fail`；更新为实现提交 `48c3d2a7…d42f` 后，重跑为 `23 pass, 0 fail`。TypeScript 和 ESLint 检查同时通过。证据：`logs/spec02/2880907_website_reference.log`、`2880907_website_reference_retry.log`、`2880907_website_test.log` 和 `2880907_website_test_retry.log`。

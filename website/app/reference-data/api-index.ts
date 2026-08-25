@@ -48,7 +48,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.core",
     "counts": {
       "classes": 18,
-      "functions": 16,
+      "functions": 17,
       "methods": 3
     }
   },
@@ -74,7 +74,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.core",
     "counts": {
       "classes": 2,
-      "functions": 3,
+      "functions": 4,
       "methods": 1
     }
   },
@@ -107,13 +107,13 @@ export const apiModuleIndex = [
   {
     "module": "fs_diloco.modeling.hf_data",
     "route": "/reference/fs_diloco/modeling/hf_data",
-    "summary": "加载训练数据并构造可恢复的无限批次迭代器。",
+    "summary": "从确定性 synthetic 流或只读全局制品构造可恢复批次。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.modeling",
     "counts": {
       "classes": 1,
-      "functions": 5,
+      "functions": 2,
       "methods": 1
     }
   },
@@ -138,9 +138,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.modeling",
     "counts": {
-      "classes": 3,
-      "functions": 4,
-      "methods": 3
+      "classes": 2,
+      "functions": 5,
+      "methods": 2
     }
   },
   {
@@ -242,9 +242,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.protocol",
     "counts": {
-      "classes": 14,
+      "classes": 15,
       "functions": 0,
-      "methods": 13
+      "methods": 20
     }
   },
   {
@@ -490,7 +490,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 1,
-      "functions": 13,
+      "functions": 15,
       "methods": 0
     }
   },
@@ -503,7 +503,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 1,
-      "functions": 5,
+      "functions": 6,
       "methods": 6
     }
   },
@@ -530,6 +530,19 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 4,
       "functions": 30,
+      "methods": 0
+    }
+  },
+  {
+    "module": "fs_diloco.storage.allocation_local",
+    "route": "/reference/fs_diloco/storage/allocation_local",
+    "summary": "验证 allocation-local wrapper 和终止回执身份。",
+    "isPackage": false,
+    "visibility": "public",
+    "package": "fs_diloco.storage",
+    "counts": {
+      "classes": 2,
+      "functions": 4,
       "methods": 0
     }
   },
@@ -582,7 +595,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 10,
       "functions": 21,
-      "methods": 107
+      "methods": 108
     }
   },
   {
@@ -596,6 +609,19 @@ export const apiModuleIndex = [
       "classes": 4,
       "functions": 17,
       "methods": 7
+    }
+  },
+  {
+    "module": "fs_diloco.storage.data_artifact",
+    "route": "/reference/fs_diloco/storage/data_artifact",
+    "summary": "构建、验证并绑定全局内容寻址预处理数据制品。",
+    "isPackage": false,
+    "visibility": "public",
+    "package": "fs_diloco.storage",
+    "counts": {
+      "classes": 6,
+      "functions": 28,
+      "methods": 6
     }
   },
   {
@@ -634,7 +660,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 1,
       "functions": 2,
-      "methods": 52
+      "methods": 55
     }
   },
   {
@@ -796,12 +822,12 @@ export const apiModuleIndex = [
 ] as const;
 
 export const apiReferenceStats = {
-  "modules": 61,
+  "modules": 63,
   "packages": 9,
-  "classes": 103,
-  "functions": 298,
-  "methods": 319,
-  "fields": 542,
-  "variables": 32,
-  "symbols": 1294
+  "classes": 111,
+  "functions": 333,
+  "methods": 335,
+  "fields": 585,
+  "variables": 39,
+  "symbols": 1403
 } as const;
