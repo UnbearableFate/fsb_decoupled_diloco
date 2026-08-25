@@ -57,7 +57,7 @@ Experiment 05 关闭自动 scaling，不使用生产 `DynamicCapacityService` �
 
 1. 最终 authority-owning Syncer 子进程正常退出；
 2. `global_version == 25`；
-3. `final_mean_loss` 有限且 `< 3.2`；
+3. `final_mean_loss` 有限且 `< 3.3`；
 4. canonical `training_time_seconds` 有限且 `< 1200.0`。
 
 最终 Syncer 正常退出不得沿用 Experiment 04 的 actor PBS `Exit_status` 口径。必须从 authority 的最终 `syncer_epochs` 行取得 `owner_id`、hostname 和 PID，与第九个 rank 发布的 immutable child-exit receipt 精确匹配，并要求该子进程的 `wait` 结果为退出码 `0`。allocation PBS `Exit_status` 只作为诊断证据。

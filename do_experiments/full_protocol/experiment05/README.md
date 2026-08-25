@@ -59,7 +59,7 @@ Experiment 05 的差异如下：
 3. 预期故障向 actor 进程组发送 `SIGKILL`，不调用 `qdel`；rank wrapper 保持存活。
 4. Learner replacement 使用显式、leader-fenced 的 allocation-local 授权。
 5. 最终 Syncer 正常退出使用 authority epoch 与 immutable child-exit receipt 精确匹配，不使用 actor PBS `Exit_status`。
-6. loss 阈值为 `< 3.2`，并增加 canonical `training_time_seconds < 1200.0`。
+6. loss 阈值为 `< 3.3`，并增加 canonical `training_time_seconds < 1200.0`。
 7. `normal`、`stagger_4_4` 和 `stagger_3_3_2` 使用 quorum 4–8；四个故障场景在初始化前固化为 quorum 4–4，与 Experiment 04 的当前场景定义一致。
 
 ## 产品 PASS
@@ -69,7 +69,7 @@ Experiment 05 的差异如下：
 ```text
 final_authority_syncer_child_exit_zero
 and global_version == 25
-and isfinite(final_mean_loss) and final_mean_loss < 3.2
+and isfinite(final_mean_loss) and final_mean_loss < 3.3
 and isfinite(training_time_seconds) and training_time_seconds < 1200.0
 ```
 

@@ -60,7 +60,7 @@ allocation PBS `Exit_status` 只用于诊断。它不能证明最终 Syncer 子�
 
 1. 最终 authority-owning Syncer 子进程退出码为 `0`；
 2. `global_version == 25`；
-3. `final_mean_loss` 为有限数且 `< 3.2`；
+3. `final_mean_loss` 为有限数且 `< 3.3`；
 4. canonical `training_time_seconds` 为有限数且 `< 1200.0`。
 
 canonical 时间严格使用 `control/summary.json.finalized_at - control/run_descriptor.json.created_at`。`scenario_elapsed_seconds` 从九 rank 屏障 release 计至终态，只用于时序诊断。Baseline 比较和其他诊断字段不进入四项公式。

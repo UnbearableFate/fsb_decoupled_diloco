@@ -162,7 +162,7 @@ def _check_scenarios() -> None:
         raise RuntimeError("Experiment 05 topology must remain eight Learners plus rank 8")
     if (INNER_STEPS, GLOBAL_STEPS) != (200, 25):
         raise RuntimeError("Experiment 05 work targets changed")
-    if (LOSS_THRESHOLD, TRAINING_TIME_THRESHOLD_SECONDS) != (3.2, 1200.0):
+    if (LOSS_THRESHOLD, TRAINING_TIME_THRESHOLD_SECONDS) != (3.3, 1200.0):
         raise RuntimeError("Experiment 05 product thresholds changed")
     schedules = {name: scenario.learner_delays for name, scenario in SCENARIOS.items()}
     if schedules["normal"] != (0.0,) * 8:
@@ -429,10 +429,18 @@ def _check_evidence_formula() -> None:
     )
     if tuple(gates) != PRODUCT_GATE_KEYS or not all(gates.values()):
         raise RuntimeError("four-item product gate formula changed")
+    boundary = evaluate_product_gates(
+        final_syncer_exit_zero=True,
+        global_version=25,
+        final_mean_loss=3.3,
+        training_time_seconds=1199.0,
+    )
+    if boundary["finite_final_mean_loss_below_3_3"]:
+        raise RuntimeError("loss threshold is not the strict current-design boundary")
     failures = (
         {**gates, "final_authority_syncer_child_exit_zero": False},
         {**gates, "global_version_25": False},
-        {**gates, "finite_final_mean_loss_below_3_2": False},
+        {**gates, "finite_final_mean_loss_below_3_3": False},
         {**gates, "finite_canonical_training_time_below_1200": False},
     )
     if any(all(item.values()) for item in failures):

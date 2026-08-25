@@ -32,7 +32,7 @@ from scenarios import (
 PRODUCT_GATE_KEYS = (
     "final_authority_syncer_child_exit_zero",
     "global_version_25",
-    "finite_final_mean_loss_below_3_2",
+    "finite_final_mean_loss_below_3_3",
     "finite_canonical_training_time_below_1200",
 )
 
@@ -484,7 +484,7 @@ def evaluate_product_gates(
     gates = {
         "final_authority_syncer_child_exit_zero": final_syncer_exit_zero is True,
         "global_version_25": global_version == GLOBAL_STEPS,
-        "finite_final_mean_loss_below_3_2": (
+        "finite_final_mean_loss_below_3_3": (
             final_mean_loss is not None
             and math.isfinite(final_mean_loss)
             and final_mean_loss < LOSS_THRESHOLD

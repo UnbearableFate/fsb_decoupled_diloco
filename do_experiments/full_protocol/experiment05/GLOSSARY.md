@@ -54,7 +54,7 @@ harness 和目标条件均可证实的场景运行，包括九节点唯一映射
 
 ## 产品 PASS
 
-对有效运行计算的四项逻辑与：最终 authority-owning Syncer child 退出码为 `0`、`global_version == 25`、finite `final_mean_loss < 3.2`、finite canonical `training_time_seconds < 1200.0`。
+对有效运行计算的四项逻辑与：最终 authority-owning Syncer child 退出码为 `0`、`global_version == 25`、finite `final_mean_loss < 3.3`、finite canonical `training_time_seconds < 1200.0`。
 
 ## canonical training time
 

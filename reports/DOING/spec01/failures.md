@@ -19,7 +19,7 @@
 
 - 现象：review 修正仍在落盘时生成的首个本地 artifact 使用旧 source snapshot；最终 create-only 输出因此检测到路径冲突。
 - 处置：未引用旧 artifact。删除预完成文件，在实现、测试和文档源稳定后重新执行 validator 并发布最终文件。
-- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `91b2a7254879df239845b3c13e5ccd062a3d19abe14d7eec8d2fb243c99b239d`，source snapshot `a464a4feedb3c0a3770594c7ebbebe2409753225c1cd1f84701851a95e0847eb`。
+- 最终证据：`reports/DOING/spec01/static_validation.json`，文件 SHA-256 `e7e54568df92e46d5650d90e1b500613e5d0e95d65a03ceb69a220208854043a`，source snapshot `c4eea7940abe84453319fe292bc3eaeaf982751afc249e9a6e8f8b54682575d8`。
 - 分类：已恢复的 `harness-failure`，仅影响预完成本地静态证据。
 
 ## 首轮九节点运行使用了已解析的 Python 路径
@@ -50,27 +50,6 @@
 - 修复：workload validator 以 authority 中 committed `archive_batches` 为清单，校验 canonical path、文件 SHA-256、batch content hash、batch identity 和 row count，然后按 update ID 合并 archive 与 hot SQLite rows，再验证 versions 1–25 的 quorum。归档文件加入 raw evidence paths。
 - 分类：evidence 实现造成的 `target-invalid`。旧 artifact 保持不可变，该运行不作为正式有效 PASS；提交修复候选后重跑 `normal`。
 
-## `normal` 第一个有效运行产品 loss gate 失败
-
-- 候选 commit：`8e169e4d955a0170ddf098529cb174da9fd57844`；作业 `2816034.opbs`；walltime `00:09:16`；PBS `Exit_status=0`。
-- Evidence：`reports/DOING/spec01/artifacts/20260825_052551_e1_normal.json`，全部 validity conditions 为 true，结果为 `FAIL/product-failure`。
-- 产品 gate：final authority Syncer child exit 0、global version 25、canonical time `536.2823133468628s` 三项通过；final mean loss `3.2126585889607666` 未满足严格 `<3.2`，超出 `0.0126585889607666`。
-- 运行无异常且 evidence 无错误。相同 runtime 配置的前一项完整 raw run 得到 loss `3.193641738444567`，说明当前门槛附近存在由合法 4–8 quorum 选择时序产生的结果波动；Experiment 05 必须与 Experiment 04 的 workload/config 完全一致，不能通过修改训练配置规避。
-- 处理：保留该有效产品 FAIL，使用同一个已提交、clean 候选重复 `normal`；未取得有效 PASS 前不提交下一场景。
-
-## `learner_failure_simultaneous` 首次有效运行产品 loss gate 失败
-
-- 候选 commit：`0681e598826e35c8bc2b294978c777521a47af35`；作业 `2820614.opbs`；walltime `00:09:24`；PBS `Exit_status=0`。
-- Evidence：`reports/DOING/spec01/artifacts/20260825_062201_e4_learner_failure_simultaneous.json`。全部 validity conditions 为 true，allocation-local SIGKILL、durable authorization、同 rank/stream/host/PBS/placement replacement、admission generation/placement epoch 推进和最终清理证据均成立。
-- 产品 gate：final authority Syncer child exit 0、global version 25、canonical time `545.005649805069s` 三项通过；final mean loss `3.200237239804119` 未满足严格 `<3.2`，仅超出 `0.00023723980411882772`。
-- 处理：保留该有效 `FAIL/product-failure`，不修改与 Experiment 04 绑定的 workload/config；使用同一个 committed runtime candidate 重复该场景，未取得有效 PASS 前不提交 `learner_failure_staggered`。
-
-## `learner_failure_simultaneous` 第二次有效运行产品 loss gate 失败
-
-- 候选 commit：`8ab27c7f715bf504e2394397d98742bbaddceb86`；作业 `2822107.opbs`；walltime `00:09:31`；PBS `Exit_status=0`。
-- 全部 validity/replacement 条件再次成立，global version 25、canonical time `552.191009759903s` 和 final authority Syncer child exit 0 通过；loss `3.200850253403187` 以 `0.000850253403187` 未通过。
-- 与首次相同，这是无 runtime/evidence 错误的有效 `FAIL/product-failure`。继续保持唯一 Experiment 04 workload，不调参；再次重复当前场景，下一场景仍未提交。
-
 ## 前五个 runtime PASS 的 evidence digest 不可复验
 
 - 在 `learner_failure_staggered` 作业 `2825837.opbs` 结束后，使用 harness 的 authoritative `read_immutable_json()` 审计正式 PASS artifacts。以下五个文件均报告 `evidence object digest mismatch`：
@@ -83,18 +62,11 @@
 - 影响：五个 run 的 runtime、validity 条件和产品数值本身完整，但其顶层结构化 artifact 不满足 create-only evidence 的可复验完整性，因此不得作为正式七场景 PASS，也不得继续提交场景 6。
 - 修复：publisher 先完成唯一 JSON 编码/解码规范化，再对规范化对象计算 content digest；validator 增加嵌套整数 key 的 round-trip self-check。旧文件保持 immutable，不做原地修补。修复候选提交后从 `normal` 严格顺序重跑。
 
-## JSON digest 修复后的 `normal` 首次产品 loss gate 失败
+## 产品 loss 门槛调整
 
-- 候选 commit：`d77e96d8eeb228b7158fe87b66577cd5e8e6ec2d`；作业 `2827710.opbs`；walltime `00:09:28`；PBS `Exit_status=0`。
-- Artifact `20260825_073527_e1_normal.json` 已由 authoritative `read_immutable_json()` 成功复验 content digest，全部 validity conditions 为 true。
-- final authority Syncer child exit 0、global version 25、canonical time `548.2140431404114s` 通过；loss `3.201027151439339` 未满足 `<3.2`，因此为有效 `FAIL/product-failure`。
-- 处理：保持唯一 current workload/config，重复 `normal`；未取得 artifact-integrity + valid + product PASS 前不提交下一场景。
-
-## JSON digest 修复后的 `stagger_4_4` 首次产品 loss gate 失败
-
-- 候选 commit `397c952dce79aafd1317c90307951be823ac253e`；作业 `2837423.opbs`；walltime `00:09:37`；PBS exit 0。
-- Artifact `20260825_092656_e2_stagger_4_4.json` 通过 `read_immutable_json()`，全部 validity 和两批 `0s/30s` 时序成立。
-- final authority Syncer child exit 0、global version 25、canonical time `557.5079343318939s` 通过；loss `3.211173518113792` 未通过。保留有效产品 FAIL，保持相同配置重跑该场景。
+- 用户将 current-design `final_mean_loss` 门槛放宽为严格 `<3.3`。此前仅因旧 loss gate 失败的运行和文档结论已删除，不保留旧 gate key 或兼容分支。
+- 门槛调整时，`2838993.opbs` 已按旧 source commit `0bf6de6f093c336ef82096663a34201519612fd3` 提交；该运行无论数值如何都不计入新设计的正式结果。
+- 当前正式结果表已清空。提交包含新 gate 名称和公式的 clean commit 后，从 `normal` 重新严格顺序执行。
 
 ## 顺序执行策略修正
 

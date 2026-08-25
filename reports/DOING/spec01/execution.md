@@ -47,12 +47,12 @@ Experiment 04 在创建实施分支前的当前文件 SHA-256 如下。实施期
 
 Experiment 05 只固定复用身份严格匹配的既有 DDP 和 periodic-average summary。旧 Experiment 04 场景运行不能证明九节点 allocation、统一屏障、allocation-local replacement、最终 Syncer child-exit 或 Experiment 05 的四项产品门槛。Baseline 比较独立于场景产品 PASS。
 
-本地静态结果固定在 `reports/DOING/spec01/static_validation.json`，其 `source_snapshot.aggregate_sha256` 为 `a464a4feedb3c0a3770594c7ebbebe2409753225c1cd1f84701851a95e0847eb`。Compute-side Ruff 和 pytest 日志位于 `logs/experiment05/spec01_2798742_{ruff_final,pytest_final}.log`。
+本地静态结果固定在 `reports/DOING/spec01/static_validation.json`，其 `source_snapshot.aggregate_sha256` 为 `c4eea7940abe84453319fe292bc3eaeaf982751afc249e9a6e8f8b54682575d8`。Compute-side Ruff 和 pytest 日志位于 `logs/experiment05/spec01_2798742_{ruff_final,pytest_final}.log`。
 
 ## 正式顺序运行结果
 
 | 场景 | PBS job | run ID | source commit | validity | 产品结果 | loss | canonical time |
 |---|---|---|---|---|---|---:|---:|
-| `normal` | `2833129.opbs` | `experiment05_e1_normal_20260825_083814` | `0ad2ee567fd7938f504a74eca81cfba524ace8f2` | valid | PASS | 3.1933576685376464 | 560.2712149620056s |
+| _待 `<3.3` 候选重跑_ | — | — | — | — | — | — | — |
 
-只有 artifact 可由 `read_immutable_json()` 复验、场景 valid 且产品 PASS 后才进入本表并允许提交下一场景。早期五个 runtime PASS 因顶层 artifact digest mismatch 已从正式结果撤回；原始运行、无效尝试和有效产品失败均保留在 `progress.md` 与 `failures.md`。
+只有 artifact 可由 `read_immutable_json()` 复验、场景 valid 且 current-design 产品 PASS 后才进入本表并允许提交下一场景。digest 修复前的 artifacts 和 loss gate 调整前的 artifacts 均不进入正式结果；相关诊断记录保留在 `progress.md` 与 `failures.md`。
