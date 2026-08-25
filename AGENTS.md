@@ -19,6 +19,7 @@ Before submitting any PBS script:
 
 ## Test Organization
 
+- Before running `pytest`, Ruff, or any other test or check that uses the local virtual environment, follow the `miyabi-development` skill and run it from an interactive compute node.
 - Follow the existing `tests/` organization: group test files by production module or coherent functional area.
 - Create a new test file only for changes within `fs_diloco`, and only when adding a new production module or a genuinely new functional area that has no existing test owner. Do not add tests for code outside `fs_diloco`.
 - When changing an existing module or existing behavior, extend or revise its corresponding existing test file. Do not create a new test file merely to isolate a bug fix, refactor, regression, edge case, or implementation phase.
