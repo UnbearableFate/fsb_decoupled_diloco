@@ -126,4 +126,5 @@
 - 调整发生时，旧 source 的 `stagger_4_4` 作业 `2838993.opbs` 已提交并最终以 PBS exit 0 结束；该运行不计入 current design。正式结果表清空。
 - 1 节点 interactive job `2846015.opbs` 使用 aarch64 venv 完成 Ruff check/format check，并通过包含严格 `3.3` 边界负例的 validator。
 - Current-design `normal` 作业 `2846176.opbs`（source `cd4948b91b629eec5d2bd349d604c4d46e42b5ff`）取得 reader-valid、场景 valid、产品 PASS：四项 gate 包含唯一 `finite_final_mean_loss_below_3_3`；global version `25`、loss `3.189458129685372`、canonical time `561.7729110717773s`，PBS exit 0。
-- `stagger_4_4` 作业 `2847127.opbs`（source `5d120757b9017d34790a3c5fd69f3fd76333ba6b`）取得 reader-valid/valid/PASS；两批时序与全部清理条件成立，global version `25`、loss `3.1914904034510254`、canonical time `594.0258584022522s`，PBS exit 0。现在允许提交 `stagger_3_3_2`。
+- `stagger_4_4` 作业 `2847127.opbs`（source `5d120757b9017d34790a3c5fd69f3fd76333ba6b`）取得 reader-valid/valid/PASS；两批时序与全部清理条件成立，global version `25`、loss `3.1914904034510254`、canonical time `594.0258584022522s`，PBS exit 0。
+- `stagger_3_3_2` 作业 `2852182.opbs`（source `a1a0166af54f4c8ea30d79cb632521c23a2ad683`）取得 reader-valid/valid/PASS；`0s/30s/60s` 三批时序成立，global version `25`、loss `3.1610120278783143`、canonical time `581.6072342395782s`，PBS exit 0。现在允许提交 `learner_failure_simultaneous`。
