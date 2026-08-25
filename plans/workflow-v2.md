@@ -1,6 +1,7 @@
 # Spec 实施工作流 v2
 
 本文件只规定实施 Spec 的核心流程。用户要求和适用的 `AGENTS.md` 优先。
+使用`miyabi-development` skill来进行测试和实验, 使用codegraph来获取代码库知识.
 
 ## 1. 核心原则
 
