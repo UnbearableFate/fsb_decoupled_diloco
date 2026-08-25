@@ -1,0 +1,20 @@
+recorded_at,commit,requirement_id,requirement,verification,evidence,status
+2026-08-26T00:35:19+09:00,f7760b32,R01,"真实数据配方只包含内容语义字段，纳入/排除字段满足 cache-key 合同","配方单元测试与 canonical JSON/SHA 检查","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R02,"data.cache_dir 解析为绝对非 symlink 共享根，正式配置使用 /work durable storage","配置测试、validator、正式作业证据","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R03,"严格 manifest/payload 格式、安全 reader 与只读随机访问","安全矩阵和 payload schema 测试","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R04,"leader Syncer 单构建、manifest-last、并发 recheck、crash recovery、quarantine 和 exact replay","并发/crash/fence 单元测试与 cold 实验","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R05,"run-local data binding 在 genesis 前发布并受 authority/protected policy 保护","binding/takeover/fence 测试与运行 artifact","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R06,"Learner 只读复用同一制品，不加载真实 tokenizer、不调用 load_dataset、不全文物化","composition mock、8-reader 测试与正式 telemetry","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R07,"预处理、IndexedBlockCursor、resume、shard 与 micro-batch 语义保持唯一","固定 fixture 和 cursor 测试","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R08,"synthetic 路径按需生成且不创建 cache artifact 或依赖 tokenizer","synthetic 单元测试","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R09,"model/tokenizer loader 职责分离且旧组合 loader 完全删除","CodeGraph/仓库搜索、composition 测试","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R10,"启动 telemetry 区分 cold build、warm hit、binding、artifact validated 和 first batch ready","telemetry 单元测试与正式 JSONL","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R11,"只保留两个新 admission 字段及固定默认值/Experiment 值和时间约束","严格配置测试、仓库搜索、实验 resolved config","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R12,"Experiment 05 完整静态 validator 只在 login 运行一次并绑定 source/config/artifact identity","validator 测试、submit/PBS 静态检查和正式 artifact","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R13,"网站和全部当前操作文档只描述真实启动顺序、全局 cache 与分离的 barrier/admission/overlap/timeout","reference 重新生成、文档测试、仓库搜索","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R14,"受影响测试、Ruff、静态语法、diff-check 与 obsolete 清理全部通过","计算节点验证日志与静态命令输出","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R15,"单节点真实 GPT-2/WikiText-2 cold/warm/reader/actor smoke 有效","confirmed PBS compute 日志和 artifact","待实施",pending
+2026-08-26T00:35:19+09:00,f7760b32,R16,"Experiment 04 learner_failure_staggered cold 正式运行有效并通过既有 gate、time <=1200s、loss <=3.3","job/run/artifact/reader/telemetry 证据","待实验",pending
+2026-08-26T00:35:19+09:00,f7760b32,R17,"Experiment 05 syncer_failureous warm 正式运行有效、复用相同 payload 并通过既有 gate、time <=1200s、loss <=3.3","job/run/artifact/reader/telemetry 证据","待实验",pending
+2026-08-26T00:35:19+09:00,f7760b32,R18,"显式 run 目录汇总核对 identity、行数和产品指标，完成实验报告与 Baseline 比较","summary CSV/JSON 与 experiment_report.md","待实验",pending
+2026-08-26T00:35:19+09:00,f7760b32,R19,"最终候选工作区干净且没有 queued/running Spec02 作业，Spec/报告迁入 DONE/checked","git/qstat/文件路径检查","待完成",pending

@@ -21,6 +21,7 @@
 4. `membership.initial_membership_deadline_seconds` 容易被误解为 Syncer 等待全员的 barrier；实际 Syncer overlap window 与 Learner bootstrap admission timeout 是两个概念。
 5. Experiment 05 在 login 和 compute 两侧重复运行完整静态 validator，且 login 侧通过 shebang 选择系统 Python，没有使用已经检查的 `.venv/bin/python`。
 6. 网站正常流程把 genesis 写在 initial admission 之前，与当前真实执行顺序相反。
+7. 使`fs_diloco`兼容do_experiments/full_protocol/experiment04 和do_experiments/full_protocol/experiment05 定义的两种实验模式.
 
 以下机制职责独立，不得借本 Spec 删除或弱化：immutable run/descriptor/config 校验、actor 自校验、leader lease 和 renewer、authority schema、Learner admission 及二次 fence 校验、Experiment 05 九 rank barrier、checkpoint 完整性校验、首次 terminal/drain 检查。
 
@@ -35,6 +36,8 @@
 5. 不同 run 只要数据配方相同，即使 run ID、Experiment 04/05 拓扑、训练 seed、stream 数、batch size 或优化器配置不同，也必须复用同一制品。
 6. 训练数据语义保持唯一：非空 text 行按原顺序 tokenization，`add_special_tokens=False`，每行后追加 tokenizer EOS，尾部不足一个 block 的 token 丢弃，block 不重叠。
 7. `IndexedBlockCursor` 的确定性抽样、stream 分片、cursor 恢复和 micro-batch 语义保持不变。
+8. 进行do_experiments/full_protocol/experiment04 和do_experiments/full_protocol/experiment05中定义的实验`learner_failure_staggered` and `syncer_failureous`, 修复存在的问题, 确保代码兼容这两种不同的实验模式. 要求syncer记录的全局训练时间不超过1200s, 最终loss不超过3.3,使用tools/summarize_runs.py汇总实验结果.
+
 
 ### 2.2 非目标
 
