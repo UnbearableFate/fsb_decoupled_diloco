@@ -21,3 +21,7 @@
 ## 2026-08-26T01:34:33+09:00 · `fa644731` · `harness-failure`
 
 首个 clean-candidate login-side static artifact 为 `FAIL`，唯一失败项是 `fixed_baseline_reference`。此前 Spec 01 报告完成后，忽略目录 `runs/torch_ddp_baselines/...` 的历史大对象已被清理；旧 validator 仍要求这些运行目录存在。当前设计改为 SHA-256 固定已验证且纳入版本控制的 `reports/DOING/spec01/experiment05_summary.csv`，精确选择 DDP 和 periodic-average 两行，不扫描历史 run 目录或模糊匹配。Baseline 仍只作诊断，不进入产品 PASS。失败 artifact：`logs/spec02/spec02_static_validation_fa64473.json`（SHA-256 `3a40fa18bbfd14001a023e89491f3586226078b618d36bab4107ef372308fb05`）。
+
+## 2026-08-26T02:09:42+09:00 · `bbb09b0f` · `harness-failure`
+
+首次正式 Experiment 04 cold run（Supervisor `2881169.opbs`，run `plan04_e5_learner_failure_staggered_20260826_013545`）在训练前失败。Supervisor 从提交时间原点固定等待 60 秒后立即查询 admission；九个 child job 在该边界仍全部排队，scheduler history 均无 `stime`，却被误判为“无 admitted bootstrap learner”并清理。Supervisor `Exit_status=1`、walltime `00:01:12`，所有 owned child job 均已终止，无产品结论且未生成 cache。修复为保留 60 秒故障时序下限，并在最多 300 秒内等待任一已提交 bootstrap Learner 真正 admission 后再选择 victim，避免把 scheduler startup latency 误当产品失败。失败 artifact：`reports/DOING/spec02/artifacts/20260826_013545_e5_learner_failure_staggered.json`；scenario state：`logs/plan04/plan04_e5_learner_failure_staggered_20260826_013545/scenario_state.json`。

@@ -34,8 +34,8 @@ Experiment 04 使用 `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloc
 | `normal` | 同一批提交 8 个 Learner，不注入故障 |
 | `stagger_4_4` | 按 `4 + 4` 分两批提交 Learner，批次间隔 30 秒 |
 | `stagger_3_3_2` | 按 `3 + 3 + 2` 分三批提交 Learner，批次间隔 30 秒 |
-| `learner_failure_simultaneous` | 同一批提交 8 个 Learner，约 60 秒后终止一个已 admission 的 Learner |
-| `learner_failure_staggered` | 按 `4 + 4` 提交 Learner，约 60 秒后终止一个已 admission 的 Learner |
+| `learner_failure_simultaneous` | 同一批提交 8 个 Learner，达到 60 秒下限且至少一个已提交 Learner 完成 admission 后，终止其中一个 |
+| `learner_failure_staggered` | 按 `4 + 4` 提交 Learner，达到 60 秒下限且至少一个已提交 Learner 完成 admission 后，终止其中一个 |
 | `syncer_failureous` | 60 秒下限后等待主 Syncer 取得 authority，终止主 Syncer，再等待约 30 秒提交后继 Syncer |
 | `dual_syncer` | 约 30 秒后提交候选 Syncer，观察双 Syncer 约 30 秒后终止原主 Syncer |
 

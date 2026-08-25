@@ -181,30 +181,34 @@ def _read_rows(
         connection.close()
 
 
-def _admitted_initial_instances(
+def _wait_admitted_initial_instances(
     database: Path,
     learner_job_ids: list[str],
+    *,
+    timeout_seconds: float,
 ) -> list[dict[str, Any]]:
-    """Return the submitted bootstrap learners admitted at the fault boundary."""
+    """Wait for scheduler-delayed bootstrap jobs to reach the registered fault boundary."""
 
-    if not database.is_file():
-        raise RuntimeError("learner fault boundary has no authority database")
     expected = {normalize_job_id(job_id) for job_id in learner_job_ids}
-    rows = _read_rows(
-        database,
-        "SELECT instance_id, stream_id, stream_epoch, placement_epoch, status, "
-        "pbs_job_id, admitted_at FROM learner_instances "
-        "WHERE admitted_at IS NOT NULL AND status='admitted'",
-    )
-    matched = [
-        row
-        for row in rows
-        if isinstance(row.get("pbs_job_id"), str)
-        and normalize_job_id(str(row["pbs_job_id"])) in expected
-    ]
-    if not matched:
-        raise RuntimeError("learner fault boundary has no admitted bootstrap learner")
-    return matched
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if database.is_file():
+            rows = _read_rows(
+                database,
+                "SELECT instance_id, stream_id, stream_epoch, placement_epoch, status, "
+                "pbs_job_id, admitted_at FROM learner_instances "
+                "WHERE admitted_at IS NOT NULL AND status='admitted'",
+            )
+            matched = [
+                row
+                for row in rows
+                if isinstance(row.get("pbs_job_id"), str)
+                and normalize_job_id(str(row["pbs_job_id"])) in expected
+            ]
+            if matched:
+                return matched
+        time.sleep(1.0)
+    raise TimeoutError("no submitted bootstrap learner reached admission before the fault deadline")
 
 
 def _observe_pre_quorum_version(database: Path) -> dict[str, Any]:
@@ -1162,9 +1166,10 @@ def supervise(
         conflict_snapshot: dict[str, Any] | None = None
         if scenario.learner_fault:
             _sleep_until(origin_monotonic, FAULT_DELAY_SECONDS)
-            admissions = _admitted_initial_instances(
+            admissions = _wait_admitted_initial_instances(
                 database,
                 [str(row["job_id"]) for row in learner_receipts],
+                timeout_seconds=min(300.0, timeout_seconds),
             )
             victim = _choose_victim(run_id, admissions)
             target_job = str(victim["pbs_job_id"])
