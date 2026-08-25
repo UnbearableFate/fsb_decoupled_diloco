@@ -58,5 +58,6 @@ Experiment 05 只固定复用身份严格匹配的既有 DDP 和 periodic-averag
 | `stagger_3_3_2` | `2852182.opbs` | `experiment05_e3_stagger_3_3_2_20260825_122407` | `a1a0166af54f4c8ea30d79cb632521c23a2ad683` | valid | PASS | 3.1610120278783143 | 581.6072342395782s |
 | `learner_failure_simultaneous` | `2855912.opbs` | `experiment05_e4_learner_failure_simultaneous_20260825_132943` | `ec402fa0998197bdfd9215f02da68ac6279aa3f0` | valid | PASS | 3.20221055559814 | 559.3549916744232s |
 | `learner_failure_staggered` | `2856285.opbs` | `experiment05_e5_learner_failure_staggered_20260825_134354` | `25aaa7845bd5295fd3302fd27e4dc74d6087d2a2` | valid | PASS | 3.190118473768234 | 565.1592206954956s |
+| `syncer_failureous` | `2857337.opbs` | `experiment05_e6_syncer_failureous_20260825_145035` | `44aab3b2d50dc31aa8b7bb47c0b03b13053d493f` | valid | PASS | 3.202461651824415 | 573.692373752594s |
 
 只有 artifact 可由 `read_immutable_json()` 复验、场景 valid 且 current-design 产品 PASS 后才进入本表并允许提交下一场景。digest 修复前的 artifacts 和 loss gate 调整前的 artifacts 均不进入正式结果；相关诊断记录保留在 `progress.md` 与 `failures.md`。
