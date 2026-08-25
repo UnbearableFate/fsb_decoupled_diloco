@@ -220,8 +220,8 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>data</code></td>
-                <td><code>dataset_name=synthetic</code>、config/revision、<code>train_split=train</code>、<code>block_size=16</code> 和 cache 目录。</td>
-                <td>远程数据必须 pin revision；block size 至少 2。</td>
+                <td><code>dataset_name=synthetic</code>、config/revision、<code>train_split=train</code>、<code>block_size=16</code>、<code>cache_dir=null</code>。</td>
+                <td>远程数据必须 pin revision；block size 至少 2；resolve 后 cache root 是绝对、无符号链接的共享路径，默认位于 <code>&lt;project_root&gt;/.cache/fs_diloco/data</code>。</td>
               </tr>
               <tr>
                 <td><code>sync</code></td>
@@ -235,8 +235,8 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>membership</code></td>
-                <td><code>stream_pool_size=8</code>、<code>bootstrap_instances=8</code>、admission 和 heartbeat timeout。</td>
-                <td>Bootstrap 数量不得超过 stream pool；initial deadline 必须覆盖 request TTL。</td>
+                <td><code>stream_pool_size=8</code>、<code>bootstrap_instances=8</code>、<code>bootstrap_admission_timeout_seconds=3600.0</code>、<code>syncer_initial_admission_overlap_seconds=5.0</code>、request TTL 和 heartbeat timeout。</td>
+                <td>Bootstrap 数量不得超过 stream pool；两个时间值必须大于 0，且 Syncer overlap 不得超过 bootstrap admission timeout。</td>
               </tr>
               <tr>
                 <td><code>scaling</code></td>
@@ -321,12 +321,12 @@ export default function ReferencePage() {
         <ApiEntry
           id="api-resolve-config"
           signature="resolve_config(path, *, run_id=None, shared_root=None, project_root=None) -> Config"
-          summary="解析运行期配置：应用显式覆盖，生成缺省 run ID 与 shared root，并执行完整校验。"
+          summary="解析运行期配置：应用显式覆盖，生成缺省 run ID、shared root 和全局 cache root，并执行完整校验。"
           parameters={[
             { name: "path", type: "str | pathlib.Path", description: "输入 YAML 路径。" },
             { name: "run_id", type: "str | None", description: "可选运行 ID 覆盖。" },
             { name: "shared_root", type: "str | None", description: "可选运行根目录覆盖，支持 {run_id} 占位符。" },
-            { name: "project_root", type: "str | pathlib.Path | None", description: "缺省 shared root 的项目基准目录。" },
+            { name: "project_root", type: "str | pathlib.Path | None", description: "缺省 shared root 和 data cache root 的项目基准目录；正式 launcher 必须显式提供。" },
           ]}
           returns={<>字段完整、路径已解析的 <code>Config</code>。</>}
           raises={[

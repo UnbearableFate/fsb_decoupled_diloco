@@ -115,6 +115,8 @@ class ModelSection(ConfigSection):
 
 @dataclass
 class DataSection(ConfigSection):
+    """Identify training text and its shared preprocessing cache."""
+
     dataset_name: str = "synthetic"
     dataset_config_name: str | None = None
     revision: str | None = None
@@ -145,11 +147,12 @@ class SyncerSection(ConfigSection):
 
 @dataclass
 class MembershipSection(ConfigSection):
-    """Configure the fixed logical stream pool and admission timing."""
+    """Configure the fixed logical stream pool and distinct startup windows."""
 
     stream_pool_size: int = 8  # Total logical contributors and dataset shards.
     bootstrap_instances: int = 8  # Initial scalar learner jobs eligible for admission.
-    initial_membership_deadline_seconds: float = 1800.0
+    bootstrap_admission_timeout_seconds: float = 3600.0
+    syncer_initial_admission_overlap_seconds: float = 5.0
     registration_scan_interval_seconds: float = 2.0
     registration_request_ttl_seconds: float = 120.0
     heartbeat_dead_after_seconds: float = 300.0
@@ -362,6 +365,19 @@ def _default_run_id(name: str) -> str:
     return time.strftime("%Y%m%d_%H%M%S") + f"_{name}"
 
 
+def _canonical_cache_root(path: str | Path, *, project_root: Path) -> Path:
+    """Return an absolute no-symlink cache root without creating it."""
+
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = project_root / candidate
+    lexical_path = Path(os.path.abspath(candidate))
+    canonical_path = lexical_path.resolve(strict=False)
+    if lexical_path != canonical_path:
+        raise ValueError("data.cache_dir must not contain symbolic-link path components")
+    return canonical_path
+
+
 def resolve_config(
     path: str | Path,
     *,
@@ -369,9 +385,10 @@ def resolve_config(
     shared_root: str | None = None,
     project_root: str | Path | None = None,
 ) -> Config:
-    """Resolve runtime identity and paths without imposing repository-state policy."""
+    """Resolve runtime identity and canonical shared paths."""
 
     config = _parse_config(path)
+    root = Path(project_root or os.getcwd()).resolve()
     if run_id is not None:
         config.run.run_id = run_id
     if config.run.run_id is None:
@@ -379,10 +396,11 @@ def resolve_config(
     if shared_root is not None:
         config.run.shared_root = shared_root
     if config.run.shared_root is None:
-        root = Path(project_root or os.getcwd())
         config.run.shared_root = str(root / DEFAULT_RUNS_DIR / config.run.run_id)
     else:
         config.run.shared_root = config.run.shared_root.replace("{run_id}", config.run.run_id)
+    cache_root = config.data.cache_dir or root / ".cache" / "fs_diloco" / "data"
+    config.data.cache_dir = str(_canonical_cache_root(cache_root, project_root=root))
     return _normalize_and_validate(config)
 
 
@@ -478,18 +496,22 @@ def _normalize_and_validate(config: Config) -> Config:
         raise ValueError("membership.stream_pool_size must be >= 1")
     if not 1 <= config.sync.quorum_min <= config.sync.quorum_max <= membership.stream_pool_size:
         raise ValueError("sync quorum must satisfy 1 <= min <= max <= stream_pool_size")
-    if membership.initial_membership_deadline_seconds < membership.registration_request_ttl_seconds:
-        raise ValueError(
-            "membership initial_membership_deadline_seconds must cover registration request TTL"
-        )
     for field_name in (
-        "initial_membership_deadline_seconds",
+        "bootstrap_admission_timeout_seconds",
+        "syncer_initial_admission_overlap_seconds",
         "registration_scan_interval_seconds",
         "registration_request_ttl_seconds",
         "heartbeat_dead_after_seconds",
     ):
         if float(getattr(membership, field_name)) <= 0.0:
             raise ValueError(f"membership.{field_name} must be > 0")
+    if (
+        membership.syncer_initial_admission_overlap_seconds
+        > membership.bootstrap_admission_timeout_seconds
+    ):
+        raise ValueError(
+            "membership syncer initial admission overlap must not exceed bootstrap timeout"
+        )
     if scaling.enabled:
         if not 1 <= scaling.desired_contributors <= membership.stream_pool_size:
             raise ValueError("scaling.desired_contributors must be between 1 and stream_pool_size")

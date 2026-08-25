@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from ..storage.atomic_io import read_json, sha256_file
+from ..storage.data_artifact import dataset_recipe_identity
 from ..storage.paths import RunPaths
 from ..storage.run_initializer import validate_completed_run_for_actor
 from .config import Config, load_config
@@ -24,17 +25,9 @@ def _sha256_json_without(payload: dict[str, Any], field: str) -> str:
 
 
 def descriptor_dataset_identity(config: Config) -> dict[str, Any]:
-    """Return the immutable tokenized-dataset identity that fences data cursors."""
+    """Return the sole immutable base identity used by recipe and data cursors."""
 
-    return {
-        "dataset_name": config.data.dataset_name,
-        "dataset_config_name": config.data.dataset_config_name,
-        "revision": config.data.revision,
-        "train_split": config.data.train_split,
-        "block_size": config.data.block_size,
-        "tokenizer_name_or_path": config.model.name_or_path,
-        "tokenizer_revision": config.model.tokenizer_revision or config.model.revision,
-    }
+    return dataset_recipe_identity(config)
 
 
 def _validate_descriptor_shape(descriptor: dict[str, Any]) -> None:
@@ -149,6 +142,13 @@ def load_run_descriptor(
         raise RuntimeError("resolved config run_id mismatch")
     if Path(str(config.run.shared_root)).resolve() != paths.shared_root:
         raise RuntimeError("resolved config shared_root mismatch")
+    cache_root = Path(str(config.data.cache_dir))
+    if (
+        not cache_root.is_absolute()
+        or cache_root != cache_root.resolve(strict=False)
+        or cache_root.is_symlink()
+    ):
+        raise RuntimeError("resolved config data.cache_dir is not canonical")
     identity = DescriptorAuthorityIdentity(
         run_id=str(descriptor["run_id"]),
         config_sha256=str(descriptor["resolved_config_sha256"]),

@@ -144,7 +144,7 @@ def test_initial_bootstrap_deadline_suppresses_ordinary_scale_out(tmp_path: Path
     clock = Clock()
     authority, leader, scheduler, service = _runtime(tmp_path, clock)
     service.membership.bootstrap_instances = 2
-    service.membership.initial_membership_deadline_seconds = 5.0
+    service.membership.bootstrap_admission_timeout_seconds = 5.0
     try:
         leader.admit_incarnation(
             command_id="bootstrap-0",

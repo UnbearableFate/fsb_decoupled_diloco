@@ -174,7 +174,7 @@ def _admit_before_runtime_import(
         float(shared.sync.scan_interval_seconds),
         float(shared.membership.registration_scan_interval_seconds),
     )
-    window_seconds = min(5.0, max(1.0, poll_seconds * 5.0))
+    window_seconds = float(shared.membership.syncer_initial_admission_overlap_seconds)
     deadline = monotonic_clock() + window_seconds
     while True:
         if before_admit is not None:

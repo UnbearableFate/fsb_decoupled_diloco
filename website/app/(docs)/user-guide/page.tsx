@@ -85,7 +85,7 @@ export default function UserGuidePage() {
               <strong>在创建运行根目录前完成解析。</strong>
               <p>
                 <code>load_config()</code> 验证纯 YAML；<code>resolve_config()</code>
-                还会解析 run ID 和 shared root。
+                还会解析 run ID、shared root 和绝对全局 data cache root。正式 launcher 必须显式传入 project root。
               </p>
             </div>
           </li>
@@ -102,8 +102,10 @@ export default function UserGuidePage() {
         </ol>
         <Callout title="严格字段集合" tone="note">
           <p>
-            解析器拒绝未知顶层段和未知字段。<code>scaling.enabled=false</code> 使用固定容量；
-            启用 scaling 时，所有 launch budget、调度器和 walltime 约束必须同时成立。
+            解析器拒绝未知顶层段和未知字段。Membership 只使用
+            <code>bootstrap_admission_timeout_seconds</code> 和
+            <code>syncer_initial_admission_overlap_seconds</code> 表达两个不同时间窗。
+            <code>scaling.enabled=false</code> 使用固定容量；启用 scaling 时，所有 launch budget、调度器和 walltime 约束必须同时成立。
           </p>
         </Callout>
       </section>
@@ -144,6 +146,10 @@ export default function UserGuidePage() {
                 <td>日志</td>
                 <td><code>--log-root</code> 是新的绝对目录，且有足够空间。</td>
               </tr>
+              <tr>
+                <td>全局数据 cache</td>
+                <td><code>data.cache_dir</code> 位于共享 <code>/work</code>，路径无符号链接，并已检查字节与文件数 quota。</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -160,6 +166,10 @@ export default function UserGuidePage() {
           <div>
             <code>control/latest.json</code>
             <p>方便读取的当前全局版本副本；权威提交仍在 SQLite。</p>
+          </div>
+          <div>
+            <code>control/data_artifact.json</code>
+            <p>当前 run 到全局 recipe、manifest 和 payload SHA-256 的不可变绑定；真实数据运行必须存在。</p>
           </div>
           <div>
             <code>control/syncer_metadata.sqlite3</code>
@@ -233,6 +243,14 @@ export default function UserGuidePage() {
             </p>
           </article>
           <article>
+            <span>DATA CACHE</span>
+            <h3>完成制品损坏</h3>
+            <p>
+              Learner 只读并立即失败。只有当前 leader Syncer 可把损坏条目移动到 cache 内 quarantine，
+              再重建完全相同的 payload；摘要变化表示隐藏输入，运行必须停止。
+            </p>
+          </article>
+          <article>
             <span>TERMINAL</span>
             <h3>进入 drain</h3>
             <p>
@@ -271,7 +289,8 @@ export default function UserGuidePage() {
         </ul>
         <p>
           不要清理活跃、排队、可恢复或 ownership 不明确的运行；不要删除当前恢复所需的
-          database、checkpoint、源码、配置或未处置失败证据。
+          database、checkpoint、源码、配置或未处置失败证据。Run terminal 和 generic cleanup 不删除全局
+          data cache；当前设计不提供自动引用计数、自动 GC 或 quarantine 自动清理。
         </p>
         <p>
           清理边界以

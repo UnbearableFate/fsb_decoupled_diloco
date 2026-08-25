@@ -22,8 +22,10 @@ from typing import Any
 
 import yaml
 
+from fs_diloco.core.run_descriptor import load_run_descriptor
 from fs_diloco.protocol.contributor import ContributorFence
 from fs_diloco.storage.audit_archive import read_logical_authority_rows
+from fs_diloco.storage.data_artifact import load_data_artifact_binding
 from fs_diloco.storage.paths import RunPaths
 
 CSV_FIELDS = (
@@ -41,6 +43,11 @@ CSV_FIELDS = (
     "dataset_revision",
     "train_split",
     "block_size",
+    "data_recipe_sha256",
+    "data_payload_sha256",
+    "data_payload_size_bytes",
+    "data_block_count",
+    "data_cache_root",
     "expected_contributors",
     "terminal_contributors",
     "optimizer_steps_min",
@@ -309,6 +316,11 @@ def _parse_baseline_run(run_dir: Path) -> dict[str, Any]:
         "dataset_revision": _text(data, "revision", path=config_path),
         "train_split": _text(data, "train_split", path=config_path),
         "block_size": block_size,
+        "data_recipe_sha256": "",
+        "data_payload_sha256": "",
+        "data_payload_size_bytes": "",
+        "data_block_count": "",
+        "data_cache_root": "",
         "expected_contributors": world_size,
         "terminal_contributors": world_size,
         "optimizer_steps_min": max_steps,
@@ -456,6 +468,12 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
     summary = _load_json_object(summary_path)
     descriptor = _load_json_object(descriptor_path)
     config = _load_yaml_object(config_path)
+    loaded = load_run_descriptor(run_dir)
+    data_binding = (
+        None
+        if loaded.config.data.dataset_name == "synthetic"
+        else load_data_artifact_binding(loaded)
+    )
     if (
         summary.get("authority") != "full_protocol"
         or summary.get("all_learners_stopped") is not True
@@ -581,6 +599,15 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
         "dataset_revision": _optional_text(data, "revision", path=config_path),
         "train_split": _text(data, "train_split", path=config_path),
         "block_size": block_size,
+        "data_recipe_sha256": ("" if data_binding is None else data_binding.artifact.recipe_sha256),
+        "data_payload_sha256": (
+            "" if data_binding is None else data_binding.artifact.payload_sha256
+        ),
+        "data_payload_size_bytes": (
+            "" if data_binding is None else data_binding.artifact.payload_size_bytes
+        ),
+        "data_block_count": ("" if data_binding is None else data_binding.artifact.block_count),
+        "data_cache_root": ("" if data_binding is None else str(data_binding.artifact.cache_root)),
         "expected_contributors": expected,
         "terminal_contributors": len(fences),
         "optimizer_steps_min": min(steps),

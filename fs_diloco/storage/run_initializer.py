@@ -35,6 +35,7 @@ _MUTABLE_SUBTREES = (
 )
 _MUTABLE_FILES = (
     "control/allocation_local_wrapper_manifest.json",
+    "control/data_artifact.json",
     "control/terminal_close_request.json",
     "control/latest.json",
     "control/param_index.json",

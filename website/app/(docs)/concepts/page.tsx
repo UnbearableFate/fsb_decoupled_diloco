@@ -77,6 +77,8 @@ export default function ConceptsPage() {
             <p>
               <code>weights/</code>、<code>optim/</code> 和 <code>updates/payloads/</code>
               保存 Safetensors 或编码后的 outer state。路径、大小和 SHA-256 绑定到 authority row。
+              全局 <code>data.cache_dir/preprocessed_blocks/</code> 保存跨 run 复用的只读 token block 制品；
+              <code>control/data_artifact.json</code> 把当前 run 绑定到其中一个精确 recipe 和 payload。
             </p>
             <p>
               receipt、运行事件和 audit batch 保存可独立复核的运行事实。
@@ -93,6 +95,7 @@ export default function ConceptsPage() {
         </p>
         <ul>
           <li>逻辑并行度和数据分片数由固定 <code>stream_pool_size</code> 定义。</li>
+          <li><code>bootstrap_admission_timeout_seconds</code> 限制 bootstrap Learner 等待；<code>syncer_initial_admission_overlap_seconds</code> 只限制 Syncer 的启动重叠扫描。</li>
           <li>每个进程实例在 admission 时取得新的 instance ID。</li>
           <li>启动实例必须绑定 bootstrap slot 或已授权的 launch request。</li>
           <li>启用 scaling 时，Leader 持久化容量观测、launch request 和 scheduler reconciliation。</li>

@@ -38,6 +38,14 @@ replacement authorization 绑定原 `stream_id`、原 `placement_id`、旧 `inst
 
 该入口只服务于明确 opt-in 的 allocation-local 闭环。它不声明远程 scheduler job 已终止，不改变独立 PBS actor 的 scheduler terminal 语义，也不启用自动 scale-out。
 
+### Experiment 05 只接受全局数据 cache warm hit
+
+Experiment 04 cold run 和 Experiment 05 warm run 固定使用同一个 `/work/xg24i002/.../data.cache_dir`、dataset revision、tokenizer revision、split 和 block size。run ID、训练 seed、stream 数、batch size 和优化器不进入 recipe SHA。
+
+Experiment 05 启动前要求 cold run 已留下 completed manifest。每个 Syncer attempt 必须在 tokenizer 或 `load_dataset` 前验证 cache hit，并幂等发布同一个 run-local data binding；不得出现 build event。8 个 Learner 不加载真实数据 tokenizer，不调用 `load_dataset`，只读映射相同 payload。九 rank barrier、Learner admission、2.5 秒 Syncer initial-admission overlap 和 300 秒 bootstrap admission timeout 保护不同对象，不能合并为一个 membership barrier。
+
+全局 cache 不属于 run cleanup。当前设计没有自动引用计数、自动 GC 或 quarantine 自动清理。cache 损坏、权限和 quota 问题使运行无效，不属于产品 failure。
+
 ### 故障时序使用场景时间原点
 
 allocation runner 在初始化 immutable run 前固化场景配置。`normal`、`stagger_4_4` 和 `stagger_3_3_2` 使用 quorum 4–8；四个故障场景使用 quorum 4–4。该规则来自 Experiment 04 的当前场景定义，不依赖运行时配置回退。
@@ -73,6 +81,6 @@ Experiment 05 不提交 Baseline。`baseline_reference.json` 固定一组 source
 
 - 不保留或扩展 Experiment 04 的 actor `qsub` 路径。
 - 不把 allocation-local receipt 变成通用 scheduler terminal 声明。
-- 不修改 `DynamicCapacityService`、独立 PBS actor admission 或现有 terminal 语义。
+- 不启用 `DynamicCapacityService`；Experiment 05 继续使用 `scaling.enabled=false`。
 - 不提交新的 Baseline 作业。
 - 本地静态验证不证明九节点 runtime 有效性、训练质量或四项产品门槛。

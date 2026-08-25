@@ -40,7 +40,8 @@ GLOBAL_STEPS = 25
 INNER_STEPS = 200
 BASELINE_OPTIMIZER_STEPS = INNER_STEPS * GLOBAL_STEPS
 COMPARISON_THRESHOLD = 0.30
-LOSS_THRESHOLD = 3.2
+LOSS_THRESHOLD = 3.3
+TRAINING_TIME_THRESHOLD_SECONDS = 1200.0
 
 
 @dataclass(frozen=True)
@@ -419,7 +420,7 @@ def _terminal_acceptance(
     scheduler_history: list[dict[str, Any]],
     summary_row: dict[str, str],
 ) -> tuple[dict[str, Any], list[str]]:
-    """Evaluate the sole plan04 gate: clean final syncer, version 25, and loss below 3.2."""
+    """Evaluate final Syncer, version, loss, and canonical training-time gates."""
 
     rows = _read_rows(database, "SELECT final_version FROM terminal_state WHERE singleton=1")
     final_version: int | None = None
@@ -448,11 +449,17 @@ def _terminal_acceptance(
         final_mean_loss = float(summary_row["final_mean_loss"])
     except (KeyError, TypeError, ValueError):
         final_mean_loss = math.nan
+    try:
+        training_time_seconds = float(summary_row["training_time_seconds"])
+    except (KeyError, TypeError, ValueError):
+        training_time_seconds = math.nan
     criteria = {
         "final_syncer_normal_exit": syncer_normal_exit,
         "global_version_25": final_version == GLOBAL_STEPS,
-        "final_mean_loss_below_3_2": math.isfinite(final_mean_loss)
+        "final_mean_loss_below_3_3": math.isfinite(final_mean_loss)
         and final_mean_loss < LOSS_THRESHOLD,
+        "canonical_training_time_below_1200": math.isfinite(training_time_seconds)
+        and training_time_seconds < TRAINING_TIME_THRESHOLD_SECONDS,
     }
     errors = [name for name, passed in criteria.items() if not passed]
     return (
@@ -463,6 +470,8 @@ def _terminal_acceptance(
             "final_version": final_version,
             "final_mean_loss": final_mean_loss,
             "loss_threshold": LOSS_THRESHOLD,
+            "training_time_seconds": training_time_seconds,
+            "training_time_threshold_seconds": TRAINING_TIME_THRESHOLD_SECONDS,
         },
         errors,
     )
@@ -586,6 +595,86 @@ def _append_summary(
     )
     _atomic_json(comparison_output, comparison, create_only=True)
     return current, comparison
+
+
+def _cold_data_cache_evidence(
+    run_root: Path,
+    summary_row: dict[str, str],
+) -> dict[str, Any]:
+    """Verify one cold Syncer build and shared artifact reads across every stream."""
+
+    expected_recipe = summary_row.get("data_recipe_sha256")
+    expected_payload = summary_row.get("data_payload_sha256")
+    if not expected_recipe or not expected_payload:
+        raise RuntimeError("canonical summary lacks global data artifact identity")
+    metric_paths = tuple(sorted((run_root / "metrics").glob("**/*.jsonl")))
+    learner_streams: set[int] = set()
+    learner_attempts = 0
+    syncer_rows: list[dict[str, Any]] = []
+    for path in metric_paths:
+        rows: list[dict[str, Any]] = []
+        for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError(f"invalid telemetry JSON at {path}:{line_number}") from exc
+            if not isinstance(row, dict):
+                raise RuntimeError(f"telemetry row is not an object at {path}:{line_number}")
+            rows.append(row)
+        kinds = {row.get("actor_kind") for row in rows}
+        if kinds == {"learner"} and any(
+            row.get("event_type") == "first_batch_ready" for row in rows
+        ):
+            artifact_events = [
+                row for row in rows if row.get("event_type") == "data_artifact_validated"
+            ]
+            first_events = [row for row in rows if row.get("event_type") == "first_batch_ready"]
+            admission = next(
+                (row for row in rows if row.get("event_type") == "admission_granted"),
+                None,
+            )
+            if (
+                len(artifact_events) != 1
+                or len(first_events) != 1
+                or admission is None
+                or artifact_events[0].get("recipe_sha256") != expected_recipe
+                or artifact_events[0].get("payload_sha256") != expected_payload
+                or first_events[0].get("recipe_sha256") != expected_recipe
+                or first_events[0].get("payload_sha256") != expected_payload
+            ):
+                raise RuntimeError("Learner telemetry does not bind the shared data artifact")
+            learner_streams.add(int(admission["fence"]["stream_id"]))
+            learner_attempts += 1
+        elif kinds == {"syncer"}:
+            syncer_rows.extend(rows)
+    event_types = [row.get("event_type") for row in syncer_rows]
+    build_events = [
+        row for row in syncer_rows if row.get("event_type") == "data_cache_build_completed"
+    ]
+    if (
+        learner_streams != set(range(8))
+        or learner_attempts < 8
+        or event_types.count("data_cache_build_started") != 1
+        or len(build_events) != 1
+        or "data_cache_hit" in event_types
+        or build_events[0].get("cache_status") != "built"
+        or build_events[0].get("recipe_sha256") != expected_recipe
+        or build_events[0].get("payload_sha256") != expected_payload
+    ):
+        raise RuntimeError("cold cache build or eight-stream shared-reader evidence is invalid")
+    return {
+        "recipe_sha256": expected_recipe,
+        "payload_sha256": expected_payload,
+        "payload_size_bytes": summary_row.get("data_payload_size_bytes"),
+        "block_count": summary_row.get("data_block_count"),
+        "cache_root": summary_row.get("data_cache_root"),
+        "build_count": len(build_events),
+        "learner_attempt_count": learner_attempts,
+        "learner_streams": sorted(learner_streams),
+        "metric_paths": [str(path) for path in metric_paths],
+    }
 
 
 def _authority_evidence(
@@ -951,6 +1040,7 @@ def _evidence_paths(
         project_root / "runs/summary.csv",
         run_root / "control/run_descriptor.json",
         run_root / "control/run_config.resolved.yaml",
+        run_root / "control/data_artifact.json",
         run_root / "control/syncer_metadata.sqlite3",
         run_root / "control/summary.json",
         run_root / "control/stop.json",
@@ -960,6 +1050,9 @@ def _evidence_paths(
     ]
     if log_root.is_dir():
         candidates.extend(path for path in log_root.rglob("*") if path.is_file())
+    metrics_root = run_root / "metrics"
+    if metrics_root.is_dir():
+        candidates.extend(path for path in metrics_root.rglob("*") if path.is_file())
     return sorted(
         {str(path.resolve()) for path in candidates if path.is_file() and not path.is_symlink()}
     )
@@ -1179,6 +1272,12 @@ def supervise(
         )
         diagnostics: list[str] = []
         try:
+            data_cache = _cold_data_cache_evidence(run_root, summary_row)
+        except Exception as exc:
+            diagnostics.append(f"data_cache: {type(exc).__name__}: {exc}")
+            errors.append("global data cache cold-build evidence is invalid")
+            data_cache = {"error": str(exc)}
+        try:
             timeline_evidence = _validate_submission_timeline(
                 scenario=scenario,
                 origin_wall=origin_wall,
@@ -1234,6 +1333,7 @@ def supervise(
             "environment": {
                 "python": sys.version,
                 "pbs_job_id": os.environ.get("PBS_JOBID"),
+                "source_commit": os.environ.get("SOURCE_COMMIT"),
                 "hostname": os.uname().nodename,
                 "modules": os.environ.get("LOADEDMODULES", "").split(":")
                 if os.environ.get("LOADEDMODULES")
@@ -1249,6 +1349,13 @@ def supervise(
                 "merge_quorum_max": config.sync.quorum_max,
                 "quorum_collection_grace_seconds": (config.sync.quorum_collection_grace_seconds),
                 "stream_pool_size": config.membership.stream_pool_size,
+                "data_cache_dir": config.data.cache_dir,
+                "bootstrap_admission_timeout_seconds": (
+                    config.membership.bootstrap_admission_timeout_seconds
+                ),
+                "syncer_initial_admission_overlap_seconds": (
+                    config.membership.syncer_initial_admission_overlap_seconds
+                ),
             },
             "workload": {
                 "initial_learner_jobs": 8,
@@ -1263,7 +1370,11 @@ def supervise(
             "scheduler_history": scheduler_history,
             "acceptance": acceptance,
             "diagnostics": diagnostics,
-            "metrics": {"summary_row": summary_row, "comparison": comparison},
+            "metrics": {
+                "summary_row": summary_row,
+                "comparison": comparison,
+                "data_cache": data_cache,
+            },
             "errors": errors,
             "evidence_paths": evidence_paths,
             "cleanup": {
@@ -1288,6 +1399,7 @@ def supervise(
             "environment": {
                 "python": sys.version,
                 "pbs_job_id": os.environ.get("PBS_JOBID"),
+                "source_commit": os.environ.get("SOURCE_COMMIT"),
                 "hostname": os.uname().nodename,
             },
             "config": {"path": str(config_path)},

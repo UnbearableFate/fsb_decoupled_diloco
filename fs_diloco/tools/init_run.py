@@ -53,6 +53,14 @@ def initialize_run(
     shared = config
     if not shared.run.run_id or not shared.run.shared_root:
         raise ValueError("resolved run_id and shared_root are required")
+    cache_root = Path(str(shared.data.cache_dir))
+    if (
+        shared.data.cache_dir is None
+        or not cache_root.is_absolute()
+        or cache_root != cache_root.resolve(strict=False)
+        or cache_root.is_symlink()
+    ):
+        raise ValueError("resolved canonical data.cache_dir is required")
     final_root = Path(shared.run.shared_root).resolve()
     final_paths = RunPaths(final_root)
     expected_config_sha256 = hashlib.sha256(resolved_config_bytes(config)).hexdigest()
@@ -181,6 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
+    parser.add_argument("--project-root", required=True)
     parser.add_argument("--run-id")
     parser.add_argument("--shared-root")
     return parser
@@ -194,6 +203,7 @@ def main(argv: list[str] | None = None) -> None:
         args.config,
         run_id=args.run_id,
         shared_root=args.shared_root,
+        project_root=args.project_root,
     )
     result = initialize_run(config)
     json.dump(result, sys.stdout, sort_keys=True, indent=2)

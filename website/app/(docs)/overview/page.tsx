@@ -56,8 +56,8 @@ export default function OverviewPage() {
             <span>01</span>
             <h3>严格运行身份</h3>
             <p>
-              初始化时固化配置 checksum、模型、tokenizer、数据集与最小运行描述符。
-              Actor 必须加载相同的 resolved config。
+              初始化时固化配置 checksum、模型、tokenizer、数据集、全局 cache root 与最小运行描述符。
+              Actor 必须加载相同的 resolved config；真实数据 actor 还必须验证同一 run-local data binding。
             </p>
           </article>
           <article>
@@ -78,6 +78,14 @@ export default function OverviewPage() {
           </article>
           <article>
             <span>04</span>
+            <h3>共享预处理制品</h3>
+            <p>
+              首个 leader Syncer 构建全局内容寻址 block 制品。后续 Syncer 和 Learner 只验证并复用，
+              不重复加载和 tokenization。
+            </p>
+          </article>
+          <article>
+            <span>05</span>
             <h3>可审计处理量</h3>
             <p>
               Cycle receipt 与 authority 行记录 proposal、有效 token、本地丢弃 token、

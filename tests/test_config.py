@@ -226,7 +226,7 @@ sync:
 
 
 def test_resolution_owns_run_identity_and_path_substitution(tmp_path: Path) -> None:
-    """Runtime resolution expands the run-root template exactly once."""
+    """Runtime resolution expands run and global cache paths exactly once."""
 
     config = resolve_config(
         ROOT / "configs/full_protocol.yaml",
@@ -237,6 +237,85 @@ def test_resolution_owns_run_identity_and_path_substitution(tmp_path: Path) -> N
 
     assert config.run.run_id == "identity-test"
     assert config.run.shared_root == str(tmp_path / "identity-test")
+    assert config.data.cache_dir == str(tmp_path / ".cache/fs_diloco/data")
+
+
+def test_membership_defaults_name_the_two_distinct_startup_windows() -> None:
+    """Admission timeout and Syncer overlap must never share one ambiguous field."""
+
+    membership = Config().membership
+
+    assert membership.bootstrap_admission_timeout_seconds == 3600.0
+    assert membership.syncer_initial_admission_overlap_seconds == 5.0
+    assert "initial_membership_deadline_seconds" not in config_to_dict(Config())["membership"]
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value"),
+    [
+        ("bootstrap_admission_timeout_seconds", 0.0),
+        ("bootstrap_admission_timeout_seconds", -1.0),
+        ("syncer_initial_admission_overlap_seconds", 0.0),
+        ("syncer_initial_admission_overlap_seconds", -1.0),
+    ],
+)
+def test_membership_startup_windows_must_be_positive(field_name: str, value: float) -> None:
+    """A non-positive startup window cannot provide bounded admission semantics."""
+
+    config = synthetic_config()
+    setattr(config.membership, field_name, value)
+
+    with pytest.raises(ValueError, match=field_name):
+        config.validate()
+
+
+def test_syncer_overlap_cannot_exceed_bootstrap_admission_timeout() -> None:
+    """The startup overlap must remain a bounded prefix of bootstrap admission."""
+
+    config = synthetic_config()
+    config.membership.bootstrap_admission_timeout_seconds = 2.0
+    config.membership.syncer_initial_admission_overlap_seconds = 2.1
+
+    with pytest.raises(ValueError, match="overlap must not exceed bootstrap timeout"):
+        config.validate()
+
+
+def test_old_membership_deadline_key_is_rejected(tmp_path: Path) -> None:
+    """Strict parsing must reject the removed ambiguous admission interface."""
+
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "membership:\n  initial_membership_deadline_seconds: 300.0\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="initial_membership_deadline_seconds"):
+        load_config(path)
+
+
+def test_resolution_canonicalizes_an_explicit_relative_cache_root(tmp_path: Path) -> None:
+    """Resolved config identity must bind one absolute cache root across actors."""
+
+    path = tmp_path / "config.yaml"
+    path.write_text("data:\n  cache_dir: shared-data\n", encoding="utf-8")
+
+    config = resolve_config(path, project_root=tmp_path, run_id="cache-root")
+
+    assert config.data.cache_dir == str(tmp_path / "shared-data")
+    assert config_to_dict(config)["data"]["cache_dir"] == str(tmp_path / "shared-data")
+
+
+def test_resolution_rejects_a_symlinked_cache_root(tmp_path: Path) -> None:
+    """Actors must not bind a cache location whose canonical target can be substituted."""
+
+    target = tmp_path / "target"
+    target.mkdir()
+    (tmp_path / "link").symlink_to(target, target_is_directory=True)
+    path = tmp_path / "config.yaml"
+    path.write_text("data:\n  cache_dir: link\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="symbolic-link"):
+        resolve_config(path, project_root=tmp_path, run_id="cache-symlink")
 
 
 @pytest.mark.parametrize(

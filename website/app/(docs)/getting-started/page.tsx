@@ -61,7 +61,8 @@ export default function GettingStartedPage() {
           </li>
           <li>
             <strong>所有 actor 可见的共享文件系统。</strong>
-            <code>--shared-root</code> 必须解析到相同的运行目录。
+            <code>--shared-root</code> 必须解析到相同的运行目录；真实数据配置的 <code>data.cache_dir</code>
+            必须位于所有 actor 可见的 durable shared storage，且不能经过符号链接。
           </li>
           <li>
             <strong>可用的 PBS 环境。</strong>
@@ -110,14 +111,15 @@ export default function GettingStartedPage() {
               </tr>
               <tr>
                 <td><code>do_experiments/full_protocol/experiment04/experiment.yaml</code></td>
-                <td>plan04 synthetic 容量恢复实验。</td>
-                <td>8 个 stream，quorum 为 4，启用自动 replacement。</td>
+                <td>Experiment 04 GPT-2/WikiText-2 独立 actor 故障实验。</td>
+                <td>8 个 stream，共享全局预处理 cache，启用自动 replacement。</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p>
-          配置解析器拒绝未知字段、错误类型和不满足跨字段约束的组合。
+          配置解析器拒绝未知字段、错误类型和不满足跨字段约束的组合。真实数据正式配置应显式设置
+          <code>data.cache_dir</code>；相同 dataset、tokenizer、split 和 block size 会跨 run 复用同一制品。
           复制示例后，只保留当前设计需要的字段。
         </p>
       </section>
@@ -126,7 +128,8 @@ export default function GettingStartedPage() {
         <h2>初始化运行</h2>
         <p>
           不带 <code>--submit</code> 运行 launcher。命令会验证配置和最小启动身份，
-          创建新的不可变运行根目录，并在 JSON 输出中给出将要使用的 PBS 命令。
+          创建新的不可变运行根目录，并在 JSON 输出中给出将要使用的 PBS 命令。此步骤不会预处理真实数据；
+          fresh run 的首个 leader Syncer 在 genesis 前负责 cold miss 构建。
         </p>
         <CodeBlock label="Shell">{initialize}</CodeBlock>
         <Callout title="这不是 dry-run" tone="warning">

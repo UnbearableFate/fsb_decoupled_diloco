@@ -1,3 +1,15 @@
 # Spec 02 失败记录
 
-截至 2026-08-26T00:35:19+09:00（`f7760b32`），尚无影响判断、运行有效性或资源使用的失败。
+## 2026-08-26T00:39:50+09:00 · `6991be0c` · `target-invalid`
+
+初始 `bash -n` 静态检查通过。随后在 Miyabi-C 登录节点 `miyabi-c2` 直接执行 `.venv/bin/python do_experiments/full_protocol/experiment05/validate.py`，进程以 `126` 退出。`.venv/bin/python` 指向 Linux aarch64 解释器，而 Miyabi-C 登录节点不能执行该解释器；该结果不代表 validator 产品失败。
+
+后续动作：所有依赖 GPU 项目 `.venv` 的 login-side validator 和提交命令应在 Miyabi-G 登录环境执行；Miyabi-C 仅保留架构无关的 shell/PBS 静态检查。接受站点主机密钥后的 SSH 重试通过主机身份阶段，但账户仅允许 public-key 登录且当前会话没有可用密钥，仍无法进入 Miyabi-G 登录节点。正式提交前需要采用不降低 validator 身份约束的站点内可用路径。
+
+## 2026-08-26T01:23:45+09:00 · `6991be0b` · `product-failure`
+
+计算节点 `mg0032` 的首轮聚焦测试为 `2 failed, 163 passed`。两个失败都来自 admission 时间校验顺序：非正 bootstrap timeout 先触发 overlap 关系错误，而不是字段自身的正数约束。实现改为先验证两个时间值均大于 0，再验证 overlap 不超过 timeout。相同聚焦集合随后为 `165 passed`。证据：`logs/spec02/2880907_pytest_focused_1.log`、`logs/spec02/2880907_pytest_focused_2.log`。
+
+## 2026-08-26T01:23:45+09:00 · `6991be0b` · `product-failure`
+
+首次真实 GPT-2/WikiText-2 cold smoke 在数据构建阶段失败。Syncer 已成功下载固定 revision 的数据，但 tokenizer 返回 Hugging Face `BatchEncoding`（实现 `Mapping`，不是内建 `dict`）；builder 因类型检查过窄报 `DataArtifactError: tokenizer returned invalid input_ids`。Learner 尚未取得 latest，该运行不产生产品结论。已改为接受非字符串 `Mapping`/`Sequence` 合同，并把固定预处理测试改为 BatchEncoding-like `UserDict`。证据：`logs/spec02/spec02_smoke_cold_2880907/syncer.log` 和 `logs/spec02/2880907_real_smoke_driver.log`。

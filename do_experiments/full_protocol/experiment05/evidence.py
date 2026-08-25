@@ -554,6 +554,110 @@ def _baseline_comparison(
     return {"status": "complete", "references": results}
 
 
+def _warm_data_cache_validity(
+    run_root: Path,
+    summary_row: dict[str, Any],
+) -> tuple[bool, dict[str, Any], tuple[Path, ...]]:
+    """Verify warm-hit telemetry and one shared artifact across all eight Learners."""
+
+    expected_recipe = summary_row.get("data_recipe_sha256")
+    expected_payload = summary_row.get("data_payload_sha256")
+    if not isinstance(expected_recipe, str) or not isinstance(expected_payload, str):
+        raise RuntimeError("summary lacks global data artifact identity")
+    metric_paths = tuple(sorted((run_root / "metrics").glob("**/*.jsonl")))
+    learner_attempts: list[dict[str, Any]] = []
+    syncer_attempts: list[dict[str, Any]] = []
+    for path in metric_paths:
+        rows: list[dict[str, Any]] = []
+        for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError(f"invalid telemetry JSON at {path}:{line_number}") from exc
+            if not isinstance(row, dict):
+                raise RuntimeError(f"telemetry row is not an object at {path}:{line_number}")
+            rows.append(row)
+        if not rows:
+            continue
+        kinds = {row.get("actor_kind") for row in rows}
+        if kinds == {"learner"}:
+            event_types = {row.get("event_type") for row in rows}
+            if "first_batch_ready" not in event_types:
+                continue
+            artifact_events = [
+                row for row in rows if row.get("event_type") == "data_artifact_validated"
+            ]
+            first_events = [row for row in rows if row.get("event_type") == "first_batch_ready"]
+            admission = next(
+                (row for row in rows if row.get("event_type") == "admission_granted"),
+                None,
+            )
+            learner_attempts.append(
+                {
+                    "path": str(path),
+                    "stream_id": (
+                        None if admission is None else admission.get("fence", {}).get("stream_id")
+                    ),
+                    "artifact_events": artifact_events,
+                    "first_events": first_events,
+                    "event_types": event_types,
+                }
+            )
+        elif kinds == {"syncer"} and any(
+            row.get("event_type") == "data_cache_lookup_started" for row in rows
+        ):
+            syncer_attempts.append(
+                {
+                    "path": str(path),
+                    "rows": rows,
+                    "event_types": {row.get("event_type") for row in rows},
+                }
+            )
+    learner_valid = (
+        len(learner_attempts) == LEARNER_COUNT
+        and {attempt["stream_id"] for attempt in learner_attempts} == set(range(LEARNER_COUNT))
+        and all(
+            len(attempt["artifact_events"]) == 1
+            and len(attempt["first_events"]) == 1
+            and attempt["artifact_events"][0].get("recipe_sha256") == expected_recipe
+            and attempt["artifact_events"][0].get("payload_sha256") == expected_payload
+            and attempt["first_events"][0].get("recipe_sha256") == expected_recipe
+            and attempt["first_events"][0].get("payload_sha256") == expected_payload
+            for attempt in learner_attempts
+        )
+    )
+    syncer_valid = bool(syncer_attempts) and all(
+        "data_cache_hit" in attempt["event_types"]
+        and "data_cache_build_started" not in attempt["event_types"]
+        and "data_cache_build_completed" not in attempt["event_types"]
+        and all(
+            row.get("recipe_sha256") == expected_recipe
+            and row.get("payload_sha256") == expected_payload
+            for row in attempt["rows"]
+            if row.get("event_type") in {"data_cache_hit", "data_binding_published"}
+        )
+        for attempt in syncer_attempts
+    )
+    details = {
+        "recipe_sha256": expected_recipe,
+        "payload_sha256": expected_payload,
+        "payload_size_bytes": summary_row.get("data_payload_size_bytes"),
+        "block_count": summary_row.get("data_block_count"),
+        "cache_root": summary_row.get("data_cache_root"),
+        "learner_attempt_count": len(learner_attempts),
+        "learner_streams": sorted(
+            attempt["stream_id"]
+            for attempt in learner_attempts
+            if isinstance(attempt["stream_id"], int)
+        ),
+        "syncer_attempt_count": len(syncer_attempts),
+        "warm_hit_without_build": syncer_valid,
+    }
+    return learner_valid and syncer_valid, details, metric_paths
+
+
 def build_evidence(
     *,
     project_root: Path,
@@ -580,6 +684,7 @@ def build_evidence(
     replacement_details: dict[str, Any] = {}
     workload_details: dict[str, Any] = {}
     final_syncer_details: dict[str, Any] = {}
+    data_cache_details: dict[str, Any] = {}
     summary_row: dict[str, Any] | None = None
     descriptor: dict[str, Any] = {}
     summary: dict[str, Any] = {}
@@ -777,6 +882,7 @@ def build_evidence(
             authority_path,
             run_root / "control" / "run_config.resolved.yaml",
             run_root / "control" / "allocation_local_wrapper_manifest.json",
+            run_root / "control" / "data_artifact.json",
             run_root / "control" / "stop.json",
         )
     )
@@ -801,6 +907,18 @@ def build_evidence(
     except (KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
         errors.append(f"terminal summary validation failed: {exc}")
     conditions["terminal_summary_and_canonical_time_available"] = summary_row is not None
+    try:
+        if summary_row is None:
+            raise RuntimeError("terminal summary is unavailable")
+        data_cache_valid, data_cache_details, data_metric_paths = _warm_data_cache_validity(
+            run_root,
+            summary_row,
+        )
+        raw_paths.update(data_metric_paths)
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        data_cache_valid = False
+        errors.append(f"warm data cache validation failed: {exc}")
+    conditions["global_data_cache_warm_hit_and_shared_readers"] = data_cache_valid
     conditions["all_rank_wrappers_report_success"] = len(done) == WORLD_SIZE and all(
         item.get("status") == "ok" for item in done
     )
@@ -823,6 +941,7 @@ def build_evidence(
         not conditions["applicable_same_node_replacement"]
         or not conditions["expected_workload_and_quorum"]
         or not conditions["terminal_summary_and_canonical_time_available"]
+        or not conditions["global_data_cache_warm_hit_and_shared_readers"]
     ):
         classification = "target-invalid"
         status = "INVALID"
@@ -898,6 +1017,7 @@ def build_evidence(
             "replacement": replacement_details,
             "workload": workload_details,
             "final_syncer": final_syncer_details,
+            "data_cache": data_cache_details,
             "allocation_pbs_exit_status": None,
         },
         "raw_evidence_paths": sorted(

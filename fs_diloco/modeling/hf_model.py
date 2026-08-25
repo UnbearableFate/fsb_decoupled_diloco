@@ -12,20 +12,36 @@ from .hf_identity import reject_local_reference
 
 @dataclass
 class CausalLMOutput:
-    loss: torch.Tensor | None = None
-    logits: torch.Tensor | None = None
+    """Provide the minimal causal-language-model output used by synthetic tests."""
+
+    loss: torch.Tensor | None = None  # Optional shifted-token training loss.
+    logits: torch.Tensor | None = None  # Per-token vocabulary logits.
 
 
 class TinyCausalLM(torch.nn.Module):
+    """Implement a dependency-free causal LM for deterministic smoke tests."""
+
     def __init__(self, vocab_size: int = 128, hidden_size: int = 32) -> None:
+        """Create the synthetic embedding and tied-shape output projection."""
+
         super().__init__()
-        self.embed = torch.nn.Embedding(vocab_size, hidden_size)
-        self.lm_head = torch.nn.Linear(hidden_size, vocab_size, bias=False)
-        self.config = type("TinyConfig", (), {"vocab_size": vocab_size})()
+        self.embed = torch.nn.Embedding(vocab_size, hidden_size)  # Token embedding table.
+        self.lm_head = torch.nn.Linear(  # Vocabulary projection used by the smoke loss.
+            hidden_size,
+            vocab_size,
+            bias=False,
+        )
+        self.config = type(  # Minimal model metadata consumed by parameter setup.
+            "TinyConfig",
+            (),
+            {"vocab_size": vocab_size},
+        )()
 
     def forward(
         self, input_ids: torch.Tensor, labels: torch.Tensor | None = None
     ) -> CausalLMOutput:
+        """Return logits and an optional next-token cross-entropy loss."""
+
         hidden = self.embed(input_ids)
         logits = self.lm_head(hidden)
         loss = None
@@ -39,18 +55,15 @@ class TinyCausalLM(torch.nn.Module):
         return CausalLMOutput(loss=loss, logits=logits)
 
 
-class SyntheticTokenizer:
-    def __init__(self, vocab_size: int) -> None:
-        self.vocab_size = vocab_size
-        self.eos_token = "<eos>"
-        self.pad_token = "<eos>"
-
-
 def is_synthetic_model(name_or_path: str) -> bool:
+    """Return whether the sole deterministic synthetic model is configured."""
+
     return name_or_path == "synthetic-tiny"
 
 
 def model_dtype(dtype_name: str) -> torch.dtype:
+    """Map the current model dtype vocabulary to Torch dtypes."""
+
     if dtype_name == "bfloat16":
         return torch.bfloat16
     if dtype_name == "float32":
@@ -58,17 +71,38 @@ def model_dtype(dtype_name: str) -> torch.dtype:
     raise ValueError(f"unsupported model dtype: {dtype_name}")
 
 
-def load_causal_lm_and_tokenizer(config: Any) -> tuple[torch.nn.Module, Any]:
+def load_causal_lm(config: Any) -> torch.nn.Module:
+    """Load only the configured model; data preprocessing owns tokenizer loading."""
+
     name = config.name_or_path
     if is_synthetic_model(name):
-        model = TinyCausalLM(
+        return TinyCausalLM(
             vocab_size=int(getattr(config, "synthetic_vocab_size", 128)),
             hidden_size=int(getattr(config, "synthetic_hidden_size", 32)),
         ).to(dtype=model_dtype(getattr(config, "dtype", "float32")))
-        return model, SyntheticTokenizer(model.config.vocab_size)
 
     reject_local_reference(name, kind="model")
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoModelForCausalLM
+
+    model = AutoModelForCausalLM.from_pretrained(
+        name,
+        revision=getattr(config, "revision", None),
+        trust_remote_code=bool(getattr(config, "trust_remote_code", False)),
+        dtype=model_dtype(getattr(config, "dtype", "float32")),
+    )
+    if bool(getattr(config, "compile", False)):
+        model = torch.compile(model)
+    return model
+
+
+def load_tokenizer(config: Any) -> Any:
+    """Load the immutable real-data tokenizer for a cache-miss builder only."""
+
+    name = config.name_or_path
+    if is_synthetic_model(name):
+        raise ValueError("synthetic data generation does not use a tokenizer")
+    reject_local_reference(name, kind="model")
+    from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(
         name,
@@ -80,16 +114,10 @@ def load_causal_lm_and_tokenizer(config: Any) -> tuple[torch.nn.Module, Any]:
         and getattr(tokenizer, "eos_token", None) is not None
     ):
         tokenizer.pad_token = tokenizer.eos_token
-    model = AutoModelForCausalLM.from_pretrained(
-        name,
-        revision=getattr(config, "revision", None),
-        trust_remote_code=bool(getattr(config, "trust_remote_code", False)),
-        dtype=model_dtype(getattr(config, "dtype", "float32")),
-    )
-    if bool(getattr(config, "compile", False)):
-        model = torch.compile(model)
-    return model, tokenizer
+    return tokenizer
 
 
 def choose_device() -> torch.device:
+    """Choose CUDA when available and otherwise retain the CPU smoke path."""
+
     return torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")

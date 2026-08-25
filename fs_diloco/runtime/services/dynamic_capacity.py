@@ -124,7 +124,7 @@ class DynamicCapacityService:
         awaiting_initial_bootstrap = len(bootstrap_slots) < int(
             self.membership.bootstrap_instances
         ) and now < initial_capacity_anchor + float(
-            self.membership.initial_membership_deadline_seconds
+            self.membership.bootstrap_admission_timeout_seconds
         )
         action = (
             "bootstrap_wait" if awaiting_initial_bootstrap else ("low" if low else "sufficient")

@@ -15,6 +15,7 @@ def test_artifact_policy_classifies_protocol_domains_and_fails_unknown_closed() 
     policy = ArtifactPolicy.from_dict(build_artifact_policy())
 
     assert policy.classify("control/syncer_metadata.sqlite3") is ArtifactClass.AUTHORITY
+    assert policy.classify("control/data_artifact.json") is ArtifactClass.AUTHORITY
     assert policy.classify("audit/batches/history/batch.json") is ArtifactClass.AUDIT
     assert policy.classify("metrics/learner/learner-0/attempt.jsonl") is ArtifactClass.TELEMETRY
     assert policy.classify("heartbeats/learner-0.json") is ArtifactClass.CACHE
@@ -27,6 +28,7 @@ def test_artifact_policy_classifies_protocol_domains_and_fails_unknown_closed() 
     assert policy.classify("weights/.tmp-checkpoint") is ArtifactClass.TEMPORARY
     assert policy.classify("foreign/object.bin") is ArtifactClass.UNKNOWN
     assert not policy.allows_generic_cleanup("control/syncer_metadata.sqlite3")
+    assert not policy.allows_generic_cleanup("control/data_artifact.json")
     assert not policy.allows_generic_cleanup("audit/batches/history/batch.json")
     assert not policy.allows_generic_cleanup("foreign/object.bin")
     assert policy.allows_generic_cleanup("metrics/learner/learner-0/attempt.jsonl")

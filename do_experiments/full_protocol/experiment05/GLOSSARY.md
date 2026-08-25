@@ -40,6 +40,26 @@ rank wrapper 在 `wait` 确认 actor child 由 `SIGKILL` 结束后发布的 immu
 
 统一屏障成功后，由 rank 8 以一个 immutable release 对象发布的共同时间原点。stagger 和故障时序均相对此原点计算。
 
+## global data cache
+
+`data.cache_dir` 下跨 run 共享的内容寻址预处理制品根目录。相同 dataset、tokenizer、split、block size 和预处理合同对应同一 recipe SHA。当前设计不自动 GC。
+
+## run-local data binding
+
+`control/data_artifact.json`。该不可变文件把 run ID 和 descriptor SHA 绑定到一个精确 manifest、payload SHA、大小、block count 和 cache root。Learner 不扫描「最新 cache」。
+
+## warm hit
+
+Syncer 在加载 tokenizer 或调用 `load_dataset` 前严格验证已完成 manifest 和 payload。Experiment 05 要求每个 Syncer attempt 都是 warm hit，且没有 build event。
+
+## bootstrap admission timeout
+
+Bootstrap Learner 等待 admission 的上限。Experiment 05 固定为 300 秒，不叠加 leader recovery wait。
+
+## Syncer initial-admission overlap
+
+Leader Syncer 在导入训练 runtime 前处理初始 admission request 的 bounded overlap window。Experiment 05 固定为 2.5 秒。它不是 unified barrier，也不要求 8 个 Learner 全部到齐。
+
 ## current instance
 
 当前状态为 admitted 或 draining，并拥有对应 stream 的 Learner incarnation。成功处理 termination receipt 后，旧 instance 必须进入明确的非 current 状态。

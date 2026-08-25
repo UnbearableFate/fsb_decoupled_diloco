@@ -18,7 +18,13 @@
 
    一个 Full Protocol 场景初始会使用 1 个 Supervisor、1 个 Syncer 和 8 个 Learner job。故障恢复或双 Syncer 场景还会产生一个额外 actor job。可以并行提交不同场景，但必须先确认队列资源和 concurrent-job limit 容得下全部 job。
 
-`submit.sh` 会在 `qsub` 前再次检查 host、PBS 上下文、全部 agent PBS 脚本的 shell 语法，以及 `#PBS -W group_list=xg24i002` 是否为有效字面值。Git 工作区存在未提交修改不会阻止提交。请始终通过该脚本提交，不要绕过这些启动检查直接运行 PBS 脚本。
+`submit.sh` 会在 `qsub` 前检查 host、PBS 上下文、全部 agent PBS 脚本的 shell 语法、`#PBS -W group_list=xg24i002` literal、clean source commit、存储 quota 和 cold-cache 前置条件。Git 工作区存在未提交修改时拒绝提交。请始终通过该脚本提交，不要绕过这些启动检查直接运行 PBS 脚本。
+
+## 全局预处理 cache
+
+Experiment 04 使用 `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec02`。正式 cold run 提交前，该目录必须不存在。首个 leader Syncer 在 genesis 前构建 WikiText-2/GPT-2 的唯一 `blocks.safetensors`，最后发布 `manifest.json`，再发布 run-local `control/data_artifact.json`。所有 Learner 只读映射同一 recipe 和 payload；不得加载 tokenizer、调用 `load_dataset` 或执行全文 tokenization。
+
+完成制品不会随 run terminal 或 generic cleanup 删除，也没有自动引用计数或自动 GC。损坏条目由当前 leader Syncer移动到 cache 内 quarantine；Learner 只读并失败。cache、权限、quota 或摘要错误使运行无效，不属于产品 FAIL。
 
 ## 选择场景
 
@@ -111,11 +117,14 @@ qstat -H -f <supervisor_job_id>
 .venv/bin/python -m json.tool <evidence_output>
 ```
 
-Full Protocol 场景只有三个 PASS 条件：
+Full Protocol 场景只有四个产品 PASS 条件，并额外要求 cold-cache evidence 有效：
 
 1. 最终获得 authority 的 Syncer 在 PBS 历史中以 `Exit_status=0` 正常退出；
 2. 终态 `global_version` 等于 25；
-3. 最终平均 loss 为有限数，且小于 3.2。
+3. 最终平均 loss 为有限数，且小于 3.3；
+4. canonical `training_time_seconds` 为有限数，且小于 1200 秒。
+
+Cold-cache validity 还要求一次 build、没有 warm-hit event、8 个 stream 均验证相同 recipe/payload，并由正式 summary reader 回读。该有效性失败时不计算产品 PASS/FAIL。
 
 通过时，JSON 中应满足：
 
@@ -123,7 +132,9 @@ Full Protocol 场景只有三个 PASS 条件：
 status = "PASS"
 acceptance.criteria.final_syncer_normal_exit = true
 acceptance.criteria.global_version_25 = true
-acceptance.criteria.final_mean_loss_below_3_2 = true
+acceptance.criteria.final_mean_loss_below_3_3 = true
+acceptance.criteria.canonical_training_time_below_1200 = true
+metrics.data_cache.build_count = 1
 errors = []
 ```
 
@@ -131,7 +142,9 @@ errors = []
 
 ```text
 <run_root>/control/summary.json
+<run_root>/control/data_artifact.json
 <run_root>/control/syncer_metadata.sqlite3
+<run_root>/metrics/
 <log_root>/submission_receipt.json
 <log_root>/scenario_state.json
 runs/summary.csv

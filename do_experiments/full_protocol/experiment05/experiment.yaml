@@ -11,6 +11,7 @@ data:
   revision: b08601e04326c79dfdd32d625aee71d232d685c3
   train_split: train
   block_size: 1024
+  cache_dir: /work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec02
 sync:
   quorum_min: 4
   quorum_max: 8
@@ -25,7 +26,8 @@ syncer:
 membership:
   stream_pool_size: 8
   bootstrap_instances: 8
-  initial_membership_deadline_seconds: 120.0
+  bootstrap_admission_timeout_seconds: 300.0
+  syncer_initial_admission_overlap_seconds: 2.5
   registration_scan_interval_seconds: 0.5
   registration_request_ttl_seconds: 30.0
   heartbeat_dead_after_seconds: 10.0

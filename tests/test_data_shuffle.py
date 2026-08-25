@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from itertools import islice
-from types import SimpleNamespace
 
 import torch
 
@@ -41,7 +40,6 @@ def _sample(cursor: IndexedBlockCursor, count: int) -> list[torch.Tensor]:
 
     iterator = build_indexed_batch_iterator(
         _config(),
-        SimpleNamespace(vocab_size=2**20),
         cursor=cursor,
     )
     return [batch.input_ids.clone() for batch in islice(iterator, count)]

@@ -23,7 +23,8 @@ syncer:
 membership:
   stream_pool_size: 4
   bootstrap_instances: 4
-  initial_membership_deadline_seconds: 60.0
+  bootstrap_admission_timeout_seconds: 60.0
+  syncer_initial_admission_overlap_seconds: 1.0
   registration_scan_interval_seconds: 0.2
   registration_request_ttl_seconds: 20.0
   heartbeat_dead_after_seconds: 10.0

@@ -1,7 +1,9 @@
+"""Verify parameter flattening and model-only synthetic construction."""
+
 import torch
 
 from fs_diloco.core.config import ModelSection
-from fs_diloco.modeling.hf_model import TinyCausalLM, load_causal_lm_and_tokenizer
+from fs_diloco.modeling.hf_model import TinyCausalLM, load_causal_lm
 from fs_diloco.modeling.param_index import (
     build_param_index,
     flatten_trainable_params,
@@ -10,7 +12,9 @@ from fs_diloco.modeling.param_index import (
 )
 
 
-def test_flatten_load_roundtrip_preserves_values():
+def test_flatten_load_roundtrip_preserves_values() -> None:
+    """Flattening and reloading must preserve every trainable parameter value."""
+
     model = TinyCausalLM(vocab_size=16, hidden_size=8)
     index = build_param_index(model, model_name_or_path="synthetic-tiny")
     flat = flatten_trainable_params(model, index)
@@ -20,7 +24,9 @@ def test_flatten_load_roundtrip_preserves_values():
     assert torch.allclose(roundtrip, modified)
 
 
-def test_flatten_dtype_and_norm_without_flattening():
+def test_flatten_dtype_and_norm_without_flattening() -> None:
+    """Parameter helpers must preserve publication dtype and the exact L2 norm."""
+
     model = TinyCausalLM(vocab_size=16, hidden_size=8).to(dtype=torch.bfloat16)
     index = build_param_index(model, model_name_or_path="synthetic-tiny")
     flat = flatten_trainable_params(model, index, dtype=torch.bfloat16)
@@ -29,9 +35,11 @@ def test_flatten_dtype_and_norm_without_flattening():
     assert torch.allclose(trainable_params_l2_norm(model), expected)
 
 
-def test_synthetic_model_respects_configured_dtype():
+def test_synthetic_model_respects_configured_dtype() -> None:
+    """Synthetic model loading must not construct a tokenizer side object."""
+
     config = ModelSection(name_or_path="synthetic-tiny", dtype="bfloat16")
 
-    model, _tokenizer = load_causal_lm_and_tokenizer(config)
+    model = load_causal_lm(config)
 
     assert {param.dtype for param in model.parameters()} == {torch.bfloat16}

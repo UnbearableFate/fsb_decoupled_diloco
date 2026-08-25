@@ -1,5 +1,7 @@
 # Experiment 04/05 从提交到首个训练批次的启动门槛审查
 
+> 历史快照：本文审查的是 Spec 02 实施前的 `68968eaf` 源码，只用于解释问题来源。文中的旧配置名、组合 loader 和 Learner 本地 tokenization 不属于当前接口。
+
 ## 1. 审查范围与计数口径
 
 - 审查提交：`68968eaf543befe9779a97a60541b940ed99daa2`，分支 `codex/spec01`。

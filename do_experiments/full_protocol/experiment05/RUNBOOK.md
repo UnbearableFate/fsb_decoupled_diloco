@@ -17,22 +17,17 @@
 
 ## 2. 本地静态检查
 
-运行 Experiment 05 validator：
+使用已检查的 login-side Python 运行 Experiment 05 validator，并发布新的 create-only artifact：
 
 ```bash
-./do_experiments/full_protocol/experiment05/validate.py
+"$PYTHON_BIN" do_experiments/full_protocol/experiment05/validate.py \
+  --output /new/static-validation.json
+sha256sum /new/static-validation.json
 ```
 
-validator 必须检查 shell 和 Python 语法、七个场景、九节点映射、统一屏障、命令构造、进程组 `SIGKILL`、rank 常驻、replacement 授权顺序、`dual_syncer` 共址、终态清理、最终 Syncer child-exit 匹配和四项 PASS 公式边界。
+validator 必须一次性检查 shell/Python 语法、literal group、七个场景、配置、九节点映射、统一屏障、命令构造、进程组 `SIGKILL`、rank 常驻、replacement 授权顺序、全局 cache identity/single-builder/manifest-last/run binding、无 Learner tokenization、启动 telemetry、终态清理、最终 Syncer child-exit 匹配和四项 PASS 公式边界。`submit.sh` 不重复实现这组检查。
 
-随后运行通用静态检查：
-
-```bash
-bash -n scripts/miyabi/agent/*.pbs
-bash -n do_experiments/full_protocol/experiment05/run_experiment.pbs
-bash -n do_experiments/full_protocol/experiment05/submit.sh
-git diff --check
-```
+另行执行 `git diff --check`。Compute shell 不再运行完整 `validate.py`；只执行重依赖 import smoke、source commit/clean tree 复核和 static artifact 普通文件、非 symlink、SHA、source snapshot、base config identity 检查。
 
 当前为 Miyabi control plane 且没有 compute allocation 时，不运行 `pytest`、训练、MPI、CUDA 或 NCCL。记录未运行项。
 
@@ -40,13 +35,15 @@ git diff --check
 
 提交前执行以下步骤：
 
-1. 确认候选变更已放入 `codex/spec01` 的独立 commit。记录 commit SHA。
+1. 确认候选变更已放入 `codex/spec02` 的独立 commit。记录 commit SHA。
 2. 重新运行第 2 节全部静态检查。
 3. 检查所有 PBS 文件中的 `#PBS -W group_list=`。值必须是当前有效的 literal group ID，不能是占位符。
 4. 检查 `run_experiment.pbs` 使用 `regular-g`、`select=9:mpiprocs=1` 和 `walltime=00:25:00`。
 5. 确认 `experiment.yaml` 中 `scaling.enabled=false`、`inner_steps=200` 和 global target `25`。
 6. 确认 `baseline_reference.json` 中两个 summary 文件存在，SHA-256、source identity、模型和工作负载身份完全匹配。
-7. 记录场景名、commit、run identity、预期 evidence 路径和有效性条件。
+7. 确认 `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec02` 已由有效的 Experiment 04 cold run 创建；记录 recipe/payload SHA，并检查 byte quota 与 file-count quota。
+8. 确认 resolved membership 为 300 秒 bootstrap admission timeout 和 2.5 秒 Syncer overlap。九 rank barrier 是另一项独立条件。
+9. 记录场景名、commit、run identity、static artifact SHA、预期 evidence 路径和有效性条件。
 
 任一检查失败时，停止提交。
 
@@ -67,10 +64,10 @@ dual_syncer
 提交示例：
 
 ```bash
-./do_experiments/full_protocol/experiment05/submit.sh normal
+./do_experiments/full_protocol/experiment05/submit.sh syncer_failureous
 ```
 
-`submit.sh` 先运行 validator，再执行一次 `qsub`。不要在同一个 allocation 内运行第二个场景。需要重试无效运行时，为新运行记录失败分类和重试依据。
+`submit.sh` 使用 `"$PYTHON_BIN"` 运行一次 validator，发布 static artifact 并把其 SHA-256 传给唯一一次 `qsub`。不要在同一个 allocation 内运行第二个场景。需要重试无效运行时，为新运行记录失败分类和重试依据。
 
 ## 5. 监控
 
@@ -88,7 +85,8 @@ qstat -f <job-id> | grep -E 'Job Id|job_state|resources_used.walltime|Resource_L
 3. 九个 arrival receipt 完成后才出现 barrier release。
 4. actor PID/PGID 只属于对应 rank wrapper。
 5. 适用场景按共同时间原点执行；Learner replacement 在 authority authorization durable 后启动。
-6. rank 8 的最终 Syncer child 正常退出；每个 child-exit receipt 的 `process_group_gone=true`，所有 rank 回收 actor 后结束。
+6. 每个 Syncer attempt 记录 `data_cache_hit`，不记录 build；8 个 Learner 的 `data_artifact_validated` 和 `first_batch_ready` 使用同一 recipe/payload。
+7. rank 8 的最终 Syncer child 正常退出；每个 child-exit receipt 的 `process_group_gone=true`，所有 rank 回收 actor 后结束。
 
 PBS `Exit_status` 只作诊断。它不能替代 actor child-exit receipt。
 
@@ -100,8 +98,9 @@ PBS `Exit_status` 只作诊断。它不能替代 actor child-exit receipt。
 2. `validity.valid`：只有值为 `true` 时才计算产品 PASS；失败类别读取顶层 `classification`。
 3. `product_gates`：键集合必须严格为四项产品门槛。
 4. `product_pass`：只能是四项门槛的逻辑与。
-5. `baseline_comparison`：独立读取；缺失或 incomparable 不改变 `product_pass`。
-6. `raw_evidence_paths`：逐项确认原始文件为当前 run 所有。
+5. `diagnostics.data_cache`：确认 warm hit、零 build、8 个 stream 的共享 recipe/payload 以及 cache root。
+6. `baseline_comparison`：独立读取；缺失或 incomparable 不改变 `product_pass`。
+7. `raw_evidence_paths`：逐项确认原始文件为当前 run 所有，并包含 data binding 和 actor telemetry。
 
 canonical 时间来源必须是：
 
@@ -116,7 +115,7 @@ control/summary.json.finalized_at - control/run_descriptor.json.created_at
 | 分类 | 使用条件 | 产品 PASS/FAIL |
 |---|---|---|
 | `harness-failure` | launcher、屏障、故障注入、replacement 闭环、清理或证据采集不能可靠评价产品。 | 不判定。 |
-| `target-invalid` | 目标运行身份、拓扑、placement、authority 或场景条件错误。 | 不判定。 |
+| `target-invalid` | 目标运行身份、拓扑、placement、authority、data binding、warm cache 或场景条件错误。 | 不判定。 |
 | `infra-invalid` | PBS、MPI、节点、共享文件系统或外部基础设施使运行无效。 | 不判定。 |
 | `product-failure` | 运行有效，但四项产品门槛至少一项失败。 | FAIL。 |
 | `PASS` | 运行有效，且四项产品门槛全部通过。 | PASS。 |
@@ -143,4 +142,4 @@ rank wrapper 只能清理自己记录的 actor 进程组。操作顺序：
 ready for Miyabi validation
 ```
 
-只有七个场景都取得有效、完整 runtime evidence，并完成 workflow 规定的 commit 和报告记录后，才可以报告 `ready to merge`。
+只有 Spec 02 要求的 Experiment 04 `learner_failure_staggered` cold run 和 Experiment 05 `syncer_failureous` warm run 都取得 reader-valid、完整 runtime evidence，显式 run 汇总和报告完成后，才可以报告 `ready to merge`。

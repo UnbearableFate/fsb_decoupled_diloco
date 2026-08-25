@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 
 const toc = [
   { id: "bootstrap", label: "1. 初始化运行" },
-  { id: "leader-genesis", label: "2. Leader 与版本 0" },
-  { id: "admission", label: "3. Learner 准入" },
+  { id: "leader-genesis", label: "2. Leader、数据制品与版本 0" },
+  { id: "admission", label: "3. Learner 准入完成" },
   { id: "learner-cycle", label: "4. Learner 本地 cycle" },
   { id: "publication", label: "5. 发布 receipt 与 proposal" },
   { id: "ingestion", label: "6. Syncer 摄取" },
@@ -42,8 +42,8 @@ export default function NormalTrainingPage() {
         <h2>1. 初始化运行</h2>
         <p>
           <CodeReference module="fs_diloco.core.config" symbol="resolve_config" />
-          读取 YAML，并补全 <code>run_id</code> 和绝对 <code>shared_root</code>。
-          Git 工作区状态不属于运行启动条件。
+          读取 YAML，并补全 <code>run_id</code>、绝对 <code>shared_root</code> 和绝对、无符号链接的
+          <code>data.cache_dir</code>。Git 工作区状态不属于运行启动条件。
         </p>
         <ol className="source-steps">
           <li>
@@ -93,7 +93,7 @@ export default function NormalTrainingPage() {
       </section>
 
       <section id="leader-genesis">
-        <h2>2. Leader 与版本 0</h2>
+        <h2>2. Leader、数据制品与版本 0</h2>
         <p>
           <CodeReference module="fs_diloco.runtime.syncer_entrypoint" symbol="main" />
           先调用
@@ -110,7 +110,9 @@ export default function NormalTrainingPage() {
             symbol="_LeaseRenewer"
             kind="class"
           />
-          ，在独立 SQLite 连接上续租并发布 heartbeat。
+          ，在独立 SQLite 连接上续租并发布 heartbeat。取得 lease 后，Syncer 先执行由
+          <code>membership.syncer_initial_admission_overlap_seconds</code> 限定的初始准入扫描。这个
+          2.5 秒实验窗口只用于让已准入 Learner 的模型加载与后续启动工作重叠，不是九 rank 屏障，也不要求 8 个 Learner 全部到齐。
         </p>
         <p>
           进入
@@ -122,15 +124,25 @@ export default function NormalTrainingPage() {
             symbol="reconcile_merge_attempts"
             kind="method"
           />
-          处理前一 epoch 留下的未完成选择和 publication。如果 authority 没有已提交版本，
+          处理前一 epoch 留下的未完成选择和 publication。对于真实数据，Syncer 随后计算唯一配方并调用
+          <CodeReference module="fs_diloco.storage.data_artifact" symbol="prepare_data_artifact" />。
+          有效 cache hit 在 tokenizer 和 <code>load_dataset</code> 之前返回；cold miss 由当前 leader 在
+          per-recipe 文件锁下构建 <code>blocks.safetensors</code>，最后发布 <code>manifest.json</code>。
+        </p>
+        <p>
+          制品验证完成后，Syncer 以 create-only 方式发布
+          <CodeReference module="fs_diloco.storage.data_artifact" symbol="publish_data_artifact_binding" />
+          对应的 <code>control/data_artifact.json</code>。只有重新确认 lease 和 renewer 健康后，Syncer 才调用
           <CodeReference module="fs_diloco.runtime.syncer" symbol="_initialize_genesis" />
-          加载模型、建立参数索引、初始化外层优化器，并用与后续版本相同的
-          <code>prepare_publication → immutable files → commit_merge</code> 协议提交版本 0。
+          加载模型、建立参数索引、初始化外层优化器，并用
+          <code>prepare_publication → immutable files → commit_merge</code> 协议提交版本 0，随后执行
+          <code>publish_latest</code>。因此实际顺序是「leader → bounded initial admission overlap → cache
+          lookup/build → data binding → genesis → publish_latest → late admission/main loop」。
         </p>
       </section>
 
       <section id="admission">
-        <h2>3. Learner 准入</h2>
+        <h2>3. Learner 准入完成</h2>
         <p>
           Learner 从
           <CodeReference module="fs_diloco.runtime.learner_entrypoint" symbol="main" />
@@ -178,7 +190,9 @@ export default function NormalTrainingPage() {
             kind="class"
           />
           把逻辑 stream、当前 instance、stream epoch、leader epoch 和 admission token 绑定在一起；
-          <code>resume</code> 则给出下一个 cycle 序号、数据游标和上一份 receipt 的 ID 与摘要。
+          <code>resume</code> 则给出下一个 cycle 序号、数据游标和上一份 receipt 的 ID 与摘要。bootstrap
+          请求最多等待 <code>bootstrap_admission_timeout_seconds</code>；该值不再叠加 leader recovery 时间。
+          初始重叠窗口结束后到达的请求由 Syncer 主循环继续处理。
         </p>
       </section>
 
@@ -187,13 +201,15 @@ export default function NormalTrainingPage() {
         <p>
           准入成功后，
           <CodeReference module="fs_diloco.runtime.learner" symbol="run_admitted_learner" />
-          才加载模型和 tokenizer，并等待当前 leader 发布 latest 或 terminal。模型参数、参数索引、文件大小、
-          payload SHA-256 和 theta SHA-256 全部校验通过后，本地训练开始。
+          才加载模型，并等待当前 leader 发布 latest 或 terminal。真实数据 Learner 不加载 tokenizer，也不调用
+          <code>load_dataset</code>。模型参数和 latest 校验通过后，Learner 严格读取
+          <code>control/data_artifact.json</code>，验证 manifest、payload SHA-256、只读 tensor schema 和 token
+          范围，再保留一个只读映射供本地训练使用。
         </p>
         <ol className="source-steps">
           <li>
             <span>4.1</span>
-            <div><strong>恢复数据位置。</strong><p><code>IndexedBlockCursor</code> 使用 contributor key、数据集身份、seed、stream 编号和 authority 中的 <code>data_cursor</code> 构造确定性分片。</p></div>
+            <div><strong>恢复数据位置。</strong><p><code>IndexedBlockCursor</code> 使用 contributor key、数据配方基础身份、seed、stream 编号和 authority 中的 <code>data_cursor</code> 构造确定性分片，并按 index 只复制当前 micro-batch 的 block。</p></div>
           </li>
           <li>
             <span>4.2</span>

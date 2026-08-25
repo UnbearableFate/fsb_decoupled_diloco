@@ -24,6 +24,7 @@ from fs_diloco.runtime.syncer import (
     _authorize_allocation_local_replacements,
     _ingest_proposals,
     _normal_merge_quorum_max,
+    _prepare_run_data_artifact,
     _wait_for_merge_candidates,
 )
 from fs_diloco.storage.admission import (
@@ -92,6 +93,109 @@ def test_normal_merge_reserves_a_second_complete_quorum(
         )
         == expected_max
     )
+
+
+def test_data_artifact_is_published_before_genesis_under_current_leader(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A cold builder must publish its binding only after both leader health checks."""
+
+    from fs_diloco.storage import data_artifact as data_module
+
+    events = _Telemetry()
+    artifact = SimpleNamespace(
+        recipe_sha256="a" * 64,
+        payload_sha256="b" * 64,
+        payload_size_bytes=123,
+        block_count=4,
+        cache_status="built",
+    )
+    binding = SimpleNamespace(payload={"binding_sha256": "c" * 64}, artifact=artifact)
+    publications: list[object] = []
+    monkeypatch.setattr(data_module, "build_data_recipe", lambda _config: {"recipe": True})
+    monkeypatch.setattr(data_module, "recipe_sha256", lambda _recipe: "a" * 64)
+
+    def prepare(_config: object, **kwargs: object) -> object:
+        """Record the cold-build boundary before returning the global object."""
+
+        kwargs["progress_hook"]("build_started")  # type: ignore[index,operator]
+        return artifact
+
+    monkeypatch.setattr(data_module, "prepare_data_artifact", prepare)
+    monkeypatch.setattr(
+        data_module,
+        "publish_data_artifact_binding",
+        lambda _loaded, value: publications.append(value) or binding,
+    )
+    loaded = SimpleNamespace(
+        config=SimpleNamespace(data=SimpleNamespace(dataset_name="real")),
+        paths=SimpleNamespace(data_artifact_json=tmp_path / "data_artifact.json"),
+    )
+    renewals: list[str] = []
+    committed: list[object] = []
+    leader = SimpleNamespace(token=object())
+
+    result = _prepare_run_data_artifact(
+        loaded,
+        SimpleNamespace(committed_leader_lease=lambda token: committed.append(token)),
+        leader,
+        SimpleNamespace(raise_if_failed=lambda: renewals.append("healthy")),
+        events,
+        committed_global_exists=False,
+    )
+
+    assert result is binding
+    assert publications == [artifact]
+    assert renewals == ["healthy", "healthy"]
+    assert committed == [leader.token, leader.token]
+    assert [name for name, _fields in events.events] == [
+        "data_cache_lookup_started",
+        "data_cache_build_started",
+        "data_cache_build_completed",
+        "data_binding_published",
+    ]
+
+
+def test_leader_loss_after_global_build_fences_run_local_binding(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A lost builder may leave cache bytes but must not bind them to the run."""
+
+    from fs_diloco.storage import data_artifact as data_module
+
+    artifact = SimpleNamespace(
+        recipe_sha256="a" * 64,
+        payload_sha256="b" * 64,
+        payload_size_bytes=123,
+        block_count=4,
+        cache_status="built",
+    )
+    monkeypatch.setattr(data_module, "build_data_recipe", lambda _config: {"recipe": True})
+    monkeypatch.setattr(data_module, "recipe_sha256", lambda _recipe: "a" * 64)
+    monkeypatch.setattr(data_module, "prepare_data_artifact", lambda *_args, **_kwargs: artifact)
+    monkeypatch.setattr(
+        data_module,
+        "publish_data_artifact_binding",
+        lambda *_args: pytest.fail("lost leader published a run-local data binding"),
+    )
+    loaded = SimpleNamespace(
+        config=SimpleNamespace(data=SimpleNamespace(dataset_name="real")),
+        paths=SimpleNamespace(data_artifact_json=tmp_path / "data_artifact.json"),
+    )
+
+    with pytest.raises(StaleLeaderTokenError):
+        _prepare_run_data_artifact(
+            loaded,
+            SimpleNamespace(committed_leader_lease=lambda _token: None),
+            SimpleNamespace(token=object()),
+            SimpleNamespace(
+                raise_if_failed=lambda: (_ for _ in ()).throw(StaleLeaderTokenError("lost"))
+            ),
+            _Telemetry(),
+            committed_global_exists=False,
+        )
 
 
 def test_merge_collection_waits_after_quorum_and_stops_at_quorum_max() -> None:

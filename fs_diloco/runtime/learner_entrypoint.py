@@ -34,6 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> None:
     """Complete and revalidate admission before importing the training runtime."""
 
+    startup_started = time.monotonic()
     if "torch" in sys.modules:
         raise RuntimeError("learner entrypoint imported torch before descriptor/admission gate")
     args = build_parser().parse_args(argv)
@@ -41,6 +42,7 @@ def main(argv: list[str] | None = None) -> None:
         args.shared_root,
         expected_descriptor_sha256=os.environ.get("FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256"),
     )
+    descriptor_validated = time.monotonic()
     config_path = Path(args.config).resolve()
     if config_path != loaded.paths.resolved_config_yaml.resolve():
         raise RuntimeError("learner must use the immutable resolved descriptor config")
@@ -78,8 +80,7 @@ def main(argv: list[str] | None = None) -> None:
     response_attempt_id = actor_id
     response_stable_key = str(stream_id)
     timeout = (
-        shared.membership.initial_membership_deadline_seconds
-        + shared.leader.learner_recovery_wait_seconds
+        shared.membership.bootstrap_admission_timeout_seconds
         if args.bootstrap_slot is not None
         else shared.membership.registration_request_ttl_seconds
     )
@@ -123,6 +124,15 @@ def main(argv: list[str] | None = None) -> None:
         raise RuntimeError("learner admission changed immediately before torch import")
     if "torch" in sys.modules:
         raise RuntimeError("learner admission revalidation imported torch")
+    admission_granted = time.monotonic()
     from .learner import run_admitted_learner
 
-    run_admitted_learner(loaded, admission)
+    run_admitted_learner(
+        loaded,
+        admission,
+        startup_milestones={
+            "startup_started": startup_started,
+            "descriptor_validated": descriptor_validated,
+            "admission_granted": admission_granted,
+        },
+    )

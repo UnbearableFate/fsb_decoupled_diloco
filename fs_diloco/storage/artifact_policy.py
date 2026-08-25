@@ -111,6 +111,7 @@ def build_artifact_policy() -> dict[str, Any]:
                 "control/run_descriptor.json",
                 "control/run_config.resolved.yaml",
                 "control/artifact_policy.json",
+                "control/data_artifact.json",
                 "control/syncer_metadata.sqlite3",
                 "control/param_index.json",
                 "control/terminal_close_request.json",
@@ -143,6 +144,7 @@ def build_artifact_policy() -> dict[str, Any]:
         "generic_cleanup_forbidden": [
             ".identity",
             ".complete",
+            "control/data_artifact.json",
             "control/syncer_metadata.sqlite3",
             "control/syncer_metadata.sqlite3-*",
             "audit",

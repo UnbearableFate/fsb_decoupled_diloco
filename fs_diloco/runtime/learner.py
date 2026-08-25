@@ -12,7 +12,7 @@ import torch
 
 from ..core.run_descriptor import LoadedRunDescriptor
 from ..modeling.hf_data import build_indexed_batch_iterator
-from ..modeling.hf_model import choose_device, load_causal_lm_and_tokenizer
+from ..modeling.hf_model import choose_device, load_causal_lm
 from ..modeling.outer_optim import outer_optimizer_step
 from ..modeling.param_index import (
     build_param_index,
@@ -29,6 +29,7 @@ from ..protocol.proposal import FullUpdateProposal, canonical_update_relative_pa
 from ..protocol.token_accounting import TrainingSegmentAccumulator
 from ..storage.admission import AdmissionContext
 from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes
+from ..storage.data_artifact import DataArtifactReader, load_data_artifact_binding
 from ..storage.control import (
     latest_cache_signature,
     publish_terminal_ack,
@@ -136,6 +137,8 @@ def _apply_strategy_action(
 def run_admitted_learner(
     loaded: LoadedRunDescriptor,
     admission: AdmissionContext,
+    *,
+    startup_milestones: dict[str, float],
 ) -> None:
     """Start model/GPU work only after the torch-free admission gate succeeded."""
 
@@ -149,11 +152,27 @@ def run_admitted_learner(
         actor_id=actor_id,
         attempt_id=attempt_id,
     )
+    startup_started = startup_milestones["startup_started"]
+    telemetry.event(
+        "descriptor_validated",
+        duration_seconds=startup_milestones["descriptor_validated"] - startup_started,
+    )
+    telemetry.event(
+        "admission_granted",
+        duration_seconds=startup_milestones["admission_granted"] - startup_started,
+        fence=admission.fence.as_dict(),
+    )
     device = choose_device()
-    model, tokenizer = load_causal_lm_and_tokenizer(config.model)
+    model_started = time.monotonic()
+    model = load_causal_lm(config.model)
     model.to(device)
-    telemetry.event("admitted", fence=admission.fence.as_dict(), device=str(device))
+    telemetry.event(
+        "model_loaded",
+        duration_seconds=time.monotonic() - model_started,
+        device=str(device),
+    )
 
+    latest_started = time.monotonic()
     initial = wait_for_current_latest(
         paths,
         run_id=str(config.run.run_id),
@@ -178,6 +197,26 @@ def run_admitted_learner(
         expected_theta_sha256=str(latest["theta_sha256"]),
     )
     base_version = int(latest["version"])
+    telemetry.event(
+        "latest_loaded",
+        duration_seconds=time.monotonic() - latest_started,
+        version=base_version,
+    )
+    data_binding = None
+    block_reader = None
+    if config.data.dataset_name != "synthetic":
+        data_started = time.monotonic()
+        data_binding = load_data_artifact_binding(loaded)
+        block_reader = DataArtifactReader(data_binding.artifact)
+        telemetry.event(
+            "data_artifact_validated",
+            duration_seconds=time.monotonic() - data_started,
+            recipe_sha256=data_binding.artifact.recipe_sha256,
+            payload_sha256=data_binding.artifact.payload_sha256,
+            payload_size_bytes=data_binding.artifact.payload_size_bytes,
+            block_count=data_binding.artifact.block_count,
+            cache_status="validated",
+        )
     resumed_local_steps = completed_local_steps_from_cycle(
         next_cycle_seq=admission.resume.next_cycle_seq,
         inner_steps=config.training.inner_steps,
@@ -478,14 +517,15 @@ def run_admitted_learner(
     )
     batch_iterator = build_indexed_batch_iterator(
         config,
-        tokenizer,
         cursor=indexed_cursor,
+        block_reader=block_reader,
     )
     cycle_seq = admission.resume.next_cycle_seq
     previous_receipt_id = admission.resume.last_receipt_id
     previous_receipt_sha256 = admission.resume.last_receipt_sha256
     last_cycle_update_id = admission.resume.last_update_id
     local_step = resumed_local_steps
+    first_batch_reported = False
     while True:
         current = read_current_control(
             paths,
@@ -516,7 +556,29 @@ def run_admitted_learner(
             step_examples = 0
             step_loss = 0.0
             for _micro in range(config.training.gradient_accumulation_steps):
-                batch = next(batch_iterator).to(device)
+                batch = next(batch_iterator)
+                if not first_batch_reported:
+                    telemetry.event(
+                        "first_batch_ready",
+                        duration_seconds=time.monotonic() - startup_started,
+                        recipe_sha256=(
+                            None if data_binding is None else data_binding.artifact.recipe_sha256
+                        ),
+                        payload_sha256=(
+                            None if data_binding is None else data_binding.artifact.payload_sha256
+                        ),
+                        payload_size_bytes=(
+                            None
+                            if data_binding is None
+                            else data_binding.artifact.payload_size_bytes
+                        ),
+                        block_count=(
+                            None if data_binding is None else data_binding.artifact.block_count
+                        ),
+                        cache_status=("synthetic" if data_binding is None else "validated"),
+                    )
+                    first_batch_reported = True
+                batch = batch.to(device)
                 cursor += 1
                 output = model(input_ids=batch.input_ids, labels=batch.labels)
                 if output.loss is None:

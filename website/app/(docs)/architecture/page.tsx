@@ -65,7 +65,7 @@ export default function ArchitecturePage() {
           </div>
           <div>
             <span>STORAGE</span>
-            <p>authority · immutable object store · control publication · run initializer</p>
+            <p>authority · global data artifact · immutable object store · control publication · run initializer</p>
           </div>
           <div>
             <span>MODELING</span>
@@ -79,7 +79,7 @@ export default function ArchitecturePage() {
         <ol className="steps compact">
           <li>
             <span>1</span>
-            <div><strong>解析配置。</strong><p><code>resolve_config()</code> 生成完整运行身份和绝对 shared root。</p></div>
+            <div><strong>解析配置。</strong><p><code>resolve_config()</code> 生成完整运行身份、绝对 shared root 和绝对共享 cache root。</p></div>
           </li>
           <li>
             <span>2</span>
@@ -99,9 +99,11 @@ export default function ArchitecturePage() {
           匹配时才把目录视为可见。
         </p>
         <p>
-          第一个获得 leader lease 的 Syncer 随后调用
+          第一个获得 leader lease 的 Syncer 先执行 bounded initial admission overlap，再查找或构建
+          <CodeReference module="fs_diloco.storage.data_artifact" symbol="prepare_data_artifact" />
+          并发布 <code>control/data_artifact.json</code>。绑定成功后才调用
           <CodeReference module="fs_diloco.runtime.syncer" symbol="_initialize_genesis" />
-          ，使用正式的 publication/commit 协议创建全局版本 0。
+          ，使用正式的 publication/commit 协议创建全局版本 0 并发布 latest。
         </p>
       </section>
 
@@ -111,10 +113,11 @@ export default function ArchitecturePage() {
           {[
             ["01", "Descriptor gate", "读取 immutable descriptor，核对 run ID、config checksum、规范路径和拓扑数量。"],
             ["02", "Admission", "发布 instance request，等待带 contributor fence 的响应。"],
-            ["03", "Runtime import", "再次验证 admission 后才导入 Torch并加载模型。"],
-            ["04", "Local train", "从 cursor 构造确定性数据 shard，执行 inner optimizer step 并累计 token。"],
-            ["05", "Publish cycle", "写入不可变 local parameter payload、proposal pointer 与 cycle receipt。"],
-            ["06", "Ingestion barrier", "等待 receipt ack、drain 或 terminal，避免覆盖尚未摄取的 cycle。"],
+            ["03", "Runtime import", "再次验证 admission 后才导入 Torch 并加载模型；真实数据路径不加载 tokenizer。"],
+            ["04", "Data binding", "加载 latest 后验证 run-local binding 和全局只读 block payload。"],
+            ["05", "Local train", "从 cursor 对只读制品按 index 取 block，执行 inner optimizer step 并累计 token。"],
+            ["06", "Publish cycle", "写入不可变 local parameter payload、proposal pointer 与 cycle receipt。"],
+            ["07", "Ingestion barrier", "等待 receipt ack、drain 或 terminal，避免覆盖尚未摄取的 cycle。"],
           ].map(([index, title, detail]) => (
             <div key={index}>
               <span>{index}</span>

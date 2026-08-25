@@ -273,13 +273,36 @@ def run_fenced_syncer(
     renewer.raise_if_failed()
     leader.reconcile_merge_attempts(command_id=f"reconcile-merge-attempts-e{token.epoch}")
     latest = authority.read.latest_committed_version()
+    data_binding = _prepare_run_data_artifact(
+        loaded,
+        authority,
+        leader,
+        renewer,
+        telemetry,
+        committed_global_exists=latest is not None,
+    )
     if latest is None:
+        genesis_started = time.monotonic()
         latest, theta, outer_state, param_index = _initialize_genesis(
             loaded,
             leader,
             device=device,
         )
-        telemetry.event("genesis_initialized", publication_id=latest.publication_id)
+        telemetry.event(
+            "genesis_committed",
+            publication_id=latest.publication_id,
+            version=latest.version,
+            recipe_sha256=(None if data_binding is None else data_binding.artifact.recipe_sha256),
+            payload_sha256=(None if data_binding is None else data_binding.artifact.payload_sha256),
+            payload_size_bytes=(
+                None if data_binding is None else data_binding.artifact.payload_size_bytes
+            ),
+            block_count=(None if data_binding is None else data_binding.artifact.block_count),
+            cache_status=(
+                "synthetic" if data_binding is None else data_binding.artifact.cache_status
+            ),
+            duration_seconds=time.monotonic() - genesis_started,
+        )
     else:
         param_index = json.loads(paths.param_index_json.read_text(encoding="utf-8"))
         theta = load_global_weights_flat(
@@ -437,6 +460,100 @@ def run_fenced_syncer(
             )
 
 
+def _prepare_run_data_artifact(
+    loaded: LoadedRunDescriptor,
+    authority: LeaderAuthority,
+    leader: LeaderSession,
+    renewer: Any,
+    telemetry: ActorTelemetryWriter,
+    *,
+    committed_global_exists: bool,
+) -> Any | None:
+    """Prepare and fence the sole real-data artifact before model construction."""
+
+    if loaded.config.data.dataset_name == "synthetic":
+        return None
+    from ..storage.data_artifact import (
+        build_data_recipe,
+        prepare_data_artifact,
+        publish_data_artifact_binding,
+        read_data_artifact_binding_payload,
+        recipe_sha256,
+    )
+
+    recipe = build_data_recipe(loaded.config)
+    recipe_digest = recipe_sha256(recipe)
+    started = time.monotonic()
+    telemetry.event(
+        "data_cache_lookup_started",
+        recipe_sha256=recipe_digest,
+        payload_sha256=None,
+        payload_size_bytes=None,
+        block_count=None,
+        cache_status="lookup",
+        duration_seconds=0.0,
+    )
+    binding_payload = None
+    binding_path = loaded.paths.data_artifact_json
+    if binding_path.exists() or binding_path.is_symlink():
+        binding_payload = read_data_artifact_binding_payload(loaded)
+    elif committed_global_exists:
+        raise RuntimeError("committed global state is missing its immutable data binding")
+    build_started: float | None = None
+
+    def record_progress(boundary: str) -> None:
+        """Record the exact moment this process becomes the cache builder."""
+
+        nonlocal build_started
+        if boundary != "build_started":
+            raise RuntimeError(f"unknown data artifact progress boundary: {boundary}")
+        build_started = time.monotonic()
+        telemetry.event(
+            "data_cache_build_started",
+            recipe_sha256=recipe_digest,
+            payload_sha256=None,
+            payload_size_bytes=None,
+            block_count=None,
+            cache_status="miss",
+            duration_seconds=build_started - started,
+        )
+
+    artifact = prepare_data_artifact(
+        loaded.config,
+        expected_payload_sha256=(
+            None if binding_payload is None else str(binding_payload["payload_sha256"])
+        ),
+        progress_hook=record_progress,
+    )
+    elapsed = time.monotonic() - started
+    event = "data_cache_hit" if artifact.cache_status == "hit" else "data_cache_build_completed"
+    telemetry.event(
+        event,
+        recipe_sha256=artifact.recipe_sha256,
+        payload_sha256=artifact.payload_sha256,
+        payload_size_bytes=artifact.payload_size_bytes,
+        block_count=artifact.block_count,
+        cache_status=artifact.cache_status,
+        duration_seconds=(elapsed if build_started is None else time.monotonic() - build_started),
+    )
+    renewer.raise_if_failed()
+    authority.committed_leader_lease(leader.token)
+    binding = publish_data_artifact_binding(loaded, artifact)
+    renewer.raise_if_failed()
+    authority.committed_leader_lease(leader.token)
+    telemetry.event(
+        "data_binding_published",
+        recipe_sha256=artifact.recipe_sha256,
+        payload_sha256=artifact.payload_sha256,
+        payload_size_bytes=artifact.payload_size_bytes,
+        block_count=artifact.block_count,
+        cache_status=artifact.cache_status,
+        duration_seconds=time.monotonic() - started,
+        binding_sha256=binding.payload["binding_sha256"],
+    )
+    return binding
+
+
 def _initialize_genesis(
     loaded: LoadedRunDescriptor,
     leader: LeaderSession,
@@ -445,7 +562,7 @@ def _initialize_genesis(
 ) -> tuple[Any, torch.Tensor, dict[str, torch.Tensor], dict[str, Any]]:
     """Publish and commit the initial model and optimizer-only checkpoint pair."""
 
-    from ..modeling.hf_model import load_causal_lm_and_tokenizer
+    from ..modeling.hf_model import load_causal_lm
     from ..modeling.outer_optim import init_outer_state
     from ..modeling.param_index import build_param_index, flatten_trainable_params
     from ..storage.tensor_codec import (
@@ -457,7 +574,7 @@ def _initialize_genesis(
     )
 
     config = loaded.config
-    model, _tokenizer = load_causal_lm_and_tokenizer(config.model)
+    model = load_causal_lm(config.model)
     model.to(device)
     param_index = build_param_index(model, model_name_or_path=config.model.name_or_path)
     param_index_data = (

@@ -57,6 +57,7 @@ def _loaded():
     return SimpleNamespace(
         config=SimpleNamespace(
             membership=SimpleNamespace(
+                syncer_initial_admission_overlap_seconds=1.0,
                 registration_scan_interval_seconds=2.0,
             ),
             sync=SimpleNamespace(scan_interval_seconds=0.2),

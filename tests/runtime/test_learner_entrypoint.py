@@ -25,7 +25,7 @@ def _loaded(tmp_path: Path) -> SimpleNamespace:
         },
         config=SimpleNamespace(
             membership=SimpleNamespace(
-                initial_membership_deadline_seconds=10.0,
+                bootstrap_admission_timeout_seconds=30.0,
                 registration_request_ttl_seconds=10.0,
                 registration_scan_interval_seconds=0.1,
             ),
@@ -60,9 +60,23 @@ def test_bootstrap_admission_is_revalidated_before_runtime_import(
     response_calls: list[dict[str, object]] = []
     runtime_calls: list[tuple[object, object]] = []
     fake_runtime = ModuleType("fs_diloco.runtime.learner")
-    fake_runtime.run_admitted_learner = (  # type: ignore[attr-defined]
-        lambda loaded_value, admission_value: runtime_calls.append((loaded_value, admission_value))
-    )
+
+    def run_runtime(
+        loaded_value: object,
+        admission_value: object,
+        *,
+        startup_milestones: dict[str, float],
+    ) -> None:
+        """Record the admitted runtime call and its monotonic startup milestones."""
+
+        assert set(startup_milestones) == {
+            "startup_started",
+            "descriptor_validated",
+            "admission_granted",
+        }
+        runtime_calls.append((loaded_value, admission_value))
+
+    fake_runtime.run_admitted_learner = run_runtime  # type: ignore[attr-defined]
 
     monkeypatch.delitem(sys.modules, "torch", raising=False)
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.learner", fake_runtime)
@@ -109,17 +123,19 @@ def test_bootstrap_admission_is_revalidated_before_runtime_import(
     assert runtime_calls == [(loaded, admission)]
 
 
-def test_bootstrap_admission_waits_through_leader_recovery(
+def test_bootstrap_admission_uses_its_explicit_timeout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bootstrap admission reserves serial initial-leader and recovery windows."""
+    """Bootstrap admission must not add the unrelated leader recovery window."""
 
     loaded = _loaded(tmp_path)
     admission = SimpleNamespace(fence={"stream_id": 0})
     elapsed = [0.0]  # Mutable monotonic time controlled by the test.
     fake_runtime = ModuleType("fs_diloco.runtime.learner")
-    fake_runtime.run_admitted_learner = lambda *_args: None  # type: ignore[attr-defined]
+    fake_runtime.run_admitted_learner = (  # type: ignore[attr-defined]
+        lambda *_args, **_kwargs: None
+    )
 
     monkeypatch.delitem(sys.modules, "torch", raising=False)
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.learner", fake_runtime)
@@ -153,14 +169,7 @@ def test_bootstrap_admission_waits_through_leader_recovery(
         ]
     )
 
-    assert (
-        25.0
-        <= elapsed[0]
-        < (
-            loaded.config.membership.initial_membership_deadline_seconds
-            + loaded.config.leader.learner_recovery_wait_seconds
-        )
-    )
+    assert 25.0 <= elapsed[0] < loaded.config.membership.bootstrap_admission_timeout_seconds
 
 
 @pytest.mark.parametrize(

@@ -124,6 +124,12 @@ class RunPaths:
         return self.control / "run_descriptor.json"
 
     @property
+    def data_artifact_json(self) -> Path:
+        """Return the immutable run-local global data-artifact binding."""
+
+        return self.control / "data_artifact.json"
+
+    @property
     def latest_json(self) -> Path:
         return self.control / "latest.json"
 

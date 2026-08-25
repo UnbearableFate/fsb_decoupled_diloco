@@ -17,6 +17,7 @@ trap 'echo "[ERROR] Experiment 05 allocation failed at line $LINENO" >&2' ERR
 : "${LOG_ROOT:?LOG_ROOT is required}"
 : "${EVIDENCE_OUTPUT:?EVIDENCE_OUTPUT is required}"
 : "${STATIC_VALIDATION_OUTPUT:?STATIC_VALIDATION_OUTPUT is required}"
+: "${STATIC_VALIDATION_SHA256:?STATIC_VALIDATION_SHA256 is required}"
 : "${CONFIG:?CONFIG is required}"
 : "${PBS_JOBID:?PBS_JOBID is required}"
 : "${PBS_NODEFILE:?PBS_NODEFILE is required}"
@@ -60,10 +61,6 @@ print(
 )
 PY
 
-"$PYTHON_BIN" \
-  "$PROJECT_ROOT/do_experiments/full_protocol/experiment05/validate.py" \
-  --output "$STATIC_VALIDATION_OUTPUT"
-
 exec "$PYTHON_BIN" \
   "$PROJECT_ROOT/do_experiments/full_protocol/experiment05/allocation_runner.py" \
   --project-root "$PROJECT_ROOT" \
@@ -76,4 +73,5 @@ exec "$PYTHON_BIN" \
   --log-root "$LOG_ROOT" \
   --evidence-output "$EVIDENCE_OUTPUT" \
   --static-validation-output "$STATIC_VALIDATION_OUTPUT" \
+  --static-validation-sha256 "$STATIC_VALIDATION_SHA256" \
   --timeout-seconds "$TIMEOUT_SECONDS"

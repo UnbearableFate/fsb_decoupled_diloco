@@ -48,7 +48,7 @@ npm test
 | `fs_diloco/__init__.py` | `/reference/fs_diloco` |
 | `Batch` 类 | `/reference/fs_diloco/modeling/hf_data#class-batch` |
 | `Batch.to` 方法 | `/reference/fs_diloco/modeling/hf_data#batch-to` |
-| `text_rows_to_blocks` 函数 | `/reference/fs_diloco/modeling/hf_data#text_rows_to_blocks` |
+| `prepare_data_artifact` 函数 | `/reference/fs_diloco/storage/data_artifact#prepare_data_artifact` |
 
 每个模块页面记录模块变量、类、类字段、实例字段、方法、属性、函数、签名、参数、返回类型、
 直接执行的 `raise`、docstring、源码行号和模块依赖。新增模块时，还应在

@@ -2,7 +2,7 @@
 
 Experiment 05 使用一个九节点 PBS allocation 运行一个 Full Protocol 场景。实验验证九个常驻 rank 完成统一屏障后，再启动八个 Learner 和 Syncer 流程的行为。
 
-当前完成状态为 `ready for Miyabi validation`：只证明本地静态检查和受影响范围单元测试通过，不表示九节点 runtime、故障注入、训练质量或四项产品门槛已经通过。
+正式 Spec 02 验收先运行 Experiment 04 `learner_failure_staggered` cold 场景，再运行本实验的 `syncer_failureous` warm 场景。两次运行使用不同 run ID，但必须复用相同 cache root、recipe SHA 和 payload SHA。
 
 ## 场景
 
@@ -36,8 +36,8 @@ Learner replacement 必须使用原 `stream_id`、原 `placement_id`、旧 `inst
 |---|---|
 | `experiment.yaml` | Experiment 04 工作负载的 Experiment 05 固定配置；自动 scaling 关闭。 |
 | `baseline_reference.json` | 固定 DDP 和 periodic-average summary 身份。 |
-| `submit.sh` | login host 单场景提交入口；提交前运行静态 validator。 |
-| `run_experiment.pbs` | 九节点、25 分钟 PBS 作业入口。 |
+| `submit.sh` | login host 单场景提交入口；使用已检查的 Python 运行一次完整静态 validator，发布 create-only artifact 并把 SHA-256 传给 PBS。 |
+| `run_experiment.pbs` | 九节点、25 分钟 PBS 作业入口；执行重依赖 import smoke，并验证静态 artifact，不重跑完整 validator。 |
 | `allocation_runner.py` | 生成场景配置、初始化 run、构造 MPI 命令、等待全部 rank 并生成场景 evidence。 |
 | `scenarios.py` | 七个场景的唯一名称、拓扑、延迟和门槛常量。 |
 | `harness_io.py` | create-only、fsync-backed、immutable JSON 证据原语。 |
@@ -61,6 +61,7 @@ Experiment 05 的差异如下：
 5. 最终 Syncer 正常退出使用 authority epoch 与 immutable child-exit receipt 精确匹配，不使用 actor PBS `Exit_status`。
 6. loss 阈值为 `< 3.3`，并增加 canonical `training_time_seconds < 1200.0`。
 7. `normal`、`stagger_4_4` 和 `stagger_3_3_2` 使用 quorum 4–8；四个故障场景在初始化前固化为 quorum 4–4，与 Experiment 04 的当前场景定义一致。
+8. 使用 Experiment 04 已构建的全局预处理制品。每个 Syncer attempt 必须记录 warm hit 且没有 build event；8 个 Learner 必须读取同一 recipe/payload。
 
 ## 产品 PASS
 
@@ -83,16 +84,18 @@ control/summary.json.finalized_at - control/run_descriptor.json.created_at
 
 ## 入口
 
-本地静态检查：
+Login-side 完整静态检查：
 
 ```bash
-./do_experiments/full_protocol/experiment05/validate.py
+"$PYTHON_BIN" do_experiments/full_protocol/experiment05/validate.py --output /new/static-validation.json
 ```
+
+该 validator dependency-light，不导入 `fs_diloco` runtime、Torch、Transformers、Datasets 或 Safetensors。Compute 侧只执行依赖 import、clean source commit 和静态 artifact 的普通文件、非 symlink、SHA-256、source snapshot 与 base config identity 检查。
 
 在 Miyabi login host 提交一个场景：
 
 ```bash
-./do_experiments/full_protocol/experiment05/submit.sh normal
+./do_experiments/full_protocol/experiment05/submit.sh syncer_failureous
 ```
 
 `submit.sh` 每次只执行一次场景 `qsub`。完整提交前条件和证据读取方法见 `RUNBOOK.md`。
@@ -105,7 +108,7 @@ control/summary.json.finalized_at - control/run_descriptor.json.created_at
 - pre-actor wrapper capability manifest，以及 actor start、termination 和 child-exit receipt；
 - 适用故障时序与同节点 replacement；
 - 无 actor `qsub`、无 `qdel` 和终态清理；
-- authority、summary 和 canonical 计时原始路径；
+- authority、summary、`control/data_artifact.json`、cold/warm telemetry 和 canonical 计时原始路径；
 - 有效性分类、四项产品门槛和独立 Baseline 比较。
 
-本地静态检查只能证明代码和配置不变量。七个场景的完整 Miyabi 运行结果、`tools/summarize_runs.py` 汇总和结论见 `../../../reports/DOING/spec01/experiment05_report.md`。
+本地静态检查只能证明代码和配置不变量。Spec 02 的 cold/warm Miyabi 运行、显式 `tools/summarize_runs.py` 汇总和结论记录在 `../../../reports/DOING/spec02/experiment_report.md`；完成后报告按 workflow 移至 `reports/checked/spec02/`。

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import socket
 import subprocess
@@ -19,7 +20,7 @@ if str(PROJECT_ROOT_HINT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT_HINT))
 
 from evidence import build_evidence  # noqa: E402
-from harness_io import publish_immutable_json  # noqa: E402
+from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
 from scenarios import SCENARIOS, WORLD_SIZE  # noqa: E402
 
 FIXED_QUORUM_SCENARIOS = {
@@ -44,6 +45,7 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--log-root", type=Path, required=True)
     parser.add_argument("--evidence-output", type=Path, required=True)
     parser.add_argument("--static-validation-output", type=Path, required=True)
+    parser.add_argument("--static-validation-sha256", required=True)
     parser.add_argument("--timeout-seconds", type=float, required=True)
     return parser.parse_args()
 
@@ -67,6 +69,60 @@ def _verify_source_commit(project_root: Path, expected_commit: str) -> None:
     ).stdout.strip()
     if head != expected_commit or tracked_status:
         raise RuntimeError("allocation source no longer matches the submitted clean commit")
+
+
+def _sha256_file(path: Path) -> str:
+    """Hash one exact source or validation artifact without importing project runtime."""
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _verify_static_validation(
+    path: Path,
+    *,
+    expected_sha256: str,
+    project_root: Path,
+    source_commit: str,
+    base_config: Path,
+) -> dict[str, Any]:
+    """Verify the login-published static artifact instead of rerunning its checks."""
+
+    if not path.is_file() or path.is_symlink() or path.stat().st_mode & 0o222:
+        raise RuntimeError("static validation artifact must be immutable regular data")
+    if _sha256_file(path) != expected_sha256:
+        raise RuntimeError("static validation artifact SHA-256 mismatch")
+    payload = read_immutable_json(path)
+    if (
+        payload.get("kind") != "experiment05_static_validation"
+        or payload.get("status") != "PASS"
+        or payload.get("source_commit") != source_commit
+        or payload.get("base_config_sha256") != _sha256_file(base_config)
+    ):
+        raise RuntimeError("static validation artifact identity is invalid")
+    snapshot = payload.get("source_snapshot")
+    files = snapshot.get("files") if isinstance(snapshot, dict) else None
+    if not isinstance(files, dict) or not files:
+        raise RuntimeError("static validation artifact source snapshot is missing")
+    observed: dict[str, str] = {}
+    for relative, expected in files.items():
+        if not isinstance(relative, str) or not isinstance(expected, str):
+            raise RuntimeError("static validation source snapshot entry is invalid")
+        source = project_root / relative
+        if source.resolve().is_relative_to(project_root) is False:
+            raise RuntimeError("static validation source snapshot escapes project root")
+        observed[relative] = _sha256_file(source)
+        if observed[relative] != expected:
+            raise RuntimeError(f"static validation source changed: {relative}")
+    aggregate = hashlib.sha256(
+        "".join(f"{name}\0{digest}\n" for name, digest in sorted(observed.items())).encode("utf-8")
+    ).hexdigest()
+    if snapshot.get("aggregate_sha256") != aggregate:
+        raise RuntimeError("static validation source aggregate mismatch")
+    return payload
 
 
 def _pbs_hosts(nodefile: Path) -> tuple[str, ...]:
@@ -113,6 +169,7 @@ def _materialize_scenario_config(
 def _initialize_run(
     config_path: Path,
     *,
+    project_root: Path,
     run_id: str,
     run_root: Path,
 ) -> dict[str, Any]:
@@ -125,6 +182,7 @@ def _initialize_run(
         config_path,
         run_id=run_id,
         shared_root=str(run_root),
+        project_root=project_root,
     )
     result = initialize_run(config)
     descriptor = result.get("descriptor")
@@ -223,6 +281,13 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
     log_root = args.log_root.resolve()
     evidence_output = args.evidence_output.resolve()
     static_validation_output = args.static_validation_output.resolve()
+    _verify_static_validation(
+        static_validation_output,
+        expected_sha256=str(args.static_validation_sha256),
+        project_root=project_root,
+        source_commit=str(args.source_commit),
+        base_config=args.base_config.resolve(),
+    )
     for path in (run_root, log_root, evidence_output):
         if path.exists():
             raise FileExistsError(f"allocation output is create-only: {path}")
@@ -259,6 +324,7 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
     )
     descriptor = _initialize_run(
         scenario_config,
+        project_root=project_root,
         run_id=str(args.run_id),
         run_root=run_root,
     )

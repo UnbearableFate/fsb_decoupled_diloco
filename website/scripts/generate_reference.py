@@ -19,7 +19,7 @@ MODULE_SUMMARIES = {
     "fs_diloco.core.run_descriptor": "读取并验证最小不可变运行描述符和配置身份。",
     "fs_diloco.learner": "提供强制 fenced Learner 运行时的公开、无 Torch 启动入口。",
     "fs_diloco.modeling": "集中提供模型、数据集、参数索引和优化器实现。",
-    "fs_diloco.modeling.hf_data": "加载训练数据并构造可恢复的无限批次迭代器。",
+    "fs_diloco.modeling.hf_data": "从确定性 synthetic 流或只读全局制品构造可恢复批次。",
     "fs_diloco.modeling.hf_identity": "拒绝不满足不可变身份要求的 Hugging Face 本地引用。",
     "fs_diloco.modeling.hf_model": "构造 Hugging Face 因果语言模型和合成冒烟测试模型。",
     "fs_diloco.modeling.outer_optim": "对扁平全局参数执行显式外层优化器更新。",
@@ -57,6 +57,7 @@ MODULE_SUMMARIES = {
     "fs_diloco.storage.audit_archive": "发布不可变 authority 审计批次并执行离线去重。",
     "fs_diloco.storage.authority": "初始化 SQLite authority，并提供类型化读取与显式 fenced command。",
     "fs_diloco.storage.control": "发布 epoch-scoped 控制对象；固定路径只作为可修复缓存。",
+    "fs_diloco.storage.data_artifact": "构建、验证并绑定全局内容寻址预处理数据制品。",
     "fs_diloco.storage.leader_lease": "定义 leader lease 值对象和过期 fencing 错误。",
     "fs_diloco.storage.object_store": "按 authority 内容身份消费不可变制品。",
     "fs_diloco.storage.paths": "集中构造运行根目录中的规范路径。",
@@ -92,7 +93,7 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.core.config": (
         "该模块定义 Full Protocol 唯一的 dataclass 配置模型，并把 YAML 映射严格解码为各配置分区。"
-        "它拒绝未知字段和错误类型，解析 `run_id`、`shared_root` 等运行期覆盖值，再统一检查训练、成员资格、扩缩容、终态和输入 revision 的跨字段不变量。"
+        "它拒绝未知字段和错误类型，解析 `run_id`、`shared_root` 和绝对无符号链接的 `data.cache_dir`，再统一检查训练、成员资格、扩缩容、终态和输入 revision 的跨字段不变量。"
         "最终 resolved config 以确定性 YAML 字节写入运行目录，并参与运行身份哈希。"
     ),
     "fs_diloco.core.constants": (
@@ -112,16 +113,16 @@ MODULE_DESCRIPTIONS = {
         "建模细节与协议、authority 和文件发布边界分离，便于在不改变分布式状态机的前提下替换模型或训练数据。"
     ),
     "fs_diloco.modeling.hf_data": (
-        "该模块加载 Hugging Face 文本数据，并把文本确定性地编码、分块和组织成可无限迭代的训练批次。"
-        "索引化迭代器使用 contributor 对应的数据游标恢复位置和顺序，因此 Learner 重启后能够继续同一逻辑数据流，而不是隐式重新洗牌。"
+        "该模块从确定性 synthetic 流或已经验证的只读全局 block 制品构造无限训练批次。"
+        "索引化迭代器使用 contributor 对应的数据游标恢复位置和顺序，每次只复制当前 micro-batch 的 block；它不加载数据集，也不执行 tokenization。"
     ),
     "fs_diloco.modeling.hf_identity": (
         "该模块执行 Hugging Face 输入引用的失败关闭身份检查。"
         "当前协议只接受能够由不可变 Hub revision 约束的模型和数据来源；未被 descriptor 内容身份覆盖的本地路径会被明确拒绝。"
     ),
     "fs_diloco.modeling.hf_model": (
-        "该模块构造真实 Hugging Face 因果语言模型，也提供不依赖远程制品的微型合成模型和 tokenizer。"
-        "它统一模型 dtype、设备选择和返回结构，使冒烟测试与正式训练经过相同的 Learner 建模接口。"
+        "该模块分别构造真实 Hugging Face 因果语言模型和仅供 cache-miss builder 使用的 tokenizer，也提供不依赖远程制品的微型合成模型。"
+        "真实 Learner 和 Syncer genesis 只使用 model loader；synthetic 数据不构造 tokenizer。"
     ),
     "fs_diloco.modeling.outer_optim": (
         "该模块在扁平全局参数向量上实现 Full Protocol 的显式外层优化器。"
@@ -263,6 +264,10 @@ MODULE_DESCRIPTIONS = {
     "fs_diloco.storage.control": (
         "该模块发布和读取 epoch-scoped 文件系统控制对象，包括 heartbeat、latest、drain、terminal 与 Learner ack。"
         "epoch 目录中的不可变对象是权威输出，固定 `latest` 路径仅是可校验、可修复缓存；读取端通过 owner、版本和内容哈希拒绝跨 epoch 或半发布状态。"
+    ),
+    "fs_diloco.storage.data_artifact": (
+        "该模块定义真实数据的 canonical recipe、per-recipe 单构建者、manifest-last 发布、严格只读 reader、损坏 quarantine 和 run-local binding。"
+        "首个 leader Syncer 可以创建或确定性修复全局制品；Learner 只能验证绑定并按 block index 读取同一 Safetensors payload。"
     ),
     "fs_diloco.storage.leader_lease": (
         "该模块定义 leader lease、已提交 lease 和旧 leader token 的类型化边界。"
@@ -777,15 +782,23 @@ def _callable_description(
             f"调用契约包含 {_listed_identifiers(parameter_names)}；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。"
         )
     else:
-        parts.append("当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。")
+        parts.append(
+            "当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。"
+        )
     parts.append(_return_summary(return_annotation))
     calls = _direct_calls(node)
     if calls:
-        parts.append(f"实现直接组合 {_listed_identifiers(calls)} 完成该职责，相关下游异常会继续传给调用方。")
+        parts.append(
+            f"实现直接组合 {_listed_identifiers(calls)} 完成该职责，相关下游异常会继续传给调用方。"
+        )
     if raises:
-        parts.append(f"当前函数体还会直接抛出 {_listed_identifiers(raises)}，触发条件应结合源码分支判断。")
+        parts.append(
+            f"当前函数体还会直接抛出 {_listed_identifiers(raises)}，触发条件应结合源码分支判断。"
+        )
     else:
-        parts.append("当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。")
+        parts.append(
+            "当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。"
+        )
     return "".join(parts)
 
 
@@ -1111,7 +1124,9 @@ def _class_description(
     elif is_enum:
         member_names = [item["name"] for item in fields]
         if member_names:
-            parts.append(f"枚举成员由类体中的 {_listed_identifiers(member_names)} 给出，wire boundary 使用这些精确值表达状态或动作。")
+            parts.append(
+                f"枚举成员由类体中的 {_listed_identifiers(member_names)} 给出，wire boundary 使用这些精确值表达状态或动作。"
+            )
         else:
             parts.append("枚举的精确成员和值以当前类体声明为准，解码边界不会接受未声明值。")
     elif is_protocol:
@@ -1132,15 +1147,21 @@ def _class_description(
             else "该 dataclass 不额外声明字段，完整结构由继承关系决定。"
         )
     elif bases:
-        parts.append(f"该实现继承 {_listed_identifiers(bases)}，并在当前类体中集中维护下列状态和操作。")
+        parts.append(
+            f"该实现继承 {_listed_identifiers(bases)}，并在当前类体中集中维护下列状态和操作。"
+        )
     else:
         parts.append("该实现把相关运行期状态与操作封装在同一对象边界内。")
     field_names = [item["name"] for item in fields]
     method_names = [item["name"] for item in methods]
     if field_names:
-        parts.append(f"对象保存 {_listed_identifiers(field_names)}；各字段的类型、默认值和可见性见成员表。")
+        parts.append(
+            f"对象保存 {_listed_identifiers(field_names)}；各字段的类型、默认值和可见性见成员表。"
+        )
     if method_names:
-        parts.append(f"行为入口包括 {_listed_identifiers(method_names)}；每个方法的参数、返回值和直接异常在下方独立说明。")
+        parts.append(
+            f"行为入口包括 {_listed_identifiers(method_names)}；每个方法的参数、返回值和直接异常在下方独立说明。"
+        )
     elif not is_error and not is_enum:
         parts.append("当前类体不声明额外方法，行为由数据字段或基类契约决定。")
     return "".join(parts)
@@ -1378,8 +1399,7 @@ def generate(repo_root: Path, site_root: Path) -> dict[str, int]:
     module_names = {_module_identity(repo_root, path)[0] for path in source_paths}
     if module_names != set(MODULE_SUMMARIES) or module_names != set(MODULE_DESCRIPTIONS):
         missing = sorted(
-            (module_names - set(MODULE_SUMMARIES))
-            | (module_names - set(MODULE_DESCRIPTIONS))
+            (module_names - set(MODULE_SUMMARIES)) | (module_names - set(MODULE_DESCRIPTIONS))
         )
         stale = sorted((set(MODULE_SUMMARIES) | set(MODULE_DESCRIPTIONS)) - module_names)
         raise RuntimeError(
