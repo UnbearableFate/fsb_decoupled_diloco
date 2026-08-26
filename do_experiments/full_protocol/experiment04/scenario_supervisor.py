@@ -917,17 +917,23 @@ def _authority_evidence(
     if int(latest_version["committed_by_epoch"]) != final_epoch:
         raise RuntimeError("the final live syncer epoch did not publish the latest model weight")
     expected_latest_weight = str(latest_version["weight_relative_path"])
-    live_weight_root = RunPaths(run_root).weight_epochs / f"e{final_epoch:06d}"
-    live_weight_objects = list(live_weight_root.rglob("*")) if live_weight_root.is_dir() else []
-    if any(path.is_symlink() for path in live_weight_objects):
-        raise RuntimeError("the final live syncer weight scope contains a symlink")
-    live_weight_paths = sorted(
-        RunPaths(run_root).relative(path) for path in live_weight_objects if path.is_file()
+    final_epoch_weight_root = RunPaths(run_root).weight_epochs / f"e{final_epoch:06d}"
+    final_epoch_weight_objects = (
+        list(final_epoch_weight_root.rglob("*")) if final_epoch_weight_root.is_dir() else []
     )
-    if live_weight_paths != [expected_latest_weight]:
-        raise RuntimeError("the final live syncer scope does not contain only the latest weight")
-    if any(path.stat().st_mode & 0o222 for path in live_weight_objects if path.is_file()):
-        raise RuntimeError("the final live syncer weight is mutable")
+    if any(path.is_symlink() for path in final_epoch_weight_objects):
+        raise RuntimeError("the final syncer weight scope contains a symlink")
+    retained_final_epoch_weights = sorted(
+        RunPaths(run_root).relative(path)
+        for path in final_epoch_weight_objects
+        if path.is_file()
+    )
+    if expected_latest_weight not in retained_final_epoch_weights:
+        raise RuntimeError("the final syncer scope does not contain the latest weight")
+    if any(
+        path.stat().st_mode & 0o222 for path in final_epoch_weight_objects if path.is_file()
+    ):
+        raise RuntimeError("the final syncer weight scope contains a mutable object")
 
     return {
         "integrity_check": [row[0] for row in integrity],
@@ -938,7 +944,7 @@ def _authority_evidence(
         "versions": versions,
         "syncer_epochs": epochs,
         "latest_weight_relative_path": expected_latest_weight,
-        "live_syncer_weight_paths": live_weight_paths,
+        "retained_final_epoch_weight_paths": retained_final_epoch_weights,
         "terminal_fences": fences,
         "contributor_progress": progress,
         "bootstrap_launches": bootstrap_launches,

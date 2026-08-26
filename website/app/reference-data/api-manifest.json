@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "sourceRevision": "48c3d2a7188d8d44cf4d4e7fc5342651c525d42f",
+  "sourceRevision": "3dbb82ebbbb259ca233a580cb41f640c2eea5c0b",
   "stats": {
     "modules": 59,
     "packages": 9,
@@ -6418,7 +6418,7 @@
       "module": "fs_diloco.protocol.data_cursor",
       "route": "/reference/fs_diloco/protocol/data_cursor",
       "sourcePath": "fs_diloco/protocol/data_cursor.py",
-      "sourceSha256": "3ef7c053d1d02c5a693db2e8f8bce86675214a226290cc93ec69bf7894520054",
+      "sourceSha256": "4dae914060016c43585f8c85f2f2c8cae8dcabea38701a7683fed519bf6e36a0",
       "isPackage": false,
       "visibility": "public",
       "summary": "定义索引化或物化训练数据的确定性游标和恢复状态。",
@@ -28322,12 +28322,12 @@
       "module": "fs_diloco.tools.clean_run",
       "route": "/reference/fs_diloco/tools/clean_run",
       "sourcePath": "fs_diloco/tools/clean_run.py",
-      "sourceSha256": "64ace14ab1facde680548c8088d9bcf81fa388eb5571dc6d532027a84e704caa",
+      "sourceSha256": "8f90d001920d9c4b6431fc1561e0a10511e4a62edc353c3f89f082203950f222",
       "isPackage": false,
       "visibility": "public",
       "summary": "保守地筛选并删除已完成运行中的冗余输出。",
       "description": "该模块为已经完成且通过验证的运行生成保守清理计划，并仅在显式 `--execute` 时删除冗余输出。它要求运行目录、terminal 控制、SQLite authority 和 PASS evidence 指向同一身份与 final version，再依据 immutable artifact policy 排除 authority 和 checkpoint 对象。执行前会固化 manifest 并重新检查候选文件的路径、inode、大小和修改时间；失败或部分删除也会留下可审计结果。 当前源码中，公开类包括 `CleanupRefusedError`、`CleanupCandidate`、`CleanupPlan`；公开函数包括 `build_cleanup_plan`、`execute_cleanup`、`build_parser`、`main`。",
-      "docstring": "Provide the installed command for pruning redundant output from a completed run.\n\nThe cleaner intentionally accepts only an exact run directory and a matching\nPASS evidence artifact bound to the current terminal version.  It preserves\nthe authority database, fsync-before-prune histories, checkpoints,\nconfiguration, control publications, syncer logs, and one representative\nlearner log.  Objects already owned by fenced authority GC are retained and\nlisted separately instead of blocking unrelated cleanup.  Deletion is opt-in\nand always leaves an immutable report-side manifest of the resolved targets.",
+      "docstring": "Provide the installed command for pruning redundant output from a completed run.\n\nThe cleaner intentionally accepts only an exact run directory and a matching\nPASS evidence artifact bound to the current terminal version.  It preserves\nthe authority database, fsync-before-prune histories, checkpoints,\nconfiguration, control publications, syncer logs, and one representative\nlearner log. Authority-referenced payloads are excluded from cleanup. Deletion\nis opt-in and always leaves an immutable report-side manifest of the resolved\ntargets.",
       "exports": [],
       "variables": [],
       "classes": [
@@ -29000,7 +29000,7 @@
           "visibility": "public",
           "signature": "build_cleanup_plan(project_root: str | Path, run_root: str | Path, evidence_path: str | Path) -> CleanupPlan",
           "summary": "构建名为 `build_cleanup_plan` 的数据。",
-          "description": "验证项目、运行目录和 PASS evidence 的所有权与身份，并在不删除文件的前提下冻结清理候选。计划只选择重复 Learner 日志、终态 heartbeat、proposal pointer、update payload 和临时文件，随后排除 authority 仍引用或 fenced GC 拥有的对象，并用 immutable artifact policy 逐项确认通用清理权限。",
+          "description": "验证项目、运行目录和 PASS evidence 的所有权与身份，并在不删除文件的前提下冻结清理候选。计划只选择重复 Learner 日志、终态 heartbeat、proposal pointer、update payload 和临时文件，随后排除 authority 仍引用的对象，并用 immutable artifact policy 逐项确认通用清理权限。",
           "docstring": "Resolve and inventory safe cleanup candidates without deleting anything.",
           "parameters": [
             {
@@ -29404,7 +29404,7 @@
       "isPackage": false,
       "visibility": "public",
       "summary": "初始化运行并提交相互独立的 Full Protocol PBS Actor。",
-      "description": "该模块组合运行初始化与独立 PBS Actor 提交，是一 Syncer、多 Learner 拓扑的主要启动入口。它在创建运行前校验队列、日志目录和至少 10 分钟的 walltime，随后构造带 descriptor 身份的 `qsub` 命令，先提交 Syncer 再逐个提交 bootstrap Learner。每一步都会发布不可变 submission receipt；部分失败时保留已接受的 job ID，不会隐式取消已提交作业。 当前源码中，公开函数包括 `launch`、`main`。",
+      "description": "该模块组合运行初始化与独立 PBS Actor 提交，是一 Syncer、多 Learner 拓扑的主要启动入口。它在创建运行前校验队列、日志目录和至少 10 分钟的 walltime，随后构造指向已发布 run root 的 `qsub` 命令，先提交 Syncer 再逐个提交 bootstrap Learner。每一步都会发布不可变 submission receipt；部分失败时保留已接受的 job ID，不会隐式取消已提交作业。 当前源码中，公开函数包括 `launch`、`main`。",
       "docstring": "Initialize and submit independent Full Protocol PBS actors.",
       "exports": [],
       "variables": [
@@ -29694,7 +29694,7 @@
       "isPackage": false,
       "visibility": "public",
       "summary": "为 Full Protocol 运行发布一份不可变 manual-close request。",
-      "description": "该模块为 `terminal.admission_close_policy=manual` 的运行发布不可变关闭请求。命令先验证 shared root 与可选 descriptor SHA-256，再把运行身份和人工原因写入 control 文件；它不会直接修改 authority、停止 Learner 或调用 PBS，活动 Syncer 的 terminal service 会在后续轮询中验证并执行正常 close、drain 和 finalize 流程。 当前源码中，公开函数包括 `main`。",
+      "description": "该模块为 `terminal.admission_close_policy=manual` 的运行发布不可变关闭请求。命令先从 shared root 的单一完成标记验证当前运行，再把运行身份和人工原因写入 control 文件；它不会直接修改 authority、停止 Learner 或调用 PBS，活动 Syncer 的 terminal service 会在后续轮询中验证并执行正常 close、drain 和 finalize 流程。 当前源码中，公开函数包括 `main`。",
       "docstring": "Publish one immutable manual-close request for a Full Protocol run.",
       "exports": [],
       "variables": [],
@@ -29707,7 +29707,7 @@
           "visibility": "public",
           "signature": "main(argv: list[str] | None=None) -> None",
           "summary": "实现该模块的命令行入口。",
-          "description": "解析 shared root、人工原因和可选 descriptor SHA-256，并验证目标运行采用 manual close policy。校验通过后发布与 run ID 和 descriptor 身份绑定的不可变 terminal-close request；已有不同请求时命令失败，且该入口不会直接停止 Actor 或修改 SQLite authority。",
+          "description": "解析 shared root 与人工原因，并验证目标运行采用 manual close policy。校验通过后发布与 run ID 和 descriptor 身份绑定的不可变 terminal-close request；已有不同请求时命令失败，且该入口不会直接停止 Actor 或修改 SQLite authority。",
           "docstring": "Validate one manual-policy run and publish its immutable close request.",
           "parameters": [
             {

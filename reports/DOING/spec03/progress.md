@@ -18,3 +18,13 @@
 - repository-wide obsolete 搜索未发现旧接口残留；网站 API reference 已按 59 个当前模块重新生成。
 - 在 `2945861.opbs` 的 `mg0033` 节点完成验证：受影响测试 `183 passed`，完整 pytest `516 passed`，后续定向测试 `18 passed`，Ruff 通过。登录节点静态语法、schema、validator、PBS、literal group 和 diff 检查均通过。
 - 尚未执行 Experiment 04 cold 真实路径运行和 Experiment 05 七个正式场景，因此 R11–R15 仍为 pending。
+
+## 2026-08-26T14:50:00+09:00 · `3dbb82e`
+
+- 使用 clean candidate `3dbb82ebbbb259ca233a580cb41f640c2eea5c0b` 提交 Experiment 04 `normal` cold 真实路径运行。
+- Supervisor：`2946919.opbs`；actor：Syncer `2946947.opbs`、Learner `2946948.opbs`–`2946955.opbs`；run：`plan04_e1_normal_20260826_143633`。
+- 运行从 GPT-2 `607a30d...` 和 WikiText-2 `b08601e...` 完成真实模型加载、数据预处理、8 Learner 训练、25 次全局 merge 和正常终态。
+- 结果：global version `25`，final mean loss `3.14832551183179`，canonical training time `665.9543607234955 s`；cold cache build `1` 次，8 个 Learner 共用 recipe `f5885aff...` 与 payload `f9352328...`。
+- Evidence `20260826_143633_e1_normal.json` 为 `PASS`、`errors=[]`，四项产品条件均成立，owned jobs 全部结束。
+- 运行暴露一个 obsolete diagnostic：Experiment 04 reader 仍要求 final epoch 只保留 latest weight，而当前设计已删除 online artifact GC。reader 已改为验证 latest 存在、全部保留对象为不可写常规路径；在 `2947683.opbs` 对该 run 重读得到 `100` 个 applied proposal、`26` 个 retained weights、latest present=`true`。
+- 当前生产训练路径未因 reader 修复变化。下一步提交 reader/docs 修复后的最终候选，再执行 Experiment 05 七个 warm 场景。

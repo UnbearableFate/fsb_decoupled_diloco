@@ -308,12 +308,12 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.tools.launch_independent_run": (
         "该模块组合运行初始化与独立 PBS Actor 提交，是一 Syncer、多 Learner 拓扑的主要启动入口。"
-        "它在创建运行前校验队列、日志目录和至少 10 分钟的 walltime，随后构造带 descriptor 身份的 `qsub` 命令，先提交 Syncer 再逐个提交 bootstrap Learner。"
+        "它在创建运行前校验队列、日志目录和至少 10 分钟的 walltime，随后构造指向已发布 run root 的 `qsub` 命令，先提交 Syncer 再逐个提交 bootstrap Learner。"
         "每一步都会发布不可变 submission receipt；部分失败时保留已接受的 job ID，不会隐式取消已提交作业。"
     ),
     "fs_diloco.tools.request_terminal_close": (
         "该模块为 `terminal.admission_close_policy=manual` 的运行发布不可变关闭请求。"
-        "命令先验证 shared root 与可选 descriptor SHA-256，再把运行身份和人工原因写入 control 文件；它不会直接修改 authority、停止 Learner 或调用 PBS，"
+        "命令先从 shared root 的单一完成标记验证当前运行，再把运行身份和人工原因写入 control 文件；它不会直接修改 authority、停止 Learner 或调用 PBS，"
         "活动 Syncer 的 terminal service 会在后续轮询中验证并执行正常 close、drain 和 finalize 流程。"
     ),
     "fs_diloco.tools.resolve_scheduler_uncertainty": (
@@ -355,7 +355,7 @@ SYMBOL_DESCRIPTION_OVERRIDES = {
         "函数在目标目录写入并 fsync 临时 JSON，将文件设为只读后通过硬链接占用最终名称，再 fsync 目录；冲突或中途异常会清理临时文件且不会覆盖既有回执。"
     ),
     "fs_diloco.tools.request_terminal_close.main": (
-        "解析 shared root、人工原因和可选 descriptor SHA-256，并验证目标运行采用 manual close policy。"
+        "解析 shared root 与人工原因，并验证目标运行采用 manual close policy。"
         "校验通过后发布与 run ID 和 descriptor 身份绑定的不可变 terminal-close request；已有不同请求时命令失败，且该入口不会直接停止 Actor 或修改 SQLite authority。"
     ),
     "fs_diloco.tools.resolve_scheduler_uncertainty.build_request": (
@@ -369,7 +369,7 @@ SYMBOL_DESCRIPTION_OVERRIDES = {
     ),
     "fs_diloco.tools.clean_run.build_cleanup_plan": (
         "验证项目、运行目录和 PASS evidence 的所有权与身份，并在不删除文件的前提下冻结清理候选。"
-        "计划只选择重复 Learner 日志、终态 heartbeat、proposal pointer、update payload 和临时文件，随后排除 authority 仍引用或 fenced GC 拥有的对象，并用 immutable artifact policy 逐项确认通用清理权限。"
+        "计划只选择重复 Learner 日志、终态 heartbeat、proposal pointer、update payload 和临时文件，随后排除 authority 仍引用的对象，并用 immutable artifact policy 逐项确认通用清理权限。"
     ),
     "fs_diloco.tools.clean_run.execute_cleanup": (
         "执行已经冻结的 `CleanupPlan`，但先在 reports 目录发布状态为 `planned` 的新 manifest。"

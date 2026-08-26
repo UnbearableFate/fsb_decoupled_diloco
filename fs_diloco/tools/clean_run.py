@@ -4,9 +4,9 @@ The cleaner intentionally accepts only an exact run directory and a matching
 PASS evidence artifact bound to the current terminal version.  It preserves
 the authority database, fsync-before-prune histories, checkpoints,
 configuration, control publications, syncer logs, and one representative
-learner log.  Objects already owned by fenced authority GC are retained and
-listed separately instead of blocking unrelated cleanup.  Deletion is opt-in
-and always leaves an immutable report-side manifest of the resolved targets.
+learner log. Authority-referenced payloads are excluded from cleanup. Deletion
+is opt-in and always leaves an immutable report-side manifest of the resolved
+targets.
 """
 
 from __future__ import annotations

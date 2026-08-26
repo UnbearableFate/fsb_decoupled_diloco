@@ -9,7 +9,7 @@ recorded_at,commit,requirement_id,requirement,verification,evidence,status
 2026-08-26T14:32:03+09:00,e493db97,R08,"删除 admission_token_sha256，最小 contributor fence 能正确拒绝 stale incarnation","admission/fence/authority 测试","admission、membership、replacement 和 stale-fence 测试；obsolete 搜索；完整 pytest 516 passed",verified
 2026-08-26T14:32:03+09:00,e493db97,R09,"删除 online audit archive/partition/GC，summary 直接读取终态 SQLite","schema/maintenance/summarizer 测试和 obsolete 搜索","audit/maintenance modules 与 schema 已删除；summarizer 直接读取 receipts；完整 pytest 与 obsolete 搜索 PASS",verified
 2026-08-26T14:32:03+09:00,e493db97,R10,"受影响测试、完整 pytest、Ruff、静态语法、PBS 检查和 diff-check 全部通过","Miyabi 计算节点与登录节点日志","2945861.opbs@mg0033：183 passed、516 passed、18 passed、Ruff PASS；compileall/schema/validator/bash-n/group/diff-check PASS",verified
-2026-08-26T14:32:03+09:00,e493db97,R11,"真实 GPT-2/WikiText-2 短训练和当前 actor 入口 smoke 有效","confirmed PBS compute 日志和 artifact","计划由 Experiment 04 normal cold run 验证",pending
+2026-08-26T14:50:00+09:00,3dbb82e,R11,"真实 GPT-2/WikiText-2 短训练和当前 actor 入口 smoke 有效","confirmed PBS compute 日志和 artifact","2946919.opbs；plan04_e1_normal_20260826_143633；PASS/errors=[]；v25；loss=3.14832551183179；time=665.9543607234955s；cold build=1；修复后 authority reader 复核通过",verified
 2026-08-26T14:32:03+09:00,e493db97,R12,"Experiment 05 七个场景均有效、各自 PASS 且 canonical global training time <=1200s","七个 job/run/evidence/reader artifact","待正式实验",pending
 2026-08-26T14:32:03+09:00,e493db97,R13,"七场 final_mean_loss 算术平均值 <=3.3","summary CSV 与报告中的显式计算","待正式实验",pending
 2026-08-26T14:32:03+09:00,e493db97,R14,"tools/summarize_runs.py 使用七个明确 run 目录并输出七行无重复 identity","命令记录、summary CSV/JSON","待正式实验",pending
