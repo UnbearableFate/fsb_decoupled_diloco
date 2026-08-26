@@ -81,7 +81,7 @@ Experiment 05 不提交 Baseline。`baseline_reference.json` 以 SHA-256 固定 
 
 `experiment.yaml` 是模型、数据 revision 和 workload 的唯一当前输入。allocation runner 只根据场景故障类型把 `quorum_max` 收窄到同一配置中的 `quorum_min`。evidence 从 run 的 resolved config 读取 merge 边界，不重复硬编码各字段，也不在运行结束时重新读取工作树中的配置。
 
-login-side validator 只检查可直接执行的定义：脚本语法、PBS group、场景、配置结构和产品公式边界。它不扫描生产源码片段，也不生成或传递源码 SHA 清单。allocation 启动时只记录 Git commit 和 dirty 状态作为诊断 provenance；dirty tree 不使实验无效。
+compute-side definition validator 只检查可直接执行的定义：脚本语法、PBS group、场景、配置结构和产品公式边界。它不扫描生产源码片段，也不生成或传递源码 SHA 清单。allocation 启动时只记录 Git commit 和 dirty 状态作为诊断 provenance；dirty tree 不使实验无效。
 
 ## 非目标
 

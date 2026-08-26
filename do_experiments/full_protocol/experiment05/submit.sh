@@ -38,7 +38,6 @@ if [[ -n "${PBS_JOBID:-}" ]]; then
   exit 2
 fi
 
-PYTHON_BIN="${PYTHON_BIN:-$PROJECT_ROOT/.venv/bin/python}"
 ACTOR_PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
 CONFIG="$SCRIPT_DIR/experiment.yaml"
 PBS_SCRIPT="$SCRIPT_DIR/run_experiment.pbs"
@@ -46,7 +45,6 @@ QUEUE=regular-g
 WALLTIME=00:25:00
 TIMEOUT_SECONDS=1380
 
-test -x "$PYTHON_BIN"
 test -x "$ACTOR_PYTHON_BIN"
 test -f "$CONFIG"
 test -f "$PBS_SCRIPT"
@@ -66,7 +64,7 @@ LOG_ROOT="$PROJECT_ROOT/logs/experiment05/$RUN_ID"
 ALLOCATION_LOG="$PROJECT_ROOT/logs/experiment05/${RUN_ID}_allocation.log"
 EVIDENCE_OUTPUT="$PROJECT_ROOT/reports/DOING/spec03/artifacts/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
 for value in \
-  "$PROJECT_ROOT" "$PYTHON_BIN" "$ACTOR_PYTHON_BIN" "$CONFIG" "$SCENARIO" \
+  "$PROJECT_ROOT" "$ACTOR_PYTHON_BIN" "$CONFIG" "$SCENARIO" \
   "$RUN_ID" "$GLOBAL_DATA_CACHE_ROOT" "$RUN_ROOT" "$LOG_ROOT" "$EVIDENCE_OUTPUT"; do
   if [[ "$value" == *","* || "$value" == *"="* || "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
     echo "PBS variable value contains an unsupported character: $value" >&2
@@ -80,7 +78,6 @@ fi
 mkdir -p \
   "$PROJECT_ROOT/logs/experiment05" \
   "$PROJECT_ROOT/reports/DOING/spec03/artifacts"
-"$PYTHON_BIN" "$SCRIPT_DIR/validate.py"
 
 PBS_VARIABLES="PROJECT_ROOT=$PROJECT_ROOT,PYTHON_BIN=$ACTOR_PYTHON_BIN,CONFIG=$CONFIG,SCENARIO=$SCENARIO,RUN_ID=$RUN_ID,RUN_ROOT=$RUN_ROOT,LOG_ROOT=$LOG_ROOT,EVIDENCE_OUTPUT=$EVIDENCE_OUTPUT,TIMEOUT_SECONDS=$TIMEOUT_SECONDS"
 ALLOCATION_JOB_ID="$(

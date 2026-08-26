@@ -224,7 +224,7 @@ def run_validation() -> dict[str, Any]:
         "python_syntax": _check_python_syntax,
         "shell_syntax": _check_shell_syntax,
         "scenarios_and_topology": _check_scenarios,
-        "config_inheritance": _check_config,
+        "workload_config": _check_config,
         "product_formula": _check_product_formula,
         "immutable_publication": _check_immutable_publication,
     }

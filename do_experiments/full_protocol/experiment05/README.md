@@ -36,7 +36,7 @@ Learner replacement 必须使用原 `stream_id`、原 `placement_id`、旧 `inst
 |---|---|
 | `experiment.yaml` | Experiment 05 当前 workload 的唯一配置；自动 scaling 关闭。 |
 | `baseline_reference.json` | 固定 DDP 和 periodic-average summary 身份。 |
-| `submit.sh` | login host 单场景提交入口；运行一次定义检查后提交唯一 PBS 作业。 |
+| `submit.sh` | login host 单场景提交入口；在已完成定义检查后提交唯一 PBS 作业。 |
 | `run_experiment.pbs` | 九节点、25 分钟 PBS 作业入口；执行重依赖 import smoke 后启动 allocation runner。 |
 | `allocation_runner.py` | 生成场景配置、初始化 run、构造 MPI 命令、等待全部 rank 并生成场景 evidence。 |
 | `scenarios.py` | 七个场景的唯一名称、拓扑、延迟和门槛常量。 |
@@ -84,13 +84,13 @@ control/summary.json.finalized_at - control/run_descriptor.json.created_at
 
 ## 入口
 
-Login-side 定义检查：
+在 interactive compute 节点执行定义检查：
 
 ```bash
-"$PYTHON_BIN" do_experiments/full_protocol/experiment05/validate.py
+python do_experiments/full_protocol/experiment05/validate.py
 ```
 
-该 validator dependency-light，不导入训练 runtime、Torch、Transformers、Datasets 或 Safetensors。它不扫描生产源码片段，也不生成源码快照。Compute 侧只执行依赖 import smoke；allocation runner 在 evidence 中记录启动时的 Git commit 和 dirty 状态，但不把源码状态作为运行门槛。
+该 validator dependency-light，不导入训练 runtime、Torch、Transformers、Datasets 或 Safetensors。它不扫描生产源码片段，也不生成源码快照。正式 allocation 另行执行依赖 import smoke；allocation runner 在 evidence 中记录启动时的 Git commit 和 dirty 状态，但不把源码状态作为运行门槛。
 
 当前 workload 的唯一输入是 `experiment.yaml`。场景配置只按故障类型把 `quorum_max` 收窄到配置中的 `quorum_min`；evidence 从 run 的 resolved config 读取 merge 边界，不另行硬编码模型、数据 revision 或训练字段。`baseline_reference.json` 中的 revision 只描述历史 Baseline，不定义当前 workload。
 
@@ -100,7 +100,7 @@ Login-side 定义检查：
 ./do_experiments/full_protocol/experiment05/submit.sh syncer_failureous
 ```
 
-`submit.sh` 每次只执行一次场景 `qsub`。完整提交前条件和证据读取方法见 `RUNBOOK.md`。
+`submit.sh` 不重复执行 compute-side validator，每次只执行一次场景 `qsub`。完整提交前条件和证据读取方法见 `RUNBOOK.md`。
 
 ## 证据
 

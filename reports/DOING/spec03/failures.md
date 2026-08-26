@@ -18,3 +18,12 @@
 - 修复：reader 改为要求 final epoch 包含 authority 指向的 latest weight，并验证所有保留 weight 无 symlink、不可写；不再要求历史 checkpoint 被自动删除。
 - 最低成本复核：在 `2947683.opbs` 使用修复后的 `_authority_evidence` 读取同一终态 run，得到 applied proposal `100`、retained weight `26`、latest present=`true`；Experiment 05 validator、Ruff 与 clean-run 测试同时通过。
 - 有效性：训练、终态、cache 和四项产品门槛均可独立验证；该 run 只作为 R11 cold smoke，不进入七场 Experiment 05 正式汇总。
+
+## 2026-08-26T14:59:11+09:00 · `97c53d00` · harness-failure
+
+- 阶段：首次调用 Experiment 05 `normal` submit，尚未执行 `qsub`。
+- 最小症状：login host 执行 `.venv/bin/python validate.py` 时返回 `Exec format error`；`.venv` 按项目要求使用 AArch64 Python，只能在 Miyabi compute 节点执行。
+- 原因：submit 同时承担 login-side `qsub` 和 compute-side Python definition check，混合了两种架构与职责。
+- 修复：definition validator 明确在 interactive compute 节点执行；`submit.sh` 只检查提交前文件/cache 条件并执行唯一一次正式 `qsub`，actor Python 仍显式传入正式 allocation。
+- 验证：`2948101.opbs` 上 validator 全部检查 PASS，定向 Ruff PASS；login host 的 shell/PBS 语法和 literal group 检查 PASS。
+- 有效性：失败发生在 `qsub` 前，没有创建 run、evidence 或正式 job，不计入七场实验，也不消耗重跑名额。

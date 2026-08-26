@@ -57,7 +57,7 @@
 - allocation 启动时记录 Git `HEAD` 和 dirty 状态作为 provenance；正式运行要求提交前候选
   已 commit 且工作区干净，但不创建 source whitelist、聚合 source SHA、validation JSON
   SHA 链或 source-fragment 契约。
-- login validator 只解析配置、场景和脚本结构；compute 侧只检查候选 commit 与运行环境。
+- definition validator 在 interactive compute 节点解析配置、场景和脚本结构；正式 allocation 只记录候选 commit 并检查运行环境。
 
 ### 2.4 Run、authority 与 protocol identity
 

@@ -28,3 +28,9 @@
 - Evidence `20260826_143633_e1_normal.json` 为 `PASS`、`errors=[]`，四项产品条件均成立，owned jobs 全部结束。
 - 运行暴露一个 obsolete diagnostic：Experiment 04 reader 仍要求 final epoch 只保留 latest weight，而当前设计已删除 online artifact GC。reader 已改为验证 latest 存在、全部保留对象为不可写常规路径；在 `2947683.opbs` 对该 run 重读得到 `100` 个 applied proposal、`26` 个 retained weights、latest present=`true`。
 - 当前生产训练路径未因 reader 修复变化。下一步提交 reader/docs 修复后的最终候选，再执行 Experiment 05 七个 warm 场景。
+
+## 2026-08-26T14:59:11+09:00 · `97c53d00`
+
+- 首次 Experiment 05 submit 在 `qsub` 前发现 login host 无法执行 AArch64 项目 Python；没有创建正式 job/run/evidence。
+- 将 definition validator 与 login submission 分离：validator 按 Miyabi 规则在 interactive compute 节点执行，submit 只执行单场景唯一一次 `qsub`。
+- 在 `2948101.opbs` 复核 validator 六项检查全部 PASS，定向 Ruff PASS；login host 复核 shell/PBS 语法和所有 literal group。

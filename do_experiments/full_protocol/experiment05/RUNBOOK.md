@@ -14,17 +14,17 @@
 - 不要清理其他 allocation、未记录 PID 或未记录进程组。
 - 不要把本地静态结果写成 runtime PASS。
 
-## 2. 本地静态检查
+## 2. 定义检查
 
-使用已检查的 login-side Python 运行 Experiment 05 validator：
+在 interactive compute 节点激活项目虚拟环境后运行 Experiment 05 validator：
 
 ```bash
-"$PYTHON_BIN" do_experiments/full_protocol/experiment05/validate.py
+python do_experiments/full_protocol/experiment05/validate.py
 ```
 
 validator 检查 shell/Python 语法、literal group、七个场景、Experiment 05 配置结构、四项 PASS 公式边界和 harness JSON 原语。运行时拓扑、屏障、replacement、cache、终态和清理只由实际场景 evidence 判定；validator 不通过源码字符串推断这些行为。
 
-另行执行 `git diff --check`。Compute shell 不重跑 `validate.py`，只执行重依赖 import smoke。allocation runner 记录启动时的 Git commit 和 dirty 状态作为 provenance，不要求 clean tree，也不复核提交时的源码身份。
+回到 login host 后另行执行 `git diff --check`。正式 allocation 不重跑 `validate.py`，只执行重依赖 import smoke。allocation runner 记录启动时的 Git commit 和 dirty 状态作为 provenance，不要求 clean tree，也不复核提交时的源码身份。
 
 当前为 Miyabi control plane 且没有 compute allocation 时，不运行 `pytest`、训练、MPI、CUDA 或 NCCL。记录未运行项。
 
@@ -63,7 +63,7 @@ dual_syncer
 ./do_experiments/full_protocol/experiment05/submit.sh syncer_failureous
 ```
 
-`submit.sh` 使用 `"$PYTHON_BIN"` 运行一次 validator，然后执行唯一一次 `qsub`。不要在同一个 allocation 内运行第二个场景。需要重试无效运行时，为新运行记录失败分类和重试依据。
+`submit.sh` 假设第 2 节检查已经完成，并只执行一次 `qsub`。不要在同一个 allocation 内运行第二个场景。需要重试无效运行时，为新运行记录失败分类和重试依据。
 
 ## 5. 监控
 
