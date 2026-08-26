@@ -21,7 +21,11 @@ for import_root in (PROJECT_ROOT, SCRIPT_DIR):
     if str(import_root) not in sys.path:
         sys.path.insert(0, str(import_root))
 
-from evidence import PRODUCT_GATE_KEYS, evaluate_product_gates  # noqa: E402
+from evidence import (  # noqa: E402
+    PRODUCT_GATE_KEYS,
+    evaluate_product_gates,
+    expected_learner_attempt_count,
+)
 from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
 from scenarios import (  # noqa: E402
     BATCH_DELAY_SECONDS,
@@ -133,6 +137,14 @@ def _check_scenarios() -> None:
         raise RuntimeError("syncer_failureous lifecycle changed")
     if SCENARIOS["dual_syncer"].syncer_fault != "dual":
         raise RuntimeError("dual_syncer lifecycle changed")
+    attempt_counts = {
+        name: expected_learner_attempt_count(name) for name in EXPECTED_SCENARIOS
+    }
+    if any(
+        count != (9 if name.startswith("learner_failure_") else 8)
+        for name, count in attempt_counts.items()
+    ):
+        raise RuntimeError("cache-reader attempt counts do not match scenario incarnations")
 
 
 def _check_config() -> None:

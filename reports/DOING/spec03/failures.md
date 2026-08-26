@@ -27,3 +27,13 @@
 - 修复：definition validator 明确在 interactive compute 节点执行；`submit.sh` 只检查提交前文件/cache 条件并执行唯一一次正式 `qsub`，actor Python 仍显式传入正式 allocation。
 - 验证：`2948101.opbs` 上 validator 全部检查 PASS，定向 Ruff PASS；login host 的 shell/PBS 语法和 literal group 检查 PASS。
 - 有效性：失败发生在 `qsub` 前，没有创建 run、evidence 或正式 job，不计入七场实验，也不消耗重跑名额。
+
+## 2026-08-26T15:47:31+09:00 · `5576cc67` · target-invalid
+
+- 阶段：Experiment 05 `learner_failure_simultaneous` 首次正式尝试。
+- 作业与运行：`2950623.opbs`，run `experiment05_e4_learner_failure_simultaneous_20260826_153447`。
+- 结果：artifact reader-valid；训练 v25、loss `3.2058427554182707`、canonical time `533.5226535797119 s`，四项产品 gate 均为 true；validity 仅 `global_data_cache_warm_hit_and_shared_readers=false`，因此顶层为 `INVALID/target-invalid`。
+- 原因：cache reader 固定要求恰好 8 个 Learner attempt。故障场景合法 replacement 形成第 9 个 incarnation，并同样读取了正确 warm artifact；reader 把额外的正确证据误判为无效。
+- 修复：按 scenario 明确期望 incarnation 数：无 Learner replacement 为 8，有 Learner replacement 为 9；仍要求 stream 集合严格为 0–7，且每个 attempt 的 recipe/payload 与 warm-hit 条件全部成立。
+- 最低成本复核：`2951629.opbs` 上修复后的 reader 对同一 run 返回 `True 9 9 [0,0,1,2,3,4,5,6,7] True`；validator 与定向 Ruff PASS。
+- 后续：该无效运行不进入正式汇总。由于正式七场要求同一 clean candidate commit，修复提交后从 `normal` 起重新执行全部七个场景。

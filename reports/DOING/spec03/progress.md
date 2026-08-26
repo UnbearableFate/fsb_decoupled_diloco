@@ -34,3 +34,10 @@
 - 首次 Experiment 05 submit 在 `qsub` 前发现 login host 无法执行 AArch64 项目 Python；没有创建正式 job/run/evidence。
 - 将 definition validator 与 login submission 分离：validator 按 Miyabi 规则在 interactive compute 节点执行，submit 只执行单场景唯一一次 `qsub`。
 - 在 `2948101.opbs` 复核 validator 六项检查全部 PASS，定向 Ruff PASS；login host 复核 shell/PBS 语法和所有 literal group。
+
+## 2026-08-26T15:47:31+09:00 · `5576cc67`
+
+- `normal`、`stagger_4_4`、`stagger_3_3_2` 均 reader-valid、validity=true、产品 PASS；loss 分别为 `3.212665941901505`、`3.2046854744292794`、`3.16614337939769`，canonical time 分别为 `533.6759858131409 s`、`560.3845503330231 s`、`570.8409788608551 s`。
+- `learner_failure_simultaneous` 完成有效产品行为但被旧 cache reader 判为 target-invalid：9 个合法 Learner incarnation 均读取相同 warm artifact，reader 固定要求 8 个 attempt。
+- reader 已按 scenario 计算 8/9 个期望 incarnation，并在 `2951629.opbs` 对无效 run 复核为 true；validator 和 Ruff 通过。
+- 前三场与无效第四场均保留为执行记录，但修复会产生新 commit。为满足七场同一 clean candidate，后续从 `normal` 重新开始正式序列。

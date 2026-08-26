@@ -33,6 +33,13 @@ PRODUCT_GATE_KEYS = (
 )
 
 
+def expected_learner_attempt_count(scenario_name: str) -> int:
+    """Count bootstrap and replacement Learner incarnations that must read the cache."""
+
+    scenario = SCENARIOS[scenario_name]
+    return LEARNER_COUNT + int(scenario.learner_fault_rank is not None)
+
+
 def _json_object(path: Path) -> dict[str, Any]:
     """Read one required JSON object from current-run evidence."""
 
@@ -484,8 +491,10 @@ def _baseline_comparison(
 def _warm_data_cache_validity(
     run_root: Path,
     summary_row: dict[str, Any],
+    *,
+    expected_learner_attempts: int,
 ) -> tuple[bool, dict[str, Any], tuple[Path, ...]]:
-    """Verify warm-hit telemetry and one shared artifact across all eight Learners."""
+    """Verify every expected Learner incarnation read one shared warm artifact."""
 
     expected_recipe = summary_row.get("data_recipe_sha256")
     expected_payload = summary_row.get("data_payload_sha256")
@@ -543,7 +552,7 @@ def _warm_data_cache_validity(
                 }
             )
     learner_valid = (
-        len(learner_attempts) == LEARNER_COUNT
+        len(learner_attempts) == expected_learner_attempts
         and {attempt["stream_id"] for attempt in learner_attempts} == set(range(LEARNER_COUNT))
         and all(
             len(attempt["artifact_events"]) == 1
@@ -574,6 +583,7 @@ def _warm_data_cache_validity(
         "block_count": summary_row.get("data_block_count"),
         "cache_root": summary_row.get("data_cache_root"),
         "learner_attempt_count": len(learner_attempts),
+        "expected_learner_attempt_count": expected_learner_attempts,
         "learner_streams": sorted(
             attempt["stream_id"]
             for attempt in learner_attempts
@@ -836,6 +846,7 @@ def build_evidence(
         data_cache_valid, data_cache_details, data_metric_paths = _warm_data_cache_validity(
             run_root,
             summary_row,
+            expected_learner_attempts=expected_learner_attempt_count(scenario_name),
         )
         raw_paths.update(data_metric_paths)
     except (OSError, RuntimeError, TypeError, ValueError) as exc:
