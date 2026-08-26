@@ -41,3 +41,25 @@
 - `learner_failure_simultaneous` 完成有效产品行为但被旧 cache reader 判为 target-invalid：9 个合法 Learner incarnation 均读取相同 warm artifact，reader 固定要求 8 个 attempt。
 - reader 已按 scenario 计算 8/9 个期望 incarnation，并在 `2951629.opbs` 对无效 run 复核为 true；validator 和 Ruff 通过。
 - 前三场与无效第四场均保留为执行记录，但修复会产生新 commit。为满足七场同一 clean candidate，后续从 `normal` 重新开始正式序列。
+
+## 2026-08-26T16:20:46+09:00 · `a7a95aa3`
+
+- 在同一 clean candidate `a7a95aa3a401d1445d19e926bffd431730259a65` 上完成最终正式集合的
+  `normal`、`stagger_3_3_2`、两项 Learner failure、`syncer_failureous` 和 `dual_syncer`；
+  用户允许无前序依赖的场景并行提交，后五项在五个独立九节点 allocation 中并行执行。
+- 六项 artifact 均 canonical reader-valid，validity 全 true，四项产品 gate 全 true，global
+  version 均为 25；source commit 一致且 `git_dirty=false`。
+- 首个 `stagger_4_4` 在相同 commit 上产品和 validity 均 PASS，但 allocation provenance 记录
+  `git_dirty=true`。定位为实验运行期间编辑器 swap file 的非源码未跟踪状态；该 run 不纳入
+  clean formal set，只定向重跑此一场景。
+
+## 2026-08-26T16:36:28+09:00 · `a7a95aa3`
+
+- 定向 `stagger_4_4` 作业 `2954401.opbs` reader-valid、validity=true、product PASS、v25，
+  loss `3.1867381356656552`，canonical time `568.6920719146729 s`，source dirty=false。
+- 正式七场全部完成：loss 算术平均值 `3.1930113136209544`；最大 canonical time
+  `574.6396250724792 s`，分别通过 `3.3` 与 `1200 s` 门槛。
+- 在 compute 作业 `2955078.opbs` 用七个明确 run 目录执行 `tools/summarize_runs.py`，返回
+  `added=7 duplicates=0 total=7`；CSV 恰有七行唯一 Full Protocol run，无重复 identity。
+- 已生成 formal manifest、Baseline comparison 和实验报告。后续只执行不改变训练结果的完成
+  审计；任何代码或文档变化均按影响范围验证，不再仅因提交变化全量重跑实验。

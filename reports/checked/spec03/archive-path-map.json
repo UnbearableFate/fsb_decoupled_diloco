@@ -1,0 +1,19 @@
+{
+  "formal_source_commit": "a7a95aa3a401d1445d19e926bffd431730259a65",
+  "prefix_mappings": [
+    {
+      "from": "plans/DOING/spec/spec03.md",
+      "to": "plans/DONE/spec03/spec03.md"
+    },
+    {
+      "from": "reports/DOING/spec03/",
+      "to": "reports/checked/spec03/"
+    },
+    {
+      "from": "reports/DOING/code_review/gpt-5_e493db9_260826-1304.md",
+      "to": "reports/checked/code_review/spec03/gpt-5_e493db9_260826-1304.md"
+    }
+  ],
+  "spec_id": "spec03",
+  "state": "completed"
+}

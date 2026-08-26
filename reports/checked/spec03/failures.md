@@ -37,3 +37,17 @@
 - 修复：按 scenario 明确期望 incarnation 数：无 Learner replacement 为 8，有 Learner replacement 为 9；仍要求 stream 集合严格为 0–7，且每个 attempt 的 recipe/payload 与 warm-hit 条件全部成立。
 - 最低成本复核：`2951629.opbs` 上修复后的 reader 对同一 run 返回 `True 9 9 [0,0,1,2,3,4,5,6,7] True`；validator 与定向 Ruff PASS。
 - 后续：该无效运行不进入正式汇总。由于正式七场要求同一 clean candidate commit，修复提交后从 `normal` 起重新执行全部七个场景。
+
+## 2026-08-26T16:21:06+09:00 · `a7a95aa3` · non-formal provenance
+
+- 阶段：最终候选的首次 `stagger_4_4`，作业 `2952843.opbs`，run
+  `experiment05_e2_stagger_4_4_20260826_160150`。
+- 结果：artifact reader-valid，validity=true，四项产品 gate 全 true，v25，loss
+  `3.21154664112255`，canonical time `544.6736640930176 s`。
+- 未纳入原因：allocation-start provenance 记录 `git_dirty=true`。训练后复核发现工作区源码和
+  tracked 文件无差异；短暂 dirty 来源是 `reports/DOING/spec03/.failures.md.swp`，不是训练或
+  协议源码变化。
+- 处理：该运行保持原始 PASS，不篡改 provenance；正式集合只定向重跑 `stagger_4_4`，得到
+  clean-source 作业 `2954401.opbs`。没有因此重跑其他六个已有效场景。
+- 策略：后续严格按最后一次修改的影响范围选择最相关验证；不得仅因 commit 或文档变化重做
+  全部实验。

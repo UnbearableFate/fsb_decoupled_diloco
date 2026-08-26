@@ -1,0 +1,45 @@
+{
+  "aggregate_full_protocol": {
+    "final_mean_loss_arithmetic_mean": 3.1930113136209544,
+    "maximum_training_time_seconds": 574.6396250724792,
+    "mean_training_time_seconds": 557.4418995380402,
+    "minimum_training_time_seconds": 531.5296056270599,
+    "run_count": 7
+  },
+  "baseline_comparisons": [
+    {
+      "baseline": {
+        "final_mean_loss": 2.935430471599102,
+        "mode": "ddp",
+        "run_id": "20260824_144808_torch_ddp_gpt2_wikitext2_8n_5000",
+        "training_time_seconds": 1155.6813073158264
+      },
+      "mean_final_loss_difference": 0.25758084202185216,
+      "mean_final_loss_relative_difference": 0.08774891604962208,
+      "mean_training_time_difference_seconds": -598.2394077777863,
+      "mean_training_time_relative_difference": -0.5176508471589377
+    },
+    {
+      "baseline": {
+        "final_mean_loss": 2.998907296359539,
+        "mode": "periodic_average",
+        "run_id": "20260824_144808_torch_periodic_average_gpt2_wikitext2_8n_5000",
+        "training_time_seconds": 1003.6455323696136
+      },
+      "mean_final_loss_difference": 0.19410401726141524,
+      "mean_final_loss_relative_difference": 0.06472491413690705,
+      "mean_training_time_difference_seconds": -446.2036328315735,
+      "mean_training_time_relative_difference": -0.4445828915095988
+    }
+  ],
+  "comparison_is_acceptance_gate": false,
+  "comparison_version": 1,
+  "full_protocol_source_commit": "a7a95aa3a401d1445d19e926bffd431730259a65",
+  "method": "Arithmetic means derived from the seven exact summary rows; baseline values and per-run differences are read from each reader-valid Experiment 05 evidence artifact.",
+  "reference": {
+    "baseline_metadata": "do_experiments/full_protocol/experiment05/baseline_reference.json",
+    "baseline_source_commit": "67a0bfc9b924196285528b4b443ce5e0a9452b92",
+    "summary_csv": "experiment05_summary.csv"
+  },
+  "workload_identity_comparable": true
+}

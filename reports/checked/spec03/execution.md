@@ -30,6 +30,10 @@
 4. 正式候选 commit 且工作区干净后，按场景稳定顺序提交 Experiment 05；前一场景有效后再进入下一场景。
 5. 正式 reader 回读后执行明确目录汇总和逐要求审计。
 
+用户后续明确允许没有前序依赖的 Experiment 05 场景并行推进，并要求代码变化后只重做影响
+范围内最相关的实验。因此最终执行以场景依赖和变更影响为准，不把 commit 变化本身当成全量
+重跑理由。
+
 ## 当前候选验证
 
 - 记录时间：2026-08-26T14:32:03+09:00
@@ -39,3 +43,16 @@
 - 计算节点检查：受影响测试 `183 passed`；完整测试 `516 passed`；后续 authority cleanup 定向测试 `18 passed`；`ruff check .` 通过。
 - 网站 API reference 已由当前源码重新生成，当前为 59 个模块、1,281 个符号。
 - 下一步：提交干净候选，先执行 Experiment 04 `normal` cold 真实数据运行建立 Spec 03 cache，再按稳定顺序执行 Experiment 05 七个 warm 场景。
+
+## 正式实验与汇总
+
+- 正式 source：`a7a95aa3a401d1445d19e926bffd431730259a65`，七场 allocation-start
+  provenance 均为 clean。
+- 正式 PBS jobs：`2951850.opbs`、`2954401.opbs`、`2953468.opbs`、`2953472.opbs`、
+  `2953471.opbs`、`2953469.opbs`、`2953470.opbs`。
+- 七个 artifact 均通过 immutable regular-file mode 与 canonical content SHA-256 reader，
+  validity 和产品 gate 全部通过。
+- 汇总作业 `2955078.opbs` 在 compute 节点使用七个明确 run 目录执行
+  `tools/summarize_runs.py`，返回 `added=7 duplicates=0 total=7`，Exit status `0`。
+- 汇总指标：平均 final loss `3.1930113136209544`；最大 canonical training time
+  `574.6396250724792 s`。

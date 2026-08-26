@@ -1,0 +1,115 @@
+{
+  "aggregate": {
+    "all_global_versions_equal_25": true,
+    "all_product_pass": true,
+    "all_reader_valid": true,
+    "all_source_clean": true,
+    "final_mean_loss_arithmetic_mean": 3.1930113136209544,
+    "final_mean_loss_threshold": 3.3,
+    "maximum_training_time_seconds": 574.6396250724792,
+    "training_time_threshold_seconds": 1200.0
+  },
+  "comparison": "experiment05_comparison.json",
+  "experiment": "experiment05",
+  "formal_runs": [
+    {
+      "artifact": "artifacts/20260826_154905_e1_normal.json",
+      "artifact_content_sha256": "e6e7aeb2a85f9ad8cd2f94a30914b7d6241697792d4b72cae5708d18d8eaa556",
+      "final_mean_loss": 3.18690892836079,
+      "global_version": 25,
+      "pbs_job_id": "2951850.opbs",
+      "product_pass": true,
+      "reader_valid": true,
+      "run_id": "experiment05_e1_normal_20260826_154905",
+      "scenario": "normal",
+      "training_time_seconds": 560.8957104682922
+    },
+    {
+      "artifact": "artifacts/20260826_162106_e2_stagger_4_4.json",
+      "artifact_content_sha256": "3019f17f5bcd7f8b3874ed228f5c5a459810cf0165a2953ff8d4656f8989e37f",
+      "final_mean_loss": 3.1867381356656552,
+      "global_version": 25,
+      "pbs_job_id": "2954401.opbs",
+      "product_pass": true,
+      "reader_valid": true,
+      "run_id": "experiment05_e2_stagger_4_4_20260826_162106",
+      "scenario": "stagger_4_4",
+      "training_time_seconds": 568.6920719146729
+    },
+    {
+      "artifact": "artifacts/20260826_160933_e3_stagger_3_3_2.json",
+      "artifact_content_sha256": "90eb05dc80f0d6d975e6dcd7781f1f1cb86f2f1b63964f389457fe798967077a",
+      "final_mean_loss": 3.175151925049722,
+      "global_version": 25,
+      "pbs_job_id": "2953468.opbs",
+      "product_pass": true,
+      "reader_valid": true,
+      "run_id": "experiment05_e3_stagger_3_3_2_20260826_160933",
+      "scenario": "stagger_3_3_2",
+      "training_time_seconds": 574.6396250724792
+    },
+    {
+      "artifact": "artifacts/20260826_160933_e4_learner_failure_simultaneous.json",
+      "artifact_content_sha256": "552fa1da7393823a5f1eb7a257839ef5d5aca0c2581422cc7d080441e36c518e",
+      "final_mean_loss": 3.210876644998789,
+      "global_version": 25,
+      "pbs_job_id": "2953472.opbs",
+      "product_pass": true,
+      "reader_valid": true,
+      "run_id": "experiment05_e4_learner_failure_simultaneous_20260826_160933",
+      "scenario": "learner_failure_simultaneous",
+      "training_time_seconds": 538.827255487442
+    },
+    {
+      "artifact": "artifacts/20260826_160933_e5_learner_failure_staggered.json",
+      "artifact_content_sha256": "dbe0bb2ff2241b6b7a8f652ba0a6f048487cdb6f84ee719b7ef212164c9053ca",
+      "final_mean_loss": 3.1908899533003567,
+      "global_version": 25,
+      "pbs_job_id": "2953471.opbs",
+      "product_pass": true,
+      "reader_valid": true,
+      "run_id": "experiment05_e5_learner_failure_staggered_20260826_160933",
+      "scenario": "learner_failure_staggered",
+      "training_time_seconds": 561.9913969039917
+    },
+    {
+      "artifact": "artifacts/20260826_160933_e6_syncer_failureous.json",
+      "artifact_content_sha256": "2a4eb4a50aa6041ada037843e203978538c42fca9492552686d4d421140d8da5",
+      "final_mean_loss": 3.199186124317348,
+      "global_version": 25,
+      "pbs_job_id": "2953469.opbs",
+      "product_pass": true,
+      "reader_valid": true,
+      "run_id": "experiment05_e6_syncer_failureous_20260826_160933",
+      "scenario": "syncer_failureous",
+      "training_time_seconds": 565.5176312923431
+    },
+    {
+      "artifact": "artifacts/20260826_160933_e7_dual_syncer.json",
+      "artifact_content_sha256": "f03ddfcbc9bcfe0d943cfb188be0b744929d1db3cdb7674b5a2ae2535233eebe",
+      "final_mean_loss": 3.201327483654022,
+      "global_version": 25,
+      "pbs_job_id": "2953470.opbs",
+      "product_pass": true,
+      "reader_valid": true,
+      "run_id": "experiment05_e7_dual_syncer_20260826_160933",
+      "scenario": "dual_syncer",
+      "training_time_seconds": 531.5296056270599
+    }
+  ],
+  "manifest_version": 1,
+  "scenario_count": 7,
+  "source": {
+    "git_commit": "a7a95aa3a401d1445d19e926bffd431730259a65",
+    "git_dirty": false
+  },
+  "state": "completed",
+  "summary": {
+    "csv": "experiment05_summary.csv",
+    "csv_sha256": "24af32e21eb3dfa952637ef08de6a06474785d2d0106f6ca050f82d6755e0018",
+    "duplicates": 0,
+    "input_count": 7,
+    "row_count": 7,
+    "summarizer_job_id": "2955078.opbs"
+  }
+}
