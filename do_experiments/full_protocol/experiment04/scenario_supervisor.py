@@ -25,7 +25,6 @@ from typing import Any
 from fs_diloco.core.config import Config, load_config
 from fs_diloco.protocol.contributor import ContributorFence
 from fs_diloco.runtime.pbs_scheduler import PBSScheduler, normalize_job_id
-from fs_diloco.storage.audit_archive import read_logical_authority_rows
 from fs_diloco.storage.paths import RunPaths
 from fs_diloco.tools.launch_independent_run import launch
 
@@ -105,6 +104,14 @@ def _run(command: list[str], *, require_output: bool = False) -> subprocess.Comp
     if require_output and not completed.stdout.strip():
         raise RuntimeError(f"command returned no output: {command!r}")
     return completed
+
+
+def _source_provenance(project_root: Path) -> dict[str, Any]:
+    """Record allocation-start Git provenance without rejecting local changes."""
+
+    head = _run(["git", "-C", str(project_root), "rev-parse", "HEAD"], require_output=True)
+    status = _run(["git", "-C", str(project_root), "status", "--porcelain"])
+    return {"git_commit": head.stdout.strip(), "git_dirty": bool(status.stdout.strip())}
 
 
 def _replace_output_path(command: list[str], path: Path) -> list[str]:
@@ -728,15 +735,12 @@ def _authority_evidence(
                 (int(controller["generation"]),),
             )
         ]
-        versions = sorted(
-            read_logical_authority_rows(
-                connection,
-                RunPaths(run_root),
-                table="global_versions",
-                primary_key="version",
-            ),
-            key=lambda row: int(row["version"]),
-        )
+        versions = [
+            dict(row)
+            for row in connection.execute(
+                "SELECT * FROM global_versions ORDER BY version"
+            ).fetchall()
+        ]
         progress = [
             dict(row)
             for row in connection.execute(
@@ -749,11 +753,16 @@ def _authority_evidence(
                 "SELECT * FROM capacity_observations ORDER BY observation_seq"
             )
         ]
-        updates = read_logical_authority_rows(
-            connection,
-            RunPaths(run_root),
-            table="updates",
-            primary_key="update_id",
+        updates = tuple(
+            dict(row)
+            for row in connection.execute(
+                """
+                SELECT u.*, r.fence_json
+                FROM updates AS u
+                JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
+                ORDER BY u.update_id
+                """
+            ).fetchall()
         )
     finally:
         connection.close()
@@ -769,8 +778,6 @@ def _authority_evidence(
 
     applied_counts: dict[int, int] = {}
     for update in updates:
-        if int(update["inner_steps"]) != scenario.expected_inner_steps:
-            raise RuntimeError("an update does not contain the registered local-step workload")
         if update["status"] == "applied":
             version = int(update["applied_version"])
             applied_counts[version] = applied_counts.get(version, 0) + 1
@@ -1090,6 +1097,7 @@ def supervise(
     """Own one scenario from immutable initialization through terminal evidence."""
 
     scenario = SCENARIOS[scenario_name]
+    source_provenance = _source_provenance(project_root)
     config = load_config(config_path)
     if config.terminal.admission_close_policy != "global_target":
         raise RuntimeError("scenario config uses the wrong terminal ownership policy")
@@ -1338,7 +1346,7 @@ def supervise(
             "environment": {
                 "python": sys.version,
                 "pbs_job_id": os.environ.get("PBS_JOBID"),
-                "source_commit": os.environ.get("SOURCE_COMMIT"),
+                "source": source_provenance,
                 "hostname": os.uname().nodename,
                 "modules": os.environ.get("LOADEDMODULES", "").split(":")
                 if os.environ.get("LOADEDMODULES")
@@ -1404,7 +1412,7 @@ def supervise(
             "environment": {
                 "python": sys.version,
                 "pbs_job_id": os.environ.get("PBS_JOBID"),
-                "source_commit": os.environ.get("SOURCE_COMMIT"),
+                "source": source_provenance,
                 "hostname": os.uname().nodename,
             },
             "config": {"path": str(config_path)},

@@ -88,28 +88,12 @@ class RunPaths:
         return self.control / "allocation_local_wrapper_manifest.json"
 
     @property
-    def audit_batches(self) -> Path:
-        return self.shared_root / "audit" / "batches"
-
-    @property
-    def audit_partitions(self) -> Path:
-        return self.shared_root / "audit" / "partitions"
-
-    @property
-    def audit_command_receipts(self) -> Path:
-        return self.shared_root / "audit" / "command_receipts"
-
-    @property
     def terminal_close_request_json(self) -> Path:
         return self.control / "terminal_close_request.json"
 
     @property
     def bootstrap_complete_json(self) -> Path:
         return self.control / "bootstrap_complete.json"
-
-    @property
-    def run_identity_file(self) -> Path:
-        return self.shared_root / ".identity"
 
     @property
     def run_complete_file(self) -> Path:
@@ -148,10 +132,6 @@ class RunPaths:
     @property
     def resolved_config_yaml(self) -> Path:
         return self.control / "run_config.resolved.yaml"
-
-    @property
-    def run_root_config_yaml(self) -> Path:
-        return self.shared_root / "run_config.resolved.yaml"
 
     @property
     def sqlite_db(self) -> Path:
@@ -303,9 +283,6 @@ def prepare_authority_dirs(paths: RunPaths) -> None:
         paths.registration_dispositions,
         paths.scheduler_operator_requests,
         paths.allocation_local_sigkill_receipts,
-        paths.audit_batches,
-        paths.audit_partitions,
-        paths.audit_command_receipts,
     ):
         ensure_dir(directory)
 

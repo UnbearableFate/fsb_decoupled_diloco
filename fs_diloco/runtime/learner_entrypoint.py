@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
-import os
 import sys
 import time
 import uuid
@@ -38,10 +36,7 @@ def main(argv: list[str] | None = None) -> None:
     if "torch" in sys.modules:
         raise RuntimeError("learner entrypoint imported torch before descriptor/admission gate")
     args = build_parser().parse_args(argv)
-    loaded = load_run_descriptor(
-        args.shared_root,
-        expected_descriptor_sha256=os.environ.get("FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256"),
-    )
+    loaded = load_run_descriptor(args.shared_root)
     descriptor_validated = time.monotonic()
     config_path = Path(args.config).resolve()
     if config_path != loaded.paths.resolved_config_yaml.resolve():
@@ -64,7 +59,6 @@ def main(argv: list[str] | None = None) -> None:
     if not 0 <= stream_id < int(descriptor["stream_pool_size"]):
         raise ValueError("stream is outside the immutable descriptor pool")
     actor_id = f"learner_li_{uuid.uuid4()}"
-    token_sha = hashlib.sha256(os.urandom(32)).hexdigest()
     prepare_learner_instance_dir(loaded.paths, str(stream_id))
     _request_path, request_sha256 = publish_admission_request_with_sha256(
         loaded.paths,
@@ -72,7 +66,6 @@ def main(argv: list[str] | None = None) -> None:
         descriptor_sha256=str(descriptor["descriptor_sha256"]),
         instance_id=actor_id,
         stream_id=stream_id,
-        admission_token_sha256=token_sha,
         bootstrap_slot=args.bootstrap_slot,
         launch_request_id=args.launch_request_id,
         replace_instance_id=args.replace_instance_id,

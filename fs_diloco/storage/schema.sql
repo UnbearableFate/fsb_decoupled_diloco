@@ -1,6 +1,5 @@
 CREATE TABLE schema_meta (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-    ddl_sha256 TEXT NOT NULL CHECK (length(ddl_sha256) = 64),
     schema_fingerprint TEXT NOT NULL CHECK (length(schema_fingerprint) = 64),
     created_at REAL NOT NULL CHECK (created_at >= 0)
 );
@@ -112,7 +111,7 @@ CREATE TABLE proposal_observations (
     update_id TEXT,
     pointer_sequence INTEGER,
     disposition TEXT NOT NULL CHECK (disposition IN (
-        'accepted', 'exact_replay', 'conflict', 'identity_collision', 'malformed',
+        'accepted', 'exact_replay', 'identity_collision', 'malformed',
         'missing', 'identity_mismatch', 'manual_review', 'stale_fence', 'post_fence'
     )),
     diagnostic TEXT,
@@ -125,7 +124,7 @@ CREATE TABLE proposal_observations (
 CREATE TABLE proposal_conflicts (
     conflict_id INTEGER PRIMARY KEY AUTOINCREMENT,
     observation_id INTEGER NOT NULL UNIQUE REFERENCES proposal_observations(observation_id),
-    conflict_kind TEXT NOT NULL CHECK (conflict_kind IN ('logical_key', 'identity_collision')),
+    conflict_kind TEXT NOT NULL CHECK (conflict_kind = 'identity_collision'),
     existing_update_id TEXT,
     incoming_update_id TEXT,
     bounded_diagnostic TEXT NOT NULL,
@@ -149,7 +148,7 @@ CREATE TABLE proposal_quarantine (
     cycle_seq INTEGER NOT NULL CHECK (cycle_seq >= 1),
     update_id TEXT,
     disposition TEXT NOT NULL CHECK (disposition IN (
-        'conflict', 'identity_collision', 'malformed', 'missing',
+        'identity_collision', 'malformed', 'missing',
         'identity_mismatch', 'manual_review'
     )),
     fingerprint TEXT NOT NULL,
@@ -162,13 +161,10 @@ CREATE TABLE proposal_quarantine (
 
 CREATE TABLE cycle_receipts (
     receipt_id TEXT PRIMARY KEY,
-    receipt_sha256 TEXT NOT NULL UNIQUE CHECK (length(receipt_sha256) = 64),
     run_id TEXT NOT NULL,
     stable_contributor_key TEXT NOT NULL,
     cycle_seq INTEGER NOT NULL CHECK (cycle_seq >= 1),
     cycle_id TEXT NOT NULL,
-    previous_receipt_id TEXT,
-    previous_receipt_sha256 TEXT,
     processed_tokens_this_cycle INTEGER NOT NULL CHECK (processed_tokens_this_cycle > 0),
     effective_tokens_this_cycle INTEGER NOT NULL CHECK (effective_tokens_this_cycle >= 0),
     local_discarded_tokens_this_cycle INTEGER NOT NULL
@@ -187,9 +183,6 @@ CREATE TABLE cycle_receipts (
     CHECK (processed_tokens_this_cycle =
         effective_tokens_this_cycle + local_discarded_tokens_this_cycle),
     CHECK (retained_tokens_since_base >= effective_tokens_this_cycle),
-    CHECK ((cycle_seq = 1 AND previous_receipt_id IS NULL AND previous_receipt_sha256 IS NULL)
-        OR (cycle_seq > 1 AND previous_receipt_id IS NOT NULL
-            AND length(previous_receipt_sha256) = 64)),
     CHECK ((proposal_expected = 0 AND planned_update_id IS NULL
             AND planned_payload_sha256 IS NULL)
         OR (proposal_expected = 1 AND effective_tokens_this_cycle > 0
@@ -200,15 +193,12 @@ CREATE TABLE contributor_progress (
     stable_contributor_key TEXT PRIMARY KEY,
     last_cycle_seq INTEGER NOT NULL CHECK (last_cycle_seq >= 0),
     last_receipt_id TEXT,
-    last_receipt_sha256 TEXT,
     last_update_id TEXT,
     data_cursor INTEGER NOT NULL CHECK (data_cursor >= 0),
     updated_by_epoch INTEGER NOT NULL CHECK (updated_by_epoch >= 1),
     updated_at REAL NOT NULL,
-    CHECK ((last_cycle_seq = 0 AND last_receipt_id IS NULL AND last_receipt_sha256 IS NULL
-            AND last_update_id IS NULL)
-        OR (last_cycle_seq > 0 AND last_receipt_id IS NOT NULL
-            AND length(last_receipt_sha256) = 64))
+    CHECK ((last_cycle_seq = 0 AND last_receipt_id IS NULL AND last_update_id IS NULL)
+        OR (last_cycle_seq > 0 AND last_receipt_id IS NOT NULL))
 );
 
 CREATE TABLE selection_batches (
@@ -226,25 +216,8 @@ CREATE TABLE selection_batches (
 
 CREATE TABLE updates (
     update_id TEXT PRIMARY KEY,
-    run_id TEXT NOT NULL,
-    stable_contributor_key TEXT NOT NULL,
-    cycle_seq INTEGER NOT NULL CHECK (cycle_seq >= 1),
-    cycle_id TEXT NOT NULL,
-    cycle_receipt_id TEXT NOT NULL REFERENCES cycle_receipts(receipt_id),
-    cycle_receipt_sha256 TEXT NOT NULL CHECK (length(cycle_receipt_sha256) = 64),
-    proposal_sha256 TEXT NOT NULL CHECK (length(proposal_sha256) = 64),
+    cycle_receipt_id TEXT NOT NULL UNIQUE REFERENCES cycle_receipts(receipt_id),
     base_global_version INTEGER NOT NULL CHECK (base_global_version >= 0),
-    local_step_start INTEGER NOT NULL CHECK (local_step_start >= 0),
-    local_step_end INTEGER NOT NULL,
-    inner_steps INTEGER NOT NULL CHECK (inner_steps > 0),
-    processed_tokens_this_cycle INTEGER NOT NULL CHECK (processed_tokens_this_cycle > 0),
-    effective_tokens_this_update INTEGER NOT NULL CHECK (effective_tokens_this_update > 0),
-    local_discarded_tokens_this_cycle INTEGER NOT NULL
-        CHECK (local_discarded_tokens_this_cycle >= 0),
-    retained_tokens_since_base INTEGER NOT NULL,
-    data_cursor_start INTEGER NOT NULL CHECK (data_cursor_start >= 0),
-    data_cursor_end INTEGER NOT NULL,
-    fence_json TEXT NOT NULL,
     payload_relative_path TEXT NOT NULL,
     payload_size INTEGER NOT NULL CHECK (payload_size > 0),
     payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
@@ -260,12 +233,6 @@ CREATE TABLE updates (
     applied_by_epoch INTEGER,
     dropped_by_epoch INTEGER,
     drop_reason TEXT,
-    UNIQUE(run_id, stable_contributor_key, cycle_seq),
-    CHECK (local_step_end = local_step_start + inner_steps),
-    CHECK (processed_tokens_this_cycle =
-        effective_tokens_this_update + local_discarded_tokens_this_cycle),
-    CHECK (retained_tokens_since_base >= effective_tokens_this_update),
-    CHECK (data_cursor_end > data_cursor_start),
     CHECK ((status = 'selected' AND selected_batch_id IS NOT NULL)
         OR status <> 'selected')
 );
@@ -273,11 +240,8 @@ CREATE TABLE updates (
 CREATE TABLE selection_batch_updates (
     batch_id TEXT NOT NULL REFERENCES selection_batches(batch_id),
     update_id TEXT NOT NULL REFERENCES updates(update_id),
-    stable_contributor_key TEXT NOT NULL,
     reduction_order INTEGER NOT NULL CHECK (reduction_order >= 0),
-    raw_weight REAL NOT NULL CHECK (raw_weight > 0),
     PRIMARY KEY(batch_id, update_id),
-    UNIQUE(batch_id, stable_contributor_key),
     UNIQUE(batch_id, reduction_order)
 );
 
@@ -302,7 +266,6 @@ CREATE TABLE publication_intents (
     optim_relative_path TEXT NOT NULL,
     optim_size INTEGER NOT NULL CHECK (optim_size > 0),
     optim_sha256 TEXT NOT NULL CHECK (length(optim_sha256) = 64),
-    theta_sha256 TEXT NOT NULL CHECK (length(theta_sha256) = 64),
     state TEXT NOT NULL CHECK (state IN ('prepared', 'committed', 'abandoned')),
     prepared_at REAL NOT NULL,
     committed_at REAL,
@@ -324,7 +287,6 @@ CREATE TABLE global_versions (
     optim_relative_path TEXT NOT NULL,
     optim_size INTEGER NOT NULL CHECK (optim_size > 0),
     optim_sha256 TEXT NOT NULL CHECK (length(optim_sha256) = 64),
-    theta_sha256 TEXT NOT NULL CHECK (length(theta_sha256) = 64),
     committed_by_epoch INTEGER NOT NULL CHECK (committed_by_epoch >= 1),
     committed_by_owner_id TEXT NOT NULL,
     committed_at REAL NOT NULL,
@@ -339,10 +301,6 @@ CREATE UNIQUE INDEX idx_publication_target_committed
 -- authority transaction, so an immediate UNIQUE index cannot represent it.
 -- The authority command owns the at-most-one-pending invariant at commit;
 -- selected rows remain independently constrained here.
-CREATE UNIQUE INDEX idx_selected_update_per_contributor
-    ON updates(stable_contributor_key) WHERE status = 'selected';
-CREATE INDEX idx_pending_update_per_contributor
-    ON updates(stable_contributor_key, cycle_seq) WHERE status = 'pending';
 CREATE INDEX idx_updates_status ON updates(status, base_global_version);
 CREATE INDEX idx_observations_contributor
     ON proposal_observations(stable_contributor_key, observation_id);
@@ -375,20 +333,6 @@ CREATE TABLE token_rollups (
     updated_at REAL NOT NULL
 );
 
-CREATE TABLE artifact_publications (
-    publication_id TEXT NOT NULL,
-    artifact_kind TEXT NOT NULL,
-    relative_path TEXT NOT NULL,
-    size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
-    sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
-    owning_epoch INTEGER NOT NULL CHECK (owning_epoch >= 1),
-    state TEXT NOT NULL CHECK (state IN ('prepared', 'committed', 'orphan', 'deleted')),
-    created_at REAL NOT NULL,
-    PRIMARY KEY(publication_id, artifact_kind),
-    UNIQUE(relative_path),
-    CHECK (artifact_kind IN ('weight', 'outer_state'))
-);
-
 CREATE TABLE control_publications (
     kind TEXT NOT NULL,
     logical_generation INTEGER NOT NULL CHECK (logical_generation >= 0),
@@ -398,72 +342,6 @@ CREATE TABLE control_publications (
     sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
     created_at REAL NOT NULL,
     PRIMARY KEY(kind, logical_generation, published_by_epoch)
-);
-
-CREATE TABLE archive_batches (
-    archive_batch_id TEXT PRIMARY KEY,
-    owner_epoch INTEGER NOT NULL CHECK (owner_epoch >= 1),
-    record_kind TEXT NOT NULL,
-    cutoff_version INTEGER NOT NULL CHECK (cutoff_version >= 0),
-    row_count INTEGER NOT NULL CHECK (row_count >= 0),
-    relative_path TEXT NOT NULL,
-    sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
-    state TEXT NOT NULL CHECK (state IN ('prepared', 'committed', 'deleted')),
-    created_at REAL NOT NULL
-);
-
-CREATE TABLE archive_partitions (
-    partition_id TEXT PRIMARY KEY,
-    owner_epoch INTEGER NOT NULL CHECK (owner_epoch >= 1),
-    record_kind TEXT NOT NULL,
-    source_batch_count INTEGER NOT NULL CHECK (source_batch_count >= 1),
-    row_count INTEGER NOT NULL CHECK (row_count >= 0),
-    relative_path TEXT NOT NULL UNIQUE,
-    sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
-    manifest_relative_path TEXT NOT NULL UNIQUE,
-    manifest_sha256 TEXT NOT NULL CHECK (length(manifest_sha256) = 64),
-    state TEXT NOT NULL CHECK (state IN ('committed', 'deleted')),
-    created_at REAL NOT NULL
-);
-
-CREATE TABLE audit_partition_batches (
-    partition_id TEXT NOT NULL REFERENCES archive_partitions(partition_id),
-    archive_batch_id TEXT NOT NULL UNIQUE,
-    record_kind TEXT NOT NULL,
-    cutoff_version INTEGER NOT NULL CHECK (cutoff_version >= 0),
-    row_count INTEGER NOT NULL CHECK (row_count >= 0),
-    relative_path TEXT NOT NULL UNIQUE,
-    sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
-    PRIMARY KEY(partition_id, archive_batch_id)
-);
-
-CREATE TABLE audit_gc_candidates (
-    relative_path TEXT PRIMARY KEY,
-    partition_id TEXT NOT NULL REFERENCES archive_partitions(partition_id),
-    archive_batch_id TEXT NOT NULL UNIQUE,
-    sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
-    state TEXT NOT NULL CHECK (state IN ('pending', 'claimed', 'deleted')),
-    recorded_by_epoch INTEGER NOT NULL CHECK (recorded_by_epoch >= 1),
-    recorded_at REAL NOT NULL,
-    claimed_by_epoch INTEGER CHECK (claimed_by_epoch >= 1),
-    claimed_at REAL,
-    deleted_at REAL
-);
-
-CREATE TABLE gc_candidates (
-    relative_path TEXT PRIMARY KEY,
-    artifact_kind TEXT NOT NULL,
-    owning_epoch INTEGER NOT NULL CHECK (owning_epoch >= 1),
-    publication_id TEXT NOT NULL,
-    size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
-    sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
-    state TEXT NOT NULL CHECK (state IN ('pending', 'claimed', 'deleted', 'cancelled')),
-    not_before REAL NOT NULL,
-    recorded_by_epoch INTEGER NOT NULL CHECK (recorded_by_epoch >= 1),
-    recorded_at REAL NOT NULL,
-    claimed_by_epoch INTEGER CHECK (claimed_by_epoch >= 1),
-    claimed_at REAL,
-    deleted_at REAL
 );
 
 CREATE TABLE placements (
@@ -489,8 +367,6 @@ CREATE TABLE learner_instances (
     placement_epoch INTEGER NOT NULL CHECK (placement_epoch >= 1),
     stream_id INTEGER REFERENCES streams(stream_id),
     stream_epoch INTEGER,
-    admission_generation INTEGER,
-    admission_token_sha256 TEXT,
     launch_request_id TEXT,
     pbs_job_id TEXT,
     hostname TEXT NOT NULL,
@@ -508,8 +384,7 @@ CREATE TABLE learner_instances (
     UNIQUE(placement_id, placement_epoch),
     UNIQUE(stream_id, stream_epoch),
     CHECK ((status IN ('admitted', 'draining', 'stopped', 'revoked', 'expired')
-            AND stream_id IS NOT NULL AND stream_epoch >= 1
-            AND admission_generation >= 1 AND length(admission_token_sha256) = 64)
+            AND stream_id IS NOT NULL AND stream_epoch >= 1)
         OR status IN ('registered', 'rejected')),
     CHECK ((status = 'draining' AND final_update_id IS NOT NULL)
         OR (status <> 'draining' AND final_update_id IS NULL))
@@ -649,7 +524,6 @@ CREATE TABLE admission_history (
     stream_epoch INTEGER,
     placement_id TEXT NOT NULL,
     placement_epoch INTEGER NOT NULL,
-    admission_generation INTEGER,
     event TEXT NOT NULL CHECK (event IN ('admitted', 'draining', 'stopped', 'revoked', 'expired')),
     reason TEXT,
     command_epoch INTEGER NOT NULL CHECK (command_epoch >= 1),

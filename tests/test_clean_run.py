@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -19,6 +20,8 @@ from fs_diloco.tools.clean_run import (
 
 
 def _completed_run(project: Path, name: str = "completed-run") -> tuple[Path, Path]:
+    """Build one minimal finalized run and matching cleanup evidence fixture."""
+
     run = project / "runs" / "full_protocol" / name
     reports = project / "reports" / "DOING" / "test"
     (run / "control").mkdir(parents=True)
@@ -27,11 +30,22 @@ def _completed_run(project: Path, name: str = "completed-run") -> tuple[Path, Pa
     stop = {"run_id": name, "final_version": 4}
     (run / "control" / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
     (run / "control" / "stop.json").write_text(json.dumps(stop), encoding="utf-8")
-    descriptor = {
-        "run_id": name,
-        "descriptor_sha256": f"descriptor-{name}",
-    }
-    (run / "control" / "run_descriptor.json").write_text(json.dumps(descriptor), encoding="utf-8")
+    descriptor = {"run_id": name}
+    descriptor_path = run / "control" / "run_descriptor.json"
+    descriptor_path.write_text(json.dumps(descriptor), encoding="utf-8")
+    descriptor_sha256 = hashlib.sha256(descriptor_path.read_bytes()).hexdigest()
+    complete = run / ".complete"
+    complete.write_text(
+        json.dumps(
+            {
+                "logical_root": str(run.resolve()),
+                "run_id": name,
+                "descriptor_sha256": descriptor_sha256,
+            }
+        ),
+        encoding="utf-8",
+    )
+    complete.chmod(0o444)
     policy = run / "control" / "artifact_policy.json"
     policy.write_text(json.dumps(build_artifact_policy()), encoding="utf-8")
     policy.chmod(0o444)
@@ -40,8 +54,6 @@ def _completed_run(project: Path, name: str = "completed-run") -> tuple[Path, Pa
         connection.executescript(
             """
             CREATE TABLE updates(payload_relative_path TEXT, status TEXT);
-            CREATE TABLE artifact_publications(relative_path TEXT, state TEXT);
-            CREATE TABLE gc_candidates(relative_path TEXT, state TEXT);
             CREATE TABLE terminal_state(
                 singleton INTEGER, state TEXT, final_version INTEGER,
                 finalized_by_owner_id TEXT, finalized_by_epoch INTEGER, generation INTEGER
@@ -67,7 +79,10 @@ def _completed_run(project: Path, name: str = "completed-run") -> tuple[Path, Pa
                 "status": "PASS",
                 "errors": [],
                 "run_root": str(run),
-                "identity": descriptor,
+                "identity": {
+                    "run_id": name,
+                    "descriptor_sha256": descriptor_sha256,
+                },
                 "authority": {"final_version": 4},
                 "terminal_summary": summary,
                 "cleanup": {
@@ -142,25 +157,6 @@ def test_live_authority_reference_blocks_cleanup(tmp_path: Path) -> None:
 
     with pytest.raises(CleanupRefusedError, match="authority still references"):
         build_cleanup_plan(tmp_path, run, evidence)
-
-
-@pytest.mark.parametrize("state", ["pending", "claimed"])
-def test_authority_gc_ownership_retains_candidate(tmp_path: Path, state: str) -> None:
-    run, evidence = _completed_run(tmp_path, f"gc-{state}")
-    candidate = run / "updates/payloads/learner_000/update.safetensors"
-    _write(candidate)
-    relative = candidate.relative_to(run).as_posix()
-    with sqlite3.connect(run / "control/syncer_metadata.sqlite3") as connection:
-        connection.execute(
-            "INSERT INTO gc_candidates(relative_path, state) VALUES (?, ?)",
-            (relative, state),
-        )
-
-    plan = build_cleanup_plan(tmp_path, run, evidence)
-
-    assert plan.retained_authority_owned_gc_paths == (relative,)
-    assert plan.candidates == ()
-    assert candidate.exists()
 
 
 def test_missing_policy_or_nonpass_evidence_fails_closed(tmp_path: Path) -> None:

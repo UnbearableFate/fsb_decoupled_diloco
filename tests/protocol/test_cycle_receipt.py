@@ -18,14 +18,13 @@ def test_cycle_receipt_strict_round_trip() -> None:
     receipt = CycleReceipt.from_dict(receipt_payload())
 
     assert CycleReceipt.from_json(receipt.canonical_bytes()) == receipt
-    assert len(receipt.immutable_sha256()) == 64
 
 
 def test_receipt_path_is_namespaced_by_complete_contributor_fence() -> None:
     """A replacement incarnation must never collide with the retired receipt namespace."""
 
-    first = ContributorFence("instance-1", "placement-1", 1, 0, 1, 1, "a" * 64)
-    replacement = ContributorFence("instance-2", "placement-2", 1, 0, 2, 2, "b" * 64)
+    first = ContributorFence("instance-1", 0, 1)
+    replacement = ContributorFence("instance-2", 0, 2)
 
     first_path = canonical_receipt_relative_path(first, 1)
     replacement_path = canonical_receipt_relative_path(replacement, 1)
@@ -80,18 +79,6 @@ def test_cycle_receipt_rejects_nonfinite_time(value: float) -> None:
         CycleReceipt.from_dict(payload)
 
 
-def test_cycle_receipt_requires_contiguous_hash_link_shape() -> None:
-    """Only the first cycle may omit its predecessor receipt identity."""
-
-    missing = receipt_payload(cycle_seq=2, cursor_start=8, cursor_end=16)
-    with pytest.raises(ValueError, match="previous receipt"):
-        CycleReceipt.from_dict(missing)
-
-    first = receipt_payload(previous_receipt_id="receipt-old", previous_receipt_sha256="a" * 64)
-    with pytest.raises(ValueError, match="cycle 1"):
-        CycleReceipt.from_dict(first)
-
-
 def test_cycle_receipt_rejects_unknown_field_and_wrong_identity() -> None:
     """Receipt decoding rejects extension fields and inconsistent identities."""
 
@@ -118,4 +105,4 @@ def test_direct_receipt_and_fence_construction_cannot_bypass_validation() -> Non
     with pytest.raises(ValueError, match="finite"):
         replace(receipt, created_at=math.nan)
     with pytest.raises(ValueError, match="stream_epoch"):
-        ContributorFence("instance-1", "placement-1", 1, 0, 0, 1, "a" * 64)
+        ContributorFence("instance-1", 0, 0)

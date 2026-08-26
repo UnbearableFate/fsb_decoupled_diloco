@@ -47,11 +47,15 @@ class LatestBarrierResult:
 
 
 class ControlPublisher:
+    """Publish epoch-scoped control objects for one committed leader token."""
+
     def __init__(
         self,
         paths: RunPaths,
         token: LeaderToken,
     ) -> None:
+        """Bind control publication paths to one immutable leader token."""
+
         self.paths = paths
         self.token = token
 
@@ -75,6 +79,8 @@ class ControlPublisher:
         return payload
 
     def publish_latest(self, version: CommittedVersion) -> dict[str, Any]:
+        """Publish a repairable pointer to one authority-committed checkpoint."""
+
         payload = {
             "kind": "latest",
             "run_id": self.token.run_id,
@@ -90,7 +96,6 @@ class ControlPublisher:
             "optim_size_bytes": version.optim_size,
             "weight_sha256": version.weight_sha256,
             "optim_sha256": version.optim_sha256,
-            "theta_sha256": version.theta_sha256,
             "direct_weight_tokens_applied": version.direct_weight_tokens_applied,
             "published_at": version.committed_at,
         }
@@ -187,6 +192,8 @@ class ControlPublisher:
         *,
         descriptor_sha256: str,
     ) -> Path:
+        """Acknowledge one logical receipt under the current leader epoch."""
+
         payload = {
             "kind": "receipt_ack",
             "run_id": self.token.run_id,
@@ -196,7 +203,6 @@ class ControlPublisher:
             "stable_contributor_key": receipt.stable_contributor_key,
             "cycle_seq": receipt.cycle_seq,
             "receipt_id": receipt.receipt_id,
-            "receipt_sha256": receipt.immutable_sha256(),
             "fence": receipt.contributor_fence.as_dict(),
         }
         path = self.paths.epoch_receipt_ack_path(
@@ -296,6 +302,8 @@ def wait_for_receipt_barrier(
     poll_seconds: float,
     max_clock_skew_seconds: float,
 ) -> ReceiptBarrierResult:
+    """Wait until the current leader acknowledges, drains, or terminates a receipt."""
+
     deadline = time.monotonic() + float(timeout_seconds)
     expected = {
         "kind": "receipt_ack",
@@ -304,7 +312,6 @@ def wait_for_receipt_barrier(
         "stable_contributor_key": receipt.stable_contributor_key,
         "cycle_seq": receipt.cycle_seq,
         "receipt_id": receipt.receipt_id,
-        "receipt_sha256": receipt.immutable_sha256(),
         "fence": receipt.contributor_fence.as_dict(),
     }
     while time.monotonic() < deadline:
@@ -468,6 +475,8 @@ def _valid_latest_payload(
     owner_id: str,
     version: int,
 ) -> bool:
+    """Return whether a latest pointer payload has the exact current shape."""
+
     fields = {
         "kind",
         "run_id",
@@ -483,7 +492,6 @@ def _valid_latest_payload(
         "optim_size_bytes",
         "weight_sha256",
         "optim_sha256",
-        "theta_sha256",
         "direct_weight_tokens_applied",
         "published_at",
     }
@@ -517,7 +525,6 @@ def _valid_latest_payload(
         and optim_size >= 0
         and _is_sha256(payload.get("weight_sha256"))
         and _is_sha256(payload.get("optim_sha256"))
-        and _is_sha256(payload.get("theta_sha256"))
         and not isinstance(tokens, bool)
         and isinstance(tokens, int)
         and tokens >= 0

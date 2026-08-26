@@ -22,7 +22,7 @@ from ..protocol.cycle_receipt import (
     contributor_fence_namespace,
 )
 from ..protocol.data_cursor import ContributorResumeState
-from ..protocol.proposal import FullUpdateProposal
+from ..protocol.proposal import FullUpdateProposal, canonical_update_relative_path
 from ..storage.admission import (
     AdmissionRequestObservation,
     admission_request_error,
@@ -95,10 +95,11 @@ def _authorize_allocation_local_replacements(
             wrapper = manifest.participants.get(observation.receipt.rank)
             if wrapper is None:
                 raise ValueError("termination receipt rank is absent from wrapper manifest")
+            if observation.receipt.descriptor_sha256 != manifest.descriptor_sha256:
+                raise ValueError("termination receipt belongs to another run descriptor")
             launch = leader.authorize_allocation_local_replacement(
                 command_id=f"authorize-allocation-local-{observation.receipt.content_sha256}",
                 receipt=observation.receipt,
-                expected_descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),
                 expected_wrapper_hostname=str(wrapper["hostname"]),
                 expected_wrapper_pid=int(wrapper["wrapper_pid"]),
                 expected_wrapper_capability_sha256=str(wrapper["wrapper_capability_sha256"]),
@@ -246,7 +247,7 @@ def run_fenced_syncer(
     telemetry: ActorTelemetryWriter,
     allocation_local_sigkill_receipt_dir: Path | None = None,
 ) -> None:
-    """Run admission, merge, capacity, maintenance, and close under one leader token."""
+    """Run admission, merge, capacity, and terminal close under one leader token."""
 
     import torch
 
@@ -254,7 +255,6 @@ def run_fenced_syncer(
     from .learner_control import configured_global_work_target_reached
     from .services import (
         DynamicCapacityService,
-        MaintenanceService,
         MergeAttemptStatus,
         MergeService,
         TerminalService,
@@ -311,7 +311,6 @@ def run_fenced_syncer(
             param_index,
             expected_size=latest.weight_size,
             expected_sha256=latest.weight_sha256,
-            expected_theta_sha256=latest.theta_sha256,
             device=device,
             dtype=dtype_from_name(config.syncer.compute_dtype),
         )
@@ -320,7 +319,7 @@ def run_fenced_syncer(
             latest.optim_relative_path,
             expected_size=latest.optim_size,
             expected_sha256=latest.optim_sha256,
-            expected_theta_sha256=latest.theta_sha256,
+            expected_weight_sha256=latest.weight_sha256,
             device=device,
             dtype=dtype_from_name(config.syncer.compute_dtype),
         )
@@ -356,17 +355,9 @@ def run_fenced_syncer(
             scaling=config.scaling,
             membership=config.membership,
             shared_root=paths.shared_root,
-            descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),
         )
         if config.scaling.enabled
         else None
-    )
-    maintenance_service = MaintenanceService(
-        authority=authority,
-        leader=leader,
-        paths=paths,
-        config=loaded.config.maintenance,
-        telemetry=telemetry,
     )
     while True:
         renewer.raise_if_failed()
@@ -402,7 +393,6 @@ def run_fenced_syncer(
             )
             terminal = terminal_service.finalize(reason=close_reason)
             control.publish_terminal(terminal)
-            maintenance_service.tick(force=True)
             telemetry.event("terminal_finalized", terminal=terminal)
             return
         manual_horizon_wait = (
@@ -451,7 +441,6 @@ def run_fenced_syncer(
             if outcome is MergeAttemptStatus.NO_BATCH:
                 time.sleep(poll_seconds)
         else:
-            maintenance_service.tick()
             _pause_candidate_at_fault_boundary(
                 authority,
                 leader,
@@ -493,10 +482,9 @@ def _prepare_run_data_artifact(
         cache_status="lookup",
         duration_seconds=0.0,
     )
-    binding_payload = None
     binding_path = loaded.paths.data_artifact_json
     if binding_path.exists() or binding_path.is_symlink():
-        binding_payload = read_data_artifact_binding_payload(loaded)
+        read_data_artifact_binding_payload(loaded)
     elif committed_global_exists:
         raise RuntimeError("committed global state is missing its immutable data binding")
     build_started: float | None = None
@@ -520,9 +508,6 @@ def _prepare_run_data_artifact(
 
     artifact = prepare_data_artifact(
         loaded.config,
-        expected_payload_sha256=(
-            None if binding_payload is None else str(binding_payload["payload_sha256"])
-        ),
         progress_hook=record_progress,
     )
     elapsed = time.monotonic() - started
@@ -549,7 +534,6 @@ def _prepare_run_data_artifact(
         block_count=artifact.block_count,
         cache_status=artifact.cache_status,
         duration_seconds=time.monotonic() - started,
-        binding_sha256=binding.payload["binding_sha256"],
     )
     return binding
 
@@ -597,17 +581,17 @@ def _initialize_genesis(
     )
     compute_dtype = dtype_from_name(config.syncer.compute_dtype)
     publish_dtype = dtype_from_name(config.syncer.publish_dtype)
-    weight_payload, weight_theta_sha = encode_global_weights(
+    weight_payload = encode_global_weights(
         theta,
         param_index,
         dtype=publish_dtype,
     )
+    weight_sha256 = hashlib.sha256(weight_payload).hexdigest()
     optim_payload = encode_outer_state(
         outer_state,
-        theta_sha256=weight_theta_sha,
+        weight_sha256=weight_sha256,
         dtype=publish_dtype,
     )
-    weight_sha256 = hashlib.sha256(weight_payload).hexdigest()
     optim_sha256 = hashlib.sha256(optim_payload).hexdigest()
     leader.prepare_publication(
         command_id=f"initialize-genesis-{publication_id}-prepare",
@@ -620,7 +604,6 @@ def _initialize_genesis(
         optim_relative_path=loaded.paths.relative(optim_path),
         optim_size=len(optim_payload),
         optim_sha256=optim_sha256,
-        theta_sha256=weight_theta_sha,
     )
     publish_immutable_bytes(weight_path, weight_payload, known_sha256=weight_sha256)
     publish_immutable_bytes(optim_path, optim_payload, known_sha256=optim_sha256)
@@ -638,7 +621,6 @@ def _initialize_genesis(
         param_index,
         expected_size=committed.weight_size,
         expected_sha256=committed.weight_sha256,
-        expected_theta_sha256=committed.theta_sha256,
         device=device,
         dtype=compute_dtype,
     )
@@ -647,7 +629,7 @@ def _initialize_genesis(
         committed.optim_relative_path,
         expected_size=committed.optim_size,
         expected_sha256=committed.optim_sha256,
-        expected_theta_sha256=committed.theta_sha256,
+        expected_weight_sha256=committed.weight_sha256,
         device=device,
         dtype=compute_dtype,
     )
@@ -768,7 +750,6 @@ def _admit_observations_unprotected(
                 instance_id=str(request["instance_id"]),
                 placement_id=str(request["placement_id"]),
                 stream_id=int(request["stream_id"]),
-                admission_token_sha256=str(request["admission_token_sha256"]),
                 hostname=str(request["hostname"]),
                 pid=int(request["pid"]),
                 pbs_job_id=request.get("pbs_job_id"),
@@ -959,7 +940,6 @@ def _existing_admission_resume(
     if not isinstance(resume_payload, dict) or set(resume_payload) != {
         "cursor",
         "last_receipt_id",
-        "last_receipt_sha256",
         "last_update_id",
         "next_cycle_seq",
         "stream_epoch",
@@ -969,7 +949,6 @@ def _existing_admission_resume(
         return ContributorResumeState(
             cursor=resume_payload["cursor"],
             last_receipt_id=resume_payload["last_receipt_id"],
-            last_receipt_sha256=resume_payload["last_receipt_sha256"],
             last_update_id=resume_payload["last_update_id"],
             next_cycle_seq=resume_payload["next_cycle_seq"],
             stream_epoch=resume_payload["stream_epoch"],
@@ -984,7 +963,6 @@ def _resume_from_progress(fence: ContributorFence, progress: Any) -> Contributor
     return ContributorResumeState(
         cursor=0 if progress is None else progress.data_cursor,
         last_receipt_id=None if progress is None else progress.last_receipt_id,
-        last_receipt_sha256=None if progress is None else progress.last_receipt_sha256,
         last_update_id=None if progress is None else progress.last_update_id,
         next_cycle_seq=1 if progress is None else progress.last_cycle_seq + 1,
         stream_epoch=fence.stream_epoch,
@@ -992,8 +970,10 @@ def _resume_from_progress(fence: ContributorFence, progress: Any) -> Contributor
 
 
 def _terminal_snapshot_allows_proposal(
-    proposal: FullUpdateProposal,
     *,
+    stable_contributor_key: str,
+    contributor_fence: ContributorFence,
+    update_id: str,
     controller: dict[str, Any],
     terminal_fences: tuple[dict[str, Any], ...],
 ) -> bool:
@@ -1005,17 +985,17 @@ def _terminal_snapshot_allows_proposal(
     if state not in {"closing", "draining"}:
         return False
     for row in terminal_fences:
-        if row.get("stable_contributor_key") != proposal.stable_contributor_key:
+        if row.get("stable_contributor_key") != stable_contributor_key:
             continue
         try:
             fence = ContributorFence.from_dict(json.loads(str(row["fence_json"])))
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise AuthoritySchemaError("terminal contributor fence is malformed") from exc
-        if fence != proposal.contributor_fence:
+        if fence != contributor_fence:
             return False
         terminal_state = row.get("state")
         return terminal_state == "awaiting_ack" or (
-            terminal_state == "acked" and row.get("final_update_id") == proposal.update_id
+            terminal_state == "acked" and row.get("final_update_id") == update_id
         )
     return False
 
@@ -1035,7 +1015,6 @@ def _current_proposal_from_pointer(
         "cycle_seq",
         "update_id",
         "proposal_path",
-        "proposal_sha256",
         "fence",
     }
     if set(pointer) != fields:
@@ -1049,13 +1028,6 @@ def _current_proposal_from_pointer(
         raise ValueError("proposal pointer update_id must be a string")
     if isinstance(cycle_seq, bool) or not isinstance(cycle_seq, int) or cycle_seq < 1:
         raise ValueError("proposal pointer cycle_seq must be a positive integer")
-    proposal_sha256 = pointer["proposal_sha256"]
-    if (
-        not isinstance(proposal_sha256, str)
-        or len(proposal_sha256) != 64
-        or any(character not in "0123456789abcdef" for character in proposal_sha256)
-    ):
-        raise ValueError("proposal pointer SHA-256 must be a lowercase digest")
     expected_path = f"updates/proposals/{fence.stable_contributor_key}/{update_id}.json"
     if (
         pointer["run_id"] != loaded.descriptor["run_id"]
@@ -1068,12 +1040,9 @@ def _current_proposal_from_pointer(
         raise ValueError("proposal pointer target is missing or malformed")
     proposal = FullUpdateProposal.from_dict(raw_proposal)
     if (
-        proposal.run_id != loaded.descriptor["run_id"]
-        or proposal.stable_contributor_key != fence.stable_contributor_key
-        or proposal.contributor_fence != fence
-        or proposal.cycle_seq != cycle_seq
-        or proposal.update_id != update_id
-        or proposal.immutable_sha256() != proposal_sha256
+        proposal.update_id != update_id
+        or proposal.payload_relative_path
+        != canonical_update_relative_path(fence.stable_contributor_key, update_id)
     ):
         raise ValueError("proposal pointer target identity is invalid")
     return proposal
@@ -1107,7 +1076,7 @@ def _ingest_proposals(
                 if receipt.contributor_fence != fence or receipt.cycle_seq != sequence:
                     raise ValueError("receipt object does not match its current fence path")
                 leader.ingest_cycle_receipt(
-                    command_id=f"receipt-{receipt.immutable_sha256()}", receipt=receipt
+                    command_id=f"receipt-{receipt.receipt_id}", receipt=receipt
                 )
                 observed_receipts[receipt.receipt_id] = receipt
                 if not receipt.proposal_expected:
@@ -1160,7 +1129,9 @@ def _ingest_proposals(
                 if proposal is None:
                     continue
                 if not _terminal_snapshot_allows_proposal(
-                    proposal,
+                    stable_contributor_key=fence.stable_contributor_key,
+                    contributor_fence=fence,
+                    update_id=proposal.update_id,
                     controller=controller,
                     terminal_fences=terminal_fences,
                 ):
@@ -1171,13 +1142,11 @@ def _ingest_proposals(
                     )
                     continue
                 disposition = leader.ingest_proposal(
-                    command_id=f"proposal-{proposal.immutable_sha256()}", proposal=proposal
+                    command_id=f"proposal-{proposal.update_id}", proposal=proposal
                 )
                 if disposition.value in {"accepted", "exact_replay"}:
                     receipt = observed_receipts.get(proposal.cycle_receipt_id)
                     if receipt is not None:
-                        if receipt.immutable_sha256() != proposal.cycle_receipt_sha256:
-                            raise ValueError("proposal receipt acknowledgement identity mismatched")
                         control.publish_receipt_ack(
                             receipt,
                             descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),

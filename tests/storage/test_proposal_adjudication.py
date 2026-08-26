@@ -1,4 +1,4 @@
-"""Verify proposal replay, conflict, quarantine, and frontier adjudication."""
+"""Verify proposal replay, identity collision, quarantine, and frontier adjudication."""
 
 from __future__ import annotations
 
@@ -42,15 +42,12 @@ def build_cycle(
     fence: ContributorFence,
     *,
     cycle_seq: int,
-    previous: CycleReceipt | None = None,
 ) -> tuple[CycleReceipt, FullUpdateProposal]:
     """Ingest one receipt and publish its matching proposal payload."""
 
     receipt = CycleReceipt.from_dict(
         receipt_payload(
             cycle_seq=cycle_seq,
-            previous_receipt_id=None if previous is None else previous.receipt_id,
-            previous_receipt_sha256=(None if previous is None else previous.immutable_sha256()),
             cursor_start=8 * (cycle_seq - 1),
             cursor_end=8 * cycle_seq,
             fence=fence.as_dict(),
@@ -60,8 +57,6 @@ def build_cycle(
     proposal = FullUpdateProposal.from_dict(
         proposal_payload(
             cycle_seq=cycle_seq,
-            receipt_sha256=receipt.immutable_sha256(),
-            fence=fence.as_dict(),
         )
     )
     publish_proposal_payload(run_root, proposal)
@@ -78,7 +73,7 @@ def query_one(database: Path, sql: str, parameters: tuple = ()):
         connection.close()
 
 
-def test_replay_collision_and_logical_conflict_are_explicit_and_audited(
+def test_replay_and_identity_collision_are_explicit_and_audited(
     tmp_path: Path,
 ) -> None:
     """Exact replays remain idempotent while collisions are durably audited."""
@@ -106,26 +101,9 @@ def test_replay_collision_and_logical_conflict_are_explicit_and_audited(
             is ProposalDisposition.IDENTITY_COLLISION
         )
 
-        conflict_payload = proposal_payload(
-            cycle_seq=1,
-            update_id="00000000-0000-4000-8000-000000000099",
-            receipt_sha256=receipt.immutable_sha256(),
-            fence=fence.as_dict(),
-        )
-        conflict = FullUpdateProposal.from_dict(conflict_payload)
-        publish_proposal_payload(tmp_path, conflict)
-        assert (
-            leader.ingest_proposal(command_id="logical-conflict", proposal=conflict)
-            is ProposalDisposition.CONFLICT
-        )
-        assert (
-            leader.ingest_proposal(command_id="logical-conflict-repeat", proposal=conflict)
-            is ProposalDisposition.CONFLICT
-        )
-
         assert query_one(database, "SELECT COUNT(*) FROM updates")[0] == 1
-        assert query_one(database, "SELECT COUNT(*) FROM proposal_conflicts")[0] == 4
-        assert query_one(database, "SELECT COUNT(*) FROM proposal_quarantine")[0] == 2
+        assert query_one(database, "SELECT COUNT(*) FROM proposal_conflicts")[0] == 2
+        assert query_one(database, "SELECT COUNT(*) FROM proposal_quarantine")[0] == 1
         frontier = query_one(
             database,
             """
@@ -135,7 +113,7 @@ def test_replay_collision_and_logical_conflict_are_explicit_and_audited(
                 ON o.observation_id=f.terminal_observation_id
             """,
         )
-        assert frontier == (1, "conflict")
+        assert frontier == (1, "identity_collision")
         assert (
             query_one(
                 database, "SELECT status FROM updates WHERE update_id=?", (proposal.update_id,)
@@ -168,45 +146,15 @@ def test_metadata_ingest_and_command_replay_need_no_payload_object(
         missing_receipt_collision = replace(
             proposal,
             cycle_receipt_id="missing-receipt",
-            cycle_receipt_sha256="f" * 64,
             base_global_version=9,
         )
-        with pytest.raises(ValueError, match="receipt reference is missing"):
+        with pytest.raises(ValueError, match="requires an ingested receipt"):
             leader.ingest_proposal(
                 command_id="missing-receipt-collision",
                 proposal=missing_receipt_collision,
             )
         assert query_one(database, "SELECT COUNT(*) FROM proposal_conflicts")[0] == 0
         assert query_one(database, "SELECT last_terminal_cycle_seq FROM proposal_frontiers")[0] == 1
-    finally:
-        authority.close()
-
-
-def test_quarantine_hot_rows_are_bounded_for_distinct_conflicts(tmp_path: Path) -> None:
-    """Per-contributor conflict quarantine remains bounded under unique collisions."""
-
-    authority, leader, fence = open_authority(tmp_path)
-    database = tmp_path / "authority.sqlite3"
-    try:
-        receipt, accepted = build_cycle(leader, tmp_path, fence, cycle_seq=1)
-        leader.ingest_proposal(command_id="accept", proposal=accepted)
-        for index in range(100, 170):
-            conflict = FullUpdateProposal.from_dict(
-                proposal_payload(
-                    cycle_seq=1,
-                    update_id=f"00000000-0000-4000-8000-{index:012d}",
-                    receipt_sha256=receipt.immutable_sha256(),
-                    fence=fence.as_dict(),
-                )
-            )
-            publish_proposal_payload(tmp_path, conflict)
-            assert (
-                leader.ingest_proposal(command_id=f"conflict-{index}", proposal=conflict)
-                is ProposalDisposition.CONFLICT
-            )
-
-        assert query_one(database, "SELECT COUNT(*) FROM proposal_quarantine")[0] == 64
-        assert query_one(database, "SELECT COUNT(*) FROM proposal_conflicts")[0] == 70
     finally:
         authority.close()
 
@@ -239,9 +187,7 @@ def test_insert_supersede_and_frontier_failures_roll_back_as_one_unit(tmp_path: 
         fault.commit()
         fault.close()
         leader.ingest_proposal(command_id="accept-first", proposal=first)
-        second_receipt, second = build_cycle(
-            leader, tmp_path, fence, cycle_seq=2, previous=first_receipt
-        )
+        second_receipt, second = build_cycle(leader, tmp_path, fence, cycle_seq=2)
         fault = sqlite3.connect(database)
         fault.execute(
             f"""
@@ -293,15 +239,13 @@ def test_frontier_foreign_key_and_active_proposal_bound(tmp_path: Path) -> None:
     authority, leader, fence = open_authority(tmp_path)
     database = tmp_path / "authority.sqlite3"
     try:
-        previous = None
         proposals: list[FullUpdateProposal] = []
         for sequence in range(1, 7):
-            previous, proposal = build_cycle(
+            _receipt, proposal = build_cycle(
                 leader,
                 tmp_path,
                 fence,
                 cycle_seq=sequence,
-                previous=previous,
             )
             proposals.append(proposal)
             leader.ingest_proposal(command_id=f"accept-{sequence}", proposal=proposal)

@@ -24,9 +24,7 @@ import yaml
 
 from fs_diloco.core.run_descriptor import load_run_descriptor
 from fs_diloco.protocol.contributor import ContributorFence
-from fs_diloco.storage.audit_archive import read_logical_authority_rows
 from fs_diloco.storage.data_artifact import load_data_artifact_binding
-from fs_diloco.storage.paths import RunPaths
 
 CSV_FIELDS = (
     "run_id",
@@ -509,11 +507,16 @@ def _parse_full_protocol_run(run_dir: Path) -> dict[str, Any]:
                 f"{run_dir}: terminal contributors must be within the minimum quorum "
                 f"and configured stream pool, found {len(fences)}"
             )
-        logical_updates = read_logical_authority_rows(
-            connection,
-            RunPaths(run_dir),
-            table="updates",
-            primary_key="update_id",
+        logical_updates = tuple(
+            dict(row)
+            for row in connection.execute(
+                """
+                SELECT u.*, r.fence_json
+                FROM updates AS u
+                JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
+                ORDER BY u.update_id
+                """
+            ).fetchall()
         )
         inner_steps = _integer(training, "inner_steps", path=config_path)
         progress_rows = connection.execute(

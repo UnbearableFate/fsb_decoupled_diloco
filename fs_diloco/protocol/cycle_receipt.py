@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -34,10 +33,7 @@ def contributor_fence_namespace(fence: ContributorFence) -> str:
 
     if not isinstance(fence, ContributorFence):
         raise ValueError("fence must be a typed contributor fence")
-    canonical_fence = json.dumps(
-        fence.as_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False
-    ).encode("utf-8")
-    return hashlib.sha256(canonical_fence).hexdigest()
+    return f"{fence.instance_id}-s{fence.stream_id}-e{fence.stream_epoch}"
 
 
 def canonical_receipt_relative_path(fence: ContributorFence, cycle_seq: int) -> str:
@@ -58,8 +54,6 @@ class CycleReceipt:
     cycle_seq: int
     cycle_id: str
     receipt_id: str
-    previous_receipt_id: str | None
-    previous_receipt_sha256: str | None
     processed_tokens_this_cycle: int
     effective_tokens_this_cycle: int
     local_discarded_tokens_this_cycle: int
@@ -82,12 +76,6 @@ class CycleReceipt:
         receipt_id = identity(self.receipt_id, name="receipt_id")
         if receipt_id != canonical_receipt_id(stable_key, sequence):
             raise ValueError("receipt_id does not match stable contributor and cycle sequence")
-        if sequence == 1:
-            if self.previous_receipt_id is not None or self.previous_receipt_sha256 is not None:
-                raise ValueError("cycle 1 must not name a previous receipt")
-        else:
-            identity(self.previous_receipt_id, name="previous_receipt_id")
-            sha256(self.previous_receipt_sha256, name="previous_receipt_sha256")
         processed = strict_int(
             self.processed_tokens_this_cycle,
             name="processed_tokens_this_cycle",
@@ -135,6 +123,8 @@ class CycleReceipt:
 
     @classmethod
     def from_json(cls, raw: bytes | str, *, max_bytes: int = 256 * 1024) -> "CycleReceipt":
+        """Decode one bounded JSON receipt using the sole current schema."""
+
         return cls.from_dict(decode_json_object(raw, name="CycleReceipt", max_bytes=max_bytes))
 
     @classmethod
@@ -148,8 +138,6 @@ class CycleReceipt:
             "cycle_seq",
             "cycle_id",
             "receipt_id",
-            "previous_receipt_id",
-            "previous_receipt_sha256",
             "processed_tokens_this_cycle",
             "effective_tokens_this_cycle",
             "local_discarded_tokens_this_cycle",
@@ -164,16 +152,6 @@ class CycleReceipt:
         }
         require_exact_fields(payload, required=fields, name="CycleReceipt")
         sequence = strict_int(payload["cycle_seq"], name="cycle_seq", minimum=1)
-        previous_id = payload["previous_receipt_id"]
-        previous_digest = payload["previous_receipt_sha256"]
-        if sequence == 1:
-            if previous_id is not None or previous_digest is not None:
-                raise ValueError("cycle 1 must not name a previous receipt")
-        elif previous_id is None or previous_digest is None:
-            raise ValueError("cycle sequence > 1 requires the previous receipt identity and hash")
-        if previous_id is not None:
-            previous_id = identity(previous_id, name="previous_receipt_id")
-            previous_digest = sha256(previous_digest, name="previous_receipt_sha256")
         processed = strict_int(
             payload["processed_tokens_this_cycle"],
             name="processed_tokens_this_cycle",
@@ -225,8 +203,6 @@ class CycleReceipt:
             cycle_seq=sequence,
             cycle_id=uuid4_string(payload["cycle_id"], name="cycle_id"),
             receipt_id=identity(payload["receipt_id"], name="receipt_id"),
-            previous_receipt_id=previous_id,
-            previous_receipt_sha256=previous_digest,
             processed_tokens_this_cycle=processed,
             effective_tokens_this_cycle=effective,
             local_discarded_tokens_this_cycle=discarded,
@@ -241,14 +217,15 @@ class CycleReceipt:
         )
 
     def as_dict(self) -> dict[str, Any]:
+        """Return the exact receipt wire object."""
+
         result = asdict(self)
         result["contributor_fence"] = self.contributor_fence.as_dict()
         return result
 
     def canonical_bytes(self) -> bytes:
+        """Encode deterministic bytes for immutable publication."""
+
         return json.dumps(
             self.as_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False
         ).encode("utf-8")
-
-    def immutable_sha256(self) -> str:
-        return hashlib.sha256(self.canonical_bytes()).hexdigest()

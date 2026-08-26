@@ -144,7 +144,6 @@ def launch(
     variables = ",".join(
         (
             f"FS_DILOCO_SHARED_ROOT={descriptor['shared_root']}",
-            f"FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256={descriptor['descriptor_sha256']}",
             f"PROJECT_ROOT={project_root}",
         )
     )

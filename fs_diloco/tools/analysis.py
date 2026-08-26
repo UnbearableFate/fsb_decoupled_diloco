@@ -71,7 +71,6 @@ def summarize_run(shared_root: str | Path) -> dict[str, Any]:
                 "launch_requests": list(authority.read.launch_requests()),
                 "capacity_observations": list(authority.read.capacity_observations()),
             },
-            "audit": authority.read.audit_archive_summary(),
         }
     finally:
         authority.close()

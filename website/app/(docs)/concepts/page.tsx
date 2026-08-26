@@ -81,7 +81,7 @@ export default function ConceptsPage() {
               <code>control/data_artifact.json</code> 把当前 run 绑定到其中一个精确 recipe 和 payload。
             </p>
             <p>
-              receipt、运行事件和 audit batch 保存可独立复核的运行事实。
+              receipt、运行事件和终态 SQLite 行保存可独立复核的运行事实。
             </p>
           </article>
         </div>

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import fnmatch
-import hashlib
-import json
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import PurePosixPath
@@ -12,8 +10,9 @@ from typing import Any, Mapping
 
 
 class ArtifactClass(str, Enum):
+    """Classify files by their role in the current run layout."""
+
     AUTHORITY = "authority"
-    AUDIT = "audit"
     TELEMETRY = "telemetry"
     CACHE = "cache"
     PAYLOAD = "payload"
@@ -28,16 +27,18 @@ GENERIC_CLEANUP_CLASSES = frozenset(
 
 @dataclass(frozen=True)
 class ArtifactPolicy:
+    """Classify run-relative paths and protect authoritative files from cleanup."""
+
     classes: Mapping[ArtifactClass, tuple[str, ...]]
     generic_cleanup_forbidden: tuple[str, ...]
-    policy_sha256: str
 
     @classmethod
     def from_dict(cls, value: Any) -> "ArtifactPolicy":
+        """Decode the exact current classification and cleanup policy schema."""
+
         if not isinstance(value, dict) or set(value) != {
             "classes",
             "generic_cleanup_forbidden",
-            "policy_sha256",
         }:
             raise ValueError("artifact policy fields are invalid")
         if not isinstance(value["classes"], dict):
@@ -59,26 +60,21 @@ class ArtifactPolicy:
         if not isinstance(forbidden, list) or not forbidden:
             raise ValueError("artifact policy cleanup-forbidden paths must be a non-empty list")
         normalized_forbidden = tuple(_validate_pattern(pattern) for pattern in forbidden)
-        payload = {key: item for key, item in value.items() if key != "policy_sha256"}
-        actual = hashlib.sha256(_canonical(payload)).hexdigest()
-        if value["policy_sha256"] != actual:
-            raise ValueError("artifact policy checksum mismatch")
         return cls(
             classes=classes,
             generic_cleanup_forbidden=normalized_forbidden,
-            policy_sha256=actual,
         )
 
     def classify(self, relative_path: str) -> ArtifactClass:
+        """Return the unique current artifact class for one canonical relative path."""
+
         path = _validate_relative_path(relative_path)
         matches = [
             kind
             for kind, patterns in self.classes.items()
             if any(_matches(path, pattern) for pattern in patterns)
         ]
-        protected = [
-            kind for kind in matches if kind in {ArtifactClass.AUTHORITY, ArtifactClass.AUDIT}
-        ]
+        protected = [kind for kind in matches if kind is ArtifactClass.AUTHORITY]
         if protected:
             if len(protected) > 1:
                 raise ValueError(
@@ -104,9 +100,7 @@ def build_artifact_policy() -> dict[str, Any]:
     policy: dict[str, Any] = {
         "classes": {
             "authority": [
-                ".identity",
                 ".complete",
-                "run_config.resolved.yaml",
                 "control/bootstrap_complete.json",
                 "control/run_descriptor.json",
                 "control/run_config.resolved.yaml",
@@ -123,7 +117,6 @@ def build_artifact_policy() -> dict[str, Any]:
                 "updates/receipts/**",
                 "updates/proposals/**",
             ],
-            "audit": ["audit", "audit/**"],
             "telemetry": ["metrics", "metrics/**", "logs", "logs/**"],
             "cache": [
                 "heartbeats",
@@ -142,16 +135,12 @@ def build_artifact_policy() -> dict[str, Any]:
             "temporary": ["**/*.tmp", "**/*.part", "**/*.staging", "**/.tmp-*"],
         },
         "generic_cleanup_forbidden": [
-            ".identity",
             ".complete",
             "control/data_artifact.json",
             "control/syncer_metadata.sqlite3",
             "control/syncer_metadata.sqlite3-*",
-            "audit",
-            "audit/**",
         ],
     }
-    policy["policy_sha256"] = hashlib.sha256(_canonical(policy)).hexdigest()
     ArtifactPolicy.from_dict(policy)
     return policy
 
@@ -174,10 +163,8 @@ def _validate_relative_path(value: Any) -> str:
 
 
 def _matches(path: str, pattern: str) -> bool:
+    """Return whether one canonical path matches an exact or glob policy pattern."""
+
     if any(character in pattern for character in "*?["):
         return fnmatch.fnmatchcase(path, pattern)
     return path == pattern or path.startswith(pattern.rstrip("/") + "/")
-
-
-def _canonical(value: Any) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")

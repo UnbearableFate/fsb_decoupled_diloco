@@ -11,7 +11,6 @@ trap 'echo "[ERROR] plan04 supervisor failed at line $LINENO" >&2' ERR
 
 : "${SCENARIO:?SCENARIO is required}"
 : "${RUN_ID:?RUN_ID is required}"
-: "${SOURCE_COMMIT:?SOURCE_COMMIT is required}"
 : "${RUN_ROOT:?RUN_ROOT is required}"
 : "${LOG_ROOT:?LOG_ROOT is required}"
 : "${EVIDENCE_OUTPUT:?EVIDENCE_OUTPUT is required}"
@@ -25,10 +24,6 @@ export PAGER=cat MODULES_PAGER=cat LMOD_PAGER=cat
 export TOKENIZERS_PARALLELISM=false
 module list 2>&1 | cat
 cd "$PROJECT_ROOT"
-if [[ "$(git rev-parse HEAD)" != "$SOURCE_COMMIT" || -n "$(git status --porcelain)" ]]; then
-  echo "Allocation source no longer matches the submitted clean commit." >&2
-  exit 2
-fi
 
 exec "$PYTHON_BIN" \
   "$PROJECT_ROOT/do_experiments/full_protocol/experiment04/scenario_supervisor.py" \

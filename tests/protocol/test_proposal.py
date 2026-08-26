@@ -1,4 +1,4 @@
-"""Verify strict full-update proposal identity, workload, payload, and fence semantics."""
+"""Verify strict receipt-bound full-update artifact metadata semantics."""
 
 from __future__ import annotations
 
@@ -17,15 +17,13 @@ def test_proposal_strict_round_trip() -> None:
     proposal = FullUpdateProposal.from_dict(proposal_payload())
 
     assert FullUpdateProposal.from_json(proposal.canonical_bytes()) == proposal
-    assert len(proposal.immutable_sha256()) == 64
 
 
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
-        ("effective_tokens_this_update", 0, "must be >= 1"),
-        ("processed_tokens_this_cycle", -1, "must be >= 1"),
-        ("inner_steps", 0, "must be >= 1"),
+        ("payload_size", 0, "must be >= 1"),
+        ("tensor_numel", 0, "must be >= 1"),
         ("created_at", math.nan, "must be finite"),
         ("created_at", math.inf, "must be finite"),
         ("base_global_version", True, "must be an integer"),
@@ -41,32 +39,12 @@ def test_proposal_rejects_invalid_scalars(field: str, value: object, message: st
         FullUpdateProposal.from_dict(payload)
 
 
-def test_proposal_rejects_step_cursor_and_token_mismatch() -> None:
-    """Proposal step, cursor, and token intervals must remain internally consistent."""
-
-    step = proposal_payload()
-    step["local_step_end"] = 9
-    with pytest.raises(ValueError, match="local_step_end"):
-        FullUpdateProposal.from_dict(step)
-
-    cursor = proposal_payload()
-    cursor["data_cursor_end"] = cursor["data_cursor_start"]
-    with pytest.raises(ValueError, match="data_cursor_end"):
-        FullUpdateProposal.from_dict(cursor)
-
-    tokens = proposal_payload()
-    tokens["processed_tokens_this_cycle"] = 9
-    with pytest.raises(ValueError, match="processed tokens"):
-        FullUpdateProposal.from_dict(tokens)
-
-
 @pytest.mark.parametrize(
     "path",
     [
         "/tmp/update.safetensors",
         "../update.safetensors",
         "updates/staging/update.safetensors",
-        "updates/payloads/learner-0/not-the-update.safetensors",
     ],
 )
 def test_proposal_rejects_untrusted_payload_paths(path: str) -> None:
@@ -105,7 +83,5 @@ def test_direct_proposal_construction_cannot_bypass_validation() -> None:
 
     with pytest.raises(ValueError, match="payload_relative_path"):
         replace(proposal, payload_relative_path="/tmp/untrusted.safetensors")
-    with pytest.raises(ValueError, match="processed tokens"):
-        replace(proposal, processed_tokens_this_cycle=9)
     with pytest.raises(ValueError, match="finite"):
         replace(proposal, created_at=math.inf)

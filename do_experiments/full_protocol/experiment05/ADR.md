@@ -40,7 +40,7 @@ replacement authorization 绑定原 `stream_id`、原 `placement_id`、旧 `inst
 
 ### Experiment 05 只接受全局数据 cache warm hit
 
-Experiment 04 cold run 和 Experiment 05 warm run 固定使用同一个 `/work/xg24i002/.../data.cache_dir`、dataset revision、tokenizer revision、split 和 block size。run ID、训练 seed、stream 数、batch size 和优化器不进入 recipe SHA。
+Experiment 04 cold run 和 Experiment 05 warm run 使用同一个 `/work/xg24i002/.../data.cache_dir`，并从各自的 `experiment.yaml` 读取相同数据 recipe。run ID、训练 seed、stream 数、batch size 和优化器不进入 recipe SHA。
 
 Experiment 05 启动前要求 cold run 已留下 completed manifest。每个 Syncer attempt 必须在 tokenizer 或 `load_dataset` 前验证 cache hit，并幂等发布同一个 run-local data binding；不得出现 build event。8 个 Learner 不加载真实数据 tokenizer，不调用 `load_dataset`，只读映射相同 payload。九 rank barrier、Learner admission、2.5 秒 Syncer initial-admission overlap 和 300 秒 bootstrap admission timeout 保护不同对象，不能合并为一个 membership barrier。
 
@@ -76,6 +76,12 @@ canonical 时间严格使用 `control/summary.json.finalized_at - control/run_de
 ### Baseline 引用在实现时固定
 
 Experiment 05 不提交 Baseline。`baseline_reference.json` 以 SHA-256 固定 Spec 01 已验证 summary CSV 中一组 source identity、工作负载和模型身份一致的 DDP 与 periodic-average 行。运行时不扫描历史 run 目录，也不做模糊匹配。引用缺失或身份不匹配只使比较未完成，不改变场景产品 PASS。
+
+### 配置和运行证据是行为事实源
+
+`experiment.yaml` 是模型、数据 revision 和 workload 的唯一当前输入。allocation runner 只根据场景故障类型把 `quorum_max` 收窄到同一配置中的 `quorum_min`。evidence 从 run 的 resolved config 读取 merge 边界，不重复硬编码各字段，也不在运行结束时重新读取工作树中的配置。
+
+login-side validator 只检查可直接执行的定义：脚本语法、PBS group、场景、配置结构和产品公式边界。它不扫描生产源码片段，也不生成或传递源码 SHA 清单。allocation 启动时只记录 Git commit 和 dirty 状态作为诊断 provenance；dirty tree 不使实验无效。
 
 ## 非目标
 

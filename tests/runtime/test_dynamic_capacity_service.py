@@ -93,7 +93,6 @@ def _runtime(tmp_path: Path, clock: Clock, *, streams: int = 2):
         scaling=scaling,
         membership=membership,
         shared_root=tmp_path,
-        descriptor_sha256="d" * 64,
         wall_clock=clock,
     )
     return authority, leader, scheduler, service
@@ -129,7 +128,6 @@ def test_persistent_low_windows_plan_and_submit_exact_stream(tmp_path: Path) -> 
                 "stream_id": 0,
                 "replace_instance_id": None,
                 "shared_root": tmp_path,
-                "descriptor_sha256": "d" * 64,
                 "walltime": "00:10:00",
                 "queue": "debug-g",
             }
@@ -152,7 +150,6 @@ def test_initial_bootstrap_deadline_suppresses_ordinary_scale_out(tmp_path: Path
             placement_id="placement-0",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="1" * 64,
             hostname="host",
             pid=1,
             pbs_job_id="bootstrap-0.opbs",
@@ -190,7 +187,6 @@ def test_replacement_loss_window_starts_at_its_own_admission(
             placement_id="placement-0",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="1" * 64,
             hostname="host",
             pid=1,
             pbs_job_id="replacement.opbs",
@@ -342,7 +338,6 @@ def test_lost_qsub_result_never_resubmits_and_ends_in_manual_review(tmp_path: Pa
             scaling=service.scaling,
             membership=service.membership,
             shared_root=tmp_path,
-            descriptor_sha256="d" * 64,
             wall_clock=clock,
         )
         successor_service.tick(global_version=0, eligible_contributors=0, selected_contributors=0)
@@ -619,7 +614,6 @@ def test_replacement_requires_stale_progress_and_terminal_scheduler_evidence(
             placement_id="placement-old",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="a" * 64,
             hostname="host",
             pid=1,
             pbs_job_id="old.opbs",
@@ -659,7 +653,6 @@ def test_suspended_or_unknown_scheduler_state_never_authorizes_replacement(
             placement_id="placement-paused",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="b" * 64,
             hostname="host",
             pid=2,
             pbs_job_id="paused.opbs",
@@ -689,7 +682,6 @@ def test_shared_running_pbs_job_never_proves_one_child_process_lost(tmp_path: Pa
                 placement_id=f"placement-{stream_id}",
                 stream_id=stream_id,
                 bootstrap_slot=stream_id,
-                admission_token_sha256=f"{stream_id + 1}" * 64,
                 hostname="host",
                 pid=stream_id + 1,
                 pbs_job_id="shared-parent.opbs",

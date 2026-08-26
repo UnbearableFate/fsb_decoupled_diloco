@@ -20,6 +20,7 @@ syncer:
   device: cpu
   compute_dtype: float32
   publish_dtype: float32
+  quarantine_records_per_contributor: 64
 membership:
   stream_pool_size: 4
   bootstrap_instances: 4
@@ -86,8 +87,3 @@ leader:
   candidate_acquire_poll_seconds: 0.5
   candidate_wait_seconds: 30.0
   learner_recovery_wait_seconds: 60.0
-maintenance:
-  archive_batch_rows: 256
-  recent_batch_dedup_count: 64
-  quarantine_records_per_contributor: 64
-  publication_orphan_grace_seconds: 20.0

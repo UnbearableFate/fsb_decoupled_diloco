@@ -34,6 +34,6 @@ bash do_experiments/full_protocol/experiment04/submit.sh normal
 
 每个完成的 run 由 `tools/summarize_runs.py` 追加到 `runs/summary.csv`。每项 Full Protocol 实验使用四个产品条件：最终接管训练的 Syncer 正常退出、训练达到 25 个 global step、最终平均 loss < 3.3、canonical training time < 1200 秒。场景有效性还要求完整 cold/warm cache、拓扑和故障证据；无效运行不计算产品 PASS/FAIL。Baseline 比较只用于诊断。
 
-运行根目录中的权威状态位于 `control/syncer_metadata.sqlite3`。Resolved config、最小 descriptor、artifact policy 和 bootstrap marker 在初始化时不可变发布。Weights、outer optimizer state、receipt、proposal、control publication 和 audit history 通过内容哈希或 authority row 绑定。
+运行根目录中的权威状态位于 `control/syncer_metadata.sqlite3`。Resolved config、最小 descriptor、artifact policy 和 bootstrap marker 在初始化时不可变发布。Weights、outer optimizer state、receipt、proposal 和 control publication 通过 authority row 绑定。
 
 网页文档源文件位于 [website](website/README.md)，包含 Overview、Getting Started、Concepts、User Guide、Architecture、Reference，并为 Experiments 保留独立章节。

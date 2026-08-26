@@ -24,7 +24,7 @@ const commitProtocol = `select batch (SQLite transaction)
     ↓
 compute weighted parameters + outer optimizer step
     ↓
-prepare publication (paths, sizes, SHA-256, theta identity)
+prepare publication (paths, sizes, file SHA-256)
     ↓
 publish immutable weight and optimizer objects
     ↓
@@ -57,7 +57,7 @@ export default function ArchitecturePage() {
           </div>
           <div>
             <span>RUNTIME SERVICES</span>
-            <p>admission · merge · terminal · maintenance · capacity control</p>
+            <p>admission · merge · terminal · capacity control</p>
           </div>
           <div>
             <span>PROTOCOL</span>
@@ -83,7 +83,7 @@ export default function ArchitecturePage() {
           </li>
           <li>
             <span>2</span>
-            <div><strong>固化外部输入。</strong><p>模型、tokenizer 与数据 revision 解析为 immutable identity。</p></div>
+            <div><strong>记录外部输入。</strong><p>模型、tokenizer 与数据引用写入 resolved config；跨 Actor 一致性由实际发布的 data/checkpoint payload 保证。</p></div>
           </li>
           <li>
             <span>3</span>
@@ -91,12 +91,12 @@ export default function ArchitecturePage() {
           </li>
           <li>
             <span>4</span>
-            <div><strong>无替换发布。</strong><p>Initializer 通过 hard link、fsync、identity reservation 和最后的 <code>.complete</code> marker 发布运行。</p></div>
+            <div><strong>无替换发布。</strong><p>Initializer 刷新完整 staging 目录，再以一次目录重命名和 <code>.complete</code> marker 发布运行。</p></div>
           </li>
         </ol>
         <p>
-          Actor 只有在 <code>.complete</code> 是不可写常规文件、manifest 自哈希成立且运行 identity
-          匹配时才把目录视为可见。
+          Actor 只有在 <code>.complete</code> 是不可写常规文件，且它绑定的 descriptor、resolved
+          config 与运行 identity 匹配时才把目录视为可见。
         </p>
         <p>
           第一个获得 leader lease 的 Syncer 先执行 bounded initial admission overlap，再查找或构建
@@ -140,12 +140,11 @@ export default function ArchitecturePage() {
           Syncer 候选先打开 strict authority，循环申请 leader lease。成功后立即发布 heartbeat，
           启动独立 lease renewer，并构造当前 epoch 的 <code>ControlPublisher</code>。
         </p>
-        <p>主循环组合五类服务：</p>
+        <p>主循环组合四类职责：</p>
         <div className="service-grid">
           <article><strong>Admission</strong><p>摄取 membership request，签发或拒绝 contributor fence。</p></article>
           <article><strong>Merge</strong><p>选择 quorum、读取 proposal、执行外层优化并提交版本。</p></article>
           <article><strong>Terminal</strong><p>判定 close、发布 drain、收集 ack、执行受限尾部合并。</p></article>
-          <article><strong>Maintenance</strong><p>归档已处置行，清理孤儿 publication，并保持活跃扫描有界。</p></article>
           <article><strong>Capacity control</strong><p>记录容量窗口、创建 launch reservation，并与 PBS 状态对账。</p></article>
         </div>
       </section>
@@ -155,8 +154,8 @@ export default function ArchitecturePage() {
         <CodeBlock label="MergeService.merge_once()">{commitProtocol}</CodeBlock>
         <p>
           <code>prepare_publication</code> 先在 authority 中绑定目标版本、selection batch、
-          对象路径、大小、payload SHA-256 和 theta SHA-256。对象写入成功后，
-          <code>commit_merge</code> 在事务内重新验证 leader lease、selection 与 contributor fence。
+          对象路径、大小和文件 SHA-256。对象写入成功后，<code>commit_merge</code> 只检查发布对象存在且大小一致，
+          并在事务内重新验证 leader lease、selection 与 contributor fence；完整内容校验由消费者读取时执行。
         </p>
         <p>
           SQLite commit 是版本成为权威事实的时刻。随后发布的 JSON pointer 用于高效读取；

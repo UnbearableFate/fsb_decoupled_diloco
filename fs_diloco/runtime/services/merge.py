@@ -138,17 +138,17 @@ class MergeService:
                 target_version,
                 publication_id,
             )
-            weight_payload, weight_theta_sha = encode_global_weights(
+            weight_payload = encode_global_weights(
                 next_theta,
                 self.param_index,
                 dtype=dtype_from_name(config.syncer.publish_dtype),
             )
+            weight_sha256 = hashlib.sha256(weight_payload).hexdigest()
             optim_payload = encode_outer_state(
                 next_outer,
-                theta_sha256=weight_theta_sha,
+                weight_sha256=weight_sha256,
                 dtype=dtype_from_name(config.syncer.publish_dtype),
             )
-            weight_sha256 = hashlib.sha256(weight_payload).hexdigest()
             optim_sha256 = hashlib.sha256(optim_payload).hexdigest()
             self.leader.prepare_publication(
                 command_id=f"prepare-{publication_id}",
@@ -161,7 +161,6 @@ class MergeService:
                 optim_relative_path=paths.relative(optim_path),
                 optim_size=len(optim_payload),
                 optim_sha256=optim_sha256,
-                theta_sha256=weight_theta_sha,
             )
         except Exception:
             self.leader.abandon_unprepared_batch(
@@ -199,7 +198,6 @@ class MergeService:
                 self.param_index,
                 expected_size=latest.weight_size,
                 expected_sha256=latest.weight_sha256,
-                expected_theta_sha256=latest.theta_sha256,
                 device=self.device,
                 dtype=dtype_from_name(config.syncer.compute_dtype),
             )
@@ -208,7 +206,7 @@ class MergeService:
                 latest.optim_relative_path,
                 expected_size=latest.optim_size,
                 expected_sha256=latest.optim_sha256,
-                expected_theta_sha256=latest.theta_sha256,
+                expected_weight_sha256=latest.weight_sha256,
                 device=self.device,
                 dtype=dtype_from_name(config.syncer.compute_dtype),
             )
@@ -217,25 +215,19 @@ class MergeService:
         if compute_dtype == publish_dtype:
             self.theta, self.outer_state = next_theta, next_outer
         else:
-            self.theta = load_global_weights_flat(
-                paths.shared_root,
-                committed.weight_relative_path,
-                self.param_index,
-                expected_size=committed.weight_size,
-                expected_sha256=committed.weight_sha256,
-                expected_theta_sha256=committed.theta_sha256,
+            self.theta = next_theta.detach().to(dtype=publish_dtype).to(
                 device=self.device,
                 dtype=compute_dtype,
             )
-            self.outer_state = load_outer_state(
-                paths.shared_root,
-                committed.optim_relative_path,
-                expected_size=committed.optim_size,
-                expected_sha256=committed.optim_sha256,
-                expected_theta_sha256=committed.theta_sha256,
-                device=self.device,
-                dtype=compute_dtype,
-            )
+            self.outer_state = {
+                name: value.detach()
+                .to(dtype=publish_dtype if value.is_floating_point() else value.dtype)
+                .to(
+                    device=self.device,
+                    dtype=compute_dtype if value.is_floating_point() else value.dtype,
+                )
+                for name, value in next_outer.items()
+            }
         self.control.publish_latest(committed)
         self.telemetry.event(
             "version_committed",

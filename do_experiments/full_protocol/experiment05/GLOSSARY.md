@@ -87,3 +87,7 @@ harness 和目标条件均可证实的场景运行，包括九节点唯一映射
 ## Baseline comparison
 
 场景结果与 `baseline_reference.json` 中固定 DDP 和 periodic-average 结果的诊断比较。比较完整性不进入产品 PASS 公式。
+
+## source provenance
+
+allocation 启动时记录的 Git commit 和 dirty 状态。该字段只用于诊断和复现实验上下文，不绑定提交时源码，也不参与有效性或产品 PASS 判定。

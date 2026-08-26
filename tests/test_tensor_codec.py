@@ -85,21 +85,24 @@ def test_update_reader_rejects_same_shaped_path_replacement(tmp_path: Path) -> N
         load_update_vector(tmp_path, proposal)
 
 
-def test_checkpoint_readers_bind_bytes_and_theta_before_model_mutation(tmp_path: Path) -> None:
-    """Every checkpoint consumer must prove committed bytes and theta identity first."""
+def test_checkpoint_readers_bind_weight_and_optimizer_files_before_model_mutation(
+    tmp_path: Path,
+) -> None:
+    """Consumers prove committed file identities before mutating model state."""
 
     source_model = TinyCausalLM(vocab_size=16, hidden_size=8).to(dtype=torch.bfloat16)
     param_index = build_param_index(source_model, model_name_or_path="synthetic-tiny")
     theta = flatten_trainable_params(source_model, param_index, dtype=torch.bfloat16)
     outer_state = init_outer_state(theta, type("Outer", (), {"name": "nesterov"})())
-    weight_bytes, theta_sha256 = encode_global_weights(
+    weight_bytes = encode_global_weights(
         theta,
         param_index,
         dtype=torch.bfloat16,
     )
+    weight_sha256 = hashlib.sha256(weight_bytes).hexdigest()
     outer_bytes = encode_outer_state(
         outer_state,
-        theta_sha256=theta_sha256,
+        weight_sha256=weight_sha256,
         dtype=torch.bfloat16,
     )
     weight_relative = "weights/weight.safetensors"
@@ -118,14 +121,13 @@ def test_checkpoint_readers_bind_bytes_and_theta_before_model_mutation(tmp_path:
         param_index,
         expected_size=weight_publication.size_bytes,
         expected_sha256=weight_publication.sha256,
-        expected_theta_sha256=theta_sha256,
     )
     loaded_state = load_outer_state(
         tmp_path,
         outer_relative,
         expected_size=outer_publication.size_bytes,
         expected_sha256=outer_publication.sha256,
-        expected_theta_sha256=theta_sha256,
+        expected_weight_sha256=weight_publication.sha256,
         dtype=torch.bfloat16,
     )
     assert torch.equal(
@@ -136,12 +138,11 @@ def test_checkpoint_readers_bind_bytes_and_theta_before_model_mutation(tmp_path:
     assert torch.equal(loaded_state["momentum"], outer_state["momentum"])
 
     changed = theta.add(1)
-    replacement_bytes, replacement_theta = encode_global_weights(
+    replacement_bytes = encode_global_weights(
         changed,
         param_index,
         dtype=torch.bfloat16,
     )
-    assert replacement_theta != theta_sha256
     before = flatten_trainable_params(target_model, param_index, dtype=torch.bfloat16).clone()
     _replace_immutable(tmp_path / weight_relative, replacement_bytes)
 
@@ -153,7 +154,6 @@ def test_checkpoint_readers_bind_bytes_and_theta_before_model_mutation(tmp_path:
             param_index,
             expected_size=weight_publication.size_bytes,
             expected_sha256=weight_publication.sha256,
-            expected_theta_sha256=theta_sha256,
         )
     assert torch.equal(
         flatten_trainable_params(target_model, param_index, dtype=torch.bfloat16),

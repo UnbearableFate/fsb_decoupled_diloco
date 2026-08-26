@@ -104,7 +104,6 @@ def admit(leader, *, index: int, replace: str | None = None) -> ContributorFence
         instance_id=f"instance-{index}",
         placement_id=f"placement-{index % 2}",
         stream_id=index % 2,
-        admission_token_sha256=hashlib.sha256(f"token-{index}".encode()).hexdigest(),
         hostname="host",
         pid=index + 1,
         pbs_job_id=f"{index}.opbs",
@@ -144,8 +143,6 @@ def ingest_update(
             cycle_seq=sequence,
             stable_contributor_key=fence.stable_contributor_key,
             update_id=update_id,
-            receipt_sha256=receipt.immutable_sha256(),
-            fence=fence.as_dict(),
         )
     )
     publish_proposal_payload(run_root, proposal)
@@ -290,7 +287,7 @@ def test_revoke_after_selection_returns_per_row_conflict_then_retry_commits(
         )
         assert not isinstance(committed, MergeFenceConflict)
         assert committed.version == 1
-        assert committed.direct_weight_tokens_applied == current.effective_tokens_this_update
+        assert committed.direct_weight_tokens_applied == 6
 
 
 def test_draining_preserves_only_declared_final_update_and_stop_terminalizes_it(
@@ -319,10 +316,6 @@ def test_draining_preserves_only_declared_final_update_and_stop_terminalizes_it(
         wrong_receipt = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
-                previous_receipt_id="receipt-0-1",
-                previous_receipt_sha256=authority.read.contributor_progress(
-                    "0"
-                ).last_receipt_sha256,
                 cursor_start=8,
                 cursor_end=16,
                 stable_contributor_key="0",
@@ -365,10 +358,15 @@ def test_authorized_replacement_atomically_retires_old_incarnation(tmp_path: Pat
 
         new_fence = admit(leader, index=2, replace=old_fence.instance_id)
 
-        assert new_fence.placement_epoch == old_fence.placement_epoch + 1
         assert new_fence.stream_epoch == old_fence.stream_epoch + 1
         connection = sqlite3.connect(tmp_path / "authority.sqlite3")
         try:
+            placement_epochs = dict(
+                connection.execute(
+                    "SELECT instance_id, placement_epoch FROM learner_instances"
+                ).fetchall()
+            )
+            assert placement_epochs[new_fence.instance_id] == placement_epochs[old_fence.instance_id] + 1
             assert (
                 connection.execute(
                     "SELECT status FROM updates WHERE update_id=?", (old.update_id,)

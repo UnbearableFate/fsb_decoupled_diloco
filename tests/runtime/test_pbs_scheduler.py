@@ -80,7 +80,6 @@ def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_valu
         stream_id=3,
         replace_instance_id="old-instance",
         shared_root=tmp_path,
-        descriptor_sha256="d" * 64,
         walltime="00:10:00",
         queue="debug-g",
     )
@@ -92,7 +91,6 @@ def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_valu
         f"FS_DILOCO_SHARED_ROOT={tmp_path.resolve()}",
         "FS_DILOCO_LAUNCH_REQUEST_ID=launch-exact",
         "FS_DILOCO_STREAM_ID=3",
-        f"FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256={'d' * 64}",
         "FS_DILOCO_REPLACE_INSTANCE_ID=old-instance",
     ]
     assert result["job_id_normalized"] == "456"
@@ -104,6 +102,5 @@ def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_valu
             stream_id=3,
             replace_instance_id=None,
             shared_root=tmp_path,
-            descriptor_sha256="d" * 64,
             walltime="00:10:00",
         )

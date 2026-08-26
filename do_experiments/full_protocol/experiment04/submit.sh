@@ -89,12 +89,7 @@ for pbs_script in "$PROJECT_ROOT"/scripts/miyabi/agent/*.pbs "$PBS_SCRIPT"; do
     exit 2
   fi
 done
-if [[ -n "$(git -C "$PROJECT_ROOT" status --porcelain)" ]]; then
-  echo "Commit the isolated Spec 02 candidate before Miyabi submission." >&2
-  exit 2
-fi
-SOURCE_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
-GLOBAL_DATA_CACHE_ROOT="$PROJECT_ROOT/.cache/fs_diloco/data/spec02"
+GLOBAL_DATA_CACHE_ROOT="$PROJECT_ROOT/.cache/fs_diloco/data/spec03"
 if [[ -e "$GLOBAL_DATA_CACHE_ROOT" ]]; then
   echo "Experiment 04 cold run requires an absent global data cache root." >&2
   exit 2
@@ -106,9 +101,9 @@ RUN_ID="plan04_e${EXPERIMENT_ID}_${SCENARIO}_${STAMP}"
 RUN_ROOT="$PROJECT_ROOT/runs/full_protocol/$RUN_ID"
 LOG_ROOT="$PROJECT_ROOT/logs/plan04/$RUN_ID"
 SUPERVISOR_LOG="$PROJECT_ROOT/logs/plan04/${RUN_ID}_supervisor.log"
-EVIDENCE_OUTPUT="$PROJECT_ROOT/reports/DOING/spec02/artifacts/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
+EVIDENCE_OUTPUT="$PROJECT_ROOT/reports/DOING/spec03/artifacts/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
 for value in \
-  "$PROJECT_ROOT" "$PYTHON_BIN" "$CONFIG" "$SCENARIO" "$RUN_ID" "$SOURCE_COMMIT" \
+  "$PROJECT_ROOT" "$PYTHON_BIN" "$CONFIG" "$SCENARIO" "$RUN_ID" \
   "$GLOBAL_DATA_CACHE_ROOT" "$RUN_ROOT" "$LOG_ROOT" "$EVIDENCE_OUTPUT"; do
   if [[ "$value" == *","* || "$value" == *"="* || "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
     echo "PBS variable value contains an unsupported character: $value" >&2
@@ -119,9 +114,9 @@ if [[ -e "$RUN_ROOT" || -e "$LOG_ROOT" || -e "$EVIDENCE_OUTPUT" ]]; then
   echo "Generated run, log, or evidence path already exists." >&2
   exit 2
 fi
-mkdir -p "$PROJECT_ROOT/logs/plan04" "$PROJECT_ROOT/reports/DOING/spec02/artifacts"
+mkdir -p "$PROJECT_ROOT/logs/plan04" "$PROJECT_ROOT/reports/DOING/spec03/artifacts"
 
-PBS_VARIABLES="PROJECT_ROOT=$PROJECT_ROOT,PYTHON_BIN=$PYTHON_BIN,CONFIG=$CONFIG,SCENARIO=$SCENARIO,RUN_ID=$RUN_ID,SOURCE_COMMIT=$SOURCE_COMMIT,RUN_ROOT=$RUN_ROOT,LOG_ROOT=$LOG_ROOT,EVIDENCE_OUTPUT=$EVIDENCE_OUTPUT,TIMEOUT_SECONDS=$TIMEOUT_SECONDS"
+PBS_VARIABLES="PROJECT_ROOT=$PROJECT_ROOT,PYTHON_BIN=$PYTHON_BIN,CONFIG=$CONFIG,SCENARIO=$SCENARIO,RUN_ID=$RUN_ID,RUN_ROOT=$RUN_ROOT,LOG_ROOT=$LOG_ROOT,EVIDENCE_OUTPUT=$EVIDENCE_OUTPUT,TIMEOUT_SECONDS=$TIMEOUT_SECONDS"
 SUPERVISOR_JOB_ID="$(
   qsub \
     -q "$QUEUE" \
@@ -140,7 +135,6 @@ printf '%s\n' \
   "experiment_id=$EXPERIMENT_ID" \
   "scenario=$SCENARIO" \
   "run_id=$RUN_ID" \
-  "source_commit=$SOURCE_COMMIT" \
   "run_root=$RUN_ROOT" \
   "log_root=$LOG_ROOT" \
   "evidence_output=$EVIDENCE_OUTPUT" \

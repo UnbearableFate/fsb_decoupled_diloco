@@ -30,14 +30,12 @@ def test_proposal_state_machine_keeps_one_pending_and_monotonic_frontier(
         root = Path(directory)
         authority, leader, fence = open_authority(root)
         try:
-            previous = None
             for sequence in range(1, cycles + 1):
-                previous, proposal = build_cycle(
+                _receipt, proposal = build_cycle(
                     leader,
                     root,
                     fence,
                     cycle_seq=sequence,
-                    previous=previous,
                 )
                 leader.ingest_proposal(command_id=f"accept-{sequence}", proposal=proposal)
                 connection = sqlite3.connect(root / "authority.sqlite3")
@@ -133,9 +131,6 @@ def test_membership_state_machine_has_one_current_incarnation(
                     instance_id=instance_id,
                     placement_id="placement-0",
                     stream_id=0,
-                    admission_token_sha256=hashlib.sha256(
-                        f"token-{generation}".encode()
-                    ).hexdigest(),
                     hostname="host",
                     pid=generation + 1,
                     pbs_job_id=f"{generation}.opbs",

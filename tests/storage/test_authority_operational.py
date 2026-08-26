@@ -1,4 +1,4 @@
-"""Verify operational authority transactions, terminal accounting, and audit cleanup."""
+"""Verify operational authority transactions and terminal accounting."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from fs_diloco.core.config import MaintenanceSection
 from fs_diloco.protocol.contributor import ContributorFence, MembershipScope
 from fs_diloco.protocol.cycle_receipt import CycleReceipt
 from fs_diloco.protocol.proposal import FullUpdateProposal
@@ -17,27 +16,12 @@ from fs_diloco.protocol.scheduler import (
     SchedulerOperatorRequest,
     scheduler_state_sha256,
 )
-from fs_diloco.runtime.services.maintenance import (
-    MaintenanceService,
-    delete_claimed_artifact_object,
-)
-from fs_diloco.storage.atomic_io import read_json
-from fs_diloco.storage.audit_archive import (
-    build_audit_batch,
-    build_audit_partition,
-    command_receipt_path,
-    delete_claimed_audit_batch_object,
-    publish_audit_batch,
-    publish_audit_partition,
-)
 from fs_diloco.storage.authority import (
     AuthorityIdentity,
-    CommandConflictError,
     LeaderAuthority,
     MembershipFenceError,
     initialize_authority,
 )
-from fs_diloco.storage.paths import RunPaths
 from tests.support.protocol import (
     admit_contributor,
     proposal_payload,
@@ -201,7 +185,6 @@ def _replace_fence(leader, old_fence: ContributorFence) -> ContributorFence:
         launch_request_id=planned["request_id"],
         replace_instance_id=old_fence.instance_id,
         replacement_reason="authorized replacement",
-        admission_token_sha256="b" * 64,
         hostname="host",
         pid=2,
         pbs_job_id="replacement.opbs",
@@ -214,7 +197,6 @@ def _ingest_cycle(
     fence: dict[str, object],
     *,
     sequence: int,
-    previous: CycleReceipt | None,
     stable_contributor_key: str = "0",
     update_ordinal: int | None = None,
 ) -> tuple[CycleReceipt, FullUpdateProposal]:
@@ -226,8 +208,6 @@ def _ingest_cycle(
     receipt = CycleReceipt.from_dict(
         receipt_payload(
             cycle_seq=sequence,
-            previous_receipt_id=None if previous is None else previous.receipt_id,
-            previous_receipt_sha256=(None if previous is None else previous.immutable_sha256()),
             cursor_start=8 * (sequence - 1),
             cursor_end=8 * sequence,
             fence=fence,
@@ -241,8 +221,6 @@ def _ingest_cycle(
     proposal = FullUpdateProposal.from_dict(
         proposal_payload(
             cycle_seq=sequence,
-            receipt_sha256=receipt.immutable_sha256(),
-            fence=fence,
             update_id=update_id,
             stable_contributor_key=stable_contributor_key,
         )
@@ -283,7 +261,7 @@ def test_authority_token_rollup_balances_receipt_only_and_applied_fates(tmp_path
             authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
         )
         fence = _current_fence(leader)
-        receipt, _ = _ingest_cycle(leader, tmp_path, fence, sequence=1, previous=None)
+        receipt, _ = _ingest_cycle(leader, tmp_path, fence, sequence=1)
         leader.initialize_genesis(
             command_id="v0",
             publication_id="publication-v0",
@@ -297,8 +275,6 @@ def test_authority_token_rollup_balances_receipt_only_and_applied_fates(tmp_path
 
         skipped_payload = receipt_payload(
             cycle_seq=2,
-            previous_receipt_id=receipt.receipt_id,
-            previous_receipt_sha256=receipt.immutable_sha256(),
             cursor_start=8,
             cursor_end=16,
             fence=fence,
@@ -335,7 +311,7 @@ def test_abandoned_selection_does_not_consume_persistent_service_credit(
             authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
         )
         fence = _current_fence(leader)
-        _ingest_cycle(leader, tmp_path, fence, sequence=1, previous=None)
+        _ingest_cycle(leader, tmp_path, fence, sequence=1)
         leader.initialize_genesis(
             command_id="v0",
             publication_id="publication-v0",
@@ -376,7 +352,6 @@ def test_sql_fair_selection_uses_committed_count_before_version_ties(tmp_path: P
             authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
         )
         fences: dict[str, dict[str, object]] = {}
-        receipts: dict[str, CycleReceipt] = {}
         sequences = {key: 1 for key in keys}
         for index, key in enumerate(keys):
             fence = admit_contributor(
@@ -385,16 +360,14 @@ def test_sql_fair_selection_uses_committed_count_before_version_ties(tmp_path: P
                 instance_id=f"instance-{index}",
             )
             fences[key] = fence.as_dict()
-            receipt, _ = _ingest_cycle(
+            _receipt, _ = _ingest_cycle(
                 leader,
                 tmp_path,
                 fences[key],
                 sequence=1,
-                previous=None,
                 stable_contributor_key=key,
                 update_ordinal=index * 100 + 1,
             )
-            receipts[key] = receipt
         leader.initialize_genesis(
             command_id="v0",
             publication_id="publication-v0",
@@ -423,16 +396,14 @@ def test_sql_fair_selection_uses_committed_count_before_version_ties(tmp_path: P
             for key in selected:
                 index = int(key)
                 sequences[key] += 1
-                receipt, _ = _ingest_cycle(
+                _receipt, _ = _ingest_cycle(
                     leader,
                     tmp_path,
                     fences[key],
                     sequence=sequences[key],
-                    previous=receipts[key],
                     stable_contributor_key=key,
                     update_ordinal=index * 100 + sequences[key],
                 )
-                receipts[key] = receipt
 
         assert lineage == [
             ("0", "1", "2"),
@@ -464,7 +435,6 @@ def test_replacement_returns_full_contiguous_resume_state(tmp_path: Path) -> Non
             placement_id="placement-0",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="1" * 64,
             hostname="host",
             pid=1,
             pbs_job_id="1.opbs",
@@ -479,10 +449,8 @@ def test_replacement_returns_full_contiguous_resume_state(tmp_path: Path) -> Non
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
         proposal = FullUpdateProposal.from_dict(
             proposal_payload(
-                fence=first.fence.as_dict(),
                 stable_contributor_key="0",
                 update_id=receipt.planned_update_id,
-                receipt_sha256=receipt.immutable_sha256(),
             )
         )
         publish_proposal_payload(tmp_path, proposal)
@@ -534,7 +502,6 @@ def test_replacement_returns_full_contiguous_resume_state(tmp_path: Path) -> Non
             instance_id="instance-2",
             placement_id="placement-0",
             stream_id=0,
-            admission_token_sha256="2" * 64,
             hostname="host",
             pid=2,
             pbs_job_id="2.opbs",
@@ -545,7 +512,6 @@ def test_replacement_returns_full_contiguous_resume_state(tmp_path: Path) -> Non
 
         assert second.resume.cursor == 8
         assert second.resume.last_receipt_id == receipt.receipt_id
-        assert second.resume.last_receipt_sha256 == receipt.immutable_sha256()
         assert second.resume.last_update_id == receipt.planned_update_id
         assert second.resume.next_cycle_seq == 2
         assert second.resume.stream_epoch == second.fence.stream_epoch == 2
@@ -605,7 +571,6 @@ def test_terminal_close_freezes_fence_blocks_admission_and_accounts_hard_crash(
             placement_id="placement-0",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="1" * 64,
             hostname="host",
             pid=1,
         )
@@ -626,7 +591,6 @@ def test_terminal_close_freezes_fence_blocks_admission_and_accounts_hard_crash(
                 placement_id="placement-1",
                 stream_id=0,
                 bootstrap_slot=0,
-                admission_token_sha256="2" * 64,
                 hostname="host",
                 pid=2,
             )
@@ -671,7 +635,6 @@ def test_terminal_preclose_admits_only_requests_before_durable_cutoff(
             instance_id="instance-before-cutoff",
             placement_id="placement-before-cutoff",
             stream_id=0,
-            admission_token_sha256="1" * 64,
             hostname="host",
             pid=1,
             bootstrap_slot=0,
@@ -684,7 +647,6 @@ def test_terminal_preclose_admits_only_requests_before_durable_cutoff(
                 instance_id="instance-after-cutoff",
                 placement_id="placement-after-cutoff",
                 stream_id=1,
-                admission_token_sha256="2" * 64,
                 hostname="host",
                 pid=2,
                 bootstrap_slot=1,
@@ -710,7 +672,6 @@ def test_terminal_hard_crash_gap_is_summed_per_lost_incarnation(tmp_path: Path) 
                 instance_id=f"instance-{index}",
                 placement_id=f"placement-{index}",
                 stream_id=index,
-                admission_token_sha256=str(index + 1) * 64,
                 hostname="host",
                 pid=index + 1,
                 bootstrap_slot=index,
@@ -742,8 +703,8 @@ def test_terminal_hard_crash_gap_is_summed_per_lost_incarnation(tmp_path: Path) 
         assert leader.finalize_terminal(command_id="finalize", reason="done").value == "finalized"
 
 
-def test_replacement_recovers_authoritative_cursor_and_receipt_chain(tmp_path: Path) -> None:
-    """An authorized replacement resumes the stream cursor and receipt chain exactly."""
+def test_replacement_recovers_authoritative_cursor_and_cycle_identity(tmp_path: Path) -> None:
+    """An authorized replacement resumes the stream cursor and last logical cycle identity."""
 
     clock = Clock()
     with _open_authority(tmp_path, clock) as authority:
@@ -756,7 +717,6 @@ def test_replacement_recovers_authoritative_cursor_and_receipt_chain(tmp_path: P
             tmp_path,
             fence_payload,
             sequence=1,
-            previous=None,
         )
         progress = authority.read.contributor_progress("0")
         assert progress is not None
@@ -768,7 +728,6 @@ def test_replacement_recovers_authoritative_cursor_and_receipt_chain(tmp_path: P
         assert recovered == progress
         assert recovered.data_cursor == 8
         assert recovered.last_receipt_id == receipt.receipt_id
-        assert recovered.last_receipt_sha256 == receipt.immutable_sha256()
         assert recovered.last_update_id == receipt.planned_update_id
         assert authority.read.update_status(proposal.update_id) == "dropped"
 
@@ -798,7 +757,7 @@ def test_telemetry_deletion_cannot_change_authoritative_token_summary(tmp_path: 
             authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
         )
         fence = _current_fence(leader)
-        _ingest_cycle(leader, tmp_path, fence, sequence=1, previous=None)
+        _ingest_cycle(leader, tmp_path, fence, sequence=1)
         before = authority.read.token_ledger_summary()
         telemetry = tmp_path / "metrics/learner/instance-0/attempt.jsonl"
         telemetry.parent.mkdir(parents=True)
@@ -828,7 +787,6 @@ def test_terminal_final_receipt_ack_preserves_zero_gap_and_balanced_tokens(
             placement_id="placement-0",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="1" * 64,
             hostname="host",
             pid=1,
         )
@@ -1013,7 +971,6 @@ def test_terminal_close_accepts_only_one_contiguous_current_cycle_and_matching_u
             placement_id="placement-0",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="1" * 64,
             hostname="host",
             pid=1,
         )
@@ -1028,14 +985,11 @@ def test_terminal_close_accepts_only_one_contiguous_current_cycle_and_matching_u
             tmp_path,
             admission.fence.as_dict(),
             sequence=1,
-            previous=None,
             stable_contributor_key="0",
         )
         extra = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
-                previous_receipt_id=receipt.receipt_id,
-                previous_receipt_sha256=receipt.immutable_sha256(),
                 cursor_start=8,
                 cursor_end=16,
                 fence=admission.fence.as_dict(),
@@ -1247,10 +1201,8 @@ def test_terminal_ack_can_precede_final_proposal_visibility_and_merge(tmp_path: 
 
         proposal = FullUpdateProposal.from_dict(
             proposal_payload(
-                fence=fence_payload,
                 stable_contributor_key="0",
                 update_id=update_id,
-                receipt_sha256=receipt.immutable_sha256(),
             )
         )
         publish_proposal_payload(tmp_path, proposal)
@@ -1331,453 +1283,3 @@ def test_scheduler_uncertainty_deadline_survives_leader_change_and_bounds_resolu
         )
         assert reviewed["state"] == "manual_review"
         assert reviewed["uncertainty_deadline"] == 130.0
-
-
-def test_immutable_audit_batch_precedes_exact_history_prune_and_preserves_rollup(
-    tmp_path: Path,
-) -> None:
-    """Immutable audit publication precedes exact pruning without changing rollups."""
-
-    clock = Clock()
-    with _open_authority(tmp_path, clock) as authority:
-        leader = authority.open_leader(
-            authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
-        )
-        fence = _current_fence(leader)
-        version_zero = publish_checkpoint_pair(tmp_path, version=0)
-        leader.initialize_genesis(
-            command_id="v0",
-            publication_id="publication-v0",
-            **version_zero,
-        )
-        first, _ = _ingest_cycle(leader, tmp_path, fence, sequence=1, previous=None)
-        _commit_next(leader, tmp_path, version=1)
-        _ingest_cycle(leader, tmp_path, fence, sequence=2, previous=first)
-        _commit_next(leader, tmp_path, version=2)
-        before = authority.read.token_ledger_summary()
-        records = authority.read.audit_history_records(cutoff_version=1)
-        payload = build_audit_batch(
-            batch_id="batch-through-v1",
-            record_kind="authority_history",
-            cutoff_version=1,
-            records=records,
-        )
-        path, digest = publish_audit_batch(RunPaths(tmp_path), payload)
-        archived = leader.archive_audit_batch(
-            command_id="archive-v1",
-            batch_id="batch-through-v1",
-            cutoff_version=1,
-            relative_path=RunPaths(tmp_path).relative(path),
-            sha256=digest,
-        )
-
-        assert archived["row_count"] == len(records) > 0
-        assert authority.read.latest_committed_version().version == 2
-        assert authority.read.contributor_progress("0").last_cycle_seq == 2
-        assert authority.read.token_ledger_summary() == before
-        assert path.stat().st_mode & 0o222 == 0
-        connection = sqlite3.connect(tmp_path / "authority.sqlite3")
-        try:
-            assert (
-                connection.execute(
-                    "SELECT COUNT(*) FROM command_records WHERE command_id='v0-prepare'"
-                ).fetchone()[0]
-                == 0
-            )
-        finally:
-            connection.close()
-        assert command_receipt_path(RunPaths(tmp_path), "v0-prepare").is_file()
-        replayed_genesis = leader.initialize_genesis(
-            command_id="v0",
-            publication_id="publication-v0",
-            **version_zero,
-        )
-        assert replayed_genesis.version == 0
-        with pytest.raises(CommandConflictError, match="different kind or request"):
-            leader.initialize_genesis(
-                command_id="v0",
-                publication_id="different-publication-v0",
-                **version_zero,
-            )
-
-
-def test_online_archive_retains_each_current_receipt_until_terminal_ack(
-    tmp_path: Path,
-) -> None:
-    """Online archiving retains each current receipt until its terminal ack."""
-
-    clock = Clock()
-    database = tmp_path / "authority.sqlite3"
-    scope = MembershipScope(2)
-    initialize_authority(database, _identity(), scope, wall_clock=clock)
-    with LeaderAuthority(database, _identity(), scope, wall_clock=clock) as authority:
-        leader = authority.open_leader(
-            authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
-        )
-        fences: dict[str, ContributorFence] = {}
-        for index in range(2):
-            fences[str(index)] = admit_contributor(
-                leader,
-                stream_id=index,
-                instance_id=f"instance-{index}",
-            )
-        leader.initialize_genesis(
-            command_id="v0",
-            publication_id="publication-v0",
-            **publish_checkpoint_pair(tmp_path, version=0),
-        )
-        receipts: dict[str, CycleReceipt] = {}
-        proposals: dict[str, FullUpdateProposal] = {}
-        for index in range(2):
-            key = str(index)
-            receipts[key], proposals[key] = _ingest_cycle(
-                leader,
-                tmp_path,
-                fences[key].as_dict(),
-                sequence=1,
-                previous=None,
-                stable_contributor_key=key,
-                update_ordinal=index + 1,
-            )
-            _commit_next(leader, tmp_path, version=index + 1)
-
-        records = authority.read.audit_history_records(cutoff_version=1)
-        first_payload = build_audit_batch(
-            batch_id="open-history-through-v1",
-            record_kind="authority_history",
-            cutoff_version=1,
-            records=records,
-        )
-        first_path, first_sha = publish_audit_batch(RunPaths(tmp_path), first_payload)
-        leader.archive_audit_batch(
-            command_id="archive-open-v1",
-            batch_id="open-history-through-v1",
-            cutoff_version=1,
-            relative_path=RunPaths(tmp_path).relative(first_path),
-            sha256=first_sha,
-        )
-
-        with sqlite3.connect(database) as connection:
-            assert (
-                connection.execute(
-                    "SELECT COUNT(*) FROM cycle_receipts WHERE receipt_id=?",
-                    (receipts["0"].receipt_id,),
-                ).fetchone()[0]
-                == 1
-            )
-
-        leader.begin_terminal_close(command_id="close", reason="target reached")
-        for index in range(2):
-            key = str(index)
-            assert (
-                leader.acknowledge_terminal_contributor(
-                    command_id=f"ack-{index}",
-                    fence=fences[key],
-                    final_cycle_seq=1,
-                    final_update_id=proposals[key].update_id,
-                )
-                == "acked"
-            )
-        assert leader.finalize_terminal(command_id="finalize", reason="done").value == "finalized"
-        terminal = authority.read.terminal_record()
-        rollup = authority.read.token_ledger_summary()
-        assert terminal is not None
-        assert terminal["direct_weight_tokens_applied"] == rollup.direct_applied == 12
-
-        terminal_records = authority.read.audit_history_records(cutoff_version=1)
-        assert any(
-            record["table"] == "cycle_receipts"
-            and record["primary_key"] == receipts["0"].receipt_id
-            for record in terminal_records
-        )
-
-
-def test_audit_archive_never_prunes_latest_version_or_blocks_next_commit(tmp_path: Path) -> None:
-    """Audit pruning retains the latest version and permits the next merge commit."""
-
-    clock = Clock()
-    with _open_authority(tmp_path, clock) as authority:
-        leader = authority.open_leader(
-            authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
-        )
-        fence = _current_fence(leader)
-        leader.initialize_genesis(
-            command_id="v0",
-            publication_id="publication-v0",
-            **publish_checkpoint_pair(tmp_path, version=0),
-        )
-        first, _ = _ingest_cycle(leader, tmp_path, fence, sequence=1, previous=None)
-        _commit_next(leader, tmp_path, version=1)
-        records = authority.read.audit_history_records(cutoff_version=1)
-        payload = build_audit_batch(
-            batch_id="archive-with-latest-cutoff",
-            record_kind="authority_history",
-            cutoff_version=1,
-            records=records,
-        )
-        path, digest = publish_audit_batch(RunPaths(tmp_path), payload)
-        leader.archive_audit_batch(
-            command_id="archive-with-latest-cutoff",
-            batch_id="archive-with-latest-cutoff",
-            cutoff_version=1,
-            relative_path=RunPaths(tmp_path).relative(path),
-            sha256=digest,
-        )
-
-        assert authority.read.latest_committed_version().version == 1
-        _ingest_cycle(leader, tmp_path, fence, sequence=2, previous=first)
-        _commit_next(leader, tmp_path, version=2)
-        assert authority.read.latest_committed_version().version == 2
-
-
-def test_active_leader_compacts_audit_batches_before_exact_source_gc(tmp_path: Path) -> None:
-    """Audit compaction publishes a partition before claiming exact source batches."""
-
-    clock = Clock()
-    paths = RunPaths(tmp_path)
-    with _open_authority(tmp_path, clock) as authority:
-        token = authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
-        leader = authority.open_leader(token)
-        fence = _current_fence(leader)
-        leader.initialize_genesis(
-            command_id="v0",
-            publication_id="publication-v0",
-            **publish_checkpoint_pair(tmp_path, version=0),
-        )
-        _ingest_cycle(leader, tmp_path, fence, sequence=1, previous=None)
-        _commit_next(leader, tmp_path, version=1)
-
-        first_payload = build_audit_batch(
-            batch_id="history-1",
-            record_kind="authority_history",
-            cutoff_version=1,
-            records=authority.read.audit_history_records(cutoff_version=1),
-        )
-        first_path, first_sha = publish_audit_batch(paths, first_payload)
-        leader.archive_audit_batch(
-            command_id="archive-1",
-            batch_id="history-1",
-            cutoff_version=1,
-            relative_path=paths.relative(first_path),
-            sha256=first_sha,
-        )
-        second_payload = build_audit_batch(
-            batch_id="history-2",
-            record_kind="authority_history",
-            cutoff_version=1,
-            records=authority.read.audit_history_records(cutoff_version=1),
-        )
-        second_path, second_sha = publish_audit_batch(paths, second_payload)
-        leader.archive_audit_batch(
-            command_id="archive-2",
-            batch_id="history-2",
-            cutoff_version=1,
-            relative_path=paths.relative(second_path),
-            sha256=second_sha,
-        )
-        partition = build_audit_partition(
-            partition_id="partition-1",
-            record_kind="authority_history",
-            batches=(read_json(first_path), read_json(second_path)),
-        )
-        partition_path, partition_sha, manifest_path, manifest_sha = publish_audit_partition(
-            paths, partition
-        )
-        compacted = leader.compact_audit_batches(
-            command_id="compact-1",
-            partition_id="partition-1",
-            record_kind="authority_history",
-            batch_ids=("history-2", "history-1"),
-            partition_relative_path=paths.relative(partition_path),
-            partition_sha256=partition_sha,
-            manifest_relative_path=paths.relative(manifest_path),
-            manifest_sha256=manifest_sha,
-        )
-
-        assert compacted["source_batch_count"] == 2
-        assert authority.read.audit_archive_summary() == {
-            "hot_batches": 0,
-            "partitions": 1,
-            "folded_batches": 2,
-            "folded_batch_index_rows": 2,
-            "pending_gc": 2,
-            "claimed_gc": 0,
-        }
-        claims = leader.claim_audit_gc(command_id="claim-audit-gc")
-        assert {item["relative_path"] for item in claims} == {
-            paths.relative(first_path),
-            paths.relative(second_path),
-        }
-        authority.release_leader(token)
-        leader = authority.open_leader(
-            authority.acquire_leader(owner_id="successor", hostname="host", pid=2)
-        )
-        assert leader.claim_audit_gc(command_id="reclaim-audit-gc") == claims
-        for item in claims:
-            delete_claimed_audit_batch_object(
-                paths,
-                relative_path=item["relative_path"],
-                expected_sha256=item["sha256"],
-            )
-        collision = paths.shared_root / claims[0]["relative_path"]
-        collision.symlink_to(tmp_path / "missing-audit-object")
-        with pytest.raises(RuntimeError, match="still exists"):
-            leader.complete_audit_gc(
-                command_id="complete-audit-gc",
-                relative_paths=tuple(item["relative_path"] for item in claims),
-            )
-        collision.unlink()
-        assert leader.complete_audit_gc(
-            command_id="complete-audit-gc",
-            relative_paths=tuple(item["relative_path"] for item in claims),
-        ) == tuple(sorted(item["relative_path"] for item in claims))
-        assert authority.read.audit_archive_summary() == {
-            "hot_batches": 0,
-            "partitions": 1,
-            "folded_batches": 2,
-            "folded_batch_index_rows": 0,
-            "pending_gc": 0,
-            "claimed_gc": 0,
-        }
-        replay = leader.archive_audit_batch(
-            command_id="archive-1-after-compaction",
-            batch_id="history-1",
-            cutoff_version=1,
-            relative_path=paths.relative(first_path),
-            sha256=first_sha,
-        )
-        assert replay["state"] == "compacted"
-        assert replay["partition_id"] == "partition-1"
-
-
-class _MaintenanceTelemetry:
-    """Record maintenance service events for ownership assertions."""
-
-    def __init__(self) -> None:
-        """Start with no recorded maintenance events."""
-
-        self.events: list[tuple[str, dict[str, object]]] = []
-
-    def event(self, name: str, **fields: object) -> None:
-        """Append one named maintenance event and its structured fields."""
-
-        self.events.append((name, fields))
-
-
-def test_fenced_maintenance_archives_history_and_successor_reclaims_artifact_gc(
-    tmp_path: Path,
-) -> None:
-    """Fenced maintenance archives history before a successor reclaims artifact GC."""
-
-    clock = Clock()
-    paths = RunPaths(tmp_path)
-    telemetry = _MaintenanceTelemetry()
-    config = MaintenanceSection(archive_batch_rows=1, recent_batch_dedup_count=2)
-    with _open_authority(tmp_path, clock) as authority:
-        token = authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
-        leader = authority.open_leader(token)
-        fence = _current_fence(leader)
-        version_zero = publish_checkpoint_pair(tmp_path, version=0)
-        leader.initialize_genesis(
-            command_id="v0",
-            publication_id="publication-v0",
-            **version_zero,
-        )
-        _ingest_cycle(leader, tmp_path, fence, sequence=1, previous=None)
-        version_one = publish_checkpoint_pair(tmp_path, version=1)
-        attempt = leader.try_select_batch(command_id="select-1", quorum_min=1, quorum_max=1)
-        assert attempt.batch is not None
-        leader.prepare_publication(
-            command_id="prepare-1",
-            publication_id="publication-1",
-            target_version=1,
-            selection_batch_id=attempt.batch.batch_id,
-            **version_one,
-        )
-        leader.commit_merge(command_id="commit-1", publication_id="publication-1")
-        service = MaintenanceService(
-            authority=authority,
-            leader=leader,
-            paths=paths,
-            config=config,
-            telemetry=telemetry,
-        )
-
-        archived = service.tick(force=True)
-
-        assert archived["archived_batch"]["cutoff_version"] == 0
-        old_paths = {
-            str(version_zero["weight_relative_path"]),
-            str(version_zero["optim_relative_path"]),
-        }
-        assert all((tmp_path / relative_path).is_file() for relative_path in old_paths)
-        assert all(
-            (tmp_path / str(version_one[field])).is_file()
-            for field in ("weight_relative_path", "optim_relative_path")
-        )
-        clock.now += 60.0
-        authority.renew_leader(token)
-        clock.now += config.publication_orphan_grace_seconds - 59.0
-        claimed = leader.claim_orphan_gc(command_id="old-leader-claim")
-        assert {item["relative_path"] for item in claimed} == old_paths
-        authority.release_leader(token)
-        successor = authority.open_leader(
-            authority.acquire_leader(owner_id="successor", hostname="host", pid=2)
-        )
-        successor_service = MaintenanceService(
-            authority=authority,
-            leader=successor,
-            paths=paths,
-            config=config,
-            telemetry=telemetry,
-        )
-
-        completed = successor_service.tick()
-
-        assert set(completed["artifact_gc"]) == old_paths
-        assert all(not (tmp_path / relative_path).exists() for relative_path in old_paths)
-        assert authority.read.integrity_check() == ("ok",)
-        connection = sqlite3.connect(tmp_path / "authority.sqlite3")
-        try:
-            assert connection.execute("SELECT COUNT(*) FROM gc_candidates").fetchone()[0] == 0
-        finally:
-            connection.close()
-
-
-def test_artifact_gc_validates_identity_without_rereading_payloads(tmp_path: Path) -> None:
-    """Artifact GC rejects changed identities but does not hash immutable payloads."""
-
-    paths = RunPaths(tmp_path)
-    target = tmp_path / "weights" / "epochs" / "e1" / "payload.safetensors"
-    target.parent.mkdir(parents=True)
-    target.write_bytes(b"immutable")
-    target.chmod(0o444)
-    target.unlink()
-    target.symlink_to(tmp_path / "outside")
-
-    with pytest.raises(RuntimeError, match="immutable identity changed"):
-        delete_claimed_artifact_object(
-            paths,
-            relative_path="weights/epochs/e1/payload.safetensors",
-            expected_size=len(b"immutable"),
-        )
-
-    target.unlink()
-    target.write_bytes(b"changed-size")
-    target.chmod(0o444)
-    with pytest.raises(RuntimeError, match="immutable identity changed"):
-        delete_claimed_artifact_object(
-            paths,
-            relative_path="weights/epochs/e1/payload.safetensors",
-            expected_size=len(b"immutable"),
-        )
-
-    target.chmod(0o644)
-    target.write_bytes(b"immutable")
-    target.chmod(0o444)
-    assert delete_claimed_artifact_object(
-        paths,
-        relative_path="weights/epochs/e1/payload.safetensors",
-        expected_size=len(b"immutable"),
-    )
-    assert not target.exists()

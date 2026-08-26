@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 import stat
 from concurrent.futures import ThreadPoolExecutor
@@ -17,8 +18,6 @@ import fs_diloco.storage.atomic_io as atomic_io_module
 from fs_diloco.protocol.contributor import MembershipScope
 from fs_diloco.storage.atomic_io import publish_immutable_bytes
 from fs_diloco.storage.authority import AuthorityIdentity, LeaderAuthority, initialize_authority
-from fs_diloco.storage.leader_lease import StaleLeaderTokenError
-from fs_diloco.storage.tensor_codec import tensor_content_sha256
 from tests.support.protocol import (
     admit_contributor,
     proposal,
@@ -40,24 +39,20 @@ class Clock:
         return self.now
 
 
-def checkpoint_bytes(version: int) -> tuple[bytes, bytes, str]:
+def checkpoint_bytes(version: int) -> tuple[bytes, bytes]:
     """Encode matching model and optimizer checkpoint bytes for one version."""
 
     theta = torch.tensor([float(version)], dtype=torch.float32)
-    theta_sha256 = tensor_content_sha256(theta)
-    metadata = {"fs_diloco_theta_sha256": theta_sha256}
-    weight = save(
-        {"parameter": theta},
-        metadata={**metadata, "fs_diloco_theta_order": '["parameter"]'},
-    )
+    weight = save({"parameter": theta})
+    weight_sha256 = hashlib.sha256(weight).hexdigest()
     optim = save(
         {"step": torch.tensor(version, dtype=torch.int64)},
-        metadata=metadata,
+        metadata={"fs_diloco_weight_sha256": weight_sha256},
     )
-    return weight, optim, theta_sha256
+    return weight, optim
 
 
-def metadata_for_bytes(weight: bytes, optim: bytes, theta_sha256: str) -> dict[str, object]:
+def metadata_for_bytes(weight: bytes, optim: bytes) -> dict[str, object]:
     """Return publication metadata matching a checkpoint byte pair."""
 
     return {
@@ -67,7 +62,6 @@ def metadata_for_bytes(weight: bytes, optim: bytes, theta_sha256: str) -> dict[s
         "optim_relative_path": "optim/epochs/e1/v0.safetensors",
         "optim_size": len(optim),
         "optim_sha256": hashlib.sha256(optim).hexdigest(),
-        "theta_sha256": theta_sha256,
     }
 
 
@@ -212,14 +206,15 @@ def test_immutable_publication_crash_boundaries_replay_exactly(
     assert not [path for path in tmp_path.iterdir() if path.name.startswith(f".{target.name}.")]
 
 
-def test_prepared_intent_precedes_io_and_commit_verifies_exact_theta_pair(
+def test_prepared_intent_precedes_io_without_rereading_producer_files(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A durable intent precedes I/O and commit verifies both theta identities."""
+    """Commit checks publication metadata without a second checkpoint content pass."""
 
     clock = Clock()
-    weight, optim, theta_sha256 = checkpoint_bytes(0)
-    metadata = metadata_for_bytes(weight, optim, theta_sha256)
+    weight, optim = checkpoint_bytes(0)
+    metadata = metadata_for_bytes(weight, optim)
     with open_authority(tmp_path, clock) as authority:
         token = authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
         leader = authority.open_leader(token)
@@ -235,102 +230,25 @@ def test_prepared_intent_precedes_io_and_commit_verifies_exact_theta_pair(
             leader.commit_merge(command_id="commit-before-io", publication_id=intent.publication_id)
         publish_immutable_bytes(tmp_path / str(metadata["weight_relative_path"]), weight)
         publish_immutable_bytes(tmp_path / str(metadata["optim_relative_path"]), optim)
+        monkeypatch.setattr(
+            os,
+            "pread",
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(
+                AssertionError("commit reread a producer artifact")
+            ),
+        )
         committed = leader.commit_merge(
             command_id="commit-after-io", publication_id=intent.publication_id
         )
 
         assert committed.version == 0
-        assert committed.theta_sha256 == theta_sha256
-        connection = sqlite3.connect(tmp_path / "authority.sqlite3")
-        try:
-            assert (
-                connection.execute(
-                    "SELECT COUNT(*) FROM artifact_publications WHERE state='committed'"
-                ).fetchone()[0]
-                == 2
-            )
-        finally:
-            connection.close()
-
-
-def test_forged_theta_identity_never_commits(tmp_path: Path) -> None:
-    """A publication cannot commit under a forged shared theta identity."""
-
-    clock = Clock()
-    weight, optim, theta_sha256 = checkpoint_bytes(0)
-    metadata = metadata_for_bytes(weight, optim, theta_sha256)
-    with open_authority(tmp_path, clock) as authority:
-        token = authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
-        leader = authority.open_leader(token)
-        forged = {**metadata, "theta_sha256": "f" * 64}
-        intent = leader.prepare_publication(
-            command_id="forged-prepare",
-            publication_id="publication-forged",
-            target_version=0,
-            selection_batch_id=None,
-            **forged,
-        )
-        publish_immutable_bytes(tmp_path / str(metadata["weight_relative_path"]), weight)
-        publish_immutable_bytes(tmp_path / str(metadata["optim_relative_path"]), optim)
-        with pytest.raises(ValueError, match="theta identity mismatch"):
-            leader.commit_merge(command_id="forged-commit", publication_id=intent.publication_id)
-        assert authority.read.latest_committed_version() is None
-
-
-def test_takeover_reconciles_predecessor_intent_and_orphan_grace_is_lease_safe(
-    tmp_path: Path,
-) -> None:
-    """Takeover reconciliation never claims orphan files before the lease-safe grace."""
-
-    clock = Clock()
-    weight, optim, theta_sha256 = checkpoint_bytes(0)
-    metadata = metadata_for_bytes(weight, optim, theta_sha256)
-    publish_immutable_bytes(tmp_path / str(metadata["weight_relative_path"]), weight)
-    publish_immutable_bytes(tmp_path / str(metadata["optim_relative_path"]), optim)
-    with open_authority(tmp_path, clock) as authority:
-        first_token = authority.acquire_leader(owner_id="owner-1", hostname="host", pid=1)
-        first = authority.open_leader(first_token)
-        first.prepare_publication(
-            command_id="prepare-v0",
-            publication_id="publication-v0",
-            target_version=0,
-            selection_batch_id=None,
-            **metadata,
-        )
-        clock.now = 193.0
-        second_token = authority.acquire_leader(owner_id="owner-2", hostname="host", pid=2)
-        second = authority.open_leader(second_token)
-
-        with pytest.raises(StaleLeaderTokenError):
-            first.commit_merge(command_id="stale-commit", publication_id="publication-v0")
-        second.reconcile_merge_attempts(command_id="reconcile")
-        assert second.claim_orphan_gc(command_id="claim-too-early") == ()
-        clock.now = 280.0
-        authority.renew_leader(second_token)
-        clock.now = 288.0
-        claimed = second.claim_orphan_gc(command_id="claim-after-grace")
-        assert {item["relative_path"] for item in claimed} == {
-            str(metadata["weight_relative_path"]),
-            str(metadata["optim_relative_path"]),
-        }
-        assert {item["sha256"] for item in claimed} == {
-            str(metadata["weight_sha256"]),
-            str(metadata["optim_sha256"]),
-        }
-
         connection = sqlite3.connect(tmp_path / "authority.sqlite3")
         try:
             assert (
                 connection.execute(
                     "SELECT state FROM publication_intents WHERE publication_id='publication-v0'"
                 ).fetchone()[0]
-                == "abandoned"
-            )
-            assert (
-                connection.execute(
-                    "SELECT COUNT(*) FROM artifact_publications WHERE state='orphan'"
-                ).fetchone()[0]
-                == 2
+                == "committed"
             )
         finally:
             connection.close()
@@ -355,8 +273,6 @@ def test_takeover_releases_selection_that_never_reached_publication_intent(
         fence = admit_contributor(first)
         cycle_receipt = receipt(fence=fence.as_dict())
         update = proposal(
-            fence=fence.as_dict(),
-            receipt_sha256=cycle_receipt.immutable_sha256(),
         )
         first.ingest_cycle_receipt(command_id="receipt", receipt=cycle_receipt)
         publish_proposal_payload(tmp_path, update)
@@ -408,8 +324,8 @@ def test_publication_crash_prefix_is_reconciled_idempotently(
     root = tmp_path / f"{crash_point}-{repetition}"
     root.mkdir()
     clock = Clock()
-    weight, optim, theta_sha256 = checkpoint_bytes(0)
-    metadata = metadata_for_bytes(weight, optim, theta_sha256)
+    weight, optim = checkpoint_bytes(0)
+    metadata = metadata_for_bytes(weight, optim)
     with open_authority(root, clock) as authority:
         token = authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
         leader = authority.open_leader(token)

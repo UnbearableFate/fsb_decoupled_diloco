@@ -20,13 +20,14 @@ from ._validation import (
 )
 from .contributor import ContributorFence
 from .data_cursor import ContributorResumeState
-from .proposal import FullUpdateProposal
+from .proposal import AcceptedUpdate
 
 
 class ProposalDisposition(str, Enum):
+    """Classify one authority observation of a proposal pointer or object."""
+
     ACCEPTED = "accepted"
     EXACT_REPLAY = "exact_replay"
-    CONFLICT = "conflict"
     IDENTITY_COLLISION = "identity_collision"
     MALFORMED = "malformed"
     MISSING = "missing"
@@ -235,14 +236,20 @@ class AllocationLocalTerminationReceipt:
 
 @dataclass(frozen=True)
 class SelectionCandidate:
-    proposal: FullUpdateProposal
+    """Pair one receipt-bound update with its durable fairness credit."""
+
+    proposal: AcceptedUpdate
     selection_credit: int
 
     def __post_init__(self) -> None:
+        """Require a nonnegative selection credit."""
+
         strict_int(self.selection_credit, name="selection_credit", minimum=0)
 
     @property
     def stable_key(self) -> str:
+        """Return the receipt-owned stable contributor key."""
+
         return self.proposal.stable_contributor_key
 
 
@@ -307,6 +314,8 @@ class MergeFenceConflict:
 
 @dataclass(frozen=True)
 class PublicationIntent:
+    """Describe one prepared immutable checkpoint publication."""
+
     publication_id: str
     command_id: str
     owner_epoch: int
@@ -319,10 +328,11 @@ class PublicationIntent:
     optim_relative_path: str
     optim_size: int
     optim_sha256: str
-    theta_sha256: str
     state: str = "prepared"
 
     def __post_init__(self) -> None:
+        """Validate version continuity, paths, sizes, digests, and state."""
+
         identity(self.publication_id, name="publication_id")
         identity(self.command_id, name="command_id")
         strict_int(self.owner_epoch, name="owner_epoch", minimum=1)
@@ -344,22 +354,24 @@ class PublicationIntent:
         strict_int(self.optim_size, name="optim_size", minimum=1)
         sha256(self.weight_sha256, name="weight_sha256")
         sha256(self.optim_sha256, name="optim_sha256")
-        sha256(self.theta_sha256, name="theta_sha256")
         if self.state not in {"prepared", "committed", "abandoned"}:
             raise ValueError(f"invalid publication intent state: {self.state}")
 
 
 @dataclass(frozen=True)
 class ContributorProgress:
+    """Record the latest contiguous receipt and cursor for one stream."""
+
     stable_contributor_key: str
     last_cycle_seq: int
     last_receipt_id: str | None
-    last_receipt_sha256: str | None
     last_update_id: str | None
     data_cursor: int
     updated_at: float
 
     def __post_init__(self) -> None:
+        """Validate empty and nonempty progress identities consistently."""
+
         identity(self.stable_contributor_key, name="stable_contributor_key")
         strict_int(self.last_cycle_seq, name="last_cycle_seq", minimum=0)
         strict_int(self.data_cursor, name="data_cursor", minimum=0)
@@ -367,13 +379,11 @@ class ContributorProgress:
         if self.last_cycle_seq == 0:
             if (
                 self.last_receipt_id is not None
-                or self.last_receipt_sha256 is not None
                 or self.last_update_id is not None
             ):
                 raise ValueError("empty progress cannot name a last receipt or update")
         else:
             identity(self.last_receipt_id, name="last_receipt_id")
-            sha256(self.last_receipt_sha256, name="last_receipt_sha256")
             if self.last_update_id is not None:
                 identity(self.last_update_id, name="last_update_id")
 

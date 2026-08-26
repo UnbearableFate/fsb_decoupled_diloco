@@ -15,7 +15,7 @@ from fs_diloco.protocol.cycle_receipt import CycleReceipt
 from fs_diloco.protocol.proposal import FullUpdateProposal, canonical_update_relative_path
 from fs_diloco.storage.atomic_io import publish_immutable_bytes
 from fs_diloco.storage.object_store import tensor_schema_sha256
-from fs_diloco.storage.tensor_codec import publish_safetensors_immutable, tensor_content_sha256
+from fs_diloco.storage.tensor_codec import publish_safetensors_immutable
 
 
 def safetensors_update_payload(value: float = 1.0) -> bytes:
@@ -33,7 +33,6 @@ ZERO_DIGEST = "0" * 64
 DEFAULT_PAYLOAD = safetensors_update_payload()
 PAYLOAD_DIGEST = hashlib.sha256(DEFAULT_PAYLOAD).hexdigest()
 SCHEMA_DIGEST = tensor_schema_sha256([{"key": "flat_update", "dtype": "float32", "shape": [1]}])
-RECEIPT_DIGEST = "c" * 64
 
 
 def admit_contributor(
@@ -52,9 +51,6 @@ def admit_contributor(
         placement_id=f"placement-{resolved_instance_id}",
         stream_id=stream_id,
         bootstrap_slot=stream_id,
-        admission_token_sha256=hashlib.sha256(
-            f"token-{resolved_instance_id}".encode("utf-8")
-        ).hexdigest(),
         hostname="host",
         pid=stream_id + 1,
         pbs_job_id=f"bootstrap-{stream_id}.opbs",
@@ -66,27 +62,20 @@ def contributor_fence(
     *,
     stream_id: int = 0,
     stream_epoch: int = 1,
-    admission_generation: int = 1,
     instance_id: str = "instance-1",
 ) -> dict[str, Any]:
     """Return the canonical current fence shape without a membership discriminator."""
 
     return {
         "instance_id": instance_id,
-        "placement_id": f"placement-{instance_id}",
-        "placement_epoch": 1,
         "stream_id": stream_id,
         "stream_epoch": stream_epoch,
-        "admission_generation": admission_generation,
-        "admission_token_sha256": "a" * 64,
     }
 
 
 def receipt_payload(
     *,
     cycle_seq: int = 1,
-    previous_receipt_id: str | None = None,
-    previous_receipt_sha256: str | None = None,
     cursor_start: int = 0,
     cursor_end: int = 8,
     fence: dict[str, Any] | None = None,
@@ -103,8 +92,6 @@ def receipt_payload(
         "cycle_seq": cycle_seq,
         "cycle_id": f"10000000-0000-4000-8000-{cycle_seq:012d}",
         "receipt_id": f"receipt-{stable_contributor_key}-{cycle_seq}",
-        "previous_receipt_id": previous_receipt_id,
-        "previous_receipt_sha256": previous_receipt_sha256,
         "processed_tokens_this_cycle": 8,
         "effective_tokens_this_cycle": 6,
         "local_discarded_tokens_this_cycle": 2,
@@ -122,36 +109,18 @@ def receipt_payload(
 def proposal_payload(
     *,
     cycle_seq: int = 1,
-    receipt_sha256: str = RECEIPT_DIGEST,
     payload_sha256: str = PAYLOAD_DIGEST,
     payload_size: int = len(DEFAULT_PAYLOAD),
-    fence: dict[str, Any] | None = None,
     stable_contributor_key: str = "0",
     update_id: str | None = None,
-    run_id: str = "run-current",
 ) -> dict[str, Any]:
     """Build one internally consistent current proposal payload."""
 
     update_id = update_id or f"00000000-0000-4000-8000-{cycle_seq:012d}"
     return {
-        "run_id": run_id,
-        "stable_contributor_key": stable_contributor_key,
-        "cycle_seq": cycle_seq,
-        "cycle_id": f"10000000-0000-4000-8000-{cycle_seq:012d}",
         "update_id": update_id,
         "cycle_receipt_id": f"receipt-{stable_contributor_key}-{cycle_seq}",
-        "cycle_receipt_sha256": receipt_sha256,
         "base_global_version": 0,
-        "local_step_start": cycle_seq - 1,
-        "local_step_end": cycle_seq,
-        "inner_steps": 1,
-        "processed_tokens_this_cycle": 8,
-        "effective_tokens_this_update": 6,
-        "local_discarded_tokens_this_cycle": 2,
-        "retained_tokens_since_base": 6 * cycle_seq,
-        "data_cursor_start": 8 * (cycle_seq - 1),
-        "data_cursor_end": 8 * cycle_seq,
-        "contributor_fence": fence or contributor_fence(),
         "payload_relative_path": canonical_update_relative_path(stable_contributor_key, update_id),
         "payload_size": payload_size,
         "payload_sha256": payload_sha256,
@@ -193,19 +162,16 @@ def publish_checkpoint_pair(
     """Publish a matching immutable model and optimizer checkpoint pair."""
 
     theta = torch.tensor([float(version)], dtype=torch.float32)
-    theta_sha256 = tensor_content_sha256(theta)
-    metadata = {"fs_diloco_theta_sha256": theta_sha256}
     weight_relative_path = f"weights/epochs/e{epoch}/v{version}.safetensors"
     optim_relative_path = f"optim/epochs/e{epoch}/v{version}.safetensors"
     weight = publish_safetensors_immutable(
         run_root / weight_relative_path,
         {"parameter": theta},
-        metadata={**metadata, "fs_diloco_theta_order": '["parameter"]'},
     )
     optim = publish_safetensors_immutable(
         run_root / optim_relative_path,
         {"step": torch.tensor(version, dtype=torch.int64)},
-        metadata=metadata,
+        metadata={"fs_diloco_weight_sha256": weight.sha256},
     )
     return {
         "weight_relative_path": weight_relative_path,
@@ -214,5 +180,4 @@ def publish_checkpoint_pair(
         "optim_relative_path": optim_relative_path,
         "optim_size": optim.size_bytes,
         "optim_sha256": optim.sha256,
-        "theta_sha256": theta_sha256,
     }

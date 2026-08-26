@@ -140,9 +140,12 @@ class SyncSection(ConfigSection):
 
 @dataclass
 class SyncerSection(ConfigSection):
+    """Configure the leader process's tensor runtime and diagnostic retention."""
+
     device: str = "auto"
     compute_dtype: str = "float32"
     publish_dtype: str = "float32"
+    quarantine_records_per_contributor: int = 64  # Retained rejected proposals per stream.
 
 
 @dataclass
@@ -258,15 +261,9 @@ class LeaderSection(ConfigSection):
 
 
 @dataclass
-class MaintenanceSection(ConfigSection):
-    archive_batch_rows: int = 256
-    recent_batch_dedup_count: int = 64
-    quarantine_records_per_contributor: int = 64
-    publication_orphan_grace_seconds: float = 120.0
-
-
-@dataclass
 class Config(ConfigSection):
+    """Aggregate the sole current configuration sections for one run."""
+
     run: RunSection = field(default_factory=RunSection)
     model: ModelSection = field(default_factory=ModelSection)
     data: DataSection = field(default_factory=DataSection)
@@ -281,12 +278,15 @@ class Config(ConfigSection):
     io: IOSection = field(default_factory=IOSection)
     learner: LearnerSection = field(default_factory=LearnerSection)
     leader: LeaderSection = field(default_factory=LeaderSection)
-    maintenance: MaintenanceSection = field(default_factory=MaintenanceSection)
 
     def validate(self, *, path: str | None = None) -> None:
+        """Normalize and validate every section and cross-section invariant."""
+
         _normalize_and_validate(self)
 
     def _validate_structure(self) -> None:
+        """Validate field types recursively before semantic normalization."""
+
         type_hints = get_type_hints(type(self))
         for field_info in dataclasses.fields(self):
             value = getattr(self, field_info.name)
@@ -452,6 +452,8 @@ def _normalize_and_validate(config: Config) -> Config:
         configured = getattr(config.syncer, field_name)
         if configured not in allowed_dtypes:
             raise ValueError(f"unsupported syncer.{field_name}: {configured}")
+    if config.syncer.quarantine_records_per_contributor <= 0:
+        raise ValueError("syncer.quarantine_records_per_contributor must be > 0")
     if config.training.grad_clip is not None and config.training.grad_clip <= 0.0:
         raise ValueError("training.grad_clip must be > 0 when set")
     if config.inner_optimizer.name != "adamw":
@@ -660,8 +662,7 @@ def _normalize_and_validate(config: Config) -> Config:
     if outer.eps <= 0.0:
         raise ValueError("outer_optimizer.eps must be > 0")
     _validate_leader(config.leader)
-    _validate_maintenance(config.maintenance, config.leader)
-    _validate_input_revisions(config)
+    _validate_input_sources(config)
     return config
 
 
@@ -695,50 +696,21 @@ def _validate_leader(leader: LeaderSection) -> None:
         raise ValueError("leader learner recovery wait must cover candidate wait")
 
 
-def _validate_maintenance(maintenance: MaintenanceSection, leader: LeaderSection) -> None:
-    for name in (
-        "archive_batch_rows",
-        "recent_batch_dedup_count",
-        "quarantine_records_per_contributor",
-    ):
-        if getattr(maintenance, name) <= 0:
-            raise ValueError(f"maintenance.{name} must be > 0")
-    minimum = leader.lease_duration_seconds + 2.0 * leader.max_clock_skew_seconds
-    if maintenance.publication_orphan_grace_seconds < minimum:
-        raise ValueError(
-            "maintenance.publication_orphan_grace_seconds must cover "
-            "lease_duration_seconds + 2 * max_clock_skew_seconds"
-        )
+def _validate_input_sources(config: Config) -> None:
+    """Require usable references without prescribing provider-specific revisions."""
 
-
-_IMMUTABLE_HUB_REVISION = re.compile(r"[0-9a-f]{40}\Z")
-_SYNTHETIC_MODEL = "synthetic-tiny"
-
-
-def _is_explicit_local_reference(value: str) -> bool:
-    return value.startswith(("/", "./", "../", "file://"))
-
-
-def _require_immutable_hub_revision(value: str | None, *, name: str) -> None:
-    if not isinstance(value, str) or _IMMUTABLE_HUB_REVISION.fullmatch(value) is None:
-        raise ValueError(f"{name} must be a 40-character lowercase Hub commit SHA")
-
-
-def _validate_input_revisions(config: Config) -> None:
-    model_name = config.model.name_or_path
-    if _is_explicit_local_reference(model_name):
-        raise ValueError("local model input requires descriptor-bound content identity")
-    if model_name != _SYNTHETIC_MODEL:
-        _require_immutable_hub_revision(config.model.revision, name="model.revision")
-        _require_immutable_hub_revision(
-            config.model.tokenizer_revision or config.model.revision,
-            name="model.tokenizer_revision",
-        )
-    dataset_name = config.data.dataset_name
-    if _is_explicit_local_reference(dataset_name):
-        raise ValueError("local data input requires descriptor-bound content identity")
-    if dataset_name != "synthetic":
-        _require_immutable_hub_revision(config.data.revision, name="data.revision")
+    if not config.model.name_or_path:
+        raise ValueError("model.name_or_path must not be empty")
+    if not config.data.dataset_name:
+        raise ValueError("data.dataset_name must not be empty")
+    optional_revisions = {
+        "model.revision": config.model.revision,
+        "model.tokenizer_revision": config.model.tokenizer_revision,
+        "data.revision": config.data.revision,
+    }
+    for name, revision in optional_revisions.items():
+        if revision == "":
+            raise ValueError(f"{name} must be null or a non-empty revision")
 
 
 def resolved_config_bytes(config: Config) -> bytes:

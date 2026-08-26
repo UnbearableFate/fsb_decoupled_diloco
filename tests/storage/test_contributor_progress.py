@@ -28,8 +28,8 @@ def leader_for(tmp_path: Path):
     return authority, leader, fence
 
 
-def test_contributor_progress_advances_only_contiguous_receipt_chain(tmp_path: Path) -> None:
-    """Each accepted receipt advances sequence, hash link, update, and cursor together."""
+def test_contributor_progress_advances_only_contiguous_receipts(tmp_path: Path) -> None:
+    """Each accepted receipt advances sequence, update identity, and cursor together."""
 
     authority, leader, fence = leader_for(tmp_path)
     try:
@@ -38,8 +38,6 @@ def test_contributor_progress_advances_only_contiguous_receipt_chain(tmp_path: P
         second = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
-                previous_receipt_id=first.receipt_id,
-                previous_receipt_sha256=first.immutable_sha256(),
                 cursor_start=8,
                 cursor_end=16,
                 fence=fence.as_dict(),
@@ -49,7 +47,7 @@ def test_contributor_progress_advances_only_contiguous_receipt_chain(tmp_path: P
 
         assert first_progress.last_cycle_seq == 1
         assert second_progress.last_cycle_seq == 2
-        assert second_progress.last_receipt_sha256 == second.immutable_sha256()
+        assert second_progress.last_receipt_id == second.receipt_id
         assert second_progress.last_update_id == second.planned_update_id
         assert second_progress.data_cursor == 16
         assert authority.read.contributor_progress("0") == second_progress
@@ -73,8 +71,6 @@ def test_contributor_progress_rejects_sequence_hole_and_cursor_mismatch(tmp_path
         hole = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=3,
-                previous_receipt_id=first.receipt_id,
-                previous_receipt_sha256=first.immutable_sha256(),
                 cursor_start=8,
                 cursor_end=16,
                 fence=fence.as_dict(),
@@ -86,8 +82,6 @@ def test_contributor_progress_rejects_sequence_hole_and_cursor_mismatch(tmp_path
         mismatch = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
-                previous_receipt_id=first.receipt_id,
-                previous_receipt_sha256=first.immutable_sha256(),
                 cursor_start=9,
                 cursor_end=17,
                 fence=fence.as_dict(),

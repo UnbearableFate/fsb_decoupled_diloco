@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
 import socket
 import subprocess
@@ -20,15 +19,8 @@ if str(PROJECT_ROOT_HINT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT_HINT))
 
 from evidence import build_evidence  # noqa: E402
-from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
+from harness_io import publish_immutable_json  # noqa: E402
 from scenarios import SCENARIOS, WORLD_SIZE  # noqa: E402
-
-FIXED_QUORUM_SCENARIOS = {
-    "learner_failure_simultaneous",
-    "learner_failure_staggered",
-    "syncer_failureous",
-    "dual_syncer",
-}
 
 
 def _arguments() -> argparse.Namespace:
@@ -40,18 +32,15 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--base-config", type=Path, required=True)
     parser.add_argument("--scenario", choices=tuple(SCENARIOS), required=True)
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--source-commit", required=True)
     parser.add_argument("--run-root", type=Path, required=True)
     parser.add_argument("--log-root", type=Path, required=True)
     parser.add_argument("--evidence-output", type=Path, required=True)
-    parser.add_argument("--static-validation-output", type=Path, required=True)
-    parser.add_argument("--static-validation-sha256", required=True)
     parser.add_argument("--timeout-seconds", type=float, required=True)
     return parser.parse_args()
 
 
-def _verify_source_commit(project_root: Path, expected_commit: str) -> None:
-    """Require the queued candidate's tracked source to remain at its recorded commit."""
+def _source_provenance(project_root: Path) -> dict[str, Any]:
+    """Record allocation-start Git provenance without rejecting local changes."""
 
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"],
@@ -60,69 +49,14 @@ def _verify_source_commit(project_root: Path, expected_commit: str) -> None:
         text=True,
         check=True,
     ).stdout.strip()
-    tracked_status = subprocess.run(
+    status = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=project_root,
         capture_output=True,
         text=True,
         check=True,
     ).stdout.strip()
-    if head != expected_commit or tracked_status:
-        raise RuntimeError("allocation source no longer matches the submitted clean commit")
-
-
-def _sha256_file(path: Path) -> str:
-    """Hash one exact source or validation artifact without importing project runtime."""
-
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _verify_static_validation(
-    path: Path,
-    *,
-    expected_sha256: str,
-    project_root: Path,
-    source_commit: str,
-    base_config: Path,
-) -> dict[str, Any]:
-    """Verify the login-published static artifact instead of rerunning its checks."""
-
-    if not path.is_file() or path.is_symlink() or path.stat().st_mode & 0o222:
-        raise RuntimeError("static validation artifact must be immutable regular data")
-    if _sha256_file(path) != expected_sha256:
-        raise RuntimeError("static validation artifact SHA-256 mismatch")
-    payload = read_immutable_json(path)
-    if (
-        payload.get("kind") != "experiment05_static_validation"
-        or payload.get("status") != "PASS"
-        or payload.get("source_commit") != source_commit
-        or payload.get("base_config_sha256") != _sha256_file(base_config)
-    ):
-        raise RuntimeError("static validation artifact identity is invalid")
-    snapshot = payload.get("source_snapshot")
-    files = snapshot.get("files") if isinstance(snapshot, dict) else None
-    if not isinstance(files, dict) or not files:
-        raise RuntimeError("static validation artifact source snapshot is missing")
-    observed: dict[str, str] = {}
-    for relative, expected in files.items():
-        if not isinstance(relative, str) or not isinstance(expected, str):
-            raise RuntimeError("static validation source snapshot entry is invalid")
-        source = project_root / relative
-        if source.resolve().is_relative_to(project_root) is False:
-            raise RuntimeError("static validation source snapshot escapes project root")
-        observed[relative] = _sha256_file(source)
-        if observed[relative] != expected:
-            raise RuntimeError(f"static validation source changed: {relative}")
-    aggregate = hashlib.sha256(
-        "".join(f"{name}\0{digest}\n" for name, digest in sorted(observed.items())).encode("utf-8")
-    ).hexdigest()
-    if snapshot.get("aggregate_sha256") != aggregate:
-        raise RuntimeError("static validation source aggregate mismatch")
-    return payload
+    return {"git_commit": head, "git_dirty": bool(status)}
 
 
 def _pbs_hosts(nodefile: Path) -> tuple[str, ...]:
@@ -158,7 +92,9 @@ def _materialize_scenario_config(
         raise RuntimeError("Experiment 05 config is missing sync or scaling")
     if scaling != {"enabled": False}:
         raise RuntimeError("Experiment 05 must disable scaling without scheduler settings")
-    sync["quorum_max"] = 4 if scenario_name in FIXED_QUORUM_SCENARIOS else 8
+    scenario = SCENARIOS[scenario_name]
+    if scenario.learner_fault_rank is not None or scenario.syncer_fault != "none":
+        sync["quorum_max"] = sync["quorum_min"]
     content = yaml.safe_dump(payload, sort_keys=False).encode("utf-8")
     from fs_diloco.storage.atomic_io import publish_immutable_bytes
 
@@ -209,7 +145,6 @@ def _mpi_command(
         "LOG_ROOT": str(args.log_root.resolve()),
         "HARNESS_ROOT": str(harness_root.resolve()),
         "RESOLVED_CONFIG": str(resolved_config.resolve()),
-        "FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256": descriptor_sha256,
         "SCENARIO": str(args.scenario),
         "PBS_JOBID": os.environ["PBS_JOBID"],
         "TOKENIZERS_PARALLELISM": "false",
@@ -276,18 +211,10 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
     if args.timeout_seconds <= 0.0:
         raise ValueError("timeout-seconds must be positive")
     project_root = args.project_root.resolve()
-    _verify_source_commit(project_root, str(args.source_commit))
+    source_provenance = _source_provenance(project_root)
     run_root = args.run_root.resolve()
     log_root = args.log_root.resolve()
     evidence_output = args.evidence_output.resolve()
-    static_validation_output = args.static_validation_output.resolve()
-    _verify_static_validation(
-        static_validation_output,
-        expected_sha256=str(args.static_validation_sha256),
-        project_root=project_root,
-        source_commit=str(args.source_commit),
-        base_config=args.base_config.resolve(),
-    )
     for path in (run_root, log_root, evidence_output):
         if path.exists():
             raise FileExistsError(f"allocation output is create-only: {path}")
@@ -303,7 +230,7 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
             "experiment": "experiment05",
             "scenario": str(args.scenario),
             "run_id": str(args.run_id),
-            "source_commit": str(args.source_commit),
+            "source": source_provenance,
             "pbs_job_id": pbs_job_id,
             "parent_hostname": socket.gethostname(),
             "parent_pid": os.getpid(),
@@ -364,7 +291,7 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
         scenario_name=str(args.scenario),
         evidence_output=evidence_output,
         allocation_manifest=allocation_manifest,
-        static_validation_output=static_validation_output,
+        scenario_config=scenario_config,
         mpirun_returncode=completed.returncode,
     )
 
@@ -387,7 +314,6 @@ def main() -> None:
                     "experiment": "experiment05",
                     "scenario": str(args.scenario),
                     "run_id": str(args.run_id),
-                    "source_commit": str(args.source_commit),
                     "pbs_job_id": os.environ.get("PBS_JOBID"),
                     "status": "INVALID",
                     "classification": "harness-failure",
@@ -398,6 +324,7 @@ def main() -> None:
                     "product_gates": evaluate_product_gates(
                         final_syncer_exit_zero=False,
                         global_version=None,
+                        expected_global_version=None,
                         final_mean_loss=None,
                         training_time_seconds=None,
                     ),

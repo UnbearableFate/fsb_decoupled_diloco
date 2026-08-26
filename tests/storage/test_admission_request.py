@@ -30,7 +30,6 @@ def test_request_carries_exact_bootstrap_authorization(tmp_path: Path) -> None:
         instance_id="instance-1",
         stream_id=0,
         bootstrap_slot=0,
-        admission_token_sha256="a" * 64,
     )
     request = read_json(path)
 
@@ -58,12 +57,8 @@ def test_admission_response_carries_last_planned_update_identity(tmp_path: Path)
 
     fence = ContributorFence(
         instance_id="instance-1",
-        placement_id="placement-1",
-        placement_epoch=1,
         stream_id=0,
         stream_epoch=2,
-        admission_generation=2,
-        admission_token_sha256="a" * 64,
     )
     last_update_id = "00000000-0000-4000-8000-000000000001"
     path = publish_admission_response(
@@ -80,7 +75,6 @@ def test_admission_response_carries_last_planned_update_identity(tmp_path: Path)
         resume=ContributorResumeState(
             cursor=8,
             last_receipt_id="receipt-0-1",
-            last_receipt_sha256="a" * 64,
             last_update_id=last_update_id,
             next_cycle_seq=2,
         ),

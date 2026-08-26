@@ -135,7 +135,6 @@ def _admit_allocation_learner(leader: object) -> None:
         placement_id="placement-1",
         stream_id=0,
         bootstrap_slot=0,
-        admission_token_sha256="a" * 64,
         hostname="host",
         pid=10,
         pbs_job_id="100.opbs",
@@ -158,7 +157,6 @@ def test_bootstrap_slot_is_one_use_and_replacement_requires_exact_qsub_job(
             placement_id="placement-1",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="a" * 64,
             hostname="host",
             pid=1,
             pbs_job_id="100.opbs",
@@ -170,7 +168,6 @@ def test_bootstrap_slot_is_one_use_and_replacement_requires_exact_qsub_job(
                 placement_id="placement-2",
                 stream_id=0,
                 bootstrap_slot=0,
-                admission_token_sha256="b" * 64,
                 hostname="host",
                 pid=2,
                 pbs_job_id="101.opbs",
@@ -218,7 +215,6 @@ def test_bootstrap_slot_is_one_use_and_replacement_requires_exact_qsub_job(
                 launch_request_id="launch-replacement",
                 replace_instance_id="instance-1",
                 replacement_reason="authorized replacement",
-                admission_token_sha256="c" * 64,
                 hostname="host",
                 pid=3,
                 pbs_job_id="200.opbs",
@@ -241,7 +237,6 @@ def test_bootstrap_slot_is_one_use_and_replacement_requires_exact_qsub_job(
                 launch_request_id="launch-replacement",
                 replace_instance_id="instance-1",
                 replacement_reason="authorized replacement",
-                admission_token_sha256="c" * 64,
                 hostname="host",
                 pid=3,
                 pbs_job_id="999.opbs",
@@ -255,7 +250,6 @@ def test_bootstrap_slot_is_one_use_and_replacement_requires_exact_qsub_job(
             launch_request_id="launch-replacement",
             replace_instance_id="instance-1",
             replacement_reason="authorized replacement",
-            admission_token_sha256="c" * 64,
             hostname="host",
             pid=3,
             pbs_job_id="200.opbs",
@@ -276,7 +270,6 @@ def test_bootstrap_slot_is_one_use_and_replacement_requires_exact_qsub_job(
                 launch_request_id="launch-replacement",
                 replace_instance_id="instance-1",
                 replacement_reason="authorized replacement",
-                admission_token_sha256="c" * 64,
                 hostname="different-host",
                 pid=3,
                 pbs_job_id="200.opbs",
@@ -301,7 +294,6 @@ def _authorize_local(leader: object, receipt: AllocationLocalTerminationReceipt)
     return leader.authorize_allocation_local_replacement(
         command_id=f"authorize-{receipt.content_sha256}",
         receipt=receipt,
-        expected_descriptor_sha256="d" * 64,
         expected_wrapper_hostname="host",
         expected_wrapper_pid=500,
         expected_wrapper_capability_sha256=hashlib.sha256(("f" * 64).encode("utf-8")).hexdigest(),
@@ -329,7 +321,6 @@ def test_allocation_local_receipt_atomically_authorizes_same_placement_admission
         launch = leader.authorize_allocation_local_replacement(
             command_id=f"authorize-{receipt.content_sha256}",
             receipt=receipt,
-            expected_descriptor_sha256="d" * 64,
             expected_wrapper_hostname="host",
             expected_wrapper_pid=500,
             expected_wrapper_capability_sha256=hashlib.sha256(
@@ -356,14 +347,16 @@ def test_allocation_local_receipt_atomically_authorizes_same_placement_admission
             launch_request_id=str(launch["request_id"]),
             replace_instance_id="instance-1",
             replacement_reason="authorized_replacement",
-            admission_token_sha256="b" * 64,
             hostname="host",
             pid=20,
             pbs_job_id="100.opbs",
         )
 
         assert admitted.fence.instance_id == "instance-2"
-        assert admitted.fence.placement_epoch == 2
+        admitted_row = next(
+            row for row in authority.read.instances() if row["instance_id"] == "instance-2"
+        )
+        assert admitted_row["placement_epoch"] == 2
         assert admitted.fence.stream_epoch == 2
         assert _allocation_local_launch(authority)["state"] == "admitted"
 
@@ -431,7 +424,6 @@ def test_changed_placement_epoch_invalidates_allocation_local_authorization(
                 launch_request_id=str(launch["request_id"]),
                 replace_instance_id="instance-1",
                 replacement_reason="authorized_replacement",
-                admission_token_sha256="b" * 64,
                 hostname="host",
                 pid=20,
                 pbs_job_id="100.opbs",
@@ -478,7 +470,6 @@ def test_expired_allocation_local_authorization_cannot_admit_replacement(
                 launch_request_id=str(launch["request_id"]),
                 replace_instance_id="instance-1",
                 replacement_reason="authorized_replacement",
-                admission_token_sha256="b" * 64,
                 hostname="host",
                 pid=20,
                 pbs_job_id="100.opbs",
@@ -492,7 +483,6 @@ def test_expired_allocation_local_authorization_cannot_admit_replacement(
     ("receipt_changes", "message"),
     (
         ({"run_id": "other-run"}, "another run"),
-        ({"descriptor_sha256": "e" * 64}, "descriptor identity"),
         ({"pbs_job_id": "101.opbs"}, "authority-owning allocation"),
         ({"hostname": "other-host"}, "pre-registered rank wrapper"),
         ({"wrapper_pid": 501}, "pre-registered rank wrapper"),
@@ -527,7 +517,6 @@ def test_allocation_local_receipt_identity_mismatches_fail_without_mutation(
             leader.authorize_allocation_local_replacement(
                 command_id=f"authorize-{receipt.content_sha256}",
                 receipt=receipt,
-                expected_descriptor_sha256="d" * 64,
                 expected_wrapper_hostname="host",
                 expected_wrapper_pid=500,
                 expected_wrapper_capability_sha256=hashlib.sha256(
@@ -569,7 +558,6 @@ def test_allocation_local_receipt_digest_duplicate_and_pbs_suffix_fail_closed(
         first = leader.authorize_allocation_local_replacement(
             command_id=command_id,
             receipt=receipt,
-            expected_descriptor_sha256="d" * 64,
             expected_wrapper_hostname="host",
             expected_wrapper_pid=500,
             expected_wrapper_capability_sha256=hashlib.sha256(
@@ -580,7 +568,6 @@ def test_allocation_local_receipt_digest_duplicate_and_pbs_suffix_fail_closed(
         replay = leader.authorize_allocation_local_replacement(
             command_id=command_id,
             receipt=receipt,
-            expected_descriptor_sha256="d" * 64,
             expected_wrapper_hostname="host",
             expected_wrapper_pid=500,
             expected_wrapper_capability_sha256=hashlib.sha256(
@@ -603,7 +590,6 @@ def test_allocation_local_receipt_digest_duplicate_and_pbs_suffix_fail_closed(
             leader.authorize_allocation_local_replacement(
                 command_id="different-command",
                 receipt=receipt,
-                expected_descriptor_sha256="d" * 64,
                 expected_wrapper_hostname="host",
                 expected_wrapper_pid=500,
                 expected_wrapper_capability_sha256=hashlib.sha256(
@@ -619,7 +605,6 @@ def test_allocation_local_receipt_digest_duplicate_and_pbs_suffix_fail_closed(
             leader.authorize_allocation_local_replacement(
                 command_id=f"authorize-{second_receipt.content_sha256}",
                 receipt=second_receipt,
-                expected_descriptor_sha256="d" * 64,
                 expected_wrapper_hostname="host",
                 expected_wrapper_pid=500,
                 expected_wrapper_capability_sha256=hashlib.sha256(
@@ -636,7 +621,6 @@ def test_allocation_local_receipt_digest_duplicate_and_pbs_suffix_fail_closed(
                 launch_request_id=str(first["request_id"]),
                 replace_instance_id="instance-1",
                 replacement_reason="authorized_replacement",
-                admission_token_sha256="b" * 64,
                 hostname="other-host",
                 pid=20,
                 pbs_job_id="100.opbs",
@@ -650,7 +634,6 @@ def test_allocation_local_receipt_digest_duplicate_and_pbs_suffix_fail_closed(
                 launch_request_id=str(first["request_id"]),
                 replace_instance_id="instance-1",
                 replacement_reason="authorized_replacement",
-                admission_token_sha256="b" * 64,
                 hostname="host",
                 pid=20,
                 pbs_job_id="100.opbs",
@@ -664,7 +647,6 @@ def test_allocation_local_receipt_digest_duplicate_and_pbs_suffix_fail_closed(
                 launch_request_id=str(first["request_id"]),
                 replace_instance_id="instance-1",
                 replacement_reason="authorized_replacement",
-                admission_token_sha256="b" * 64,
                 hostname="host",
                 pid=20,
                 pbs_job_id="100.other",
@@ -683,7 +665,6 @@ def test_admission_requires_one_explicit_authorization_source(tmp_path: Path) ->
             "instance_id": "instance-1",
             "placement_id": "placement-1",
             "stream_id": 0,
-            "admission_token_sha256": "a" * 64,
             "hostname": "host",
             "pid": 1,
         }

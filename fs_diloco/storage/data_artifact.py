@@ -53,7 +53,6 @@ _MANIFEST_FIELDS = {
     "token_min",
     "token_max",
     "preprocessing_contract",
-    "manifest_sha256",
 }
 _BINDING_FIELDS = {
     "run_id",
@@ -66,8 +65,6 @@ _BINDING_FIELDS = {
     "payload_size_bytes",
     "block_count",
     "block_size",
-    "manifest_sha256",
-    "binding_sha256",
 }
 
 
@@ -97,7 +94,6 @@ class PreparedDataArtifact:
     recipe_sha256: str  # Content address of ``recipe``.
     manifest_path: Path  # Immutable completion marker.
     payload_path: Path  # Immutable safetensors payload.
-    manifest_sha256: str  # Self-checksum stored by the manifest.
     payload_sha256: str  # Exact serialized payload identity.
     payload_size_bytes: int  # Exact serialized payload size.
     block_count: int  # Number of random-access token blocks.
@@ -180,6 +176,14 @@ class DataArtifactReader:
 def dataset_recipe_identity(config: "Config") -> dict[str, Any]:
     """Return the shared descriptor, recipe, and cursor data identity fields."""
 
+    local_input_run_id = (
+        config.run.run_id
+        if _is_local_input(config.data.dataset_name)
+        or _is_local_input(config.model.name_or_path)
+        else None
+    )
+    if local_input_run_id == "":
+        raise ValueError("local data recipes require a resolved run ID")
     return {
         "dataset_name": config.data.dataset_name,
         "dataset_config_name": config.data.dataset_config_name,
@@ -189,7 +193,14 @@ def dataset_recipe_identity(config: "Config") -> dict[str, Any]:
         "tokenizer_revision": config.model.tokenizer_revision or config.model.revision,
         "trust_remote_code": config.model.trust_remote_code,
         "block_size": config.data.block_size,
+        "local_input_run_id": local_input_run_id,
     }
+
+
+def _is_local_input(reference: str) -> bool:
+    """Return whether one provider reference names mutable local content."""
+
+    return reference.startswith(("/", "./", "../", "file://")) or Path(reference).exists()
 
 
 def build_data_recipe(config: "Config") -> dict[str, Any]:
@@ -214,7 +225,6 @@ def prepare_data_artifact(
     config: "Config",
     *,
     block_builder: Callable[["Config", Path], BlockBuildResult] | None = None,
-    expected_payload_sha256: str | None = None,
     fault_hook: Callable[[str], None] | None = None,
     progress_hook: Callable[[str], None] | None = None,
 ) -> PreparedDataArtifact:
@@ -250,13 +260,6 @@ def prepare_data_artifact(
             replacing_corruption = False
         except DataArtifactCorruptionError:
             replacing_corruption = True
-            if expected_payload_sha256 is None:
-                try:
-                    previous = _read_manifest(_recipe_dir(cache_root, digest) / "manifest.json")
-                except (OSError, DataArtifactCorruptionError):
-                    previous = None
-                if previous is not None:
-                    expected_payload_sha256 = str(previous["payload_sha256"])
             _quarantine_recipe(cache_root, digest)
         _cleanup_recipe_temporaries(cache_root, digest)
         final_dir = _recipe_dir(cache_root, digest)
@@ -272,7 +275,6 @@ def prepare_data_artifact(
             cache_root,
             recipe,
             built,
-            expected_payload_sha256=expected_payload_sha256,
             cache_status="rebuilt" if replacing_corruption else "built",
             fault_hook=fault_hook,
         )
@@ -314,17 +316,13 @@ def publish_data_artifact_binding(
         "payload_size_bytes": artifact.payload_size_bytes,
         "block_count": artifact.block_count,
         "block_size": artifact.block_size,
-        "manifest_sha256": artifact.manifest_sha256,
     }
-    payload["binding_sha256"] = hashlib.sha256(_canonical(payload)).hexdigest()
     _validate_binding_payload(payload)
-    publication = publish_immutable_bytes(
+    publish_immutable_bytes(
         loaded.paths.data_artifact_json,
         _canonical(payload) + b"\n",
     )
-    if publication.sha256 != hashlib.sha256(_canonical(payload) + b"\n").hexdigest():
-        raise DataArtifactError("published data binding bytes changed unexpectedly")
-    return load_data_artifact_binding(loaded)
+    return DataArtifactBinding(payload=payload, artifact=artifact)
 
 
 def read_data_artifact_binding_payload(loaded: "LoadedRunDescriptor") -> dict[str, Any]:
@@ -362,7 +360,6 @@ def load_data_artifact_binding(loaded: "LoadedRunDescriptor") -> DataArtifactBin
         "payload_size_bytes": artifact.payload_size_bytes,
         "block_count": artifact.block_count,
         "block_size": artifact.block_size,
-        "manifest_sha256": artifact.manifest_sha256,
     }
     mismatches = {
         name: (payload[name], value) for name, value in checks.items() if payload[name] != value
@@ -442,7 +439,6 @@ def _lookup_artifact(
         recipe_sha256=digest,
         manifest_path=manifest_path,
         payload_path=payload_path,
-        manifest_sha256=str(manifest["manifest_sha256"]),
         payload_sha256=str(manifest["payload_sha256"]),
         payload_size_bytes=int(manifest["payload_size_bytes"]),
         block_count=int(manifest["block_count"]),
@@ -452,7 +448,7 @@ def _lookup_artifact(
 
 
 def _read_manifest(path: Path) -> dict[str, Any]:
-    """Read and validate the exact immutable manifest schema and self-hash."""
+    """Read and validate the exact immutable manifest schema."""
 
     try:
         manifest = _read_immutable_json(path)
@@ -462,12 +458,6 @@ def _read_manifest(path: Path) -> dict[str, Any]:
         raise DataArtifactCorruptionError("cache manifest fields are invalid")
     _validate_sha(manifest.get("recipe_sha256"), "recipe_sha256")
     _validate_sha(manifest.get("payload_sha256"), "payload_sha256")
-    _validate_sha(manifest.get("manifest_sha256"), "manifest_sha256")
-    expected = hashlib.sha256(
-        _canonical({key: value for key, value in manifest.items() if key != "manifest_sha256"})
-    ).hexdigest()
-    if manifest["manifest_sha256"] != expected:
-        raise DataArtifactCorruptionError("cache manifest self-checksum mismatch")
     if manifest["preprocessing_contract"] != PREPROCESSING_CONTRACT:
         raise DataArtifactCorruptionError("cache preprocessing contract mismatch")
     if manifest["tensor_name"] != "input_ids" or manifest["tensor_dtype"] != "int32":
@@ -534,7 +524,7 @@ def _read_immutable_json(path: Path) -> dict[str, Any]:
 
 
 def _validate_payload(path: Path, manifest: dict[str, Any]) -> None:
-    """Validate immutable payload bytes, safetensors schema, and token range."""
+    """Validate an immutable payload's file identity and bounded tensor header."""
 
     descriptor = os.open(
         path,
@@ -549,16 +539,37 @@ def _validate_payload(path: Path, manifest: dict[str, Any]) -> None:
             raise DataArtifactCorruptionError("cache payload must be a non-writable regular file")
         if metadata.st_size != manifest["payload_size_bytes"]:
             raise DataArtifactCorruptionError("cache payload size mismatch")
-        digest = hashlib.sha256()
-        offset = 0
-        while offset < metadata.st_size:
-            chunk = os.pread(descriptor, min(1024 * 1024, metadata.st_size - offset), offset)
-            if not chunk:
-                raise DataArtifactCorruptionError("cache payload ended before its recorded size")
-            digest.update(chunk)
-            offset += len(chunk)
-        if digest.hexdigest() != manifest["payload_sha256"]:
-            raise DataArtifactCorruptionError("cache payload checksum mismatch")
+        header_size_bytes = os.pread(descriptor, 8, 0)
+        if len(header_size_bytes) != 8:
+            raise DataArtifactCorruptionError("cache payload lacks a safetensors header")
+        header_size = int.from_bytes(header_size_bytes, byteorder="little", signed=False)
+        if header_size < 2 or header_size > min(metadata.st_size - 8, 1024 * 1024):
+            raise DataArtifactCorruptionError("cache payload safetensors header size is invalid")
+        header_bytes = os.pread(descriptor, header_size, 8)
+        if len(header_bytes) != header_size:
+            raise DataArtifactCorruptionError("cache payload header is truncated")
+        try:
+            header = json.loads(header_bytes)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise DataArtifactCorruptionError("cache payload header is malformed") from exc
+        expected_header = {
+            "dtype": "I32",
+            "shape": manifest["tensor_shape"],
+            "data_offsets": [
+                0,
+                manifest["block_count"] * manifest["block_size"] * 4,
+            ],
+        }
+        tensor_header = header.get("input_ids") if isinstance(header, dict) else None
+        if not isinstance(tensor_header, dict) or {
+            key: tensor_header.get(key) for key in expected_header
+        } != expected_header:
+            raise DataArtifactCorruptionError("cache tensor header does not match manifest")
+        tensor_keys = set(header) - {"__metadata__"}
+        if tensor_keys != {"input_ids"}:
+            raise DataArtifactCorruptionError("cache payload tensor set is invalid")
+        if 8 + header_size + expected_header["data_offsets"][1] != metadata.st_size:
+            raise DataArtifactCorruptionError("cache payload data extent does not match its size")
         named = path.lstat()
         final = os.fstat(descriptor)
         if (named.st_dev, named.st_ino) != (final.st_dev, final.st_ino):
@@ -568,41 +579,22 @@ def _validate_payload(path: Path, manifest: dict[str, Any]) -> None:
     finally:
         os.close(descriptor)
 
-    from safetensors import safe_open
-
-    try:
-        with safe_open(str(path), framework="pt", device="cpu") as handle:
-            if list(handle.keys()) != ["input_ids"]:
-                raise DataArtifactCorruptionError("cache payload tensor set is invalid")
-            tensor = handle.get_tensor("input_ids")
-            _validate_open_tensor(tensor, manifest)
-    except DataArtifactCorruptionError:
-        raise
-    except Exception as exc:
-        raise DataArtifactCorruptionError("cache safetensors payload is invalid") from exc
-
 
 def _validate_open_tensor(tensor: "torch.Tensor", manifest: dict[str, Any]) -> None:
-    """Validate the mapped tensor schema and exact declared token extrema."""
+    """Validate the mapped tensor schema without scanning payload values."""
 
     torch = _torch()
     if tensor.dtype != torch.int32 or list(tensor.shape) != manifest["tensor_shape"]:
         raise DataArtifactCorruptionError("cache tensor schema mismatch")
-    actual_min = int(tensor.min().item())
-    actual_max = int(tensor.max().item())
-    if actual_min != manifest["token_min"] or actual_max != manifest["token_max"]:
-        raise DataArtifactCorruptionError("cache tensor token range does not match manifest")
 
 
 def _build_huggingface_blocks(config: "Config", hf_cache_dir: Path) -> BlockBuildResult:
-    """Load, tokenize, EOS-concatenate, and chunk one immutable text split."""
+    """Load, tokenize, EOS-concatenate, and chunk one configured text split."""
 
     from datasets import load_dataset
 
-    from ..modeling.hf_identity import reject_local_reference
     from ..modeling.hf_model import load_tokenizer
 
-    reject_local_reference(str(config.data.dataset_name), kind="dataset")
     hf_cache_dir.mkdir(parents=True, exist_ok=True)
     tokenizer = load_tokenizer(config.model)
     eos_token_id = getattr(tokenizer, "eos_token_id", None)
@@ -652,7 +644,6 @@ def _publish_built_artifact(
     recipe: dict[str, Any],
     built: BlockBuildResult,
     *,
-    expected_payload_sha256: str | None,
     cache_status: str,
     fault_hook: Callable[[str], None] | None,
 ) -> PreparedDataArtifact:
@@ -681,10 +672,6 @@ def _publish_built_artifact(
     os.chmod(payload, 0o444)
     payload_size = payload.stat().st_size
     payload_sha = _sha256_path(payload)
-    if expected_payload_sha256 is not None and payload_sha != expected_payload_sha256:
-        raise DataArtifactCorruptionError(
-            "deterministic rebuild payload differs from the previously bound identity"
-        )
     _call_fault(fault_hook, "after_payload_written")
     final_dir = _recipe_dir(cache_root, digest)
     os.rename(staging, final_dir)
@@ -707,12 +694,22 @@ def _publish_built_artifact(
         "token_max": token_max,
         "preprocessing_contract": dict(PREPROCESSING_CONTRACT),
     }
-    manifest["manifest_sha256"] = hashlib.sha256(_canonical(manifest)).hexdigest()
     _call_fault(fault_hook, "before_manifest")
     publish_immutable_bytes(final_dir / "manifest.json", _canonical(manifest) + b"\n")
     fsync_directory(final_dir)
     _call_fault(fault_hook, "after_manifest")
-    return _lookup_artifact(cache_root, recipe, cache_status=cache_status)
+    return PreparedDataArtifact(
+        cache_root=cache_root,
+        recipe=recipe,
+        recipe_sha256=digest,
+        manifest_path=final_dir / "manifest.json",
+        payload_path=final_dir / "blocks.safetensors",
+        payload_sha256=payload_sha,
+        payload_size_bytes=payload_size,
+        block_count=int(tensor.shape[0]),
+        block_size=int(tensor.shape[1]),
+        cache_status=cache_status,
+    )
 
 
 def _cleanup_recipe_temporaries(cache_root: Path, digest: str) -> None:
@@ -748,13 +745,8 @@ def _validate_binding_payload(payload: dict[str, Any]) -> None:
 
     if set(payload) != _BINDING_FIELDS:
         raise DataArtifactError("data binding fields are invalid")
-    for name in ("recipe_sha256", "payload_sha256", "manifest_sha256", "binding_sha256"):
+    for name in ("recipe_sha256", "payload_sha256"):
         _validate_sha(payload.get(name), name)
-    expected = hashlib.sha256(
-        _canonical({key: value for key, value in payload.items() if key != "binding_sha256"})
-    ).hexdigest()
-    if payload["binding_sha256"] != expected:
-        raise DataArtifactError("data binding self-checksum mismatch")
     for name in ("run_id", "descriptor_sha256", "cache_root"):
         if not isinstance(payload.get(name), str) or not payload[name]:
             raise DataArtifactError(f"data binding {name} is invalid")

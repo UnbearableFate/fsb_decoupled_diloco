@@ -10,14 +10,15 @@ import torch
 
 from fs_diloco.core.config import Config
 from fs_diloco.protocol.authority import SelectionAttempt, SelectionBatch, SelectionCandidate
+from fs_diloco.protocol.cycle_receipt import CycleReceipt
 from fs_diloco.protocol.merge import normalized_update_weights, weighted_average_tensors
-from fs_diloco.protocol.proposal import FullUpdateProposal
+from fs_diloco.protocol.proposal import AcceptedUpdate, FullUpdateProposal
 from fs_diloco.runtime.services import merge as merge_module
 from fs_diloco.runtime.services.merge import MergeService
 from fs_diloco.storage.object_store import ArtifactIdentityError, tensor_schema_sha256
 from fs_diloco.storage.paths import RunPaths
 from fs_diloco.storage.tensor_codec import publish_safetensors_immutable
-from tests.support.protocol import proposal_payload
+from tests.support.protocol import proposal_payload, receipt_payload
 
 
 def test_token_staleness_weighting_and_average() -> None:
@@ -37,7 +38,7 @@ def test_token_staleness_weighting_and_average() -> None:
     assert torch.all(result > torch.tensor([1.0, 3.0]))
 
 
-def _published_proposal(run_root: Path) -> FullUpdateProposal:
+def _published_proposal(run_root: Path) -> AcceptedUpdate:
     """Publish one exact update used by pre-publication failure tests."""
 
     payload = proposal_payload()
@@ -54,7 +55,13 @@ def _published_proposal(run_root: Path) -> FullUpdateProposal:
             ),
         }
     )
-    return FullUpdateProposal.from_dict(payload)
+    proposal = FullUpdateProposal.from_dict(payload)
+    receipt_data = receipt_payload()
+    receipt_data["planned_payload_sha256"] = proposal.payload_sha256
+    return AcceptedUpdate(
+        proposal=proposal,
+        receipt=CycleReceipt.from_dict(receipt_data),
+    )
 
 
 class _Leader:
@@ -111,11 +118,13 @@ class _SuccessfulLeader(_Leader):
         )
 
 
-def test_successful_same_dtype_merge_reuses_verified_in_memory_state(
+@pytest.mark.parametrize("publish_dtype", ["float32", "bfloat16"])
+def test_successful_merge_reuses_the_published_in_memory_state(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    publish_dtype: str,
 ) -> None:
-    """A committed merge must not reread its just-written outer checkpoint."""
+    """A committed merge must not reread files even when publication casts tensors."""
 
     proposal = _published_proposal(tmp_path)
     batch = SelectionBatch(
@@ -127,12 +136,14 @@ def test_successful_same_dtype_merge_reuses_verified_in_memory_state(
     )
     leader = _SuccessfulLeader(batch)
     config = Config()
+    config.syncer.compute_dtype = "float32"
+    config.syncer.publish_dtype = publish_dtype
     loaded = SimpleNamespace(config=config, paths=RunPaths(tmp_path))
     authority = SimpleNamespace(
         read=SimpleNamespace(latest_committed_version=lambda: SimpleNamespace(version=0))
     )
-    expected_theta = torch.tensor([2.0])
-    expected_outer = {"step": torch.tensor(1), "momentum": torch.tensor([3.0])}
+    expected_theta = torch.tensor([2.12345])
+    expected_outer = {"step": torch.tensor(1), "momentum": torch.tensor([3.12345])}
     published: list[int] = []
     monkeypatch.setattr(
         merge_module,
@@ -141,11 +152,12 @@ def test_successful_same_dtype_merge_reuses_verified_in_memory_state(
     )
 
     def reject_reload(*_args: object, **_kwargs: object) -> None:
-        """Fail if the same-dtype success path performs redundant checkpoint I/O."""
+        """Fail if the producer success path performs redundant checkpoint I/O."""
 
         raise AssertionError("committed state was redundantly reloaded")
 
     monkeypatch.setattr(merge_module, "load_outer_state", reject_reload)
+    monkeypatch.setattr(merge_module, "load_global_weights_flat", reject_reload)
     service = MergeService(
         loaded=loaded,
         authority=authority,
@@ -164,8 +176,16 @@ def test_successful_same_dtype_merge_reuses_verified_in_memory_state(
     committed = service.merge_once(quorum_min=1, quorum_max=1, purpose="normal")
 
     assert committed.version == 1
-    assert service.theta is expected_theta
-    assert service.outer_state is expected_outer
+    expected_dtype = merge_module.dtype_from_name(publish_dtype)
+    assert torch.equal(service.theta, expected_theta.to(expected_dtype).to(torch.float32))
+    assert torch.equal(service.outer_state["step"], expected_outer["step"])
+    assert torch.equal(
+        service.outer_state["momentum"],
+        expected_outer["momentum"].to(expected_dtype).to(torch.float32),
+    )
+    if publish_dtype == "float32":
+        assert service.theta is expected_theta
+        assert service.outer_state is expected_outer
     assert published == [1]
 
 

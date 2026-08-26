@@ -2,7 +2,7 @@
 
 Experiment 05 使用一个九节点 PBS allocation 运行一个 Full Protocol 场景。实验验证九个常驻 rank 完成统一屏障后，再启动八个 Learner 和 Syncer 流程的行为。
 
-正式 Spec 02 验收先运行 Experiment 04 `learner_failure_staggered` cold 场景，再运行本实验的 `syncer_failureous` warm 场景。两次运行使用不同 run ID，但必须复用相同 cache root、recipe SHA 和 payload SHA。
+正式验收先运行 Experiment 04 `normal` cold 场景建立并验证真实数据 cache，再按下表稳定顺序运行本实验的全部七个 warm 场景。所有运行使用不同 run ID，但复用相同 cache root、recipe SHA 和 payload SHA。
 
 ## 场景
 
@@ -34,16 +34,16 @@ Learner replacement 必须使用原 `stream_id`、原 `placement_id`、旧 `inst
 
 | 路径 | 用途 |
 |---|---|
-| `experiment.yaml` | Experiment 04 工作负载的 Experiment 05 固定配置；自动 scaling 关闭。 |
+| `experiment.yaml` | Experiment 05 当前 workload 的唯一配置；自动 scaling 关闭。 |
 | `baseline_reference.json` | 固定 DDP 和 periodic-average summary 身份。 |
-| `submit.sh` | login host 单场景提交入口；使用已检查的 Python 运行一次完整静态 validator，发布 create-only artifact 并把 SHA-256 传给 PBS。 |
-| `run_experiment.pbs` | 九节点、25 分钟 PBS 作业入口；执行重依赖 import smoke，并验证静态 artifact，不重跑完整 validator。 |
+| `submit.sh` | login host 单场景提交入口；运行一次定义检查后提交唯一 PBS 作业。 |
+| `run_experiment.pbs` | 九节点、25 分钟 PBS 作业入口；执行重依赖 import smoke 后启动 allocation runner。 |
 | `allocation_runner.py` | 生成场景配置、初始化 run、构造 MPI 命令、等待全部 rank 并生成场景 evidence。 |
 | `scenarios.py` | 七个场景的唯一名称、拓扑、延迟和门槛常量。 |
 | `harness_io.py` | create-only、fsync-backed、immutable JSON 证据原语。 |
 | `rank_wrapper.py` | 常驻 rank、共享文件系统屏障、actor 生命周期和故障时序。 |
 | `evidence.py` | 先判定有效性，再计算四项产品 PASS。 |
-| `validate.py` | 可执行本地静态 validator/self-check。 |
+| `validate.py` | 检查实验脚本语法、PBS group、场景定义、配置结构和产品公式。 |
 | `ADR.md` | 架构决策和非目标。 |
 | `GLOSSARY.md` | Experiment 05 领域术语。 |
 | `RUNBOOK.md` | 静态检查、提交、监控、证据和清理步骤。 |
@@ -84,13 +84,15 @@ control/summary.json.finalized_at - control/run_descriptor.json.created_at
 
 ## 入口
 
-Login-side 完整静态检查：
+Login-side 定义检查：
 
 ```bash
-"$PYTHON_BIN" do_experiments/full_protocol/experiment05/validate.py --output /new/static-validation.json
+"$PYTHON_BIN" do_experiments/full_protocol/experiment05/validate.py
 ```
 
-该 validator dependency-light，不导入 `fs_diloco` runtime、Torch、Transformers、Datasets 或 Safetensors。Compute 侧只执行依赖 import、clean source commit 和静态 artifact 的普通文件、非 symlink、SHA-256、source snapshot 与 base config identity 检查。
+该 validator dependency-light，不导入训练 runtime、Torch、Transformers、Datasets 或 Safetensors。它不扫描生产源码片段，也不生成源码快照。Compute 侧只执行依赖 import smoke；allocation runner 在 evidence 中记录启动时的 Git commit 和 dirty 状态，但不把源码状态作为运行门槛。
+
+当前 workload 的唯一输入是 `experiment.yaml`。场景配置只按故障类型把 `quorum_max` 收窄到配置中的 `quorum_min`；evidence 从 run 的 resolved config 读取 merge 边界，不另行硬编码模型、数据 revision 或训练字段。`baseline_reference.json` 中的 revision 只描述历史 Baseline，不定义当前 workload。
 
 在 Miyabi login host 提交一个场景：
 
@@ -105,10 +107,11 @@ Login-side 完整静态检查：
 场景 evidence 是 create-only 结构化 JSON，记录：
 
 - 九节点 allocation、唯一 rank/host 映射和统一屏障；
+- allocation 启动时的非门禁源码 provenance；
 - pre-actor wrapper capability manifest，以及 actor start、termination 和 child-exit receipt；
 - 适用故障时序与同节点 replacement；
 - 无 actor `qsub`、无 `qdel` 和终态清理；
 - authority、summary、`control/data_artifact.json`、cold/warm telemetry 和 canonical 计时原始路径；
 - 有效性分类、四项产品门槛和独立 Baseline 比较。
 
-本地静态检查只能证明代码和配置不变量。Spec 02 的 cold/warm Miyabi 运行、显式 `tools/summarize_runs.py` 汇总和结论记录在 `../../../reports/DOING/spec02/experiment_report.md`；完成后报告按 workflow 移至 `reports/checked/spec02/`。
+本地静态检查只能证明定义和配置不变量。当前正式运行、显式 `tools/summarize_runs.py` 汇总和结论记录在 `../../../reports/DOING/spec03/experiment_report.md`；完成后报告按 workflow 移至 `reports/checked/spec03/`。

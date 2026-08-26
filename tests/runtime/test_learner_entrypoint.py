@@ -48,12 +48,8 @@ def test_bootstrap_admission_is_revalidated_before_runtime_import(
     admission = SimpleNamespace(
         fence={
             "instance_id": "instance-current",
-            "placement_id": "placement-current",
-            "placement_epoch": 1,
             "stream_id": 0,
             "stream_epoch": 1,
-            "admission_generation": 1,
-            "admission_token_sha256": "a" * 64,
         }
     )
     request_calls: list[dict[str, object]] = []

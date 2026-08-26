@@ -47,8 +47,8 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.core",
     "counts": {
-      "classes": 18,
-      "functions": 17,
+      "classes": 17,
+      "functions": 14,
       "methods": 3
     }
   },
@@ -74,7 +74,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.core",
     "counts": {
       "classes": 2,
-      "functions": 4,
+      "functions": 3,
       "methods": 1
     }
   },
@@ -115,19 +115,6 @@ export const apiModuleIndex = [
       "classes": 1,
       "functions": 2,
       "methods": 1
-    }
-  },
-  {
-    "module": "fs_diloco.modeling.hf_identity",
-    "route": "/reference/fs_diloco/modeling/hf_identity",
-    "summary": "拒绝不满足不可变身份要求的 Hugging Face 本地引用。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.modeling",
-    "counts": {
-      "classes": 0,
-      "functions": 1,
-      "methods": 0
     }
   },
   {
@@ -270,7 +257,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 1,
       "functions": 3,
-      "methods": 6
+      "methods": 5
     }
   },
   {
@@ -283,7 +270,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 2,
       "functions": 0,
-      "methods": 5
+      "methods": 4
     }
   },
   {
@@ -307,9 +294,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.protocol",
     "counts": {
-      "classes": 1,
+      "classes": 2,
       "functions": 2,
-      "methods": 6
+      "methods": 8
     }
   },
   {
@@ -443,19 +430,6 @@ export const apiModuleIndex = [
     }
   },
   {
-    "module": "fs_diloco.runtime.services.maintenance",
-    "route": "/reference/fs_diloco/runtime/services/maintenance",
-    "summary": "执行带 fence 的在线归档、压缩和身份校验制品清理。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.runtime.services",
-    "counts": {
-      "classes": 1,
-      "functions": 1,
-      "methods": 2
-    }
-  },
-  {
     "module": "fs_diloco.runtime.services.merge",
     "route": "/reference/fs_diloco/runtime/services/merge",
     "summary": "为正常路径与终态路径提供唯一的合并和发布实现。",
@@ -555,7 +529,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 2,
-      "functions": 5,
+      "functions": 4,
       "methods": 3
     }
   },
@@ -573,19 +547,6 @@ export const apiModuleIndex = [
     }
   },
   {
-    "module": "fs_diloco.storage.audit_archive",
-    "route": "/reference/fs_diloco/storage/audit_archive",
-    "summary": "发布不可变 authority 审计批次并执行离线去重。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.storage",
-    "counts": {
-      "classes": 0,
-      "functions": 19,
-      "methods": 0
-    }
-  },
-  {
     "module": "fs_diloco.storage.authority",
     "route": "/reference/fs_diloco/storage/authority",
     "summary": "初始化 SQLite authority，并提供类型化读取与显式 fenced command。",
@@ -594,8 +555,8 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 10,
-      "functions": 21,
-      "methods": 108
+      "functions": 20,
+      "methods": 96
     }
   },
   {
@@ -620,7 +581,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 6,
-      "functions": 28,
+      "functions": 29,
       "methods": 6
     }
   },
@@ -645,8 +606,8 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
-      "classes": 2,
-      "functions": 5,
+      "classes": 1,
+      "functions": 3,
       "methods": 0
     }
   },
@@ -660,7 +621,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 1,
       "functions": 2,
-      "methods": 55
+      "methods": 50
     }
   },
   {
@@ -672,7 +633,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 0,
-      "functions": 29,
+      "functions": 11,
       "methods": 0
     }
   },
@@ -686,19 +647,6 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 0,
       "functions": 11,
-      "methods": 0
-    }
-  },
-  {
-    "module": "fs_diloco.storage.tensor_identity",
-    "route": "/reference/fs_diloco/storage/tensor_identity",
-    "summary": "提供不依赖存储和建模层的底层张量身份计算。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.storage",
-    "counts": {
-      "classes": 0,
-      "functions": 1,
       "methods": 0
     }
   },
@@ -776,7 +724,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.tools",
     "counts": {
       "classes": 0,
-      "functions": 5,
+      "functions": 4,
       "methods": 0
     }
   },
@@ -822,12 +770,12 @@ export const apiModuleIndex = [
 ] as const;
 
 export const apiReferenceStats = {
-  "modules": 63,
+  "modules": 59,
   "packages": 9,
-  "classes": 111,
-  "functions": 333,
-  "methods": 335,
-  "fields": 585,
-  "variables": 39,
-  "symbols": 1403
+  "classes": 109,
+  "functions": 285,
+  "methods": 316,
+  "fields": 538,
+  "variables": 33,
+  "symbols": 1281
 } as const;

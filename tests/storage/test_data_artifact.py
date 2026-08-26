@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
+import os
 import sys
 import threading
 import time
@@ -96,19 +96,17 @@ def _canonical(value: dict[str, Any]) -> bytes:
 
 
 def _rewrite_manifest(path: Path, mutate: Any) -> None:
-    """Apply one semantic manifest mutation and restore a valid self-checksum."""
+    """Apply one semantic manifest mutation to an immutable test object."""
 
     payload = json.loads(path.read_text(encoding="utf-8"))
     mutate(payload)
-    payload.pop("manifest_sha256", None)
-    payload["manifest_sha256"] = hashlib.sha256(_canonical(payload)).hexdigest()
     path.chmod(0o644)
     path.write_bytes(_canonical(payload) + b"\n")
     path.chmod(0o444)
 
 
 def test_recipe_key_changes_only_for_block_content_inputs(tmp_path: Path) -> None:
-    """Every included field changes the key while run/training settings never do."""
+    """Remote-source recipes ignore run settings but bind every content input."""
 
     base = _config(tmp_path)
     base_digest = recipe_sha256(build_data_recipe(base))
@@ -139,6 +137,19 @@ def test_recipe_key_changes_only_for_block_content_inputs(tmp_path: Path) -> Non
     excluded.sync.quorum_max = 16
     excluded.inner_optimizer.lr = 0.1
     assert recipe_sha256(build_data_recipe(excluded)) == base_digest
+
+
+def test_local_inputs_scope_cache_reuse_to_one_run(tmp_path: Path) -> None:
+    """Mutable local sources must not reuse a preprocessing payload across runs."""
+
+    local_dataset = tmp_path / "local-dataset"
+    local_dataset.mkdir()
+    first = _config(tmp_path)
+    first.data.dataset_name = str(local_dataset)
+    second = copy.deepcopy(first)
+    second.run.run_id = "another-run"
+
+    assert recipe_sha256(build_data_recipe(first)) != recipe_sha256(build_data_recipe(second))
 
 
 def test_cold_build_publishes_manifest_last_and_warm_hit_skips_builder(tmp_path: Path) -> None:
@@ -243,8 +254,8 @@ def test_corruption_is_quarantined_and_rebuilt_to_the_exact_payload(tmp_path: Pa
     assert len(list(quarantine.iterdir())) == 1
 
 
-def test_corruption_rebuild_fails_when_hidden_inputs_change_payload(tmp_path: Path) -> None:
-    """One recipe can never silently select a different deterministic payload."""
+def test_corruption_rebuild_publishes_the_current_builder_result(tmp_path: Path) -> None:
+    """Repair replaces an invalid cache entry without preserving obsolete bytes."""
 
     config = _config(tmp_path)
     original = prepare_data_artifact(config, block_builder=_builder)
@@ -257,8 +268,12 @@ def test_corruption_rebuild_fails_when_hidden_inputs_change_payload(tmp_path: Pa
 
         return _blocks([[9, 9, 9, 9]])
 
-    with pytest.raises(DataArtifactCorruptionError, match="differs"):
-        prepare_data_artifact(config, block_builder=changed_builder)
+    rebuilt = prepare_data_artifact(config, block_builder=changed_builder)
+
+    assert rebuilt.cache_status == "rebuilt"
+    assert rebuilt.payload_sha256 != original.payload_sha256
+    with DataArtifactReader(rebuilt) as reader:
+        assert reader.read_blocks([0]).tolist() == [[9, 9, 9, 9]]
 
 
 def test_binding_is_create_only_and_strictly_replayed(tmp_path: Path) -> None:
@@ -434,6 +449,34 @@ def test_eight_readers_share_one_payload_without_rebuilding(tmp_path: Path) -> N
     finally:
         for reader in readers:
             reader.close()
+
+
+def test_warm_lookup_reads_only_the_safetensors_header(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Actor startup must not stream the complete shared payload for validation."""
+
+    config = _config(tmp_path)
+    artifact = prepare_data_artifact(config, block_builder=_builder)
+    payload_inode = artifact.payload_path.stat().st_ino
+    original_pread = os.pread
+    observed_reads: list[tuple[int, int]] = []
+
+    def bounded_pread(descriptor: int, size: int, offset: int) -> bytes:
+        """Record reads against the payload while preserving ordinary JSON reads."""
+
+        if os.fstat(descriptor).st_ino == payload_inode:
+            observed_reads.append((size, offset))
+        return original_pread(descriptor, size, offset)
+
+    monkeypatch.setattr(os, "pread", bounded_pread)
+    warm = load_data_artifact(config)
+
+    assert warm.payload_sha256 == artifact.payload_sha256
+    assert observed_reads[0] == (8, 0)
+    assert len(observed_reads) == 2
+    assert sum(size for size, _offset in observed_reads) < artifact.payload_size_bytes
 
 
 def test_synthetic_data_has_no_global_artifact_recipe(tmp_path: Path) -> None:

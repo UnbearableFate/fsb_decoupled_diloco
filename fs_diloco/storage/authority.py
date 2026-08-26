@@ -28,7 +28,6 @@ from ..protocol.authority import (
     MergeFenceConflict,
     ProposalDisposition,
     PublicationIntent,
-    ReadStatus,
     SelectionAttempt,
     SelectionBatch,
     SelectionCandidate,
@@ -38,27 +37,23 @@ from ..protocol.authority import (
 from ..protocol.contributor import ContributorFence, MembershipScope
 from ..protocol.cycle_receipt import CycleReceipt
 from ..protocol.data_cursor import ContributorResumeState
-from ..protocol.proposal import FullUpdateProposal
+from ..protocol.proposal import (
+    AcceptedUpdate,
+    FullUpdateProposal,
+    canonical_update_relative_path,
+)
 from ..protocol.scheduler import (
     SchedulerOperatorAction,
     SchedulerOperatorRequest,
     scheduler_state_sha256,
 )
-from .atomic_io import fsync_directory, publish_immutable_bytes, read_json, sha256_file
-from .audit_archive import (
-    publish_command_receipt,
-    read_command_receipt,
-    validate_audit_batch,
-    validate_audit_partition,
-    validate_audit_partition_manifest,
-)
+from .atomic_io import fsync_directory, publish_immutable_bytes, read_json
 from .leader_lease import (
     CommittedLeaderLease,
     LeaderToken,
     LeaseUnavailableError,
     StaleLeaderTokenError,
 )
-from .paths import RunPaths
 
 AUTHORITY_APPLICATION_ID = 0x46534450  # "FSDP"
 BASE_SCHEMA_NAME = "schema.sql"
@@ -119,12 +114,13 @@ class AuthorityIdentity:
 class AuthorityMetadata:
     """Describe the exact current authority schema identity."""
 
-    ddl_sha256: str
     schema_fingerprint: str
 
 
 @dataclass(frozen=True)
 class CommittedVersion:
+    """Describe one committed global checkpoint and its authority provenance."""
+
     version: int
     predecessor_version: int | None
     publication_id: str
@@ -134,7 +130,6 @@ class CommittedVersion:
     optim_relative_path: str
     optim_size: int
     optim_sha256: str
-    theta_sha256: str
     committed_by_epoch: int
     committed_by_owner_id: str
     committed_at: float
@@ -149,19 +144,6 @@ def _schema_text() -> str:
     """Read the sole packaged DDL bundle."""
 
     return (_schema_dir() / BASE_SCHEMA_NAME).read_text(encoding="utf-8")
-
-
-def ddl_bundle_sha256() -> str:
-    """Hash the named sole DDL bundle with an unambiguous framing."""
-
-    digest = hashlib.sha256()
-    encoded = _schema_text().encode("utf-8")
-    digest.update(BASE_SCHEMA_NAME.encode("utf-8"))
-    digest.update(b"\0")
-    digest.update(str(len(encoded)).encode("ascii"))
-    digest.update(b"\0")
-    digest.update(encoded)
-    return digest.hexdigest()
 
 
 def _schema_fingerprint(connection: sqlite3.Connection) -> str:
@@ -262,7 +244,6 @@ def initialize_authority(
     if not isinstance(membership_scope, MembershipScope):
         raise TypeError("membership_scope must be a MembershipScope")
     schema = _schema_text()
-    ddl_sha = ddl_bundle_sha256()
     temporary_fd, temporary_name = tempfile.mkstemp(
         prefix=f".{path.name}.", suffix=".staging", dir=path.parent
     )
@@ -281,11 +262,10 @@ def initialize_authority(
             connection.execute(
                 """
                 INSERT INTO schema_meta(
-                    singleton, ddl_sha256, schema_fingerprint, created_at
-                ) VALUES (1, ?, ?, ?)
+                    singleton, schema_fingerprint, created_at
+                ) VALUES (1, ?, ?)
                 """,
                 (
-                    ddl_sha,
                     fingerprint,
                     now,
                 ),
@@ -314,7 +294,6 @@ def initialize_authority(
         database_linked = True
         fsync_directory(path.parent)
         marker_payload = {
-            "ddl_sha256": ddl_sha,
             "schema_fingerprint": fingerprint,
             "identity": identity.as_dict(),
             "stream_pool_size": membership_scope.stream_pool_size,
@@ -332,10 +311,7 @@ def initialize_authority(
         raise
     finally:
         temporary_path.unlink(missing_ok=True)
-    return AuthorityMetadata(
-        ddl_sha256=ddl_sha,
-        schema_fingerprint=fingerprint,
-    )
+    return AuthorityMetadata(schema_fingerprint=fingerprint)
 
 
 def _validate_open(
@@ -358,16 +334,12 @@ def _validate_open(
     marker_payload = read_json(marker)
     if not isinstance(marker_payload, Mapping):
         raise AuthoritySchemaError(f"missing or malformed bootstrap marker: {marker}")
-    expected_ddl = ddl_bundle_sha256()
     row = connection.execute("SELECT * FROM schema_meta WHERE singleton = 1").fetchone()
     identity_row = connection.execute("SELECT * FROM run_identity WHERE singleton = 1").fetchone()
     if row is None or identity_row is None:
         raise AuthoritySchemaError("authority metadata is incomplete")
     actual_fingerprint = _schema_fingerprint(connection)
-    expected = {
-        "ddl_sha256": expected_ddl,
-        "schema_fingerprint": actual_fingerprint,
-    }
+    expected = {"schema_fingerprint": actual_fingerprint}
     for key, value in expected.items():
         if row[key] != value:
             raise AuthoritySchemaError(
@@ -379,7 +351,6 @@ def _validate_open(
     if int(identity_row["stream_pool_size"]) != membership_scope.stream_pool_size:
         raise AuthoritySchemaError("authority membership scope mismatch")
     marker_expectations: dict[str, Any] = {
-        "ddl_sha256": expected_ddl,
         "schema_fingerprint": actual_fingerprint,
         "identity": identity.as_dict(),
         "stream_pool_size": membership_scope.stream_pool_size,
@@ -401,10 +372,7 @@ def _validate_open(
         raise AuthoritySchemaError("synchronous must be FULL")
     if int(connection.execute("PRAGMA busy_timeout").fetchone()[0]) != int(busy_timeout_ms):
         raise AuthoritySchemaError("busy_timeout does not match the configured value")
-    return AuthorityMetadata(
-        ddl_sha256=expected_ddl,
-        schema_fingerprint=actual_fingerprint,
-    )
+    return AuthorityMetadata(schema_fingerprint=actual_fingerprint)
 
 
 class AuthorityReadModel:
@@ -491,8 +459,10 @@ class AuthorityReadModel:
 
         rows = self._authority._fetchall(
             """
-            SELECT DISTINCT stable_contributor_key FROM updates
-            WHERE status='pending' ORDER BY stable_contributor_key
+            SELECT DISTINCT r.stable_contributor_key
+            FROM updates AS u
+            JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
+            WHERE u.status='pending' ORDER BY r.stable_contributor_key
             """
         )
         return tuple(str(row["stable_contributor_key"]) for row in rows)
@@ -599,59 +569,6 @@ class AuthorityReadModel:
         row = self._authority._fetchone("SELECT committed_at FROM global_versions WHERE version=0")
         return None if row is None else float(row["committed_at"])
 
-    def audit_history_records(self, *, cutoff_version: int) -> tuple[dict[str, Any], ...]:
-        if isinstance(cutoff_version, bool) or not isinstance(cutoff_version, int):
-            raise ValueError("cutoff_version must be an integer")
-        if cutoff_version < 0:
-            return ()
-        return tuple(_audit_history_records(self._authority._connection, cutoff_version))
-
-    def audit_archive_summary(self) -> dict[str, int]:
-        row = self._authority._fetchone(
-            """
-            SELECT
-                (SELECT COUNT(*) FROM archive_batches) AS hot_batches,
-                (SELECT COUNT(*) FROM archive_partitions WHERE state='committed') AS partitions,
-                (SELECT COALESCE(SUM(source_batch_count), 0) FROM archive_partitions
-                    WHERE state='committed') AS folded_batches,
-                (SELECT COUNT(*) FROM audit_partition_batches) AS folded_batch_index_rows,
-                (SELECT COUNT(*) FROM audit_gc_candidates WHERE state='pending') AS pending_gc,
-                (SELECT COUNT(*) FROM audit_gc_candidates WHERE state='claimed') AS claimed_gc
-            """
-        )
-        assert row is not None
-        return {key: int(row[key]) for key in row.keys()}
-
-    def audit_hot_batches(self) -> tuple[dict[str, Any], ...]:
-        rows = self._authority._fetchall(
-            "SELECT * FROM archive_batches WHERE state='committed' "
-            "ORDER BY cutoff_version, archive_batch_id"
-        )
-        return tuple(dict(row) for row in rows)
-
-    def artifact_gc_ready(self, *, claimant_epoch: int) -> bool:
-        now = float(self._authority._wall_clock())
-        return (
-            self._authority._fetchone(
-                "SELECT 1 FROM gc_candidates "
-                "WHERE not_before<=? AND (state='pending' "
-                "OR (state='claimed' AND claimed_by_epoch<>?)) LIMIT 1",
-                (now, claimant_epoch),
-            )
-            is not None
-        )
-
-    def audit_gc_ready(self, *, claimant_epoch: int) -> bool:
-        return (
-            self._authority._fetchone(
-                "SELECT 1 FROM audit_gc_candidates "
-                "WHERE state='pending' OR (state='claimed' AND claimed_by_epoch<>?) LIMIT 1",
-                (claimant_epoch,),
-            )
-            is not None
-        )
-
-
 class AuthorityReader:
     """Validated query-only authority connection for operator inspection."""
 
@@ -734,7 +651,6 @@ class LeaderAuthority:
         max_clock_skew_seconds: float = 2.0,
         busy_timeout_ms: int = 60_000,
         run_root: str | Path | None = None,
-        orphan_grace_seconds: float | None = None,
         max_quarantine_records_per_contributor: int = 64,
         wall_clock: Callable[[], float] = time.time,
     ) -> None:
@@ -760,24 +676,13 @@ class LeaderAuthority:
             connection.close()
             raise
         self._path = path
-        self._run_root = (
-            Path(run_root)
-            if run_root is not None
-            else (path.parent.parent if path.parent.name == "control" else path.parent)
-        ).resolve()
+        self._run_root = (path.parent if run_root is None else Path(run_root)).resolve()
         self._identity = identity
         self._scope = membership_scope
         self._connection = connection
         self._wall_clock = wall_clock
         self._lease_duration_seconds = float(lease_duration_seconds)
         self._max_clock_skew_seconds = float(max_clock_skew_seconds)
-        minimum_orphan_grace = self._lease_duration_seconds + 2.0 * self._max_clock_skew_seconds
-        self._orphan_grace_seconds = (
-            minimum_orphan_grace if orphan_grace_seconds is None else float(orphan_grace_seconds)
-        )
-        if self._orphan_grace_seconds < minimum_orphan_grace:
-            connection.close()
-            raise ValueError("orphan grace must cover lease duration plus twice clock skew")
         if (
             isinstance(max_quarantine_records_per_contributor, bool)
             or not isinstance(max_quarantine_records_per_contributor, int)
@@ -1042,35 +947,27 @@ class LeaderSession:
                     f"receipt sequence must be contiguous: expected {expected_sequence}, "
                     f"got {receipt.cycle_seq}"
                 )
-            if progress is not None and (
-                receipt.previous_receipt_id != progress["last_receipt_id"]
-                or receipt.previous_receipt_sha256 != progress["last_receipt_sha256"]
-                or receipt.data_cursor_start != int(progress["data_cursor"])
-            ):
-                raise ValueError("receipt hash chain or data cursor does not match progress")
-            digest = receipt.immutable_sha256()
+            if progress is not None and receipt.data_cursor_start != int(progress["data_cursor"]):
+                raise ValueError("receipt data cursor does not match progress")
             now = float(self._authority._wall_clock())
             connection.execute(
                 """
                 INSERT INTO cycle_receipts(
-                    receipt_id, receipt_sha256, run_id, stable_contributor_key, cycle_seq,
-                    cycle_id, previous_receipt_id, previous_receipt_sha256,
+                    receipt_id, run_id, stable_contributor_key, cycle_seq,
+                    cycle_id,
                     processed_tokens_this_cycle, effective_tokens_this_cycle,
                     local_discarded_tokens_this_cycle, retained_tokens_since_base,
                     data_cursor_start, data_cursor_end, proposal_expected, planned_update_id,
                     planned_payload_sha256, fence_json, created_at, ingested_at,
                     ingested_by_epoch
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     receipt.receipt_id,
-                    digest,
                     receipt.run_id,
                     receipt.stable_contributor_key,
                     receipt.cycle_seq,
                     receipt.cycle_id,
-                    receipt.previous_receipt_id,
-                    receipt.previous_receipt_sha256,
                     receipt.processed_tokens_this_cycle,
                     receipt.effective_tokens_this_cycle,
                     receipt.local_discarded_tokens_this_cycle,
@@ -1090,13 +987,12 @@ class LeaderSession:
                 """
                 INSERT INTO contributor_progress(
                     stable_contributor_key, last_cycle_seq, last_receipt_id,
-                    last_receipt_sha256, last_update_id, data_cursor,
+                    last_update_id, data_cursor,
                     updated_by_epoch, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(stable_contributor_key) DO UPDATE SET
                     last_cycle_seq=excluded.last_cycle_seq,
                     last_receipt_id=excluded.last_receipt_id,
-                    last_receipt_sha256=excluded.last_receipt_sha256,
                     last_update_id=excluded.last_update_id,
                     data_cursor=excluded.data_cursor,
                     updated_by_epoch=excluded.updated_by_epoch,
@@ -1106,7 +1002,6 @@ class LeaderSession:
                     receipt.stable_contributor_key,
                     receipt.cycle_seq,
                     receipt.receipt_id,
-                    digest,
                     receipt.planned_update_id,
                     receipt.data_cursor_end,
                     self.token.epoch,
@@ -1157,34 +1052,53 @@ class LeaderSession:
             )
 
         def operation(connection: sqlite3.Connection) -> dict[str, Any]:
-            """Commit metadata; selected merges verify payload bytes at point of use."""
+            """Persist only proposal-owned fields after joining its authoritative receipt."""
 
-            if proposal.run_id != self._authority._identity.run_id:
+            receipt = self._require_proposal_receipt(connection, proposal)
+            accepted = self._bind_accepted_update(proposal, receipt)
+            if accepted.run_id != self._authority._identity.run_id:
                 raise MembershipFenceError("proposal belongs to another run")
             self._require_current_fence(
-                connection, proposal.contributor_fence, update_id=proposal.update_id
+                connection, accepted.contributor_fence, update_id=proposal.update_id
             )
             self._require_terminal_input_allowed(
                 connection,
-                fence=proposal.contributor_fence,
-                cycle_seq=proposal.cycle_seq,
+                fence=accepted.contributor_fence,
+                cycle_seq=accepted.cycle_seq,
                 update_id=proposal.update_id,
             )
-            receipt = self._require_proposal_receipt(
-                connection,
-                proposal,
-            )
-            proposal_digest = proposal.immutable_sha256()
             existing = connection.execute(
                 "SELECT * FROM updates WHERE update_id=?", (proposal.update_id,)
             ).fetchone()
             if existing is not None:
+                existing_identity = (
+                    str(existing["cycle_receipt_id"]),
+                    int(existing["base_global_version"]),
+                    str(existing["payload_relative_path"]),
+                    int(existing["payload_size"]),
+                    str(existing["payload_sha256"]),
+                    str(existing["tensor_schema_sha256"]),
+                    str(existing["tensor_dtype"]),
+                    int(existing["tensor_numel"]),
+                    float(existing["created_at"]),
+                )
+                incoming_identity = (
+                    proposal.cycle_receipt_id,
+                    proposal.base_global_version,
+                    proposal.payload_relative_path,
+                    proposal.payload_size,
+                    proposal.payload_sha256,
+                    proposal.tensor_schema_sha256,
+                    proposal.tensor_dtype,
+                    proposal.tensor_numel,
+                    proposal.created_at,
+                )
                 disposition = (
                     ProposalDisposition.EXACT_REPLAY
-                    if existing["proposal_sha256"] == proposal_digest
+                    if existing_identity == incoming_identity
                     else ProposalDisposition.IDENTITY_COLLISION
                 )
-                observation_id = self._record_observation(connection, proposal, disposition)
+                observation_id = self._record_observation(connection, accepted, disposition)
                 if disposition is ProposalDisposition.IDENTITY_COLLISION:
                     connection.execute(
                         """
@@ -1198,96 +1112,33 @@ class LeaderSession:
                             existing["update_id"],
                             proposal.update_id,
                             "update identity already has different immutable bytes",
-                            proposal_digest,
+                            proposal.payload_sha256,
                         ),
                     )
                     self._record_quarantine(
                         connection,
-                        proposal=proposal,
+                        proposal=accepted,
                         disposition="identity_collision",
-                        fingerprint=proposal_digest,
+                        fingerprint=proposal.payload_sha256,
                         diagnostic="update identity already has different immutable bytes",
                         observation_id=observation_id,
                     )
-                self._advance_proposal_frontier(connection, proposal, observation_id)
+                self._advance_proposal_frontier(connection, accepted, observation_id)
                 return {"disposition": disposition.value}
-            conflict = connection.execute(
-                """
-                SELECT update_id FROM updates
-                WHERE run_id=? AND stable_contributor_key=? AND cycle_seq=?
-                """,
-                (proposal.run_id, proposal.stable_contributor_key, proposal.cycle_seq),
-            ).fetchone()
-            if conflict is not None:
-                observation_id = self._record_observation(
-                    connection, proposal, ProposalDisposition.CONFLICT
-                )
-                connection.execute(
-                    """
-                    INSERT INTO proposal_conflicts(
-                        observation_id, conflict_kind, existing_update_id, incoming_update_id,
-                        bounded_diagnostic, fingerprint
-                    ) VALUES (?, 'logical_key', ?, ?, ?, ?)
-                    """,
-                    (
-                        observation_id,
-                        conflict["update_id"],
-                        proposal.update_id,
-                        "logical proposal key already has a different update ID",
-                        proposal_digest,
-                    ),
-                )
-                self._record_quarantine(
-                    connection,
-                    proposal=proposal,
-                    disposition="conflict",
-                    fingerprint=proposal_digest,
-                    diagnostic="logical proposal key already has a different update ID",
-                    observation_id=observation_id,
-                )
-                self._advance_proposal_frontier(connection, proposal, observation_id)
-                return {"disposition": ProposalDisposition.CONFLICT.value}
-            if (
-                receipt["planned_update_id"] != proposal.update_id
-                or receipt["planned_payload_sha256"] != proposal.payload_sha256
-            ):
-                raise ValueError("proposal does not match its cycle receipt plan")
             now = float(self._authority._wall_clock())
             connection.execute(
                 """
                 INSERT INTO updates(
-                    update_id, run_id, stable_contributor_key, cycle_seq, cycle_id,
-                    cycle_receipt_id, cycle_receipt_sha256, proposal_sha256, base_global_version,
-                    local_step_start, local_step_end, inner_steps,
-                    processed_tokens_this_cycle, effective_tokens_this_update,
-                    local_discarded_tokens_this_cycle, retained_tokens_since_base,
-                    data_cursor_start, data_cursor_end, fence_json,
+                    update_id, cycle_receipt_id, base_global_version,
                     payload_relative_path, payload_size, payload_sha256,
                     tensor_schema_sha256, tensor_dtype, tensor_numel, created_at,
                     ingested_at, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
                 """,
                 (
                     proposal.update_id,
-                    proposal.run_id,
-                    proposal.stable_contributor_key,
-                    proposal.cycle_seq,
-                    proposal.cycle_id,
                     proposal.cycle_receipt_id,
-                    proposal.cycle_receipt_sha256,
-                    proposal_digest,
                     proposal.base_global_version,
-                    proposal.local_step_start,
-                    proposal.local_step_end,
-                    proposal.inner_steps,
-                    proposal.processed_tokens_this_cycle,
-                    proposal.effective_tokens_this_update,
-                    proposal.local_discarded_tokens_this_cycle,
-                    proposal.retained_tokens_since_base,
-                    proposal.data_cursor_start,
-                    proposal.data_cursor_end,
-                    _canonical_json(proposal.contributor_fence.as_dict()),
                     proposal.payload_relative_path,
                     proposal.payload_size,
                     proposal.payload_sha256,
@@ -1300,14 +1151,16 @@ class LeaderSession:
             )
             older_pending = connection.execute(
                 """
-                SELECT update_id, cycle_receipt_id FROM updates
-                WHERE stable_contributor_key=? AND status='pending' AND update_id<>?
-                    AND cycle_seq < ?
+                SELECT u.update_id, u.cycle_receipt_id
+                FROM updates AS u
+                JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
+                WHERE r.stable_contributor_key=? AND u.status='pending'
+                    AND u.update_id<>? AND r.cycle_seq < ?
                 """,
                 (
-                    proposal.stable_contributor_key,
+                    accepted.stable_contributor_key,
                     proposal.update_id,
-                    proposal.cycle_seq,
+                    accepted.cycle_seq,
                 ),
             ).fetchall()
             for row in older_pending:
@@ -1328,15 +1181,16 @@ class LeaderSession:
                 )
             newer_pending = connection.execute(
                 """
-                SELECT 1 FROM updates
-                WHERE stable_contributor_key=? AND status='pending' AND update_id<>?
-                    AND cycle_seq > ?
+                SELECT 1 FROM updates AS u
+                JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
+                WHERE r.stable_contributor_key=? AND u.status='pending'
+                    AND u.update_id<>? AND r.cycle_seq > ?
                 LIMIT 1
                 """,
                 (
-                    proposal.stable_contributor_key,
+                    accepted.stable_contributor_key,
                     proposal.update_id,
-                    proposal.cycle_seq,
+                    accepted.cycle_seq,
                 ),
             ).fetchone()
             if newer_pending is not None:
@@ -1356,9 +1210,9 @@ class LeaderSession:
                     now=now,
                 )
             observation_id = self._record_observation(
-                connection, proposal, ProposalDisposition.ACCEPTED
+                connection, accepted, ProposalDisposition.ACCEPTED
             )
-            self._advance_proposal_frontier(connection, proposal, observation_id)
+            self._advance_proposal_frontier(connection, accepted, observation_id)
             return {"disposition": ProposalDisposition.ACCEPTED.value}
 
         result = self._command(command_id, "ingest_proposal", request, operation)
@@ -1375,7 +1229,6 @@ class LeaderSession:
         optim_relative_path: str,
         optim_size: int,
         optim_sha256: str,
-        theta_sha256: str,
     ) -> CommittedVersion:
         """Commit the genesis version through the normal fenced publication chain."""
 
@@ -1390,7 +1243,6 @@ class LeaderSession:
             optim_relative_path=optim_relative_path,
             optim_size=optim_size,
             optim_sha256=optim_sha256,
-            theta_sha256=theta_sha256,
         )
         committed = self.commit_merge(
             command_id=f"{command_id}-commit", publication_id=publication_id
@@ -1527,7 +1379,6 @@ class LeaderSession:
         *,
         command_id: str,
         receipt: AllocationLocalTerminationReceipt,
-        expected_descriptor_sha256: str,
         expected_wrapper_hostname: str,
         expected_wrapper_pid: int,
         expected_wrapper_capability_sha256: str,
@@ -1537,10 +1388,6 @@ class LeaderSession:
 
         if not isinstance(receipt, AllocationLocalTerminationReceipt):
             raise TypeError("receipt must be an AllocationLocalTerminationReceipt")
-        if len(expected_descriptor_sha256) != 64 or any(
-            character not in "0123456789abcdef" for character in expected_descriptor_sha256
-        ):
-            raise ValueError("expected_descriptor_sha256 must be a lowercase SHA-256 digest")
         validate_identity(expected_wrapper_hostname, name="expected_wrapper_hostname")
         if (
             isinstance(expected_wrapper_pid, bool)
@@ -1564,7 +1411,6 @@ class LeaderSession:
         request_id = f"allocation-local-{receipt.content_sha256}"
         request = {
             "receipt": receipt.as_dict(),
-            "expected_descriptor_sha256": expected_descriptor_sha256,
             "expected_wrapper_hostname": expected_wrapper_hostname,
             "expected_wrapper_pid": expected_wrapper_pid,
             "expected_wrapper_capability_sha256": expected_wrapper_capability_sha256,
@@ -1584,8 +1430,6 @@ class LeaderSession:
                 )
             if receipt.run_id != self._authority._identity.run_id:
                 raise MembershipFenceError("termination receipt belongs to another run")
-            if receipt.descriptor_sha256 != expected_descriptor_sha256:
-                raise MembershipFenceError("termination receipt descriptor identity mismatches")
             capability_sha256 = hashlib.sha256(
                 receipt.wrapper_capability.encode("utf-8")
             ).hexdigest()
@@ -2235,7 +2079,6 @@ class LeaderSession:
         instance_id: str,
         placement_id: str,
         stream_id: int,
-        admission_token_sha256: str,
         hostname: str,
         pid: int,
         pbs_job_id: str | None = None,
@@ -2272,10 +2115,6 @@ class LeaderSession:
             or bootstrap_slot < 0
         ):
             raise ValueError("bootstrap_slot must be a non-negative integer")
-        if len(admission_token_sha256) != 64 or any(
-            item not in "0123456789abcdef" for item in admission_token_sha256
-        ):
-            raise ValueError("admission_token_sha256 must be a lowercase SHA-256 digest")
         if replacement_reason is not None and not replacement_reason:
             raise ValueError("replacement_reason must not be empty")
         if (bootstrap_slot is None) == (launch_request_id is None):
@@ -2292,7 +2131,6 @@ class LeaderSession:
             "instance_id": instance_id,
             "placement_id": placement_id,
             "stream_id": stream_id,
-            "admission_token_sha256": admission_token_sha256,
             "hostname": hostname,
             "pid": pid,
             "pbs_job_id": pbs_job_id,
@@ -2353,9 +2191,8 @@ class LeaderSession:
                     )
                 )
                 if (
-                    fence.placement_id != placement_id
+                    existing_instance["placement_id"] != placement_id
                     or fence.stream_id != stream_id
-                    or fence.admission_token_sha256 != admission_token_sha256
                     or existing_instance["launch_request_id"] != launch_request_id
                     or existing_instance["hostname"] != hostname
                     or int(existing_instance["pid"]) != pid
@@ -2504,26 +2341,14 @@ class LeaderSession:
                 ).fetchone()[0]
             )
             stream_epoch = int(stream["current_stream_epoch"]) + (1 if prior_stream_uses else 0)
-            generation = (
-                int(
-                    connection.execute(
-                        """
-                    SELECT COALESCE(MAX(admission_generation), 0) FROM learner_instances
-                    WHERE placement_id=?
-                    """,
-                        (placement_id,),
-                    ).fetchone()[0]
-                )
-                + 1
-            )
             connection.execute(
                 """
                 INSERT INTO learner_instances(
                     instance_id, placement_id, placement_epoch, stream_id, stream_epoch,
-                    admission_generation, admission_token_sha256, launch_request_id,
+                    launch_request_id,
                     pbs_job_id, hostname, pid, status, registered_at, admitted_at, last_seen,
                     admitted_by_epoch
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admitted', ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'admitted', ?, ?, ?, ?)
                 """,
                 (
                     instance_id,
@@ -2531,8 +2356,6 @@ class LeaderSession:
                     placement_epoch,
                     stream_id,
                     stream_epoch,
-                    generation,
-                    admission_token_sha256,
                     launch_request_id,
                     pbs_job_id,
                     hostname,
@@ -2554,8 +2377,8 @@ class LeaderSession:
                 """
                 INSERT INTO admission_history(
                     instance_id, stream_id, stream_epoch, placement_id, placement_epoch,
-                    admission_generation, event, reason, command_epoch, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 'admitted', NULL, ?, ?)
+                    event, reason, command_epoch, created_at
+                ) VALUES (?, ?, ?, ?, ?, 'admitted', NULL, ?, ?)
                 """,
                 (
                     instance_id,
@@ -2563,7 +2386,6 @@ class LeaderSession:
                     stream_epoch,
                     placement_id,
                     placement_epoch,
-                    generation,
                     self.token.epoch,
                     now,
                 ),
@@ -2627,12 +2449,8 @@ class LeaderSession:
                     raise MembershipFenceError("launch admission lost its authorization")
             fence = ContributorFence(
                 instance_id=instance_id,
-                placement_id=placement_id,
-                placement_epoch=placement_epoch,
                 stream_id=stream_id,
                 stream_epoch=stream_epoch,
-                admission_generation=generation,
-                admission_token_sha256=admission_token_sha256,
             )
             return self._admission_result(connection, fence=fence)
 
@@ -2642,7 +2460,6 @@ class LeaderSession:
             resume=ContributorResumeState(
                 cursor=int(result["resume_cursor"]),
                 last_receipt_id=result["last_receipt_id"],
-                last_receipt_sha256=result["last_receipt_sha256"],
                 last_update_id=result["last_update_id"],
                 next_cycle_seq=int(result["next_cycle_seq"]),
                 stream_epoch=int(result["fence"]["stream_epoch"]),
@@ -2693,6 +2510,8 @@ class LeaderSession:
     def try_select_batch(
         self, *, command_id: str, quorum_min: int, quorum_max: int
     ) -> SelectionAttempt:
+        """Select at most one current pending update per contributor atomically."""
+
         if isinstance(quorum_min, bool) or not isinstance(quorum_min, int) or quorum_min < 1:
             raise ValueError("quorum_min must be a positive integer")
         if isinstance(quorum_max, bool) or not isinstance(quorum_max, int):
@@ -2702,6 +2521,8 @@ class LeaderSession:
         request = {"quorum_min": quorum_min, "quorum_max": quorum_max}
 
         def operation(connection: sqlite3.Connection) -> dict[str, Any]:
+            """Adjudicate stale rows and persist one deterministic selection batch."""
+
             latest = connection.execute("SELECT MAX(version) FROM global_versions").fetchone()[0]
             if latest is None:
                 raise RuntimeError(
@@ -2710,12 +2531,14 @@ class LeaderSession:
             rows = connection.execute(
                 """
                 WITH per_contributor AS (
-                    SELECT u.*,
+                    SELECT u.*, r.stable_contributor_key, r.cycle_seq, r.fence_json,
+                        r.effective_tokens_this_cycle AS effective_tokens_this_update,
                         ROW_NUMBER() OVER (
-                            PARTITION BY u.stable_contributor_key
-                            ORDER BY u.cycle_seq DESC, u.update_id ASC
+                            PARTITION BY r.stable_contributor_key
+                            ORDER BY r.cycle_seq DESC, u.update_id ASC
                         ) AS proposal_rank
                     FROM updates AS u
+                    JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
                     WHERE u.status='pending' AND u.base_global_version <= ?
                 )
                 SELECT u.*, COALESCE(s.committed_credit, 0) AS selection_credit,
@@ -2774,15 +2597,13 @@ class LeaderSession:
                 connection.execute(
                     """
                     INSERT INTO selection_batch_updates(
-                        batch_id, update_id, stable_contributor_key, reduction_order, raw_weight
-                    ) VALUES (?, ?, ?, ?, ?)
+                        batch_id, update_id, reduction_order
+                    ) VALUES (?, ?, ?)
                     """,
                     (
                         batch_id,
                         row["update_id"],
-                        row["stable_contributor_key"],
                         reduction_order,
-                        float(row["effective_tokens_this_update"]),
                     ),
                 )
                 connection.execute(
@@ -2821,7 +2642,6 @@ class LeaderSession:
         optim_relative_path: str,
         optim_size: int,
         optim_sha256: str,
-        theta_sha256: str,
     ) -> PublicationIntent:
         """Persist one atomic weight and optimizer-state publication intent."""
 
@@ -2839,11 +2659,12 @@ class LeaderSession:
             optim_relative_path=optim_relative_path,
             optim_size=optim_size,
             optim_sha256=optim_sha256,
-            theta_sha256=theta_sha256,
         )
         request = asdict(intent)
 
         def operation(connection: sqlite3.Connection) -> dict[str, Any]:
+            """Validate version continuity and persist the prepared publication."""
+
             latest = connection.execute("SELECT MAX(version) FROM global_versions").fetchone()[0]
             expected_target = 0 if latest is None else int(latest) + 1
             if target_version != expected_target:
@@ -2869,8 +2690,8 @@ class LeaderSession:
                     publication_id, command_id, owner_epoch, target_version,
                     predecessor_version, selection_batch_id, weight_relative_path,
                     weight_size, weight_sha256, optim_relative_path, optim_size,
-                    optim_sha256, theta_sha256, state, prepared_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?)
+                    optim_sha256, state, prepared_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?)
                 """,
                 (
                     publication_id,
@@ -2885,36 +2706,7 @@ class LeaderSession:
                     optim_relative_path,
                     optim_size,
                     optim_sha256,
-                    theta_sha256,
                     now,
-                ),
-            )
-            connection.executemany(
-                """
-                INSERT INTO artifact_publications(
-                    publication_id, artifact_kind, relative_path, size_bytes, sha256,
-                    owning_epoch, state, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 'prepared', ?)
-                """,
-                (
-                    (
-                        publication_id,
-                        "weight",
-                        weight_relative_path,
-                        weight_size,
-                        weight_sha256,
-                        self.token.epoch,
-                        now,
-                    ),
-                    (
-                        publication_id,
-                        "outer_state",
-                        optim_relative_path,
-                        optim_size,
-                        optim_sha256,
-                        self.token.epoch,
-                        now,
-                    ),
                 ),
             )
             if selection_batch_id is not None:
@@ -2943,6 +2735,8 @@ class LeaderSession:
         terminal_generation: int | None = None,
         terminal_merge_limit: int | None = None,
     ) -> CommittedVersion | MergeFenceConflict:
+        """Commit a prepared publication after minimal filesystem visibility checks."""
+
         if (terminal_generation is None) != (terminal_merge_limit is None):
             raise ValueError("terminal commit requires generation and merge limit together")
         if terminal_generation is not None and (
@@ -2963,9 +2757,10 @@ class LeaderSession:
             "terminal_merge_limit": terminal_merge_limit,
         }
         self._authority._verify_token(self.token)
-        self._verify_prepared_publication_artifacts(publication_id)
 
         def operation(connection: sqlite3.Connection) -> dict[str, Any]:
+            """Fence the batch, commit its version, and update token ownership atomically."""
+
             intent = connection.execute(
                 "SELECT * FROM publication_intents WHERE publication_id=?",
                 (publication_id,),
@@ -2993,6 +2788,7 @@ class LeaderSession:
                 }
             if intent["state"] != "prepared":
                 raise ValueError("publication intent is not prepared")
+            self._require_visible_publication_artifacts(intent)
             target = int(intent["target_version"])
             latest = connection.execute("SELECT MAX(version) FROM global_versions").fetchone()[0]
             expected = 0 if latest is None else int(latest) + 1
@@ -3025,8 +2821,11 @@ class LeaderSession:
                     raise ValueError("selection batch is not prepared")
                 selected_rows = connection.execute(
                     """
-                    SELECT u.* FROM selection_batch_updates AS b
+                    SELECT u.*, r.stable_contributor_key, r.fence_json,
+                        r.effective_tokens_this_cycle AS effective_tokens_this_update
+                    FROM selection_batch_updates AS b
                     JOIN updates AS u ON u.update_id=b.update_id
+                    JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
                     WHERE b.batch_id=? ORDER BY b.reduction_order
                     """,
                     (batch_id,),
@@ -3064,8 +2863,8 @@ class LeaderSession:
                     version, predecessor_version, publication_id, weight_relative_path,
                     weight_size, weight_sha256, optim_relative_path, optim_size,
                     optim_sha256, committed_by_epoch, committed_by_owner_id, committed_at,
-                    theta_sha256, direct_weight_tokens_applied
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    direct_weight_tokens_applied
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     target,
@@ -3080,7 +2879,6 @@ class LeaderSession:
                     self.token.epoch,
                     self.token.owner_id,
                     now,
-                    intent["theta_sha256"],
                     direct_tokens,
                 ),
             )
@@ -3091,13 +2889,6 @@ class LeaderSession:
                 WHERE publication_id=? AND state='prepared'
                 """,
                 (now, publication_id),
-            )
-            connection.execute(
-                """
-                UPDATE artifact_publications SET state='committed'
-                WHERE publication_id=? AND state='prepared'
-                """,
-                (publication_id,),
             )
             if batch_id is not None:
                 connection.execute(
@@ -3314,650 +3105,6 @@ class LeaderSession:
 
         self._command(command_id, "reconcile_merge_attempts", request, operation)
 
-    def claim_orphan_gc(self, *, command_id: str, limit: int = 64) -> tuple[dict[str, Any], ...]:
-        """Claim only lease-safe artifact paths with immutable deletion identity."""
-
-        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-            raise ValueError("orphan GC limit must be a positive integer")
-        request = {"limit": limit}
-
-        def operation(connection: sqlite3.Connection) -> dict[str, Any]:
-            now = float(self._authority._wall_clock())
-            rows = connection.execute(
-                """
-                SELECT relative_path, size_bytes, sha256 FROM gc_candidates
-                WHERE not_before<=?
-                  AND (state='pending'
-                       OR (state='claimed' AND claimed_by_epoch<>?))
-                ORDER BY not_before, relative_path LIMIT ?
-                """,
-                (now, self.token.epoch, limit),
-            ).fetchall()
-            candidates = [
-                {
-                    "relative_path": str(row["relative_path"]),
-                    "size_bytes": int(row["size_bytes"]),
-                    "sha256": str(row["sha256"]),
-                }
-                for row in rows
-            ]
-            for candidate in candidates:
-                connection.execute(
-                    """
-                    UPDATE gc_candidates
-                    SET state='claimed', claimed_by_epoch=?, claimed_at=?
-                    WHERE relative_path=?
-                      AND (state='pending'
-                           OR (state='claimed' AND claimed_by_epoch<>?))
-                    """,
-                    (
-                        self.token.epoch,
-                        now,
-                        candidate["relative_path"],
-                        self.token.epoch,
-                    ),
-                )
-            return {"candidates": candidates}
-
-        result = self._command(command_id, "claim_orphan_gc", request, operation)
-        return tuple(dict(item) for item in result["candidates"])
-
-    def complete_artifact_gc(
-        self, *, command_id: str, relative_paths: tuple[str, ...]
-    ) -> tuple[str, ...]:
-        paths = tuple(sorted(relative_paths))
-        if not paths or len(set(paths)) != len(paths):
-            raise ValueError("artifact GC completion requires unique paths")
-        for relative_path in paths:
-            if relative_path.startswith("/") or ".." in Path(relative_path).parts:
-                raise ValueError("artifact GC completion path is invalid")
-            try:
-                (self._authority._run_root / relative_path).lstat()
-            except FileNotFoundError:
-                pass
-            else:
-                raise RuntimeError("artifact GC object still exists")
-        request = {"relative_paths": list(paths)}
-
-        def operation(connection: sqlite3.Connection) -> dict[str, Any]:
-            now = float(self._authority._wall_clock())
-            for relative_path in paths:
-                cursor = connection.execute(
-                    """
-                    UPDATE gc_candidates SET state='deleted', deleted_at=?
-                    WHERE relative_path=? AND state='claimed' AND claimed_by_epoch=?
-                    """,
-                    (now, relative_path, self.token.epoch),
-                )
-                if cursor.rowcount != 1:
-                    raise RuntimeError("artifact GC candidate is not claimed")
-                connection.execute(
-                    "DELETE FROM gc_candidates WHERE relative_path=?", (relative_path,)
-                )
-            return {"relative_paths": list(paths)}
-
-        result = self._command(command_id, "complete_artifact_gc", request, operation)
-        return tuple(str(item) for item in result["relative_paths"])
-
-    def archive_audit_batch(
-        self,
-        *,
-        command_id: str,
-        batch_id: str,
-        cutoff_version: int,
-        relative_path: str,
-        sha256: str,
-    ) -> dict[str, Any]:
-        """Register a verified immutable history batch, then prune its exact rows."""
-
-        validate_identity(batch_id, name="batch_id")
-        if isinstance(cutoff_version, bool) or not isinstance(cutoff_version, int):
-            raise ValueError("cutoff_version must be an integer")
-        if cutoff_version < 0:
-            raise ValueError("cutoff_version must be non-negative")
-        expected_relative_path = f"audit/batches/authority_history/{batch_id}.json"
-        if relative_path != expected_relative_path:
-            raise ValueError("audit batch path must be canonical and authority-history scoped")
-        if len(sha256) != 64:
-            raise ValueError("audit batch sha256 must be a SHA-256 digest")
-        request = {
-            "batch_id": batch_id,
-            "cutoff_version": cutoff_version,
-            "relative_path": relative_path,
-            "sha256": sha256,
-        }
-        replay = self._command_replay(command_id, "archive_audit_batch", request)
-        if replay is not None:
-            return replay
-        compacted = self._authority._fetchone(
-            "SELECT * FROM audit_partition_batches WHERE archive_batch_id=?", (batch_id,)
-        )
-        if compacted is not None:
-            if (
-                compacted["sha256"] != sha256
-                or compacted["record_kind"] != "authority_history"
-                or int(compacted["cutoff_version"]) != cutoff_version
-                or compacted["relative_path"] != relative_path
-            ):
-                raise RuntimeError("compacted audit batch ID has different immutable content")
-            compacted_result: dict[str, Any] | None = {
-                "archive_batch_id": batch_id,
-                "record_kind": str(compacted["record_kind"]),
-                "cutoff_version": int(compacted["cutoff_version"]),
-                "row_count": int(compacted["row_count"]),
-                "relative_path": str(compacted["relative_path"]),
-                "sha256": str(compacted["sha256"]),
-                "state": "compacted",
-                "partition_id": str(compacted["partition_id"]),
-            }
-        else:
-            compacted_result = None
-        hot_batch = self._authority._fetchone(
-            "SELECT * FROM archive_batches WHERE archive_batch_id=?", (batch_id,)
-        )
-        if hot_batch is not None and (
-            hot_batch["sha256"] != sha256
-            or hot_batch["record_kind"] != "authority_history"
-            or int(hot_batch["cutoff_version"]) != cutoff_version
-            or hot_batch["relative_path"] != relative_path
-        ):
-            raise RuntimeError("audit batch ID was replayed with different content")
-        batch_path = _lexical_protocol_path(self._authority._run_root, relative_path)
-        payload: dict[str, Any] | None = None
-        if compacted_result is None:
-            try:
-                metadata = batch_path.lstat()
-            except FileNotFoundError:
-                archived_source = self._find_compacted_audit_source(batch_id)
-                if archived_source is None:
-                    raise
-                if (
-                    archived_source["file_sha256"] != sha256
-                    or int(archived_source["cutoff_version"]) != cutoff_version
-                ):
-                    raise RuntimeError("compacted audit batch ID has different immutable content")
-                compacted_result = {
-                    "archive_batch_id": batch_id,
-                    "record_kind": "authority_history",
-                    "cutoff_version": cutoff_version,
-                    "row_count": int(archived_source["row_count"]),
-                    "relative_path": relative_path,
-                    "sha256": sha256,
-                    "state": "compacted",
-                    "partition_id": str(archived_source["partition_id"]),
-                }
-            else:
-                if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o222:
-                    raise ValueError("audit batch must be a non-writable regular file")
-                if sha256_file(batch_path) != sha256:
-                    raise ValueError("audit batch file hash mismatch")
-                payload = read_json(batch_path)
-                validate_audit_batch(payload)
-                if (
-                    payload["batch_id"] != batch_id
-                    or payload["record_kind"] != "authority_history"
-                    or int(payload["cutoff_version"]) != cutoff_version
-                ):
-                    raise ValueError("audit batch immutable identity mismatch")
-        if compacted_result is None and hot_batch is None:
-            assert payload is not None
-            expected_before_transaction = _audit_history_records(
-                self._authority._connection, cutoff_version
-            )
-            if payload["records"] != expected_before_transaction:
-                raise RuntimeError(
-                    "audit batch does not exactly cover the archivable authority rows"
-                )
-            for record in expected_before_transaction:
-                if record["table"] == "command_records":
-                    publish_command_receipt(
-                        RunPaths(self._authority._run_root), dict(record["row"])
-                    )
-
-        def operation(connection: sqlite3.Connection) -> dict[str, Any]:
-            existing = connection.execute(
-                "SELECT * FROM archive_batches WHERE archive_batch_id=?", (batch_id,)
-            ).fetchone()
-            if existing is not None:
-                if (
-                    existing["sha256"] != sha256
-                    or existing["record_kind"] != "authority_history"
-                    or int(existing["cutoff_version"]) != cutoff_version
-                    or existing["relative_path"] != relative_path
-                ):
-                    raise RuntimeError("audit batch ID was replayed with different content")
-                return dict(existing)
-            if compacted_result is not None:
-                return compacted_result
-            assert payload is not None
-            expected = _audit_history_records(connection, cutoff_version)
-            if payload["records"] != expected:
-                raise RuntimeError(
-                    "audit batch does not exactly cover the archivable authority rows"
-                )
-            now = float(self._authority._wall_clock())
-            connection.execute(
-                """
-                INSERT INTO archive_batches(
-                    archive_batch_id, owner_epoch, record_kind, cutoff_version,
-                    row_count, relative_path, sha256, state, created_at
-                ) VALUES (?, ?, 'authority_history', ?, ?, ?, ?, 'committed', ?)
-                """,
-                (
-                    batch_id,
-                    self.token.epoch,
-                    cutoff_version,
-                    len(expected),
-                    relative_path,
-                    sha256,
-                    now,
-                ),
-            )
-            keys: dict[str, list[Any]] = {}
-            for record in expected:
-                keys.setdefault(str(record["table"]), []).append(record["primary_key"])
-                row = record["row"]
-                if record["table"] == "artifact_publications":
-                    connection.execute(
-                        """
-                        INSERT INTO gc_candidates(
-                            relative_path, artifact_kind, owning_epoch, publication_id,
-                            size_bytes, sha256, state, not_before, recorded_by_epoch, recorded_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
-                        ON CONFLICT(relative_path) DO NOTHING
-                        """,
-                        (
-                            row["relative_path"],
-                            row["artifact_kind"],
-                            row["owning_epoch"],
-                            row["publication_id"],
-                            row["size_bytes"],
-                            row["sha256"],
-                            now + self._authority._orphan_grace_seconds,
-                            self.token.epoch,
-                            now,
-                        ),
-                    )
-                elif record["table"] == "updates":
-                    connection.execute(
-                        """
-                        INSERT INTO gc_candidates(
-                            relative_path, artifact_kind, owning_epoch, publication_id,
-                            size_bytes, sha256, state, not_before, recorded_by_epoch, recorded_at
-                        ) VALUES (?, 'update_payload', ?, ?, ?, ?, 'pending', ?, ?, ?)
-                        ON CONFLICT(relative_path) DO NOTHING
-                        """,
-                        (
-                            row["payload_relative_path"],
-                            row["applied_by_epoch"] or row["dropped_by_epoch"] or self.token.epoch,
-                            row["update_id"],
-                            row["payload_size"],
-                            row["payload_sha256"],
-                            now + self._authority._orphan_grace_seconds,
-                            self.token.epoch,
-                            now,
-                        ),
-                    )
-            delete_order = (
-                "command_records",
-                "proposal_conflicts",
-                "proposal_observations",
-                "selection_batch_updates",
-                "token_fates",
-                "updates",
-                "cycle_receipts",
-                "artifact_publications",
-                "global_versions",
-                "publication_intents",
-                "selection_batches",
-            )
-            primary_columns = {
-                "command_records": "command_id",
-                "proposal_conflicts": "CAST(observation_id AS TEXT)",
-                "proposal_observations": "CAST(observation_id AS TEXT)",
-                "selection_batch_updates": "batch_id || ':' || update_id",
-                "token_fates": "receipt_id",
-                "updates": "update_id",
-                "cycle_receipts": "receipt_id",
-                "artifact_publications": "publication_id || ':' || artifact_kind",
-                "global_versions": "CAST(version AS TEXT)",
-                "publication_intents": "publication_id",
-                "selection_batches": "batch_id",
-            }
-            for table in delete_order:
-                values = keys.get(table, [])
-                if not values:
-                    continue
-                placeholders = ",".join("?" for _ in values)
-                connection.execute(
-                    f"DELETE FROM {table} WHERE {primary_columns[table]} IN ({placeholders})",
-                    tuple(str(value) for value in values),
-                )
-            row = connection.execute(
-                "SELECT * FROM archive_batches WHERE archive_batch_id=?", (batch_id,)
-            ).fetchone()
-            assert row is not None
-            return dict(row)
-
-        return self._command(command_id, "archive_audit_batch", request, operation)
-
-    def _immutable_audit_object(
-        self, relative_path: str, expected_sha256: str, *, prefix: str
-    ) -> Path:
-        if (
-            not relative_path.startswith(prefix)
-            or relative_path.startswith("/")
-            or ".." in Path(relative_path).parts
-        ):
-            raise ValueError("audit object path is not canonical or correctly scoped")
-        target = _lexical_protocol_path(self._authority._run_root, relative_path)
-        metadata = target.lstat()
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o222:
-            raise ValueError("audit object must be a non-writable regular file")
-        if sha256_file(target) != expected_sha256:
-            raise ValueError("audit object file hash mismatch")
-        return target
-
-    def _find_compacted_audit_source(self, batch_id: str) -> dict[str, Any] | None:
-        """Rare retry path: consult immutable manifests, never the startup hot scan."""
-
-        rows = self._authority._fetchall(
-            "SELECT * FROM archive_partitions WHERE state='committed' ORDER BY partition_id"
-        )
-        paths = RunPaths(self._authority._run_root)
-        for row in rows:
-            partition_path = self._immutable_audit_object(
-                str(row["relative_path"]),
-                str(row["sha256"]),
-                prefix="audit/partitions/",
-            )
-            manifest_path = self._immutable_audit_object(
-                str(row["manifest_relative_path"]),
-                str(row["manifest_sha256"]),
-                prefix="audit/partitions/",
-            )
-            partition = read_json(partition_path)
-            manifest = read_json(manifest_path)
-            validate_audit_partition_manifest(
-                paths=paths,
-                partition=partition,
-                manifest=manifest,
-            )
-            for source in manifest["source_batches"]:
-                if source["batch_id"] == batch_id:
-                    return {"partition_id": str(row["partition_id"]), **dict(source)}
-        return None
-
-    def compact_audit_batches(
-        self,
-        *,
-        command_id: str,
-        partition_id: str,
-        record_kind: str,
-        batch_ids: tuple[str, ...],
-        partition_relative_path: str,
-        partition_sha256: str,
-        manifest_relative_path: str,
-        manifest_sha256: str,
-    ) -> dict[str, Any]:
-        """Fold committed batch rows into one verified immutable partition cursor."""
-
-        validate_identity(partition_id, name="partition_id")
-        validate_identity(record_kind, name="record_kind")
-        normalized_batch_ids = tuple(sorted(batch_ids))
-        if not normalized_batch_ids or len(set(normalized_batch_ids)) != len(normalized_batch_ids):
-            raise ValueError("audit compaction requires unique source batch IDs")
-        for batch_id in normalized_batch_ids:
-            validate_identity(batch_id, name="batch_id")
-        expected_partition_path = f"audit/partitions/{record_kind}/{partition_id}.json"
-        expected_manifest_path = f"audit/partitions/{record_kind}/{partition_id}.manifest.json"
-        if (
-            partition_relative_path != expected_partition_path
-            or manifest_relative_path != expected_manifest_path
-        ):
-            raise ValueError("audit partition paths are not canonical")
-        for digest in (partition_sha256, manifest_sha256):
-            if len(digest) != 64 or any(
-                character not in "0123456789abcdef" for character in digest
-            ):
-                raise ValueError("audit partition digests must be lowercase SHA-256")
-        request = {
-            "partition_id": partition_id,
-            "record_kind": record_kind,
-            "batch_ids": list(normalized_batch_ids),
-            "partition_relative_path": partition_relative_path,
-            "partition_sha256": partition_sha256,
-            "manifest_relative_path": manifest_relative_path,
-            "manifest_sha256": manifest_sha256,
-        }
-        replay = self._command_replay(command_id, "compact_audit_batches", request)
-        if replay is not None:
-            return replay
-        hot_partition = self._authority._fetchone(
-            "SELECT * FROM archive_partitions WHERE partition_id=?", (partition_id,)
-        )
-        if hot_partition is not None and (
-            hot_partition["record_kind"] != record_kind
-            or hot_partition["relative_path"] != partition_relative_path
-            or hot_partition["sha256"] != partition_sha256
-            or hot_partition["manifest_relative_path"] != manifest_relative_path
-            or hot_partition["manifest_sha256"] != manifest_sha256
-        ):
-            raise RuntimeError("audit partition ID was replayed with different content")
-        partition_path = self._immutable_audit_object(
-            partition_relative_path, partition_sha256, prefix="audit/partitions/"
-        )
-        manifest_path = self._immutable_audit_object(
-            manifest_relative_path, manifest_sha256, prefix="audit/partitions/"
-        )
-        partition = read_json(partition_path)
-        manifest = read_json(manifest_path)
-        validate_audit_partition(partition)
-        validate_audit_partition_manifest(
-            paths=RunPaths(self._authority._run_root),
-            partition=partition,
-            manifest=manifest,
-        )
-        if (
-            partition["partition_id"] != partition_id
-            or partition["record_kind"] != record_kind
-            or tuple(sorted(item["batch_id"] for item in partition["source_batches"]))
-            != normalized_batch_ids
-        ):
-            raise ValueError("audit partition immutable identity mismatch")
-        placeholders = ",".join("?" for _ in normalized_batch_ids)
-        if hot_partition is None:
-            source_rows = self._authority._fetchall(
-                f"SELECT * FROM archive_batches WHERE archive_batch_id IN ({placeholders})",
-                normalized_batch_ids,
-            )
-            if len(source_rows) != len(normalized_batch_ids):
-                raise RuntimeError("audit compaction source batches are not all hot and committed")
-            for row in source_rows:
-                self._immutable_audit_object(
-                    str(row["relative_path"]), str(row["sha256"]), prefix="audit/batches/"
-                )
-
-        def operation(connection: sqlite3.Connection) -> dict[str, Any]:
-            existing = connection.execute(
-                "SELECT * FROM archive_partitions WHERE partition_id=?", (partition_id,)
-            ).fetchone()
-            if existing is not None:
-                if (
-                    existing["record_kind"] != record_kind
-                    or existing["relative_path"] != partition_relative_path
-                    or existing["sha256"] != partition_sha256
-                    or existing["manifest_relative_path"] != manifest_relative_path
-                    or existing["manifest_sha256"] != manifest_sha256
-                ):
-                    raise RuntimeError("audit partition ID was replayed with different content")
-                return dict(existing)
-            rows = connection.execute(
-                f"SELECT * FROM archive_batches WHERE archive_batch_id IN ({placeholders})",
-                normalized_batch_ids,
-            ).fetchall()
-            if len(rows) != len(normalized_batch_ids) or any(
-                row["state"] != "committed" or row["record_kind"] != record_kind for row in rows
-            ):
-                raise RuntimeError("audit compaction source state changed")
-            persisted = {str(row["archive_batch_id"]): row for row in rows}
-            source_projection = {
-                str(item["batch_id"]): item for item in partition["source_batches"]
-            }
-            for batch_id in normalized_batch_ids:
-                row = persisted[batch_id]
-                source = source_projection[batch_id]
-                if (
-                    source["file_sha256"] != row["sha256"]
-                    or int(source["cutoff_version"]) != int(row["cutoff_version"])
-                    or int(source["row_count"]) != int(row["row_count"])
-                ):
-                    raise RuntimeError("audit partition source identity differs from authority")
-            now = float(self._authority._wall_clock())
-            connection.execute(
-                """
-                INSERT INTO archive_partitions(
-                    partition_id, owner_epoch, record_kind, source_batch_count,
-                    row_count, relative_path, sha256, manifest_relative_path,
-                    manifest_sha256, state, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'committed', ?)
-                """,
-                (
-                    partition_id,
-                    self.token.epoch,
-                    record_kind,
-                    len(rows),
-                    len(partition["records"]),
-                    partition_relative_path,
-                    partition_sha256,
-                    manifest_relative_path,
-                    manifest_sha256,
-                    now,
-                ),
-            )
-            for batch_id in normalized_batch_ids:
-                row = persisted[batch_id]
-                connection.execute(
-                    """
-                    INSERT INTO audit_partition_batches(
-                        partition_id, archive_batch_id, record_kind, cutoff_version,
-                        row_count, relative_path, sha256
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        partition_id,
-                        batch_id,
-                        record_kind,
-                        row["cutoff_version"],
-                        row["row_count"],
-                        row["relative_path"],
-                        row["sha256"],
-                    ),
-                )
-                connection.execute(
-                    """
-                    INSERT INTO audit_gc_candidates(
-                        relative_path, partition_id, archive_batch_id, sha256,
-                        state, recorded_by_epoch, recorded_at
-                    ) VALUES (?, ?, ?, ?, 'pending', ?, ?)
-                    """,
-                    (
-                        row["relative_path"],
-                        partition_id,
-                        batch_id,
-                        row["sha256"],
-                        self.token.epoch,
-                        now,
-                    ),
-                )
-            connection.execute(
-                f"DELETE FROM archive_batches WHERE archive_batch_id IN ({placeholders})",
-                normalized_batch_ids,
-            )
-            result = connection.execute(
-                "SELECT * FROM archive_partitions WHERE partition_id=?", (partition_id,)
-            ).fetchone()
-            assert result is not None
-            return dict(result)
-
-        return self._command(command_id, "compact_audit_batches", request, operation)
-
-    def claim_audit_gc(self, *, command_id: str, limit: int = 64) -> tuple[dict[str, str], ...]:
-        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-            raise ValueError("audit GC claim limit must be a positive integer")
-        request = {"limit": limit}
-
-        def operation(connection: sqlite3.Connection) -> dict[str, Any]:
-            rows = connection.execute(
-                """
-                SELECT relative_path, sha256 FROM audit_gc_candidates
-                WHERE state='pending'
-                   OR (state='claimed' AND claimed_by_epoch != ?)
-                ORDER BY relative_path LIMIT ?
-                """,
-                (self.token.epoch, limit),
-            ).fetchall()
-            result = [
-                {"relative_path": str(row["relative_path"]), "sha256": str(row["sha256"])}
-                for row in rows
-            ]
-            now = float(self._authority._wall_clock())
-            for item in result:
-                connection.execute(
-                    """
-                    UPDATE audit_gc_candidates
-                    SET state='claimed', claimed_by_epoch=?, claimed_at=?
-                    WHERE relative_path=?
-                    """,
-                    (self.token.epoch, now, item["relative_path"]),
-                )
-            return {"candidates": result}
-
-        result = self._command(command_id, "claim_audit_gc", request, operation)
-        return tuple(dict(item) for item in result["candidates"])
-
-    def complete_audit_gc(
-        self, *, command_id: str, relative_paths: tuple[str, ...]
-    ) -> tuple[str, ...]:
-        paths = tuple(sorted(relative_paths))
-        if not paths or len(set(paths)) != len(paths):
-            raise ValueError("audit GC completion requires unique paths")
-        for relative_path in paths:
-            if not relative_path.startswith("audit/batches/") or ".." in Path(relative_path).parts:
-                raise ValueError("audit GC completion path is invalid")
-            try:
-                (self._authority._run_root / relative_path).lstat()
-            except FileNotFoundError:
-                pass
-            else:
-                raise RuntimeError("audit GC object still exists")
-        request = {"relative_paths": list(paths)}
-
-        def operation(connection: sqlite3.Connection) -> dict[str, Any]:
-            now = float(self._authority._wall_clock())
-            for relative_path in paths:
-                cursor = connection.execute(
-                    """
-                    UPDATE audit_gc_candidates SET state='deleted', deleted_at=?
-                    WHERE relative_path=? AND state='claimed' AND claimed_by_epoch=?
-                    """,
-                    (now, relative_path, self.token.epoch),
-                )
-                if cursor.rowcount != 1:
-                    raise RuntimeError("audit GC candidate is not claimed")
-                connection.execute(
-                    "DELETE FROM audit_partition_batches WHERE relative_path=?",
-                    (relative_path,),
-                )
-                connection.execute(
-                    "DELETE FROM audit_gc_candidates WHERE relative_path=?",
-                    (relative_path,),
-                )
-            return {"relative_paths": list(paths)}
-
-        result = self._command(command_id, "complete_audit_gc", request, operation)
-        return tuple(str(item) for item in result["relative_paths"])
-
     def begin_terminal_preclose(
         self,
         *,
@@ -4073,11 +3220,8 @@ class LeaderSession:
                 SELECT CAST(i.stream_id AS TEXT) AS stable_contributor_key,
                     json_object(
                         'instance_id', i.instance_id,
-                        'placement_id', i.placement_id,
-                        'placement_epoch', i.placement_epoch,
-                        'stream_id', i.stream_id, 'stream_epoch', i.stream_epoch,
-                        'admission_generation', i.admission_generation,
-                        'admission_token_sha256', i.admission_token_sha256
+                        'stream_id', i.stream_id,
+                        'stream_epoch', i.stream_epoch
                     ) AS fence_json,
                     COALESCE(p.last_cycle_seq, 0) AS last_cycle_seq,
                     COALESCE(p.data_cursor, 0) AS data_cursor
@@ -4298,7 +3442,13 @@ class LeaderSession:
                         raise MembershipFenceError("final receipt did not declare a proposal")
                 if final_update_id is not None:
                     update = connection.execute(
-                        "SELECT * FROM updates WHERE update_id=?", (final_update_id,)
+                        """
+                        SELECT u.*, r.stable_contributor_key, r.cycle_seq, r.fence_json
+                        FROM updates AS u
+                        JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
+                        WHERE u.update_id=?
+                        """,
+                        (final_update_id,),
                     ).fetchone()
                     if update is not None and (
                         int(update["cycle_seq"]) != final_cycle_seq
@@ -4467,31 +3617,34 @@ class LeaderSession:
         connection: sqlite3.Connection,
         proposal: FullUpdateProposal,
     ) -> sqlite3.Row:
-        """Require the proposal to exactly match its previously ingested receipt promise."""
+        """Resolve the sole receipt row that authorizes a proposal artifact."""
 
         receipt = connection.execute(
             "SELECT * FROM cycle_receipts WHERE receipt_id=?",
             (proposal.cycle_receipt_id,),
         ).fetchone()
-        if receipt is None or receipt["receipt_sha256"] != proposal.cycle_receipt_sha256:
-            raise ValueError("proposal receipt reference is missing or mismatched")
-        receipt_fields = {
-            "run_id": proposal.run_id,
-            "stable_contributor_key": proposal.stable_contributor_key,
-            "cycle_seq": proposal.cycle_seq,
-            "cycle_id": proposal.cycle_id,
-            "processed_tokens_this_cycle": proposal.processed_tokens_this_cycle,
-            "effective_tokens_this_cycle": proposal.effective_tokens_this_update,
-            "local_discarded_tokens_this_cycle": proposal.local_discarded_tokens_this_cycle,
-            "retained_tokens_since_base": proposal.retained_tokens_since_base,
-            "data_cursor_start": proposal.data_cursor_start,
-            "data_cursor_end": proposal.data_cursor_end,
-            "fence_json": _canonical_json(proposal.contributor_fence.as_dict()),
-            "proposal_expected": 1,
-        }
-        if any(receipt[name] != value for name, value in receipt_fields.items()):
-            raise ValueError("proposal immutable fields do not match its cycle receipt")
+        if receipt is None or int(receipt["proposal_expected"]) != 1:
+            raise ValueError("proposal requires an ingested receipt that promised an update")
+        if (
+            receipt["planned_update_id"] != proposal.update_id
+            or receipt["planned_payload_sha256"] != proposal.payload_sha256
+        ):
+            raise ValueError("proposal artifact does not match its cycle receipt plan")
+        expected_path = canonical_update_relative_path(
+            str(receipt["stable_contributor_key"]), proposal.update_id
+        )
+        if proposal.payload_relative_path != expected_path:
+            raise ValueError("proposal payload path does not match its cycle receipt")
         return receipt
+
+    @staticmethod
+    def _bind_accepted_update(
+        proposal: FullUpdateProposal,
+        receipt: Mapping[str, Any],
+    ) -> AcceptedUpdate:
+        """Join minimal proposal bytes with receipt-owned cycle metadata."""
+
+        return AcceptedUpdate(proposal=proposal, receipt=_decode_cycle_receipt(receipt))
 
     def _require_visibility_receipt(
         self,
@@ -4521,9 +3674,11 @@ class LeaderSession:
     def _record_observation(
         self,
         connection: sqlite3.Connection,
-        proposal: FullUpdateProposal,
+        proposal: AcceptedUpdate,
         disposition: ProposalDisposition,
     ) -> int:
+        """Persist one proposal disposition using the tensor payload identity."""
+
         cursor = connection.execute(
             """
             INSERT INTO proposal_observations(
@@ -4537,7 +3692,7 @@ class LeaderSession:
                 proposal.update_id,
                 disposition.value,
                 proposal.payload_relative_path,
-                proposal.immutable_sha256(),
+                proposal.payload_sha256,
                 self.token.epoch,
                 float(self._authority._wall_clock()),
             ),
@@ -4621,12 +3776,14 @@ class LeaderSession:
         self,
         connection: sqlite3.Connection,
         *,
-        proposal: FullUpdateProposal,
+        proposal: AcceptedUpdate,
         disposition: str,
         fingerprint: str,
         diagnostic: str,
         observation_id: int,
     ) -> None:
+        """Retain one bounded rejected-proposal diagnostic for its contributor."""
+
         connection.execute(
             """
             INSERT INTO proposal_quarantine(
@@ -4673,9 +3830,11 @@ class LeaderSession:
     def _advance_proposal_frontier(
         self,
         connection: sqlite3.Connection,
-        proposal: FullUpdateProposal,
+        proposal: AcceptedUpdate,
         observation_id: int,
     ) -> None:
+        """Advance the terminal proposal frontier from one accepted update wrapper."""
+
         self._advance_frontier_values(
             connection,
             stable_contributor_key=proposal.stable_contributor_key,
@@ -4733,10 +3892,11 @@ class LeaderSession:
 
         affected = connection.execute(
             """
-            SELECT update_id, cycle_receipt_id, selected_batch_id
-            FROM updates
-            WHERE fence_json=? AND status IN ('pending', 'selected')
-                AND (? IS NULL OR update_id<>?)
+            SELECT u.update_id, u.cycle_receipt_id, u.selected_batch_id
+            FROM updates AS u
+            JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
+            WHERE r.fence_json=? AND u.status IN ('pending', 'selected')
+                AND (? IS NULL OR u.update_id<>?)
             """,
             (fence_json, preserve_update_id, preserve_update_id),
         ).fetchall()
@@ -4762,7 +3922,7 @@ class LeaderSession:
             ).fetchone()
             if current is not None and current["status"] in {"pending", "selected"}:
                 self._drop_active_update(connection, current, reason=reason)
-        orphan_receipts = connection.execute(
+        unbound_receipts = connection.execute(
             """
             SELECT r.receipt_id FROM cycle_receipts AS r
             JOIN token_fates AS f ON f.receipt_id=r.receipt_id
@@ -4777,7 +3937,7 @@ class LeaderSession:
             (fence_json, preserve_update_id, preserve_update_id),
         ).fetchall()
         now = float(self._authority._wall_clock())
-        for receipt in orphan_receipts:
+        for receipt in unbound_receipts:
             self._transition_token_fate(
                 connection,
                 receipt_id=str(receipt["receipt_id"]),
@@ -4950,8 +4110,10 @@ class LeaderSession:
         )
         rows = connection.execute(
             """
-            SELECT u.* FROM selection_batch_updates AS b
+            SELECT u.*, r.stable_contributor_key, r.fence_json
+            FROM selection_batch_updates AS b
             JOIN updates AS u ON u.update_id=b.update_id
+            JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
             WHERE b.batch_id=? ORDER BY b.reduction_order
             """,
             (batch_id,),
@@ -4965,8 +4127,10 @@ class LeaderSession:
             if update_id not in invalid and row["status"] == "selected" and is_current:
                 pending = connection.execute(
                     """
-                    SELECT 1 FROM updates WHERE stable_contributor_key=?
-                        AND status='pending' AND update_id<>? LIMIT 1
+                    SELECT 1 FROM updates AS u
+                    JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
+                    WHERE r.stable_contributor_key=?
+                        AND u.status='pending' AND u.update_id<>? LIMIT 1
                     """,
                     (row["stable_contributor_key"], update_id),
                 ).fetchone()
@@ -5000,41 +4164,24 @@ class LeaderSession:
             """,
             (now, reason, publication_id),
         )
-        artifacts = connection.execute(
-            """
-            SELECT * FROM artifact_publications
-            WHERE publication_id=? AND state='prepared'
-            """,
-            (publication_id,),
-        ).fetchall()
-        connection.execute(
-            """
-            UPDATE artifact_publications SET state='orphan'
-            WHERE publication_id=? AND state='prepared'
-            """,
-            (publication_id,),
+
+    def _require_visible_publication_artifacts(self, intent: Mapping[str, Any]) -> None:
+        """Require immutable checkpoint files of the prepared sizes without rereading content."""
+
+        artifacts = (
+            ("weight", str(intent["weight_relative_path"]), int(intent["weight_size"])),
+            ("outer_state", str(intent["optim_relative_path"]), int(intent["optim_size"])),
         )
-        for artifact in artifacts:
-            connection.execute(
-                """
-                INSERT INTO gc_candidates(
-                    relative_path, artifact_kind, owning_epoch, publication_id,
-                    size_bytes, sha256, state, not_before, recorded_by_epoch, recorded_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
-                ON CONFLICT(relative_path) DO NOTHING
-                """,
-                (
-                    artifact["relative_path"],
-                    artifact["artifact_kind"],
-                    artifact["owning_epoch"],
-                    publication_id,
-                    artifact["size_bytes"],
-                    artifact["sha256"],
-                    now + self._authority._orphan_grace_seconds,
-                    self.token.epoch,
-                    now,
-                ),
-            )
+        for kind, relative_path, expected_size in artifacts:
+            try:
+                target = _lexical_protocol_path(self._authority._run_root, relative_path)
+                metadata = target.lstat()
+            except FileNotFoundError as exc:
+                raise ValueError(f"{kind} publication artifact: not_found") from exc
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o222:
+                raise ValueError(f"{kind} publication artifact is not an immutable regular file")
+            if metadata.st_size != expected_size:
+                raise ValueError(f"{kind} publication artifact size does not match intent")
 
     def _retire_in_transaction(
         self,
@@ -5048,6 +4195,11 @@ class LeaderSession:
         """Retire one current fence and release its stream and placement ownership."""
 
         self._require_current_fence(connection, fence, allow_draining=True)
+        instance = connection.execute(
+            "SELECT placement_id, placement_epoch FROM learner_instances WHERE instance_id=?",
+            (fence.instance_id,),
+        ).fetchone()
+        assert instance is not None
         now = float(self._authority._wall_clock())
         update_ids = self._terminalize_fenced_updates(
             connection,
@@ -5085,7 +4237,12 @@ class LeaderSession:
                 WHERE placement_id=? AND current_instance_id=?
                     AND current_placement_epoch=?
                 """,
-                (now, fence.placement_id, fence.instance_id, fence.placement_epoch),
+                (
+                    now,
+                    instance["placement_id"],
+                    fence.instance_id,
+                    instance["placement_epoch"],
+                ),
             )
             connection.execute(
                 """
@@ -5098,16 +4255,15 @@ class LeaderSession:
             """
             INSERT INTO admission_history(
                 instance_id, stream_id, stream_epoch, placement_id, placement_epoch,
-                admission_generation, event, reason, command_epoch, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                event, reason, command_epoch, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 fence.instance_id,
                 fence.stream_id,
                 fence.stream_epoch,
-                fence.placement_id,
-                fence.placement_epoch,
-                fence.admission_generation,
+                instance["placement_id"],
+                instance["placement_epoch"],
                 final_status,
                 reason,
                 self.token.epoch,
@@ -5122,12 +4278,8 @@ class LeaderSession:
 
         return ContributorFence(
             instance_id=str(row["instance_id"]),
-            placement_id=str(row["placement_id"]),
-            placement_epoch=int(row["placement_epoch"]),
             stream_id=int(row["stream_id"]),
             stream_epoch=int(row["stream_epoch"]),
-            admission_generation=int(row["admission_generation"]),
-            admission_token_sha256=str(row["admission_token_sha256"]),
         )
 
     @staticmethod
@@ -5146,7 +4298,6 @@ class LeaderSession:
             "fence": fence.as_dict(),
             "resume_cursor": 0 if progress is None else int(progress["data_cursor"]),
             "last_receipt_id": None if progress is None else progress["last_receipt_id"],
-            "last_receipt_sha256": (None if progress is None else progress["last_receipt_sha256"]),
             "last_update_id": None if progress is None else progress["last_update_id"],
             "next_cycle_seq": 1 if progress is None else int(progress["last_cycle_seq"]) + 1,
         }
@@ -5159,16 +4310,14 @@ class LeaderSession:
         update_id: str | None = None,
         allow_draining: bool = False,
     ) -> None:
-        """Require an exact instance, placement, stream, generation, and token owner."""
+        """Require an exact current instance and stream incarnation owner."""
 
         row = connection.execute(
             """
             SELECT 1 FROM learner_instances AS i
             JOIN placements AS p ON p.placement_id=i.placement_id
             JOIN streams AS s ON s.stream_id=i.stream_id
-            WHERE i.instance_id=? AND i.placement_id=? AND i.placement_epoch=?
-                AND i.stream_id=? AND i.stream_epoch=? AND i.admission_generation=?
-                AND i.admission_token_sha256=?
+            WHERE i.instance_id=? AND i.stream_id=? AND i.stream_epoch=?
                 AND (i.status='admitted'
                     OR (? AND i.status='draining')
                     OR (i.status='draining' AND i.final_update_id=?))
@@ -5179,12 +4328,8 @@ class LeaderSession:
             """,
             (
                 fence.instance_id,
-                fence.placement_id,
-                fence.placement_epoch,
                 fence.stream_id,
                 fence.stream_epoch,
-                fence.admission_generation,
-                fence.admission_token_sha256,
                 int(allow_draining),
                 update_id,
             ),
@@ -5260,31 +4405,6 @@ class LeaderSession:
             return False
         return True
 
-    def _verify_prepared_publication_artifacts(self, publication_id: str) -> None:
-        """Verify both prepared artifacts and their shared theta binding once."""
-
-        from .object_store import verify_publication_artifact
-
-        intent = self._authority._fetchone(
-            "SELECT * FROM publication_intents WHERE publication_id=?", (publication_id,)
-        )
-        if intent is None or intent["state"] != "prepared":
-            return
-        for prefix in ("weight", "optim"):
-            result = verify_publication_artifact(
-                self._authority._run_root,
-                str(intent[f"{prefix}_relative_path"]),
-                expected_size=int(intent[f"{prefix}_size"]),
-                expected_sha256=str(intent[f"{prefix}_sha256"]),
-                expected_theta_sha256=str(intent["theta_sha256"]),
-                verify_theta_contents=prefix == "weight",
-            )
-            if result.status is not ReadStatus.OK:
-                raise ValueError(
-                    f"{prefix} publication artifact failed verification: "
-                    f"{result.status.value}: {result.diagnostic}"
-                )
-
     def _command_replay(
         self,
         command_id: str,
@@ -5303,10 +4423,7 @@ class LeaderSession:
         )
         self._authority._verify_token(self.token)
         if existing is None:
-            existing = read_command_receipt(RunPaths(self._authority._run_root), command_id)
-            self._authority._verify_token(self.token)
-            if existing is None:
-                return None
+            return None
         if existing["command_kind"] != kind or existing["request_sha256"] != request_sha:
             raise CommandConflictError("command ID was replayed with a different kind or request")
         return json.loads(str(existing["result_json"]))
@@ -5318,6 +4435,8 @@ class LeaderSession:
         request: Mapping[str, Any],
         operation: Callable[[sqlite3.Connection], dict[str, Any]],
     ) -> dict[str, Any]:
+        """Execute one fenced idempotent SQLite command with bounded retries."""
+
         validate_identity(command_id, name="command_id")
         request_json = _canonical_json(dict(request))
         request_sha = hashlib.sha256(request_json.encode("utf-8")).hexdigest()
@@ -5325,9 +4444,9 @@ class LeaderSession:
         for attempt in range(SQLITE_COMMAND_ATTEMPTS):
             started_transaction = False
             try:
-                archived = self._command_replay(command_id, kind, request)
-                if archived is not None:
-                    return archived
+                replayed = self._command_replay(command_id, kind, request)
+                if replayed is not None:
+                    return replayed
                 connection.execute("BEGIN IMMEDIATE")
                 started_transaction = True
                 self._authority._verify_token(self.token)
@@ -5379,6 +4498,8 @@ class LeaderSession:
         raise AssertionError("SQLite command retry loop exhausted without a result")
 
     def _load_selection_batch(self, batch_id: str) -> SelectionBatch:
+        """Reconstruct one selected batch by joining proposal and receipt rows."""
+
         batch = self._authority._fetchone(
             "SELECT * FROM selection_batches WHERE batch_id=?", (batch_id,)
         )
@@ -5386,11 +4507,19 @@ class LeaderSession:
             raise AuthoritySchemaError(f"selection batch disappeared: {batch_id}")
         rows = self._authority._fetchall(
             """
-            SELECT u.*, b.reduction_order, COALESCE(s.committed_credit, 0) AS selection_credit
+            SELECT u.*, b.reduction_order,
+                r.run_id, r.stable_contributor_key, r.cycle_seq, r.cycle_id,
+                r.receipt_id, r.processed_tokens_this_cycle,
+                r.effective_tokens_this_cycle, r.local_discarded_tokens_this_cycle,
+                r.retained_tokens_since_base, r.data_cursor_start, r.data_cursor_end,
+                r.proposal_expected, r.planned_update_id, r.planned_payload_sha256,
+                r.fence_json, r.created_at AS receipt_created_at,
+                COALESCE(s.committed_credit, 0) AS selection_credit
             FROM selection_batch_updates AS b
             JOIN updates AS u ON u.update_id=b.update_id
+            JOIN cycle_receipts AS r ON r.receipt_id=u.cycle_receipt_id
             LEFT JOIN selection_state AS s
-                ON s.stable_contributor_key=u.stable_contributor_key
+                ON s.stable_contributor_key=r.stable_contributor_key
             WHERE b.batch_id=? ORDER BY b.reduction_order
             """,
             (batch_id,),
@@ -5412,193 +4541,6 @@ class LeaderSession:
         )
 
 
-def _audit_history_records(
-    connection: sqlite3.Connection, cutoff_version: int
-) -> list[dict[str, Any]]:
-    """Return the exact dependency-closed rows safe to remove through a cutoff."""
-
-    latest_row = connection.execute("SELECT MAX(version) FROM global_versions").fetchone()
-    latest_version = None if latest_row is None else latest_row[0]
-    safe_cutoff = (
-        -1 if latest_version is None else min(int(cutoff_version), int(latest_version) - 1)
-    )
-    controller = connection.execute(
-        "SELECT state FROM controller_state WHERE singleton=1"
-    ).fetchone()
-    protect_current_receipts = int(
-        controller is None or str(controller["state"]) not in {"finalized", "error"}
-    )
-
-    batch_rows = connection.execute(
-        """
-        SELECT b.* FROM selection_batches AS b
-        WHERE b.target_version<=? AND b.state IN ('committed', 'abandoned')
-          AND (
-            ?=0 OR NOT EXISTS (
-              SELECT 1 FROM selection_batch_updates AS bu
-              JOIN updates AS u ON u.update_id=bu.update_id
-              JOIN contributor_progress AS p ON p.last_receipt_id=u.cycle_receipt_id
-              WHERE bu.batch_id=b.batch_id
-            )
-          )
-        ORDER BY b.batch_id
-        """,
-        (safe_cutoff, protect_current_receipts),
-    ).fetchall()
-    batch_ids = {str(row["batch_id"]) for row in batch_rows}
-    publication_rows = connection.execute(
-        """
-        SELECT * FROM publication_intents
-        WHERE target_version<=? AND state IN ('committed', 'abandoned')
-        ORDER BY publication_id
-        """,
-        (safe_cutoff,),
-    ).fetchall()
-    publication_rows = [
-        row
-        for row in publication_rows
-        if row["selection_batch_id"] is None or str(row["selection_batch_id"]) in batch_ids
-    ]
-    publication_ids = {str(row["publication_id"]) for row in publication_rows}
-    version_rows = [
-        row
-        for row in connection.execute(
-            "SELECT * FROM global_versions WHERE version<=? ORDER BY version",
-            (safe_cutoff,),
-        ).fetchall()
-        if str(row["publication_id"]) in publication_ids
-    ]
-    update_rows = connection.execute(
-        """
-        SELECT u.* FROM updates AS u
-        LEFT JOIN contributor_progress AS p
-          ON ?=1 AND p.last_receipt_id=u.cycle_receipt_id
-        WHERE p.stable_contributor_key IS NULL
-          AND u.status IN ('applied', 'dropped')
-        ORDER BY u.update_id
-        """,
-        (protect_current_receipts,),
-    ).fetchall()
-    update_rows = [
-        row
-        for row in update_rows
-        if (row["selected_batch_id"] is not None and str(row["selected_batch_id"]) in batch_ids)
-        or (
-            row["selected_batch_id"] is None
-            and (
-                int(row["base_global_version"]) <= safe_cutoff
-                and (row["applied_version"] is None or int(row["applied_version"]) <= safe_cutoff)
-            )
-        )
-    ]
-    receipt_ids = {str(row["cycle_receipt_id"]) for row in update_rows}
-    receipt_only = connection.execute(
-        """
-        SELECT r.* FROM cycle_receipts AS r
-        JOIN token_fates AS f ON f.receipt_id=r.receipt_id
-        JOIN contributor_progress AS p
-            ON p.stable_contributor_key=r.stable_contributor_key
-        WHERE r.cycle_seq < p.last_cycle_seq
-          AND f.direct_fate='unpublished'
-          AND NOT EXISTS (SELECT 1 FROM updates AS u WHERE u.cycle_receipt_id=r.receipt_id)
-        ORDER BY r.receipt_id
-        """
-    ).fetchall()
-    receipt_ids.update(str(row["receipt_id"]) for row in receipt_only)
-    if receipt_ids:
-        placeholders = ",".join("?" for _ in receipt_ids)
-        receipt_rows = connection.execute(
-            "SELECT * FROM cycle_receipts "
-            f"WHERE receipt_id IN ({placeholders}) ORDER BY receipt_id",
-            tuple(sorted(receipt_ids)),
-        ).fetchall()
-        fate_rows = connection.execute(
-            f"SELECT * FROM token_fates WHERE receipt_id IN ({placeholders}) ORDER BY receipt_id",
-            tuple(sorted(receipt_ids)),
-        ).fetchall()
-        observation_rows = connection.execute(
-            f"""
-            SELECT o.* FROM proposal_observations AS o
-            JOIN cycle_receipts AS r
-              ON r.stable_contributor_key=o.stable_contributor_key
-             AND r.cycle_seq=o.cycle_seq
-            WHERE r.receipt_id IN ({placeholders})
-              AND NOT EXISTS (
-                SELECT 1 FROM proposal_frontiers AS f
-                WHERE f.terminal_observation_id=o.observation_id
-              )
-            ORDER BY o.observation_id
-            """,
-            tuple(sorted(receipt_ids)),
-        ).fetchall()
-    else:
-        receipt_rows = []
-        fate_rows = []
-        observation_rows = []
-    observation_ids = {int(row["observation_id"]) for row in observation_rows}
-    if observation_ids:
-        placeholders = ",".join("?" for _ in observation_ids)
-        conflict_rows = connection.execute(
-            f"""
-            SELECT * FROM proposal_conflicts
-            WHERE observation_id IN ({placeholders}) ORDER BY observation_id
-            """,
-            tuple(sorted(observation_ids)),
-        ).fetchall()
-    else:
-        conflict_rows = []
-    batch_update_rows = []
-    if batch_ids:
-        placeholders = ",".join("?" for _ in batch_ids)
-        batch_update_rows = connection.execute(
-            f"""
-            SELECT * FROM selection_batch_updates
-            WHERE batch_id IN ({placeholders}) ORDER BY batch_id, update_id
-            """,
-            tuple(sorted(batch_ids)),
-        ).fetchall()
-    artifact_rows = []
-    if publication_ids:
-        placeholders = ",".join("?" for _ in publication_ids)
-        artifact_rows = connection.execute(
-            f"""
-            SELECT * FROM artifact_publications
-            WHERE publication_id IN ({placeholders}) ORDER BY publication_id, artifact_kind
-            """,
-            tuple(sorted(publication_ids)),
-        ).fetchall()
-    groups: tuple[tuple[str, str, list[sqlite3.Row]], ...] = (
-        (
-            "command_records",
-            "command_id",
-            list(
-                connection.execute("SELECT * FROM command_records ORDER BY command_id").fetchall()
-            ),
-        ),
-        ("proposal_conflicts", "observation_id", list(conflict_rows)),
-        ("proposal_observations", "observation_id", list(observation_rows)),
-        ("selection_batch_updates", "batch_update", list(batch_update_rows)),
-        ("token_fates", "receipt_id", list(fate_rows)),
-        ("updates", "update_id", list(update_rows)),
-        ("cycle_receipts", "receipt_id", list(receipt_rows)),
-        ("artifact_publications", "artifact", list(artifact_rows)),
-        ("global_versions", "version", list(version_rows)),
-        ("publication_intents", "publication_id", list(publication_rows)),
-        ("selection_batches", "batch_id", list(batch_rows)),
-    )
-    records: list[dict[str, Any]] = []
-    for table, key_kind, rows in groups:
-        for row in rows:
-            if key_kind == "batch_update":
-                primary_key = f"{row['batch_id']}:{row['update_id']}"
-            elif key_kind == "artifact":
-                primary_key = f"{row['publication_id']}:{row['artifact_kind']}"
-            else:
-                primary_key = str(row[key_kind])
-            records.append({"table": table, "primary_key": primary_key, "row": dict(row)})
-    return sorted(records, key=lambda item: (item["table"], item["primary_key"]))
-
-
 def _canonical_json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
@@ -5615,13 +4557,12 @@ def _decode_committed_leader_lease(
 
 
 def _decode_progress(row: Mapping[str, Any]) -> ContributorProgress:
+    """Decode one normalized contributor progress row."""
+
     return ContributorProgress(
         stable_contributor_key=str(row["stable_contributor_key"]),
         last_cycle_seq=int(row["last_cycle_seq"]),
         last_receipt_id=(None if row["last_receipt_id"] is None else str(row["last_receipt_id"])),
-        last_receipt_sha256=(
-            None if row["last_receipt_sha256"] is None else str(row["last_receipt_sha256"])
-        ),
         last_update_id=(None if row["last_update_id"] is None else str(row["last_update_id"])),
         data_cursor=int(row["data_cursor"]),
         updated_at=float(row["updated_at"]),
@@ -5629,6 +4570,8 @@ def _decode_progress(row: Mapping[str, Any]) -> ContributorProgress:
 
 
 def _decode_publication_intent(row: Mapping[str, Any]) -> PublicationIntent:
+    """Decode one prepared or terminal publication intent row."""
+
     return PublicationIntent(
         publication_id=str(row["publication_id"]),
         command_id=str(row["command_id"]),
@@ -5646,12 +4589,13 @@ def _decode_publication_intent(row: Mapping[str, Any]) -> PublicationIntent:
         optim_relative_path=str(row["optim_relative_path"]),
         optim_size=int(row["optim_size"]),
         optim_sha256=str(row["optim_sha256"]),
-        theta_sha256=str(row["theta_sha256"]),
         state=str(row["state"]),
     )
 
 
 def _decode_committed_version(row: Mapping[str, Any]) -> CommittedVersion:
+    """Decode one committed global version row."""
+
     return CommittedVersion(
         version=int(row["version"]),
         predecessor_version=(
@@ -5664,7 +4608,6 @@ def _decode_committed_version(row: Mapping[str, Any]) -> CommittedVersion:
         optim_relative_path=str(row["optim_relative_path"]),
         optim_size=int(row["optim_size"]),
         optim_sha256=str(row["optim_sha256"]),
-        theta_sha256=str(row["theta_sha256"]),
         committed_by_epoch=int(row["committed_by_epoch"]),
         committed_by_owner_id=str(row["committed_by_owner_id"]),
         committed_at=float(row["committed_at"]),
@@ -5672,35 +4615,52 @@ def _decode_committed_version(row: Mapping[str, Any]) -> CommittedVersion:
     )
 
 
-def _decode_proposal(row: Mapping[str, Any]) -> FullUpdateProposal:
+def _decode_proposal(row: Mapping[str, Any]) -> AcceptedUpdate:
     """Reconstruct a current proposal from its normalized authority row."""
 
-    return FullUpdateProposal.from_dict(
-        {
-            "run_id": row["run_id"],
-            "stable_contributor_key": row["stable_contributor_key"],
-            "cycle_seq": row["cycle_seq"],
-            "cycle_id": row["cycle_id"],
-            "update_id": row["update_id"],
-            "cycle_receipt_id": row["cycle_receipt_id"],
-            "cycle_receipt_sha256": row["cycle_receipt_sha256"],
-            "base_global_version": row["base_global_version"],
-            "local_step_start": row["local_step_start"],
-            "local_step_end": row["local_step_end"],
-            "inner_steps": row["inner_steps"],
-            "processed_tokens_this_cycle": row["processed_tokens_this_cycle"],
-            "effective_tokens_this_update": row["effective_tokens_this_update"],
-            "local_discarded_tokens_this_cycle": row["local_discarded_tokens_this_cycle"],
-            "retained_tokens_since_base": row["retained_tokens_since_base"],
-            "data_cursor_start": row["data_cursor_start"],
-            "data_cursor_end": row["data_cursor_end"],
-            "contributor_fence": json.loads(str(row["fence_json"])),
-            "payload_relative_path": row["payload_relative_path"],
-            "payload_size": row["payload_size"],
-            "payload_sha256": row["payload_sha256"],
-            "tensor_schema_sha256": row["tensor_schema_sha256"],
-            "tensor_dtype": row["tensor_dtype"],
-            "tensor_numel": row["tensor_numel"],
-            "created_at": row["created_at"],
-        }
+    return AcceptedUpdate(
+        proposal=FullUpdateProposal(
+            update_id=str(row["update_id"]),
+            cycle_receipt_id=str(row["cycle_receipt_id"]),
+            base_global_version=int(row["base_global_version"]),
+            payload_relative_path=str(row["payload_relative_path"]),
+            payload_size=int(row["payload_size"]),
+            payload_sha256=str(row["payload_sha256"]),
+            tensor_schema_sha256=str(row["tensor_schema_sha256"]),
+            tensor_dtype=str(row["tensor_dtype"]),
+            tensor_numel=int(row["tensor_numel"]),
+            created_at=float(row["created_at"]),
+        ),
+        receipt=_decode_cycle_receipt(row),
+    )
+
+
+def _decode_cycle_receipt(row: Mapping[str, Any]) -> CycleReceipt:
+    """Reconstruct a cycle receipt from a receipt row or joined update projection."""
+
+    return CycleReceipt(
+        run_id=str(row["run_id"]),
+        stable_contributor_key=str(row["stable_contributor_key"]),
+        cycle_seq=int(row["cycle_seq"]),
+        cycle_id=str(row["cycle_id"]),
+        receipt_id=str(row["receipt_id"]),
+        processed_tokens_this_cycle=int(row["processed_tokens_this_cycle"]),
+        effective_tokens_this_cycle=int(row["effective_tokens_this_cycle"]),
+        local_discarded_tokens_this_cycle=int(row["local_discarded_tokens_this_cycle"]),
+        retained_tokens_since_base=int(row["retained_tokens_since_base"]),
+        data_cursor_start=int(row["data_cursor_start"]),
+        data_cursor_end=int(row["data_cursor_end"]),
+        proposal_expected=bool(row["proposal_expected"]),
+        planned_update_id=(
+            None if row["planned_update_id"] is None else str(row["planned_update_id"])
+        ),
+        planned_payload_sha256=(
+            None
+            if row["planned_payload_sha256"] is None
+            else str(row["planned_payload_sha256"])
+        ),
+        contributor_fence=ContributorFence.from_dict(json.loads(str(row["fence_json"]))),
+        created_at=float(
+            row["receipt_created_at"] if "receipt_created_at" in row.keys() else row["created_at"]
+        ),
     )

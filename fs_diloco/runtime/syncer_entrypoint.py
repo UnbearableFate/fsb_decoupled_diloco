@@ -202,10 +202,7 @@ def main(argv: list[str] | None = None) -> None:
     """Validate identity, acquire a fenced leader session, and run one syncer candidate."""
 
     args = build_parser().parse_args(argv)
-    loaded = load_run_descriptor(
-        args.shared_root,
-        expected_descriptor_sha256=os.environ.get("FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256"),
-    )
+    loaded = load_run_descriptor(args.shared_root)
     if Path(args.config).resolve() != loaded.paths.resolved_config_yaml.resolve():
         raise RuntimeError("syncer candidate must use the immutable descriptor config")
     allocation_local_sigkill_receipt_dir = _allocation_local_sigkill_receipt_dir(
@@ -223,6 +220,8 @@ def main(argv: list[str] | None = None) -> None:
     identity = AuthorityIdentity(**loaded.identity.as_dict())
 
     def authority_factory() -> LeaderAuthority:
+        """Open the sole writable authority adapter with resolved runtime limits."""
+
         return LeaderAuthority(
             loaded.paths.sqlite_db,
             identity,
@@ -232,9 +231,8 @@ def main(argv: list[str] | None = None) -> None:
             max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
             busy_timeout_ms=config.leader.business_busy_timeout_ms,
             run_root=loaded.paths.shared_root,
-            orphan_grace_seconds=config.maintenance.publication_orphan_grace_seconds,
             max_quarantine_records_per_contributor=(
-                config.maintenance.quarantine_records_per_contributor
+                config.syncer.quarantine_records_per_contributor
             ),
         )
 

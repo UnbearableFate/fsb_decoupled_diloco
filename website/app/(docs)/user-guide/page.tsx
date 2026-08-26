@@ -180,10 +180,6 @@ export default function UserGuidePage() {
             <p>按 actor attempt 写入的 JSONL 运行事件。</p>
           </div>
           <div>
-            <code>audit/</code>
-            <p>从活跃表归档的有界历史和 command receipt。</p>
-          </div>
-          <div>
             <code>submission_receipt.json</code>
             <p>独立提交入口保存的已接受 PBS job ID 与部分失败边界。</p>
           </div>

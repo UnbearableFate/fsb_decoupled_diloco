@@ -194,7 +194,6 @@ def run_admitted_learner(
         param_index,
         expected_size=int(latest["weight_size_bytes"]),
         expected_sha256=str(latest["weight_sha256"]),
-        expected_theta_sha256=str(latest["theta_sha256"]),
     )
     base_version = int(latest["version"])
     telemetry.event(
@@ -272,6 +271,8 @@ def run_admitted_learner(
         param_index: dict[str, Any],
         device: torch.device,
     ) -> int:
+        """Replace model parameters with one verified committed checkpoint."""
+
         load_global_weights_into_model(
             paths.shared_root,
             str(latest["weight_path"]),
@@ -279,7 +280,6 @@ def run_admitted_learner(
             param_index,
             expected_size=int(latest["weight_size_bytes"]),
             expected_sha256=str(latest["weight_sha256"]),
-            expected_theta_sha256=str(latest["theta_sha256"]),
         )
         model.to(device)
         return int(latest["version"])
@@ -297,6 +297,8 @@ def run_admitted_learner(
         reference_flat: torch.Tensor,
         **_kwargs: Any,
     ) -> tuple[int, float, dict[str, Any]]:
+        """Apply the local delta to a newer verified global checkpoint."""
+
         compute_dtype = dtype_from_name(config.syncer.compute_dtype)
         reference = reference_flat.to(device=device, dtype=compute_dtype)
         local = flatten_trainable_params(
@@ -311,7 +313,6 @@ def run_admitted_learner(
             param_index,
             expected_size=int(latest["weight_size_bytes"]),
             expected_sha256=str(latest["weight_sha256"]),
-            expected_theta_sha256=str(latest["theta_sha256"]),
             device=device,
             dtype=compute_dtype,
         )
@@ -333,6 +334,8 @@ def run_admitted_learner(
         dict[str, Any] | None,
         dict[str, Any] | None,
     ]:
+        """Prepare prediction inputs unless a newer committed version is visible."""
+
         newer = read_newer(paths, int(cached_latest["version"]))
         if newer is not None:
             return None, None, newer, {"reason": "newer_latest_before_prediction"}
@@ -349,7 +352,6 @@ def run_admitted_learner(
             param_index,
             expected_size=int(cached_latest["weight_size_bytes"]),
             expected_sha256=str(cached_latest["weight_sha256"]),
-            expected_theta_sha256=str(cached_latest["theta_sha256"]),
             device=device,
             dtype=compute_dtype,
         )
@@ -358,7 +360,7 @@ def run_admitted_learner(
             str(cached_latest["optim_path"]),
             expected_size=int(cached_latest["optim_size_bytes"]),
             expected_sha256=str(cached_latest["optim_sha256"]),
-            expected_theta_sha256=str(cached_latest["theta_sha256"]),
+            expected_weight_sha256=str(cached_latest["weight_sha256"]),
             device=device,
             dtype=compute_dtype,
         )
@@ -521,8 +523,6 @@ def run_admitted_learner(
         block_reader=block_reader,
     )
     cycle_seq = admission.resume.next_cycle_seq
-    previous_receipt_id = admission.resume.last_receipt_id
-    previous_receipt_sha256 = admission.resume.last_receipt_sha256
     last_cycle_update_id = admission.resume.last_update_id
     local_step = resumed_local_steps
     first_batch_reported = False
@@ -704,8 +704,6 @@ def run_admitted_learner(
                 "cycle_seq": cycle_seq,
                 "cycle_id": cycle_id,
                 "receipt_id": f"receipt-{fence.stable_contributor_key}-{cycle_seq}",
-                "previous_receipt_id": previous_receipt_id,
-                "previous_receipt_sha256": previous_receipt_sha256,
                 "processed_tokens_this_cycle": cycle_accounting.processed_tokens,
                 "effective_tokens_this_cycle": cycle_accounting.effective_tokens,
                 "local_discarded_tokens_this_cycle": (cycle_accounting.local_discarded_tokens),
@@ -723,8 +721,6 @@ def run_admitted_learner(
         )
         receipt_path = paths.shared_root / canonical_receipt_relative_path(fence, receipt.cycle_seq)
         publish_immutable_bytes(receipt_path, receipt.canonical_bytes() + b"\n")
-        previous_receipt_id = receipt.receipt_id
-        previous_receipt_sha256 = receipt.immutable_sha256()
         cycle_seq += 1
         if not proposal_expected:
             last_cycle_update_id = None
@@ -744,24 +740,9 @@ def run_admitted_learner(
         assert schema_digest is not None
         proposal = FullUpdateProposal.from_dict(
             {
-                "run_id": config.run.run_id,
-                "stable_contributor_key": fence.stable_contributor_key,
-                "cycle_seq": receipt.cycle_seq,
-                "cycle_id": cycle_id,
                 "update_id": update_id,
                 "cycle_receipt_id": receipt.receipt_id,
-                "cycle_receipt_sha256": receipt.immutable_sha256(),
                 "base_global_version": base_version,
-                "local_step_start": cycle_accounting.segment.local_step_start,
-                "local_step_end": local_step,
-                "inner_steps": (local_step - cycle_accounting.segment.local_step_start),
-                "processed_tokens_this_cycle": cycle_accounting.processed_tokens,
-                "effective_tokens_this_update": cycle_accounting.effective_tokens,
-                "local_discarded_tokens_this_cycle": (cycle_accounting.local_discarded_tokens),
-                "retained_tokens_since_base": (cycle_accounting.retained_tokens_since_base),
-                "data_cursor_start": cursor_start,
-                "data_cursor_end": cursor,
-                "contributor_fence": fence.as_dict(),
                 "payload_relative_path": payload_relative,
                 "payload_size": payload_publication.size_bytes,
                 "payload_sha256": payload_publication.sha256,
@@ -787,7 +768,6 @@ def run_admitted_learner(
                 "cycle_seq": receipt.cycle_seq,
                 "update_id": update_id,
                 "proposal_path": proposal_path.relative_to(paths.shared_root).as_posix(),
-                "proposal_sha256": proposal.immutable_sha256(),
                 "fence": fence.as_dict(),
             },
         )

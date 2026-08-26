@@ -11,15 +11,13 @@ from ..storage.terminal_request import publish_manual_terminal_request
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Validate one manual-policy run and publish its immutable close request."""
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shared-root", type=Path, required=True)
     parser.add_argument("--reason", required=True)
-    parser.add_argument("--expected-descriptor-sha256")
     args = parser.parse_args(argv)
-    loaded = load_run_descriptor(
-        args.shared_root,
-        expected_descriptor_sha256=args.expected_descriptor_sha256,
-    )
+    loaded = load_run_descriptor(args.shared_root)
     if loaded.config.terminal.admission_close_policy != "manual":
         raise RuntimeError("manual close requires terminal.admission_close_policy=manual")
     try:

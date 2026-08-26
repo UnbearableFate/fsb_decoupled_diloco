@@ -20,7 +20,6 @@ MODULE_SUMMARIES = {
     "fs_diloco.learner": "提供强制 fenced Learner 运行时的公开、无 Torch 启动入口。",
     "fs_diloco.modeling": "集中提供模型、数据集、参数索引和优化器实现。",
     "fs_diloco.modeling.hf_data": "从确定性 synthetic 流或只读全局制品构造可恢复批次。",
-    "fs_diloco.modeling.hf_identity": "拒绝不满足不可变身份要求的 Hugging Face 本地引用。",
     "fs_diloco.modeling.hf_model": "构造 Hugging Face 因果语言模型和合成冒烟测试模型。",
     "fs_diloco.modeling.outer_optim": "对扁平全局参数执行显式外层优化器更新。",
     "fs_diloco.modeling.param_index": "建立确定性的可训练参数索引，并在模型参数与扁平向量之间转换。",
@@ -45,7 +44,6 @@ MODULE_SUMMARIES = {
     "fs_diloco.runtime.pbs_scheduler": "查询和提交容量控制使用的 PBS 作业。",
     "fs_diloco.runtime.services": "汇集 Full Protocol 运行时组合的窄职责有状态服务。",
     "fs_diloco.runtime.services.dynamic_capacity": "持久化 capacity 观测并与 PBS launch 状态对账。",
-    "fs_diloco.runtime.services.maintenance": "执行带 fence 的在线归档、压缩和身份校验制品清理。",
     "fs_diloco.runtime.services.merge": "为正常路径与终态路径提供唯一的合并和发布实现。",
     "fs_diloco.runtime.services.terminal": "执行 Full Protocol 的关闭、drain 和受限最终合并。",
     "fs_diloco.runtime.syncer": "组合 fenced Syncer 的服务、合并循环和终态流程。",
@@ -55,7 +53,6 @@ MODULE_SUMMARIES = {
     "fs_diloco.storage.allocation_local": "验证 allocation-local wrapper 和终止回执身份。",
     "fs_diloco.storage.artifact_policy": "分类版本化运行制品并限制通用清理范围。",
     "fs_diloco.storage.atomic_io": "提供原子写入、不可变发布和安全读取的文件系统原语。",
-    "fs_diloco.storage.audit_archive": "发布不可变 authority 审计批次并执行离线去重。",
     "fs_diloco.storage.authority": "初始化 SQLite authority，并提供类型化读取与显式 fenced command。",
     "fs_diloco.storage.control": "发布 epoch-scoped 控制对象；固定路径只作为可修复缓存。",
     "fs_diloco.storage.data_artifact": "构建、验证并绑定全局内容寻址预处理数据制品。",
@@ -64,7 +61,6 @@ MODULE_SUMMARIES = {
     "fs_diloco.storage.paths": "集中构造运行根目录中的规范路径。",
     "fs_diloco.storage.run_initializer": "以 crash-recoverable、no-replace 方式发布新的共享文件系统运行根目录。",
     "fs_diloco.storage.tensor_codec": "使用 Safetensors 编码并按内容身份读取全局权重、更新向量与外层优化器状态。",
-    "fs_diloco.storage.tensor_identity": "提供不依赖存储和建模层的底层张量身份计算。",
     "fs_diloco.storage.terminal_request": "发布和读取 operator 发起的不可变终态关闭请求。",
     "fs_diloco.syncer": "提供强制 fenced Syncer candidate 运行时的公开入口。",
     "fs_diloco.tools": "汇集运行初始化、检查、operator request 和清理工具。",
@@ -94,7 +90,8 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.core.config": (
         "该模块定义 Full Protocol 唯一的 dataclass 配置模型，并把 YAML 映射严格解码为各配置分区。"
-        "它拒绝未知字段和错误类型，解析 `run_id`、`shared_root` 和绝对无符号链接的 `data.cache_dir`，再统一检查训练、成员资格、扩缩容、终态和输入 revision 的跨字段不变量。"
+        "它拒绝未知字段和错误类型，解析 `run_id`、`shared_root` 和绝对无符号链接的 `data.cache_dir`，再统一检查训练、成员资格、扩缩容和终态的跨字段不变量。"
+        "模型与数据 revision 是可选 provenance 字符串，本地路径也属于当前输入接口。"
         "最终 resolved config 以确定性 YAML 字节写入运行目录，并参与运行身份哈希。"
     ),
     "fs_diloco.core.constants": (
@@ -103,7 +100,7 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.core.run_descriptor": (
         "该模块读取 Actor 启动所需的最小不可变运行描述符，并恢复与其绑定的 resolved config 和 authority 身份。"
-        "加载过程校验描述符字段、自哈希、共享根目录、配置内容哈希和可选的期望 descriptor SHA-256；任一身份不一致都会在 Actor 打开可写状态前失败。"
+        "加载过程校验单一 `.complete` 发布标记、描述符字段、共享根目录和配置内容哈希；任一身份不一致都会在 Actor 打开可写状态前失败。"
     ),
     "fs_diloco.learner": (
         "这是 Full Protocol Learner 的公开、Torch-free 模块入口。"
@@ -116,10 +113,6 @@ MODULE_DESCRIPTIONS = {
     "fs_diloco.modeling.hf_data": (
         "该模块从确定性 synthetic 流或已经验证的只读全局 block 制品构造无限训练批次。"
         "索引化迭代器使用 contributor 对应的数据游标恢复位置和顺序，每次只复制当前 micro-batch 的 block；它不加载数据集，也不执行 tokenization。"
-    ),
-    "fs_diloco.modeling.hf_identity": (
-        "该模块执行 Hugging Face 输入引用的失败关闭身份检查。"
-        "当前协议只接受能够由不可变 Hub revision 约束的模型和数据来源；未被 descriptor 内容身份覆盖的本地路径会被明确拒绝。"
     ),
     "fs_diloco.modeling.hf_model": (
         "该模块分别构造真实 Hugging Face 因果语言模型和仅供 cache-miss builder 使用的 tokenizer，也提供不依赖远程制品的微型合成模型。"
@@ -175,8 +168,8 @@ MODULE_DESCRIPTIONS = {
         "它根据 token 数和全局版本陈旧度计算正权重、执行归一化，并对形状一致的更新张量做加权平均；持久化提交由运行时 merge service 负责。"
     ),
     "fs_diloco.protocol.proposal": (
-        "该模块定义 Learner 发布的 `FullUpdateProposal` 严格 wire boundary。"
-        "对象校验 contributor fence、base version、token 统计、张量身份与相对路径，并提供规范更新路径，避免 authority 接受字段不完整或越界的 proposal。"
+        "该模块定义 Learner 发布的最小 `FullUpdateProposal` wire boundary，以及把 proposal 与 authority receipt 关联的 `AcceptedUpdate`。"
+        "proposal 只保存 receipt logical ID、update/base version 和 payload metadata；周期 accounting、cursor 与 contributor fence 由 receipt 唯一持有。"
     ),
     "fs_diloco.protocol.scheduler": (
         "该模块描述 PBS launch 的不确定状态和操作员决策边界。"
@@ -188,7 +181,7 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.runtime": (
         "该包组合 Learner 与 Syncer 的进程运行时。"
-        "它把 admission、训练、全局版本采纳、leader lease、合并、动态容量、维护和终态处理连接起来，而协议类型与持久化细节仍由各自层负责。"
+        "它把 admission、训练、全局版本采纳、leader lease、合并、动态容量和终态处理连接起来，而协议类型与持久化细节仍由各自层负责。"
     ),
     "fs_diloco.runtime.adoption": (
         "该模块实现 Learner 的全局版本采纳状态机，包括 replace、rebase 和 prediction 策略。"
@@ -212,15 +205,11 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.runtime.services": (
         "该包汇集 Syncer 组合的窄职责有状态服务。"
-        "动态容量、merge、maintenance 和 terminal 服务都通过 fenced leader session 修改 authority，从而在 Syncer failover 后重新创建服务而不丢失持久化决定。"
+        "动态容量、merge 和 terminal 服务都通过 fenced leader session 修改 authority，从而在 Syncer failover 后重新创建服务而不丢失持久化决定。"
     ),
     "fs_diloco.runtime.services.dynamic_capacity": (
         "该模块持久化生产性容量观察，并把 authority 中的 launch request 与 PBS 当前及历史状态对账。"
         "服务可规划扩容或替换 Learner、处理 submission uncertainty，并摄取操作员发布的不可变决定；所有状态迁移都通过 leader fence 和期望状态哈希提交。"
-    ),
-    "fs_diloco.runtime.services.maintenance": (
-        "该模块执行 leader-fenced 在线维护，包括 authority 审计批次归档、分区压缩以及按内容身份验证的制品 GC。"
-        "维护动作先在 authority 中声明和记录，再处理文件对象；Syncer failover 后可依据持久化状态继续或重新认领工作。"
     ),
     "fs_diloco.runtime.services.merge": (
         "该模块提供正常训练和终态路径共用的唯一 merge 与 publication 实现。"
@@ -232,7 +221,7 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.runtime.syncer": (
         "该模块组合持有有效 leader lease 的 Full Protocol Syncer 主循环。"
-        "它初始化 genesis、处理 admission 与 proposal 摄取、等待 quorum、调用 merge 和维护服务、运行动态容量对账，并在关闭条件成立时把控制权交给 terminal service；所有写操作受 epoch fence 保护。"
+        "它初始化 genesis、处理 admission 与 proposal 摄取、等待 quorum、调用 merge、运行动态容量对账，并在关闭条件成立时把控制权交给 terminal service；所有写操作受 epoch fence 保护。"
     ),
     "fs_diloco.runtime.syncer_entrypoint": (
         "该模块是 Syncer candidate 的进程入口。"
@@ -252,15 +241,11 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.storage.artifact_policy": (
         "该模块定义运行制品的分类规则和通用清理权限。"
-        "`ArtifactPolicy` 将规范相对路径归类为 authority、audit、checkpoint、临时或其他制品，并明确哪些对象可由 `clean_run` 删除，避免清理工具凭目录名称猜测所有权。"
+        "`ArtifactPolicy` 将规范相对路径归类为 authority、checkpoint、临时或其他制品，并明确哪些对象可由 `clean_run` 删除，避免清理工具凭目录名称猜测所有权。"
     ),
     "fs_diloco.storage.atomic_io": (
         "该模块提供共享文件系统可见性所依赖的原子写入、不可变发布和安全读取原语。"
         "写操作在目标目录创建临时文件、刷新内容并原子发布，同时按需要刷新目录；不可变发布拒绝不同内容覆盖已有对象，读取辅助函数则区分缺失、损坏和有效 JSON。"
-    ),
-    "fs_diloco.storage.audit_archive": (
-        "该模块把 authority 命令历史发布为不可变审计批次，并支持离线去重、分区和逻辑读取。"
-        "构建与验证函数绑定批次范围、内容哈希和 manifest，删除路径只处理已经由 fenced authority 认领且身份再次验证的审计对象。"
     ),
     "fs_diloco.storage.authority": (
         "该模块拥有 Full Protocol 唯一的可写 SQLite authority 连接及其 schema 初始化。"
@@ -284,19 +269,15 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.storage.paths": (
         "该模块集中构造一个运行根目录内所有规范路径。"
-        "`RunPaths` 覆盖 control、weights、optim、updates、audit、heartbeat、registration、epoch 与 terminal 对象，准备函数只创建 authority 或 Learner 当前职责所需的目录。"
+        "`RunPaths` 覆盖 control、weights、optim、updates、heartbeat、registration、epoch 与 terminal 对象，准备函数只创建 authority 或 Learner 当前职责所需的目录。"
     ),
     "fs_diloco.storage.run_initializer": (
-        "该模块以 crash-recoverable、no-replace 方式发布新的共享文件系统运行根目录。"
-        "初始化过程先创建 staging 和不可变身份，使用外部 reservation 解决并发所有权，再逐项硬链接到最终路径并发布 `.complete`；恢复逻辑验证 manifest、inode、文件模式和协议身份后才清理 staging。"
+        "该模块通过同父目录 staging 和原子 rename 发布新的共享文件系统运行根目录。"
+        "单一 `.complete` 标记绑定逻辑路径、run ID 和 descriptor digest；Actor 启动时据此验证 descriptor、resolved config 与 SQLite run identity。"
     ),
     "fs_diloco.storage.tensor_codec": (
         "该模块用 Safetensors 编码和读取全局权重、Learner 更新向量及外层优化器状态。"
         "每次读取都通过 object-store 身份校验并检查键名、形状、dtype 与参数索引；每次发布都返回内容哈希和大小，供 authority 把版本记录绑定到确切字节。"
-    ),
-    "fs_diloco.storage.tensor_identity": (
-        "该模块提供不依赖存储和建模层的底层张量内容身份计算。"
-        "它根据张量名称、dtype、形状和规范字节流计算稳定 SHA-256，使生产者与消费者能够独立验证同一张量集合。"
     ),
     "fs_diloco.storage.terminal_request": (
         "该模块定义操作员请求终止运行时使用的不可变文件边界。"
@@ -313,17 +294,17 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.tools.analysis": (
         "该模块从 SQLite durable authority 生成一个 Full Protocol 运行的只读状态摘要，不通过日志推断协议事实。"
-        "摘要覆盖 authority 完整性、controller、最新全局版本、contributor fence 与进度、token ledger、terminal、Syncer epoch、membership、容量和审计状态；可选断言会在 Learner 数、全局步数或终态不符合预期时使检查失败。"
+        "摘要覆盖 authority 完整性、controller、最新全局版本、contributor fence 与进度、token ledger、terminal、Syncer epoch、membership 和容量；可选断言会在 Learner 数、全局步数或终态不符合预期时使检查失败。"
     ),
     "fs_diloco.tools.clean_run": (
         "该模块为已经完成且通过验证的运行生成保守清理计划，并仅在显式 `--execute` 时删除冗余输出。"
-        "它要求运行目录、terminal 控制、SQLite authority 和 PASS evidence 指向同一身份与 final version，再依据 immutable artifact policy 排除 authority、audit、checkpoint 和 fenced GC 对象。"
+        "它要求运行目录、terminal 控制、SQLite authority 和 PASS evidence 指向同一身份与 final version，再依据 immutable artifact policy 排除 authority 和 checkpoint 对象。"
         "执行前会固化 manifest 并重新检查候选文件的路径、inode、大小和修改时间；失败或部分删除也会留下可审计结果。"
     ),
     "fs_diloco.tools.init_run": (
-        "该模块在提交任何 PBS Actor 前创建或精确恢复一个与完整 resolved config 绑定的运行根目录。"
-        "它通过 staging 和 identity reservation 写入配置、descriptor、artifact policy、SQLite authority 与 bootstrap marker，再以 no-replace 方式发布最终目录；"
-        "已存在运行只有在 run ID、共享根目录和配置哈希完全一致时才可恢复。"
+        "该模块在提交任何 PBS Actor 前创建一个与完整 resolved config 绑定的运行根目录。"
+        "它在 staging 目录中写入配置、descriptor、artifact policy、SQLite authority 与 bootstrap marker，然后通过一次原子 rename 发布最终目录；"
+        "已完成的同身份运行可重复打开，其他已存在目标会被拒绝。"
     ),
     "fs_diloco.tools.launch_independent_run": (
         "该模块组合运行初始化与独立 PBS Actor 提交，是一 Syncer、多 Learner 拓扑的主要启动入口。"
@@ -346,19 +327,19 @@ MODULE_DESCRIPTIONS = {
 SYMBOL_DESCRIPTION_OVERRIDES = {
     "fs_diloco.tools.analysis.summarize_run": (
         "读取并验证指定 shared root 的运行描述符，再以 query-only 连接打开与该身份和 stream pool 绑定的 SQLite authority。"
-        "函数把完整性检查、controller、最新版本、contributor fence 与进度、token ledger、terminal、membership、容量和审计状态投影为可 JSON 序列化字典，并在成功或异常路径都关闭数据库连接。"
+        "函数把完整性检查、controller、最新版本、contributor fence 与进度、token ledger、terminal、membership 和容量状态投影为可 JSON 序列化字典，并在成功或异常路径都关闭数据库连接。"
     ),
     "fs_diloco.tools.analysis.assert_summary": (
         "对 `summarize_run` 结果执行命令行要求的运行后置条件检查。"
         "它总是校验 SQLite integrity，并按需比较全局版本、当前或终态 contributor 数量及 terminal record；所有不匹配会被汇总到一个 `RuntimeError`，便于验证脚本一次看到完整失败原因。"
     ),
     "fs_diloco.tools.init_run.initialize_run": (
-        "创建或精确恢复一个与完整 resolved config 绑定的 Full Protocol 运行根目录。"
-        "新运行通过 staging、identity reservation 和 no-replace 发布建立 descriptor、SQLite authority 与 bootstrap marker；已有完整运行只有在 run ID、共享根目录和配置 SHA-256 全部一致时返回 `recovered=True`，其他部分目录或身份冲突会被拒绝。"
+        "创建或重复打开一个与完整 resolved config 绑定的 Full Protocol 运行根目录。"
+        "新运行在 staging 中建立 descriptor、SQLite authority 与 bootstrap marker，再以原子 rename 一次发布；已有完整运行只有在 run ID、共享根目录和配置 SHA-256 全部一致时返回 `recovered=True`。"
     ),
     "fs_diloco.tools.init_run._populate_staging": (
         "在尚未公开的 staging root 中建立最小不可变启动契约。"
-        "函数创建 authority 目录，写入两份 resolved config、descriptor、artifact policy 和运行身份，初始化 SQLite schema 与 bootstrap marker，随后把除数据库外的文件设为只读并生成完整性 manifest。"
+        "函数创建 authority 目录，写入 resolved config、descriptor 和 artifact policy，初始化 SQLite schema 与 bootstrap marker，随后把除数据库外的文件设为只读并生成单一完成标记。"
     ),
     "fs_diloco.tools.launch_independent_run.launch": (
         "解析配置并初始化运行，然后生成一个 Syncer 和配置数量 bootstrap Learner 的独立 `qsub` 命令。"

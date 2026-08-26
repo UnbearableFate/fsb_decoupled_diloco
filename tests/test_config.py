@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import re
 from pathlib import Path
 
 import pytest
@@ -115,20 +114,20 @@ def test_capacity_target_cannot_exceed_the_fixed_stream_pool() -> None:
 
 
 @pytest.mark.parametrize("revision", [None, "main", "v1.0", "A" * 40, "a" * 39])
-def test_hub_inputs_require_immutable_commit_revisions(revision: str | None) -> None:
-    """Remote model identities require immutable lowercase commit revisions."""
+def test_hub_inputs_accept_optional_provider_revisions(revision: str | None) -> None:
+    """Runtime configuration must not prescribe one provider's commit format."""
 
     config = Config()
     config.model.name_or_path = "organization/model"
     config.model.revision = revision
-    config.data.revision = HUB_COMMIT
+    config.data.dataset_name = "organization/dataset"
+    config.data.revision = revision
 
-    with pytest.raises(ValueError, match="model.revision.*40-character.*commit SHA"):
-        config.validate()
+    config.validate()
 
 
-def test_hub_inputs_at_immutable_commits_are_valid() -> None:
-    """Pinned model, tokenizer, and dataset revisions form a valid source identity."""
+def test_independent_input_revisions_are_valid() -> None:
+    """Experiments may still choose independent exact revisions for provenance."""
 
     config = Config()
     config.model.name_or_path = "organization/model"
@@ -140,33 +139,28 @@ def test_hub_inputs_at_immutable_commits_are_valid() -> None:
     config.validate()
 
 
-@pytest.mark.parametrize(
-    ("section", "local_reference"),
-    [
-        ("model", "/models/model"),
-        ("model", "./models/model"),
-        ("model", "../models/model"),
-        ("model", "file:///models/model"),
-        ("data", "/datasets/data"),
-        ("data", "./datasets/data"),
-        ("data", "../datasets/data"),
-        ("data", "file:///datasets/data"),
-    ],
-)
-def test_local_inputs_are_rejected_without_content_identity(
-    section: str, local_reference: str
-) -> None:
-    """Local model and dataset paths are rejected without content-addressed identity."""
+@pytest.mark.parametrize("local_reference", ["/inputs/source", "./source", "../source"])
+def test_local_inputs_are_current_first_class_references(local_reference: str) -> None:
+    """A producer may consume an explicitly configured local model or dataset."""
 
     config = Config()
-    config.model.revision = HUB_COMMIT
-    config.data.revision = HUB_COMMIT
-    if section == "model":
-        config.model.name_or_path = local_reference
-    else:
-        config.data.dataset_name = local_reference
+    config.model.name_or_path = local_reference
+    config.data.dataset_name = local_reference
 
-    with pytest.raises(ValueError, match=rf"local {section}.*content identity"):
+    config.validate()
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value"),
+    [("revision", ""), ("tokenizer_revision", "")],
+)
+def test_present_model_revisions_must_not_be_empty(field_name: str, value: str) -> None:
+    """An empty revision is ambiguous; absence must use the explicit null value."""
+
+    config = Config()
+    setattr(config.model, field_name, value)
+
+    with pytest.raises(ValueError, match="must be null or a non-empty revision"):
         config.validate()
 
 
@@ -335,14 +329,3 @@ def test_leader_timing_constraints_fail_closed(leader: LeaderSection) -> None:
 
     with pytest.raises(ValueError):
         config.validate()
-
-
-def test_repository_hub_revisions_are_pinned_when_not_synthetic() -> None:
-    """All repository workloads that use Hub inputs pin immutable revisions."""
-
-    for path in CONFIGS:
-        config = load_config(path)
-        if config.model.name_or_path != "synthetic-tiny":
-            assert re.fullmatch(r"[0-9a-f]{40}", config.model.revision or "")
-        if config.data.dataset_name != "synthetic":
-            assert re.fullmatch(r"[0-9a-f]{40}", config.data.revision or "")

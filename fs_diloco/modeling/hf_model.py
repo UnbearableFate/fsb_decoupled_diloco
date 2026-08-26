@@ -7,8 +7,6 @@ from typing import Any
 
 import torch
 
-from .hf_identity import reject_local_reference
-
 
 @dataclass
 class CausalLMOutput:
@@ -81,7 +79,6 @@ def load_causal_lm(config: Any) -> torch.nn.Module:
             hidden_size=int(getattr(config, "synthetic_hidden_size", 32)),
         ).to(dtype=model_dtype(getattr(config, "dtype", "float32")))
 
-    reject_local_reference(name, kind="model")
     from transformers import AutoModelForCausalLM
 
     model = AutoModelForCausalLM.from_pretrained(
@@ -101,7 +98,6 @@ def load_tokenizer(config: Any) -> Any:
     name = config.name_or_path
     if is_synthetic_model(name):
         raise ValueError("synthetic data generation does not use a tokenizer")
-    reject_local_reference(name, kind="model")
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(

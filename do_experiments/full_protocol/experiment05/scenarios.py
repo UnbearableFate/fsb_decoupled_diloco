@@ -1,4 +1,4 @@
-"""Define the exact Experiment 05 scenario schedules and acceptance constants."""
+"""Define the exact Experiment 05 topology and fault schedules."""
 
 from __future__ import annotations
 
@@ -14,8 +14,6 @@ SYNCER_FAILURE_MINIMUM_SECONDS = 60.0
 SYNCER_RESTART_DELAY_SECONDS = 30.0
 DUAL_SYNCER_START_DELAY_SECONDS = 30.0
 DUAL_SYNCER_OBSERVATION_SECONDS = 30.0
-GLOBAL_STEPS = 25
-INNER_STEPS = 200
 LOSS_THRESHOLD = 3.3
 TRAINING_TIME_THRESHOLD_SECONDS = 1200.0
 

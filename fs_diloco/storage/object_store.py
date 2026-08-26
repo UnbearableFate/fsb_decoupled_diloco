@@ -2,44 +2,15 @@
 
 from __future__ import annotations
 
-import errno
 import hashlib
 import json
 import os
 import stat
-from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-
-import torch
-from safetensors import SafetensorError
-from safetensors.torch import load
-
-from ..protocol.authority import ReadResult, ReadStatus
-from .tensor_identity import tensor_content_sha256
-
-
-_TRANSIENT_ERRNOS = {
-    errno.EAGAIN,
-    errno.EBUSY,
-    errno.EINTR,
-    errno.EIO,
-    errno.ESTALE,
-    errno.ETIMEDOUT,
-}
 
 
 class ArtifactIdentityError(ValueError):
     """Report that an artifact no longer matches its authority-owned identity."""
-
-
-@dataclass(frozen=True)
-class VerifiedArtifact:
-    relative_path: str
-    size_bytes: int
-    sha256: str
-    theta_sha256: str
-    device: int
-    inode: int
 
 
 def resolve_run_relative_path(run_root: str | Path, relative_path: str) -> Path:
@@ -71,15 +42,15 @@ def resolve_run_relative_path(run_root: str | Path, relative_path: str) -> Path:
     return candidate
 
 
-def read_verified_artifact_bytes(
+def verify_artifact_path(
     run_root: str | Path,
     relative_path: str,
     *,
     expected_size: int,
     expected_sha256: str,
     chunk_size: int = 1024 * 1024,
-) -> bytes:
-    """Read exact authority-bound bytes once through a stable file descriptor."""
+) -> Path:
+    """Verify one immutable artifact without retaining a second in-memory byte copy."""
 
     if expected_size < 1:
         raise ValueError("expected artifact size must be positive")
@@ -110,17 +81,11 @@ def read_verified_artifact_bytes(
                 f"artifact size mismatch: expected {expected_size}, got {opened.st_size}"
             )
         digest = hashlib.sha256()
-        chunks: list[bytes] = []
         offset = 0
         while offset < opened.st_size:
-            chunk = os.pread(
-                descriptor,
-                min(chunk_size, opened.st_size - offset),
-                offset,
-            )
+            chunk = os.pread(descriptor, min(chunk_size, opened.st_size - offset), offset)
             if not chunk:
                 raise ArtifactIdentityError("artifact became truncated while it was read")
-            chunks.append(chunk)
             digest.update(chunk)
             offset += len(chunk)
         final = os.fstat(descriptor)
@@ -146,123 +111,9 @@ def read_verified_artifact_bytes(
             raise ArtifactIdentityError("artifact identity changed while it was read")
         if digest.hexdigest() != expected_sha256:
             raise ArtifactIdentityError("artifact SHA-256 mismatch")
-        return b"".join(chunks)
     finally:
         os.close(descriptor)
-
-
-def decode_safetensors_bytes(payload: bytes) -> tuple[dict[str, torch.Tensor], dict[str, str]]:
-    """Decode tensors and string metadata from one verified in-memory snapshot."""
-
-    def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-        """Reject duplicate safetensors header keys during JSON decoding."""
-
-        result: dict[str, object] = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError(f"safetensors header contains duplicate key: {key}")
-            result[key] = value
-        return result
-
-    try:
-        tensors = load(payload)
-        header_size = int.from_bytes(payload[:8], byteorder="little", signed=False)
-        header = json.loads(
-            payload[8 : 8 + header_size],
-            object_pairs_hook=unique_object,
-        )
-    except (SafetensorError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
-        raise ValueError("safetensors payload is malformed") from exc
-    if not tensors or not isinstance(header, dict):
-        raise ValueError("safetensors payload must contain tensors and an object header")
-    raw_metadata = header.get("__metadata__", {})
-    if not isinstance(raw_metadata, dict) or any(
-        not isinstance(key, str) or not isinstance(value, str)
-        for key, value in raw_metadata.items()
-    ):
-        raise ValueError("safetensors metadata is malformed")
-    return tensors, dict(raw_metadata)
-
-
-def verify_publication_artifact(
-    run_root: str | Path,
-    relative_path: str,
-    *,
-    expected_size: int,
-    expected_sha256: str,
-    expected_theta_sha256: str,
-    verify_theta_contents: bool,
-    chunk_size: int = 1024 * 1024,
-) -> ReadResult[VerifiedArtifact]:
-    """Verify one checkpoint snapshot and its binding to the committed theta."""
-
-    try:
-        payload = read_verified_artifact_bytes(
-            run_root,
-            relative_path,
-            expected_size=expected_size,
-            expected_sha256=expected_sha256,
-            chunk_size=chunk_size,
-        )
-        tensors, metadata = decode_safetensors_bytes(payload)
-        theta_sha256 = metadata.get("fs_diloco_theta_sha256")
-        if verify_theta_contents:
-            try:
-                tensor_order = json.loads(metadata["fs_diloco_theta_order"])
-            except (KeyError, TypeError, json.JSONDecodeError) as exc:
-                raise ValueError("weight artifact lacks valid theta order metadata") from exc
-            keys = tuple(tensors)
-            if (
-                not isinstance(tensor_order, list)
-                or not tensor_order
-                or any(not isinstance(item, str) for item in tensor_order)
-                or len(set(tensor_order)) != len(tensor_order)
-                or set(tensor_order) != set(keys)
-            ):
-                raise ValueError("weight artifact theta order does not match tensor keys")
-            actual_theta = torch.cat([tensors[item].reshape(-1) for item in tensor_order])
-        elif "theta" in tensors or "step" not in tensors:
-            raise ValueError("outer-state artifact must contain step and must not duplicate theta")
-        if theta_sha256 != expected_theta_sha256:
-            return ReadResult(
-                ReadStatus.IDENTITY_MISMATCH,
-                diagnostic="publication artifact theta identity mismatch",
-                fingerprint=theta_sha256,
-            )
-        if verify_theta_contents:
-            actual_theta_sha256 = tensor_content_sha256(actual_theta)
-            if actual_theta_sha256 != expected_theta_sha256:
-                return ReadResult(
-                    ReadStatus.IDENTITY_MISMATCH,
-                    diagnostic="publication artifact theta tensor digest mismatch",
-                    fingerprint=actual_theta_sha256,
-                )
-        path = resolve_run_relative_path(run_root, relative_path)
-        final = path.lstat()
-        if stat.S_ISLNK(final.st_mode) or not stat.S_ISREG(final.st_mode):
-            raise ArtifactIdentityError("publication artifact identity changed after reading")
-    except FileNotFoundError as exc:
-        return ReadResult(ReadStatus.NOT_FOUND, diagnostic=str(exc))
-    except ArtifactIdentityError as exc:
-        return ReadResult(ReadStatus.IDENTITY_MISMATCH, diagnostic=str(exc))
-    except OSError as exc:
-        if exc.errno in _TRANSIENT_ERRNOS:
-            return ReadResult(ReadStatus.TRANSIENT_IO, diagnostic=str(exc))
-        return ReadResult(ReadStatus.MALFORMED, diagnostic=str(exc))
-    except ValueError as exc:
-        return ReadResult(ReadStatus.MALFORMED, diagnostic=str(exc))
-    return ReadResult(
-        ReadStatus.OK,
-        value=VerifiedArtifact(
-            relative_path=relative_path,
-            size_bytes=expected_size,
-            sha256=expected_sha256,
-            theta_sha256=expected_theta_sha256,
-            device=int(final.st_dev),
-            inode=int(final.st_ino),
-        ),
-        fingerprint=expected_sha256,
-    )
+    return path
 
 
 def tensor_schema_sha256(schema: list[dict[str, object]]) -> str:

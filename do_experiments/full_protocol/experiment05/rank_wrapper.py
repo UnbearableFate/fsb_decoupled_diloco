@@ -364,7 +364,6 @@ def _actor_environment(context: RankContext) -> dict[str, str]:
         {
             "CUDA_VISIBLE_DEVICES": "0",
             "OMP_NUM_THREADS": environment.get("OMP_NUM_THREADS", "8"),
-            "FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256": context.descriptor_sha256,
             "TOKENIZERS_PARALLELISM": "false",
         }
     )

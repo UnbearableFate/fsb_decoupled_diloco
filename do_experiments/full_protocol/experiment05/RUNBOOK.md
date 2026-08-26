@@ -3,8 +3,7 @@
 ## 1. 前置条件
 
 - 在仓库根目录操作。
-- 实施代码位于独立、可审计 branch 和 commit。
-- `git status --porcelain=v2` 没有混入不属于该候选的修改。
+- 明确当前工作树中哪些修改属于本次候选。
 - Miyabi runtime 命令只在合适的 PBS 环境运行。login host 只执行静态检查、提交和监控。
 - 每次命令只选择一个场景。
 
@@ -17,17 +16,15 @@
 
 ## 2. 本地静态检查
 
-使用已检查的 login-side Python 运行 Experiment 05 validator，并发布新的 create-only artifact：
+使用已检查的 login-side Python 运行 Experiment 05 validator：
 
 ```bash
-"$PYTHON_BIN" do_experiments/full_protocol/experiment05/validate.py \
-  --output /new/static-validation.json
-sha256sum /new/static-validation.json
+"$PYTHON_BIN" do_experiments/full_protocol/experiment05/validate.py
 ```
 
-validator 必须一次性检查 shell/Python 语法、literal group、七个场景、配置、九节点映射、统一屏障、命令构造、进程组 `SIGKILL`、rank 常驻、replacement 授权顺序、全局 cache identity/single-builder/manifest-last/run binding、无 Learner tokenization、启动 telemetry、终态清理、最终 Syncer child-exit 匹配和四项 PASS 公式边界。`submit.sh` 不重复实现这组检查。
+validator 检查 shell/Python 语法、literal group、七个场景、Experiment 05 配置结构、四项 PASS 公式边界和 harness JSON 原语。运行时拓扑、屏障、replacement、cache、终态和清理只由实际场景 evidence 判定；validator 不通过源码字符串推断这些行为。
 
-另行执行 `git diff --check`。Compute shell 不再运行完整 `validate.py`；只执行重依赖 import smoke、source commit/clean tree 复核和 static artifact 普通文件、非 symlink、SHA、source snapshot、base config identity 检查。
+另行执行 `git diff --check`。Compute shell 不重跑 `validate.py`，只执行重依赖 import smoke。allocation runner 记录启动时的 Git commit 和 dirty 状态作为 provenance，不要求 clean tree，也不复核提交时的源码身份。
 
 当前为 Miyabi control plane 且没有 compute allocation 时，不运行 `pytest`、训练、MPI、CUDA 或 NCCL。记录未运行项。
 
@@ -35,15 +32,14 @@ validator 必须一次性检查 shell/Python 语法、literal group、七个场�
 
 提交前执行以下步骤：
 
-1. 确认候选变更已放入 `codex/spec02` 的独立 commit。记录 commit SHA。
-2. 重新运行第 2 节全部静态检查。
-3. 检查所有 PBS 文件中的 `#PBS -W group_list=`。值必须是当前有效的 literal group ID，不能是占位符。
-4. 检查 `run_experiment.pbs` 使用 `regular-g`、`select=9:mpiprocs=1` 和 `walltime=00:25:00`。
-5. 确认 `experiment.yaml` 中 `scaling.enabled=false`、`inner_steps=200` 和 global target `25`。
-6. 确认 `baseline_reference.json` 固定的 Spec 01 summary CSV SHA-256 成立，且两个 Baseline 行的 source identity、模型、数据、优化器和工作负载身份匹配。
-7. 确认 `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec02` 已由有效的 Experiment 04 cold run 创建；记录 recipe/payload SHA，并检查 byte quota 与 file-count quota。
-8. 确认 resolved membership 为 300 秒 bootstrap admission timeout 和 2.5 秒 Syncer overlap。九 rank barrier 是另一项独立条件。
-9. 记录场景名、commit、run identity、static artifact SHA、预期 evidence 路径和有效性条件。
+1. 运行第 2 节的静态检查。
+2. 检查所有 PBS 文件中的 `#PBS -W group_list=`。值必须是当前有效的 literal group ID，不能是占位符。
+3. 检查 `run_experiment.pbs` 使用 `regular-g`、`select=9:mpiprocs=1` 和 `walltime=00:25:00`。
+4. 确认 `experiment.yaml` 中 `scaling.enabled=false`、`inner_steps=200` 和 global target `25`。该文件是当前模型、数据 revision 和 workload 的唯一来源。
+5. 如需 Baseline 诊断，确认 `baseline_reference.json` 指向的历史 summary 可读。Baseline 不完整不改变产品 PASS。
+6. 确认 `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec03` 已由当前候选的真实路径 smoke 创建；记录 recipe/payload SHA，并检查 byte quota 与 file-count quota。
+7. 确认 resolved membership 为 300 秒 bootstrap admission timeout 和 2.5 秒 Syncer overlap。九 rank barrier 是另一项独立条件。
+8. 记录场景名、run identity、预期 evidence 路径和有效性条件。
 
 任一检查失败时，停止提交。
 
@@ -67,7 +63,7 @@ dual_syncer
 ./do_experiments/full_protocol/experiment05/submit.sh syncer_failureous
 ```
 
-`submit.sh` 使用 `"$PYTHON_BIN"` 运行一次 validator，发布 static artifact 并把其 SHA-256 传给唯一一次 `qsub`。不要在同一个 allocation 内运行第二个场景。需要重试无效运行时，为新运行记录失败分类和重试依据。
+`submit.sh` 使用 `"$PYTHON_BIN"` 运行一次 validator，然后执行唯一一次 `qsub`。不要在同一个 allocation 内运行第二个场景。需要重试无效运行时，为新运行记录失败分类和重试依据。
 
 ## 5. 监控
 
@@ -142,4 +138,4 @@ rank wrapper 只能清理自己记录的 actor 进程组。操作顺序：
 ready for Miyabi validation
 ```
 
-只有 Spec 02 要求的 Experiment 04 `learner_failure_staggered` cold run 和 Experiment 05 `syncer_failureous` warm run 都取得 reader-valid、完整 runtime evidence，显式 run 汇总和报告完成后，才可以报告 `ready to merge`。
+只有 Experiment 04 `normal` cold run 和 Experiment 05 全部七个 warm 场景都取得 reader-valid、完整 runtime evidence，七个明确 run 的汇总和报告完成后，才可以报告 `ready to merge`。

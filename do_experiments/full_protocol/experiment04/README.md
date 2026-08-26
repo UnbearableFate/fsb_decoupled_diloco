@@ -2,7 +2,7 @@
 
 本目录用于在 Miyabi 上手动提交 plan04 的 Baseline 和 Full Protocol 场景。用户只需选择场景并运行统一提交脚本；Learner 分批启动、故障注入、Syncer 接管、终态等待和验收均由 Supervisor 自动完成。
 
-实验统一使用固定版本的 GPT-2 和 WikiText-2，训练规模为 `200 local steps × 25 global steps`。无故障配置的 merge quorum 范围为 4～8，并在达到最小 quorum 后等待 0.5 秒；故障配置固定使用 4-contributor merge，不等待额外 proposal。Learner 发布 proposal 后最多等待 2 秒来采纳此次合并结果，避免立即开始下一轮 stale 训练。Supervisor 和 actor 默认提交到 `regular-g`，wall-time 为 `00:25:00`。
+实验使用 `experiment.yaml` 中声明的 GPT-2 和 WikiText-2 输入，训练规模为 `200 local steps × 25 global steps`。无故障配置的 merge quorum 范围为 4～8，并在达到最小 quorum 后等待 0.5 秒；故障配置固定使用 4-contributor merge，不等待额外 proposal。Learner 发布 proposal 后最多等待 2 秒来采纳此次合并结果，避免立即开始下一轮 stale 训练。Supervisor 和 actor 默认提交到 `regular-g`，wall-time 为 `00:25:00`。
 
 ## 前置条件
 
@@ -18,11 +18,11 @@
 
    一个 Full Protocol 场景初始会使用 1 个 Supervisor、1 个 Syncer 和 8 个 Learner job。故障恢复或双 Syncer 场景还会产生一个额外 actor job。可以并行提交不同场景，但必须先确认队列资源和 concurrent-job limit 容得下全部 job。
 
-`submit.sh` 会在 `qsub` 前检查 host、PBS 上下文、全部 agent PBS 脚本的 shell 语法、`#PBS -W group_list=xg24i002` literal、clean source commit、存储 quota 和 cold-cache 前置条件。Git 工作区存在未提交修改时拒绝提交。请始终通过该脚本提交，不要绕过这些启动检查直接运行 PBS 脚本。
+`submit.sh` 会在 `qsub` 前检查 host、PBS 上下文、全部 agent PBS 脚本的 shell 语法、`#PBS -W group_list=xg24i002` literal、存储 quota 和 cold-cache 前置条件。Supervisor 在 allocation 启动时记录 Git commit 和 dirty 状态作为诊断信息，但不拒绝未提交修改。请始终通过该脚本提交，不要绕过这些启动检查直接运行 PBS 脚本。
 
 ## 全局预处理 cache
 
-Experiment 04 使用 `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec02`。正式 cold run 提交前，该目录必须不存在。首个 leader Syncer 在 genesis 前构建 WikiText-2/GPT-2 的唯一 `blocks.safetensors`，最后发布 `manifest.json`，再发布 run-local `control/data_artifact.json`。所有 Learner 只读映射同一 recipe 和 payload；不得加载 tokenizer、调用 `load_dataset` 或执行全文 tokenization。
+Experiment 04 使用 `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec03`。正式 cold run 提交前，该目录必须不存在。首个 leader Syncer 在 genesis 前构建 WikiText-2/GPT-2 的唯一 `blocks.safetensors`，最后发布 `manifest.json`，再发布 run-local `control/data_artifact.json`。所有 Learner 只读映射同一 recipe 和 payload；不得加载 tokenizer、调用 `load_dataset` 或执行全文 tokenization。
 
 完成制品不会随 run terminal 或 generic cleanup 删除，也没有自动引用计数或自动 GC。损坏条目由当前 leader Syncer移动到 cache 内 quarantine；Learner 只读并失败。cache、权限、quota 或摘要错误使运行无效，不属于产品 FAIL。
 

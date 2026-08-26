@@ -33,7 +33,6 @@ const apiPackageGroups = apiModuleIndex
   }));
 
 const tree = `/path/to/run/
-├── .identity
 ├── .complete
 ├── run_config.resolved.yaml
 ├── control/
@@ -55,7 +54,6 @@ const tree = `/path/to/run/
 │   ├── proposals/
 │   └── receipts/
 ├── metrics/
-├── audit/
 ├── heartbeats/
 └── logs/`;
 
@@ -216,12 +214,12 @@ export default function ReferencePage() {
               <tr>
                 <td><code>model</code></td>
                 <td><code>name_or_path=synthetic-tiny</code>、revision、tokenizer revision、dtype、compile、synthetic shape。</td>
-                <td>dtype 只有 <code>float32</code> 或 <code>bfloat16</code>；远程模型必须 pin revision。</td>
+                <td>dtype 只有 <code>float32</code> 或 <code>bfloat16</code>；revision 可省略，也可使用 provider 支持的普通值；允许本地路径。</td>
               </tr>
               <tr>
                 <td><code>data</code></td>
                 <td><code>dataset_name=synthetic</code>、config/revision、<code>train_split=train</code>、<code>block_size=16</code>、<code>cache_dir=null</code>。</td>
-                <td>远程数据必须 pin revision；block size 至少 2；resolve 后 cache root 是绝对、无符号链接的共享路径，默认位于 <code>&lt;project_root&gt;/.cache/fs_diloco/data</code>。</td>
+                <td>revision 可选，允许本地路径；本地输入的 cache 只在单个 run 内复用。block size 至少 2；resolve 后 cache root 是绝对、无符号链接的共享路径。</td>
               </tr>
               <tr>
                 <td><code>sync</code></td>
@@ -230,8 +228,8 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>syncer</code></td>
-                <td><code>device=auto</code>、<code>compute_dtype=float32</code>、<code>publish_dtype=float32</code>。</td>
-                <td>device 只有 <code>auto</code>、<code>cpu</code>、<code>cuda</code>。</td>
+                <td><code>device=auto</code>、<code>compute_dtype=float32</code>、<code>publish_dtype=float32</code> 和每个 stream 的 proposal quarantine 记录上限。</td>
+                <td>device 只有 <code>auto</code>、<code>cpu</code>、<code>cuda</code>；quarantine 上限必须为正。</td>
               </tr>
               <tr>
                 <td><code>membership</code></td>
@@ -277,11 +275,6 @@ export default function ReferencePage() {
                 <td><code>leader</code></td>
                 <td>lease、renew、clock skew、SQLite busy timeout、candidate wait、learner recovery wait。</td>
                 <td>lease 至少是 renew interval 的 5 倍；各层等待时间必须覆盖下层边界。</td>
-              </tr>
-              <tr>
-                <td><code>maintenance</code></td>
-                <td>archive batch、recent dedup、quarantine 上限、publication orphan grace。</td>
-                <td>所有计数为正；orphan grace 必须覆盖 leader 安全时间窗。</td>
               </tr>
             </tbody>
           </table>
@@ -338,7 +331,7 @@ export default function ReferencePage() {
         <ApiEntry
           id="api-initialize-run"
           signature="initialize_run(config, *, fault_hook=None) -> dict[str, Any]"
-          summary="创建或验证一个 crash-recoverable、no-replace 的运行根目录，并发布 authority、运行身份和 immutable bootstrap marker。全局版本 0 由首个 Syncer 提交。"
+          summary="在 staging 中创建运行根目录，通过原子 rename 发布单一 completion marker。全局版本 0 由首个 Syncer 提交。"
           parameters={[
             { name: "config", type: "Config", description: "已经解析且具有 run ID 和 shared root 的配置。" },
             { name: "fault_hook", type: "Callable[[str], None] | None", description: "仅用于受控 fault-injection 测试的回调。" },
@@ -346,8 +339,8 @@ export default function ReferencePage() {
           returns="包含 descriptor、bootstrap 元数据和 recovered 标记的 JSON-compatible 字典。"
           raises={[
             { name: "ValueError", description: "配置缺少 resolved run ID 或 shared root。" },
-            { name: "FileExistsError", description: "目标身份与已存在或预留的运行根目录冲突。" },
-            { name: "RuntimeError", description: "已有 manifest、identity 或对象完整性校验失败。" },
+            { name: "FileExistsError", description: "目标路径已存在且不属于同一完成运行。" },
+            { name: "RuntimeError", description: "completion marker、descriptor、配置或 authority 身份不一致。" },
           ]}
           note="如果相同 identity 的完整 run 已存在，函数验证并返回该 run；不会覆盖对象。"
           source={sourceUrl("fs_diloco/tools/init_run.py", 51)}
@@ -355,11 +348,11 @@ export default function ReferencePage() {
 
         <ApiEntry
           id="api-load-descriptor"
-          signature="load_run_descriptor(shared_root, *, expected_run_id=None, expected_descriptor_sha256=None) -> LoadedRunDescriptor"
-          summary="验证 descriptor 自哈希、协议/schema、运行路径、resolved config checksum 与可选期望身份。"
+          signature="load_run_descriptor(shared_root, *, expected_run_id=None) -> LoadedRunDescriptor"
+          summary="验证 completion marker、运行路径、resolved config checksum 和 SQLite run identity。"
           parameters={[
             { name: "shared_root", type: "str | pathlib.Path", description: "已完成 bootstrap 的运行根目录。" },
-            { name: "expected_*", type: "optional identity fields", description: "提交命令携带的期望运行身份；提供后必须精确匹配。" },
+            { name: "expected_run_id", type: "str | None", description: "可选期望 run ID；提供后必须精确匹配。" },
           ]}
           returns={<>包含 <code>descriptor</code>、<code>config</code>、<code>RunPaths</code> 与 authority identity 的冻结对象。</>}
           raises={[
@@ -426,19 +419,17 @@ export default function ReferencePage() {
           <table>
             <thead><tr><th>路径</th><th>契约</th><th>写入者</th></tr></thead>
             <tbody>
-              <tr><td><code>.identity</code></td><td>运行根目录 identity 与自哈希。</td><td>Initializer；不可变。</td></tr>
-              <tr><td><code>.complete</code></td><td>Bootstrap 对象 manifest；最后发布的可见性 marker。</td><td>Initializer；不可写。</td></tr>
+              <tr><td><code>.complete</code></td><td>绑定 run ID、逻辑路径和 descriptor digest 的发布 marker。</td><td>Initializer；不可写。</td></tr>
               <tr><td><code>control/syncer_metadata.sqlite3</code></td><td>权威事务状态。</td><td>当前 fenced Syncer。</td></tr>
               <tr><td><code>control/latest.json</code></td><td>最新 committed version 的便利副本。</td><td>当前 Syncer，原子替换。</td></tr>
               <tr><td><code>control/syncer_epochs/</code></td><td>按 epoch + owner 隔离的 heartbeat、latest、membership 与 terminal publication。</td><td>对应 epoch 的 Syncer。</td></tr>
               <tr><td><code>updates/payloads/</code></td><td>Learner 完整参数 proposal payload。</td><td>对应 admitted Learner；不可变。</td></tr>
-              <tr><td><code>updates/proposals/</code></td><td>绑定 receipt、base version、payload 身份和 contributor fence 的不可变 proposal。</td><td>对应 admitted Learner；不可变。</td></tr>
-              <tr><td><code>updates/receipts/</code></td><td>按 stream incarnation 隔离的连续 cycle receipt 链。</td><td>对应 admitted Learner；不可变。</td></tr>
+              <tr><td><code>updates/proposals/</code></td><td>引用 receipt，并保存 base version 与 payload 身份的不可变 proposal。</td><td>对应 admitted Learner；不可变。</td></tr>
+              <tr><td><code>updates/receipts/</code></td><td>按 stream incarnation 隔离的连续 cycle accounting 与游标事实。</td><td>对应 admitted Learner；不可变。</td></tr>
               <tr><td><code>updates/latest/</code></td><td>每个稳定 contributor 的最新 proposal pointer。</td><td>对应 admitted Learner；原子替换。</td></tr>
               <tr><td><code>weights/epochs/</code></td><td>按 Syncer epoch 发布的全局权重。</td><td>当前 Syncer；不可变。</td></tr>
               <tr><td><code>optim/epochs/</code></td><td>与全局权重同 publication 的 outer state。</td><td>当前 Syncer；不可变。</td></tr>
               <tr><td><code>metrics/</code></td><td>Actor JSONL 运行事件。</td><td>各 actor。</td></tr>
-              <tr><td><code>audit/</code></td><td>有界归档 batch、partition 与 command receipt。</td><td>当前 Syncer。</td></tr>
             </tbody>
           </table>
         </div>

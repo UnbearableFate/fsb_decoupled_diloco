@@ -41,7 +41,6 @@ def test_summarize_run_projects_current_read_only_authority(
         instances=lambda: (),
         launch_requests=lambda: (),
         capacity_observations=lambda: (),
-        audit_archive_summary=lambda: {"batches": 0},
     )
     closed: list[bool] = []
 

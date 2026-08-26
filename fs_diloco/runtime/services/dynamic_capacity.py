@@ -53,7 +53,6 @@ class DynamicCapacityService:
         scaling: ScalingSection,
         membership: MembershipSection,
         shared_root: Path,
-        descriptor_sha256: str,
         wall_clock: Any = time.time,
     ) -> None:
         """Bind durable capacity state and one process-local scheduler cadence."""
@@ -64,7 +63,6 @@ class DynamicCapacityService:
         self.scaling = scaling
         self.membership = membership
         self.shared_root = shared_root
-        self.descriptor_sha256 = descriptor_sha256
         self.wall_clock = wall_clock
         # A recreated service reconciles immediately, then limits scheduler subprocess traffic.
         self._last_scheduler_reconcile_at: float | None = None
@@ -322,7 +320,6 @@ class DynamicCapacityService:
                     stream_id=int(row["stream_id"]),
                     replace_instance_id=row["replace_instance_id"],
                     shared_root=self.shared_root,
-                    descriptor_sha256=self.descriptor_sha256,
                     walltime=str(self.scaling.learner_walltime),
                     queue=self.scaling.learner_queue,
                 )

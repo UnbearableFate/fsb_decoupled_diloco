@@ -1,3 +1,5 @@
+"""Verify the manual terminal-close command against the current run marker."""
+
 from __future__ import annotations
 
 import json
@@ -14,6 +16,8 @@ def test_manual_close_cli_binds_descriptor_identity_and_reason(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """The CLI binds the current descriptor and operator reason exactly once."""
+
     shared_root = tmp_path / "run"
     loaded = SimpleNamespace(
         config=SimpleNamespace(
@@ -23,14 +27,18 @@ def test_manual_close_cli_binds_descriptor_identity_and_reason(
         identity=SimpleNamespace(run_id="run-current"),
         descriptor={"descriptor_sha256": "d" * 64},
     )
-    load_calls: list[tuple[Path, str | None]] = []
+    load_calls: list[Path] = []
     publish_calls: list[dict[str, object]] = []
 
-    def load(path: Path, *, expected_descriptor_sha256: str | None = None):
-        load_calls.append((path, expected_descriptor_sha256))
+    def load(path: Path):
+        """Record the run root resolved by the command."""
+
+        load_calls.append(path)
         return loaded
 
     def publish(_paths: object, **kwargs: object) -> dict[str, object]:
+        """Capture the immutable close request payload."""
+
         publish_calls.append(kwargs)
         return {"kind": "manual_terminal_close", **kwargs}
 
@@ -43,12 +51,10 @@ def test_manual_close_cli_binds_descriptor_identity_and_reason(
             str(shared_root),
             "--reason",
             "operator maintenance",
-            "--expected-descriptor-sha256",
-            "d" * 64,
         ]
     )
 
-    assert load_calls == [(shared_root, "d" * 64)]
+    assert load_calls == [shared_root]
     assert publish_calls == [
         {
             "run_id": "run-current",

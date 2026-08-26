@@ -61,7 +61,7 @@ const glossary: Record<string, GlossaryEntry> = {
   stream: {
     name: "逻辑训练流",
     english: "stream",
-    description: "长期存在的 contributor 身份和数据分片编号。实际 Learner 可以替换，但该 stream 的游标和 receipt 链继续存在。",
+    description: "长期存在的 contributor 身份和数据分片编号。实际 Learner 可以替换，但该 stream 的 cycle 序号和数据游标保持连续。",
   },
   instance: {
     name: "进程实例",

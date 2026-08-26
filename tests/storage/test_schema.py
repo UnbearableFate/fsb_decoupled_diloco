@@ -16,7 +16,6 @@ from fs_diloco.storage.authority import (
     AuthorityReader,
     AuthoritySchemaError,
     LeaderAuthority,
-    ddl_bundle_sha256,
     initialize_authority,
 )
 
@@ -40,16 +39,42 @@ def test_fresh_schema_initializes_reopens_and_is_integral(tmp_path: Path) -> Non
     with LeaderAuthority(database, identity(), scope, wall_clock=lambda: 100.0) as authority:
         tables = set(authority.read.table_names())
         assert authority.read.integrity_check() == ("ok",)
-        assert metadata.ddl_sha256 == ddl_bundle_sha256()
-        assert {
-            "streams",
-            "learner_instances",
+        assert len(metadata.schema_fingerprint) == 64
+        assert tables == {
+            "admission_history",
+            "capacity_observations",
+            "command_records",
+            "contributor_progress",
+            "control_publications",
+            "controller_state",
+            "cycle_receipts",
+            "global_versions",
             "launch_requests",
-            "scheduler_operator_requests",
-            "scheduler_operator_file_dispositions",
+            "learner_instances",
+            "placements",
+            "proposal_conflicts",
+            "proposal_frontiers",
+            "proposal_observations",
+            "proposal_quarantine",
             "publication_intents",
-        } <= tables
-        assert {"static_contributor_bindings", "static_binding_history"}.isdisjoint(tables)
+            "registration_requests",
+            "run_identity",
+            "scheduler_operator_file_dispositions",
+            "scheduler_operator_requests",
+            "schema_meta",
+            "selection_batch_updates",
+            "selection_batches",
+            "selection_state",
+            "sqlite_sequence",
+            "streams",
+            "syncer_epochs",
+            "syncer_leader",
+            "terminal_contributor_fences",
+            "terminal_state",
+            "token_fates",
+            "token_rollups",
+            "updates",
+        }
         with sqlite3.connect(database) as connection:
             launch_columns = {
                 str(row[1])
@@ -65,11 +90,6 @@ def test_fresh_schema_initializes_reopens_and_is_integral(tmp_path: Path) -> Non
             launch_sql = connection.execute(
                 "SELECT sql FROM sqlite_master WHERE type='table' AND name='launch_requests'"
             ).fetchone()[0]
-            all_columns = {
-                str(row[1])
-                for table in tables
-                for row in connection.execute(f'PRAGMA table_info("{table}")').fetchall()
-            }
         assert {
             "reservation_released_at",
             "stream_id",
@@ -90,13 +110,18 @@ def test_fresh_schema_initializes_reopens_and_is_integral(tmp_path: Path) -> Non
             )
         )
         assert "last_update_id" in progress_columns
-        assert "fence_kind" not in all_columns
         assert "'terminal'" not in epoch_sql
         assert all(value in epoch_sql for value in ("'released'", "'expired'", "'error'"))
 
     marker = database.with_name("bootstrap_complete.json")
     marker_payload = json.loads(marker.read_text(encoding="utf-8"))
-    assert {"mode", "features"}.isdisjoint(marker_payload)
+    assert set(marker_payload) == {
+        "created_at",
+        "database_name",
+        "identity",
+        "schema_fingerprint",
+        "stream_pool_size",
+    }
     assert marker_payload["stream_pool_size"] == 2
     assert marker.stat().st_mode & 0o222 == 0
 
@@ -164,7 +189,7 @@ def test_query_reader_rejects_symlinked_authority_identity_files(tmp_path: Path)
         AuthorityReader(database, identity(), scope)
 
 
-def test_open_detects_out_of_band_ddl_even_when_metadata_hash_is_unchanged(
+def test_open_detects_out_of_band_ddl_from_the_live_schema(
     tmp_path: Path,
 ) -> None:
     """The live schema fingerprint detects unauthorized tables after initialization."""

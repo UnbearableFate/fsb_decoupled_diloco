@@ -1,4 +1,4 @@
-"""Verify immutable Hugging Face identities at their sole producer boundaries."""
+"""Verify configured Hugging Face inputs at their producer boundaries."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def test_model_and_tokenizer_loaders_use_their_declared_revisions(
     tokenizer_revision: str | None,
     expected_tokenizer_revision: str,
 ) -> None:
-    """Separated producers must preserve independent pinned model/tokenizer revisions."""
+    """Separated producers preserve optional independent revision values."""
 
     calls: list[tuple[str, str, dict[str, object]]] = []
 
@@ -79,48 +79,45 @@ def test_model_and_tokenizer_loaders_use_their_declared_revisions(
     assert calls[1][2]["revision"] == MODEL_REVISION
 
 
-@pytest.mark.parametrize("use_symlink", [False, True])
-def test_model_loader_rejects_an_ambiguous_existing_local_reference(
+@pytest.mark.parametrize("revision", [None, "main"])
+def test_model_loader_forwards_local_references(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    use_symlink: bool,
+    revision: str | None,
 ) -> None:
-    """The model producer must not accept mutable local content by name."""
+    """Local model directories reach the same sole Transformers producer path."""
 
     local_model = tmp_path / "local-model"
     local_model.mkdir()
-    reference = local_model
-    if use_symlink:
-        reference = tmp_path / "organization" / "model"
-        reference.parent.mkdir()
-        reference.symlink_to(local_model, target_is_directory=True)
-    monkeypatch.chdir(tmp_path)
+    calls: list[tuple[str, dict[str, object]]] = []
 
-    class UnexpectedProducer:
-        """Fail if an ambiguous local reference reaches Transformers."""
+    class Model:
+        """Capture the local producer call."""
 
         @staticmethod
-        def from_pretrained(*_args: object, **_kwargs: object) -> object:
-            """Reject any producer call because validation must run first."""
+        def from_pretrained(name: str, **kwargs: object) -> object:
+            """Record the exact local path and optional revision."""
 
-            raise AssertionError("local model reference reached the Hugging Face producer")
+            calls.append((name, kwargs))
+            return object()
 
     monkeypatch.setitem(
         sys.modules,
         "transformers",
         SimpleNamespace(
-            AutoModelForCausalLM=UnexpectedProducer,
-            AutoTokenizer=UnexpectedProducer,
+            AutoModelForCausalLM=Model,
         ),
     )
     config = SimpleNamespace(
-        name_or_path=reference.relative_to(tmp_path).as_posix(),
-        revision=MODEL_REVISION,
-        tokenizer_revision=MODEL_REVISION,
+        name_or_path=str(local_model),
+        revision=revision,
+        tokenizer_revision=None,
         trust_remote_code=False,
         dtype="float32",
         compile=False,
     )
 
-    with pytest.raises(ValueError, match="local model reference.*content identity"):
-        load_causal_lm(config)
+    load_causal_lm(config)
+
+    assert calls[0][0] == str(local_model)
+    assert calls[0][1]["revision"] == revision

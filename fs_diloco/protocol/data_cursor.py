@@ -58,37 +58,29 @@ class IndexedBlockCursor:
         logical_position = self.block_index * self.shard_count + self.shard_index
         return (multiplier * (logical_position % size) + offset) % size
 
-    @property
-    def stream_identity_sha256(self) -> str:
-        raw = (
-            f"{self.stable_contributor_key}\0{self.dataset_identity_sha256}\0{self.seed}\0"
-            f"{self.shard_index}\0{self.shard_count}"
-        ).encode("utf-8")
-        return hashlib.sha256(raw).hexdigest()
-
-
 @dataclass(frozen=True)
 class ContributorResumeState:
+    """Carry the authority-owned cursor and next cycle for a resumed stream."""
+
     cursor: int
     last_receipt_id: str | None
-    last_receipt_sha256: str | None
     last_update_id: str | None
     next_cycle_seq: int
     stream_epoch: int | None = None
 
     def __post_init__(self) -> None:
+        """Reject resume state that contradicts its next cycle sequence."""
+
         cursor = strict_int(self.cursor, name="cursor", minimum=0)
         sequence = strict_int(self.next_cycle_seq, name="next_cycle_seq", minimum=1)
         if sequence == 1:
             if (
                 self.last_receipt_id is not None
-                or self.last_receipt_sha256 is not None
                 or self.last_update_id is not None
             ):
-                raise ValueError("empty progress cannot name a previous receipt or update")
+                raise ValueError("empty progress cannot name a last receipt or update")
         else:
             identity(self.last_receipt_id, name="last_receipt_id")
-            sha256(self.last_receipt_sha256, name="last_receipt_sha256")
             if self.last_update_id is not None:
                 identity(self.last_update_id, name="last_update_id")
         if self.stream_epoch is not None:

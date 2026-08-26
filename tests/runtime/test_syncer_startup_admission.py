@@ -385,6 +385,7 @@ def test_candidate_cleanup_preserves_primary_failure_and_surfaces_release_failur
         ),
         config=SimpleNamespace(
             membership=SimpleNamespace(),
+            syncer=SimpleNamespace(quarantine_records_per_contributor=64),
             leader=SimpleNamespace(
                 lease_duration_seconds=30.0,
                 max_clock_skew_seconds=1.0,
@@ -392,10 +393,6 @@ def test_candidate_cleanup_preserves_primary_failure_and_surfaces_release_failur
                 candidate_wait_seconds=60.0,
                 candidate_acquire_poll_seconds=1.0,
                 renew_interval_seconds=5.0,
-            ),
-            maintenance=SimpleNamespace(
-                publication_orphan_grace_seconds=40.0,
-                quarantine_records_per_contributor=64,
             ),
         ),
         descriptor={"stream_pool_size": 1, "bootstrap_slots": 1},

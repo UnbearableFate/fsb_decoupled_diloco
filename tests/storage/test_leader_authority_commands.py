@@ -137,7 +137,6 @@ def test_command_id_replay_with_different_request_fails_closed(tmp_path: Path) -
             placement_id="placement-1",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="a" * 64,
             hostname="host",
             pid=1,
         )
@@ -149,7 +148,6 @@ def test_command_id_replay_with_different_request_fails_closed(tmp_path: Path) -
                 placement_id="placement-2",
                 stream_id=0,
                 bootstrap_slot=0,
-                admission_token_sha256="b" * 64,
                 hostname="host",
                 pid=2,
             )
@@ -190,7 +188,6 @@ def test_stale_token_cannot_authorize_allocation_local_replacement(tmp_path: Pat
             placement_id="placement-1",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="a" * 64,
             hostname="host",
             pid=10,
             pbs_job_id="100.opbs",
@@ -208,7 +205,6 @@ def test_stale_token_cannot_authorize_allocation_local_replacement(tmp_path: Pat
             stale.authorize_allocation_local_replacement(
                 command_id=f"authorize-{receipt.content_sha256}",
                 receipt=receipt,
-                expected_descriptor_sha256="d" * 64,
                 expected_wrapper_hostname="host",
                 expected_wrapper_pid=500,
                 expected_wrapper_capability_sha256=hashlib.sha256(
@@ -255,7 +251,6 @@ def test_global_version_target_cannot_skip_or_duplicate(tmp_path: Path) -> None:
                 optim_relative_path="optim/epochs/e1/v2.safetensors",
                 optim_size=4,
                 optim_sha256="b" * 64,
-                theta_sha256="e" * 64,
             )
 
 
@@ -269,7 +264,7 @@ def test_typed_receipt_proposal_selection_and_successor_commit_flow(tmp_path: Pa
         fence = admit_contributor(leader).as_dict()
         receipt = CycleReceipt.from_dict(receipt_payload(fence=fence))
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
-        proposal_data = proposal_payload(receipt_sha256=receipt.immutable_sha256(), fence=fence)
+        proposal_data = proposal_payload()
         proposal = FullUpdateProposal.from_dict(proposal_data)
         publish_proposal_payload(tmp_path, proposal)
 
@@ -285,7 +280,8 @@ def test_typed_receipt_proposal_selection_and_successor_commit_flow(tmp_path: Pa
         batch = attempt.batch
         assert batch is not None
         assert batch.target_version == 1
-        assert batch.candidates[0].proposal == proposal
+        assert batch.candidates[0].proposal.proposal == proposal
+        assert batch.candidates[0].proposal.receipt == receipt
         intent = leader.prepare_publication(
             command_id="prepare-v1",
             publication_id="publication-v1",
@@ -343,7 +339,7 @@ def test_commit_fault_boundaries_roll_back_and_exact_retry(
             receipt = CycleReceipt.from_dict(receipt_payload(fence=fence))
             leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
             proposal = FullUpdateProposal.from_dict(
-                proposal_payload(receipt_sha256=receipt.immutable_sha256(), fence=fence)
+                proposal_payload()
             )
             publish_proposal_payload(root, proposal)
             leader.ingest_proposal(command_id="proposal-1", proposal=proposal)
@@ -402,49 +398,6 @@ def test_commit_fault_boundaries_roll_back_and_exact_retry(
         assert authority.read.latest_committed_version() == committed
 
 
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"cycle_id": "20000000-0000-4000-8000-000000000001"},
-        {
-            "processed_tokens_this_cycle": 8,
-            "effective_tokens_this_update": 5,
-            "local_discarded_tokens_this_cycle": 3,
-        },
-        {"retained_tokens_since_base": 7},
-        {"data_cursor_start": 1, "data_cursor_end": 9},
-    ],
-)
-def test_proposal_must_match_every_shared_receipt_field(
-    tmp_path: Path, changes: dict[str, object]
-) -> None:
-    """A proposal must exactly repeat every receipt-owned immutable field."""
-
-    clock = Clock()
-    with open_authority(tmp_path, clock) as authority:
-        token = authority.acquire_leader(owner_id="owner-1", hostname="host", pid=1)
-        leader = authority.open_leader(token)
-        fence = admit_contributor(leader).as_dict()
-        receipt = CycleReceipt.from_dict(receipt_payload(fence=fence))
-        leader.ingest_cycle_receipt(command_id="receipt-1", receipt=receipt)
-        payload = proposal_payload(receipt_sha256=receipt.immutable_sha256(), fence=fence)
-        payload.update(changes)
-        proposal = FullUpdateProposal.from_dict(payload)
-        publish_proposal_payload(tmp_path, proposal)
-
-        with pytest.raises(ValueError, match="immutable fields"):
-            leader.ingest_proposal(command_id="proposal-mismatch", proposal=proposal)
-
-        connection = sqlite3.connect(tmp_path / "authority.sqlite3")
-        try:
-            assert connection.execute("SELECT COUNT(*) FROM updates").fetchone()[0] == 0
-            assert (
-                connection.execute("SELECT COUNT(*) FROM proposal_observations").fetchone()[0] == 0
-            )
-        finally:
-            connection.close()
-
-
 def test_newer_accepted_proposal_supersedes_old_pending_after_insert(tmp_path: Path) -> None:
     """A newer accepted cycle supersedes old pending work only after insertion."""
 
@@ -456,15 +409,13 @@ def test_newer_accepted_proposal_supersedes_old_pending_after_insert(tmp_path: P
         first_receipt = CycleReceipt.from_dict(receipt_payload(fence=fence))
         leader.ingest_cycle_receipt(command_id="receipt-1", receipt=first_receipt)
         first = FullUpdateProposal.from_dict(
-            proposal_payload(receipt_sha256=first_receipt.immutable_sha256(), fence=fence)
+            proposal_payload()
         )
         publish_proposal_payload(tmp_path, first)
         leader.ingest_proposal(command_id="proposal-1", proposal=first)
         second_receipt = CycleReceipt.from_dict(
             receipt_payload(
                 cycle_seq=2,
-                previous_receipt_id=first_receipt.receipt_id,
-                previous_receipt_sha256=first_receipt.immutable_sha256(),
                 cursor_start=8,
                 cursor_end=16,
                 fence=fence,
@@ -474,8 +425,6 @@ def test_newer_accepted_proposal_supersedes_old_pending_after_insert(tmp_path: P
         second = FullUpdateProposal.from_dict(
             proposal_payload(
                 cycle_seq=2,
-                receipt_sha256=second_receipt.immutable_sha256(),
-                fence=fence,
             )
         )
         publish_proposal_payload(tmp_path, second)
@@ -510,7 +459,6 @@ def test_overlong_command_id_fails_before_mutation(tmp_path: Path) -> None:
                 placement_id="placement-1",
                 stream_id=0,
                 bootstrap_slot=0,
-                admission_token_sha256="a" * 64,
                 hostname="host",
                 pid=1,
             )

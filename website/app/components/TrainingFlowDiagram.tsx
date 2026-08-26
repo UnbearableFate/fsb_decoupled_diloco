@@ -30,7 +30,7 @@ const recoveryStages = [
   ["冻结影响", "lease、epoch、contributor fence 或终态快照阻止过期写入"],
   ["读取权威状态", "只从已提交版本、成员进度和持久化请求恢复"],
   ["重放或替换", "使用相同 command ID 重试，或签发新的受限 instance"],
-  ["验证恢复", "检查 receipt 链、数据游标、版本与 token 去向"],
+  ["验证恢复", "检查 cycle 序号、数据游标、版本与 token 去向"],
 ] as const;
 
 export function RecoveryFlowDiagram() {

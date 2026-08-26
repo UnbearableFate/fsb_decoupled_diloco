@@ -49,23 +49,20 @@ export default function FaultTolerancePage() {
 
       <section id="bootstrap-failure">
         <h2>初始化中断</h2>
-        <p><strong>可观察现象：</strong>最终运行目录不存在、只有部分目录，或存在同名 staging 和 identity reservation。</p>
+        <p><strong>可观察现象：</strong>最终运行目录不存在，或留下未发布的唯一命名 staging 目录。</p>
         <p>
           <CodeReference module="fs_diloco.tools.init_run" symbol="initialize_run" />
-          首先检查最终目录是否具有可验证的 <code>.complete</code>。完整运行会被精确复用；未完成运行只能在
-          <CodeReference module="fs_diloco.storage.run_initializer" symbol="find_reserved_staging" />
-          找到与 run ID、配置 checksum 和目标路径完全一致的预留时继续。
+          首先检查最终目录是否具有可验证的 <code>.complete</code>。完整运行会被精确复用；否则初始化器在
+          staging 中重新构造完整运行，并以一次目录重命名发布。
         </p>
         <div className="fault-outcomes">
-          <article><span>中断在 identity reservation 前</span><p>没有所有权证据；下次初始化创建新的 staging。</p></article>
-          <article><span>中断在 reservation 后</span><p>下次初始化验证 <code>.identity</code>，从同一 staging 继续发布。</p></article>
-          <article><span>中断在部分 hard link 后</span><p>按 manifest 检查已发布 inode，补齐缺失对象，不覆盖不同内容。</p></article>
-          <article><span>中断在 <code>.complete</code> 后</span><p>运行已可见；清理残留 staging，但不重建运行。</p></article>
+          <article><span>中断在目录重命名前</span><p>最终路径不可见；下次初始化创建新的 staging。</p></article>
+          <article><span>中断在目录重命名后</span><p>运行已完整可见；下次初始化验证 <code>.complete</code> 后复用。</p></article>
         </div>
         <Callout title="不要手工补写 .complete" tone="warning">
           <p>
-            <code>.complete</code> 是最后的发布标记。手工创建会绕过 manifest、inode、权限和协议身份校验，
-            可能让 Actor 接受一个缺文件的运行目录。
+            <code>.complete</code> 随完整 staging 目录一起发布。手工创建会绕过 descriptor、配置和 authority
+            校验，可能让 Actor 接受一个不完整的运行目录。
           </p>
         </Callout>
       </section>
@@ -87,7 +84,7 @@ export default function FaultTolerancePage() {
           <li><span>2.2</span><div><strong>持久化替换授权。</strong><p><code>plan_launch_request()</code> 绑定目标 stream、旧 instance、预期 PBS job ID、预算和过期时间。</p></div></li>
           <li><span>2.3</span><div><strong>提交新 PBS 作业。</strong><p>状态先进入 <code>submitting</code>，收到明确 job ID 后才进入 <code>submitted</code>。</p></div></li>
           <li><span>2.4</span><div><strong>签发新的 contributor fence。</strong><p><code>admit_incarnation()</code> 验证 launch request 后退休旧 instance，并把 <code>stream_epoch</code> 加一。</p></div></li>
-          <li><span>2.5</span><div><strong>从 authority 进度恢复。</strong><p>新 Learner 取得下一 cycle 序号、上一 receipt ID 与 SHA-256、上一 update ID 和精确数据游标。</p></div></li>
+          <li><span>2.5</span><div><strong>从 authority 进度恢复。</strong><p>新 Learner 取得下一 cycle 序号、上一 receipt ID、上一 update ID 和精确数据游标。</p></div></li>
         </ol>
         <p>
           恢复位置由
@@ -155,7 +152,7 @@ export default function FaultTolerancePage() {
             <tbody>
               <tr><td>选择完成，尚未 prepare</td><td>batch 为 <code>selected</code></td><td>同 epoch 的计算错误调用 <code>abandon_unprepared_batch()</code>；新 epoch 的 <code>reconcile_merge_attempts()</code> 释放合法 proposal。</td></tr>
               <tr><td>prepare 后，文件未全部写完</td><td>publication 为 <code>prepared</code></td><td>新 epoch 把 intent 标为 abandoned/orphan；不创建全局版本。</td></tr>
-              <tr><td>文件已写，commit 前退出</td><td>文件存在，但没有 version 行</td><td>文件仍是 orphan；超过 lease-safe grace 后由维护服务认领和删除。</td></tr>
+              <tr><td>文件已写，commit 前退出</td><td>文件存在，但没有 version 行</td><td>新 epoch 放弃 intent；未引用文件留给终态后的显式清理工具处理。</td></tr>
               <tr><td>数据库 commit 后，latest 缓存前退出</td><td>version 已 committed</td><td>新 Syncer 加载 committed version，并重新发布 latest control。</td></tr>
               <tr><td>commit 时成员 fence 改变</td><td>返回 <code>MergeFenceConflict</code></td><td>失效 update 被 dropped，仍合法的 update 回到 pending；MergeService 重新加载最新全局状态。</td></tr>
             </tbody>
@@ -168,7 +165,7 @@ export default function FaultTolerancePage() {
             symbol="reconcile_merge_attempts"
             kind="method"
           />
-          只处理前任 epoch 的未完成状态。当前 epoch 的 active publication 不会被维护线程误当成垃圾。
+          只处理前任 epoch 的未完成状态，不在线归档历史或删除文件。
         </p>
       </section>
 
@@ -240,7 +237,7 @@ export default function FaultTolerancePage() {
           <li><strong>读取控制发布。</strong><p>比较 heartbeat、latest、drain 或 terminal 的 epoch 与 owner；缓存不一致时以 authority 为准。</p></li>
           <li><strong>保存外部证据。</strong><p>涉及 PBS 时保存 live 与 historical 查询结果；涉及文件时保存路径、大小、权限和摘要，不要先删除对象。</p></li>
           <li><strong>只执行受限恢复动作。</strong><p>等待自动接管；只有 scheduler uncertainty 需要人工裁决时才发布 operator request。</p></li>
-          <li><strong>验证连续性。</strong><p>检查全局版本没有跳号，replacement 的 receipt 链和数据游标连续，token ledger 保持平衡。</p></li>
+          <li><strong>验证连续性。</strong><p>检查全局版本没有跳号，replacement 的 cycle 序号和数据游标连续，token ledger 保持平衡。</p></li>
         </ol>
       </section>
     </DocsPage>

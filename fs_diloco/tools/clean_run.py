@@ -66,7 +66,6 @@ class CleanupPlan:
     artifact_policy_sha256: str  # Digest of the policy used for classification.
     candidates: tuple[CleanupCandidate, ...]  # Immutable deletion inventory.
     retained_representative_learner_log: str | None  # Kept diagnostic learner log.
-    retained_authority_owned_gc_paths: tuple[str, ...]  # Files reserved for fenced GC.
 
     @property
     def total_bytes(self) -> int:
@@ -294,8 +293,9 @@ def _matching_pass_evidence(
     descriptor = _load_json(run_root / "control" / "run_descriptor.json", label="run descriptor")
     if str(descriptor.get("run_id") or "") != run_id:
         raise CleanupRefusedError("run descriptor identity does not match")
+    complete = _load_json(run_root / ".complete", label="complete marker")
     if str(identity.get("descriptor_sha256") or "") != str(
-        descriptor.get("descriptor_sha256") or ""
+        complete.get("descriptor_sha256") or ""
     ):
         raise CleanupRefusedError("completion evidence descriptor identity does not match")
     return evidence
@@ -344,8 +344,8 @@ def _load_artifact_policy(run_root: Path) -> ArtifactPolicy:
         raise CleanupRefusedError(f"artifact policy is invalid: {exc}") from exc
 
 
-def _authority_live_paths(run_root: Path) -> tuple[set[str], set[str]]:
-    """Return live authority references and files owned by fenced authority GC."""
+def _authority_live_paths(run_root: Path) -> set[str]:
+    """Return update payloads still referenced by active authority rows."""
 
     database = run_root / "control" / "syncer_metadata.sqlite3"
     try:
@@ -361,28 +361,16 @@ def _authority_live_paths(run_root: Path) -> tuple[set[str], set[str]]:
     except sqlite3.Error as exc:
         raise CleanupRefusedError("cannot open authority database read-only") from exc
     blocking: set[str] = set()
-    authority_owned_gc: set[str] = set()
     try:
         rows = connection.execute(
             "SELECT payload_relative_path FROM updates WHERE status IN ('pending','selected')"
         ).fetchall()
         blocking.update(str(row[0]) for row in rows)
-        rows = connection.execute(
-            """
-            SELECT relative_path FROM artifact_publications
-            WHERE state IN ('prepared','committed','orphan')
-            """
-        ).fetchall()
-        blocking.update(str(row[0]) for row in rows)
-        rows = connection.execute(
-            "SELECT relative_path FROM gc_candidates WHERE state IN ('pending','claimed')"
-        ).fetchall()
-        authority_owned_gc.update(str(row[0]) for row in rows)
     except sqlite3.Error as exc:
         raise CleanupRefusedError("cannot inspect authority live references") from exc
     finally:
         connection.close()
-    return blocking, authority_owned_gc
+    return blocking
 
 
 def _validate_policy_candidates(
@@ -393,9 +381,9 @@ def _validate_policy_candidates(
 ) -> None:
     """Require every candidate to be redundant, policy-owned, and unreferenced."""
 
-    blocking, authority_owned_gc = _authority_live_paths(run_root)
+    blocking = _authority_live_paths(run_root)
     for candidate in candidates:
-        if candidate.relative_path in blocking or candidate.relative_path in authority_owned_gc:
+        if candidate.relative_path in blocking:
             raise CleanupRefusedError(
                 f"authority still references cleanup candidate: {candidate.relative_path}"
             )
@@ -407,7 +395,7 @@ def _validate_policy_candidates(
                 f"cleanup candidate has ambiguous/invalid policy classification: "
                 f"{candidate.relative_path}"
             ) from exc
-        if artifact_class in {ArtifactClass.UNKNOWN, ArtifactClass.AUTHORITY, ArtifactClass.AUDIT}:
+        if artifact_class in {ArtifactClass.UNKNOWN, ArtifactClass.AUTHORITY}:
             raise CleanupRefusedError(
                 f"generic cleanup cannot delete {artifact_class.value}: {candidate.relative_path}"
             )
@@ -479,20 +467,16 @@ def build_cleanup_plan(
         if path.name.endswith((".tmp", ".part", ".staging")) or path.name.startswith(".tmp-"):
             selected[path] = "temporary or staging file"
 
-    blocking, authority_owned_gc = _authority_live_paths(run)
+    blocking = _authority_live_paths(run)
     selected_relative_paths = {path.relative_to(run).as_posix(): path for path in selected}
     blocking_selected = sorted(set(selected_relative_paths) & blocking)
     if blocking_selected:
         raise CleanupRefusedError(
             f"authority still references cleanup candidate: {blocking_selected[0]}"
         )
-    retained_authority_owned_gc_paths = tuple(
-        sorted(set(selected_relative_paths) & authority_owned_gc)
-    )
     candidates = tuple(
         _candidate(path, run_root=run, reason=selected[path])
         for path in sorted(selected, key=lambda item: item.relative_to(run).as_posix())
-        if path.relative_to(run).as_posix() not in authority_owned_gc
     )
     _validate_policy_candidates(
         run_root=run,
@@ -505,12 +489,11 @@ def build_cleanup_plan(
         evidence_path=evidence,
         run_id=run_id,
         evidence_sha256=_sha256(evidence),
-        artifact_policy_sha256=artifact_policy.policy_sha256,
+        artifact_policy_sha256=_sha256(run / "control" / "artifact_policy.json"),
         candidates=candidates,
         retained_representative_learner_log=(
             None if representative is None else representative.relative_to(run).as_posix()
         ),
-        retained_authority_owned_gc_paths=retained_authority_owned_gc_paths,
     )
 
 
@@ -528,8 +511,6 @@ def _manifest(plan: CleanupPlan, *, status: str) -> dict[str, Any]:
         "candidate_count": len(plan.candidates),
         "candidate_bytes": plan.total_bytes,
         "retained_representative_learner_log": plan.retained_representative_learner_log,
-        "retained_authority_owned_gc_count": len(plan.retained_authority_owned_gc_paths),
-        "retained_authority_owned_gc_paths": list(plan.retained_authority_owned_gc_paths),
         "candidates": [candidate.as_dict() for candidate in plan.candidates],
     }
 

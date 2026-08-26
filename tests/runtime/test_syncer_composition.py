@@ -111,7 +111,7 @@ def test_data_artifact_is_published_before_genesis_under_current_leader(
         block_count=4,
         cache_status="built",
     )
-    binding = SimpleNamespace(payload={"binding_sha256": "c" * 64}, artifact=artifact)
+    binding = SimpleNamespace(payload={}, artifact=artifact)
     publications: list[object] = []
     monkeypatch.setattr(data_module, "build_data_recipe", lambda _config: {"recipe": True})
     monkeypatch.setattr(data_module, "recipe_sha256", lambda _recipe: "a" * 64)
@@ -345,25 +345,30 @@ def _allocation_local_receipt() -> AllocationLocalTerminationReceipt:
     return AllocationLocalTerminationReceipt.from_dict(payload)
 
 
-def _publish_proposal_pointer(paths: RunPaths, candidate: FullUpdateProposal) -> None:
+def _publish_proposal_pointer(
+    paths: RunPaths,
+    candidate: FullUpdateProposal,
+    *,
+    fence: ContributorFence,
+    cycle_seq: int = 1,
+) -> None:
     """Publish one immutable proposal and make it current for its contributor."""
 
     relative_path = (
-        f"updates/proposals/{candidate.stable_contributor_key}/{candidate.update_id}.json"
+        f"updates/proposals/{fence.stable_contributor_key}/{candidate.update_id}.json"
     )
     proposal_path = paths.shared_root / relative_path
     proposal_path.parent.mkdir(parents=True, exist_ok=True)
     proposal_path.write_bytes(candidate.canonical_bytes())
     atomic_write_json(
-        paths.update_pointer_path(candidate.stable_contributor_key),
+        paths.update_pointer_path(fence.stable_contributor_key),
         {
-            "run_id": candidate.run_id,
-            "stable_contributor_key": candidate.stable_contributor_key,
-            "cycle_seq": candidate.cycle_seq,
+            "run_id": "run-current",
+            "stable_contributor_key": fence.stable_contributor_key,
+            "cycle_seq": cycle_seq,
             "update_id": candidate.update_id,
             "proposal_path": relative_path,
-            "proposal_sha256": candidate.immutable_sha256(),
-            "fence": candidate.contributor_fence.as_dict(),
+            "fence": fence.as_dict(),
         },
     )
 
@@ -509,7 +514,6 @@ def test_duplicate_bootstrap_request_is_rejected_after_first_admission(
             instance_id="instance-1",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="a" * 64,
         )
         _admit_requests(loaded, authority, leader, telemetry)
 
@@ -521,7 +525,6 @@ def test_duplicate_bootstrap_request_is_rejected_after_first_admission(
             instance_id="instance-2",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="b" * 64,
         )
         _admit_requests(loaded, authority, leader, telemetry)
 
@@ -562,7 +565,6 @@ def test_replacement_request_consumes_exact_launch_authorization(
             instance_id="instance-1",
             stream_id=0,
             bootstrap_slot=0,
-            admission_token_sha256="a" * 64,
         )
         _admit_requests(loaded, authority, leader, telemetry)
         first = authority.read.current_contributor_fences()[0]
@@ -617,7 +619,6 @@ def test_replacement_request_consumes_exact_launch_authorization(
             stream_id=0,
             launch_request_id="launch-replacement",
             replace_instance_id=first.instance_id,
-            admission_token_sha256="b" * 64,
         )
 
         _admit_requests(loaded, authority, leader, telemetry)
@@ -689,11 +690,12 @@ def test_proposal_ingest_propagates_integrity_failures(
 
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
+    fence = ContributorFence.from_dict(contributor_fence())
     candidate = proposal()
-    _publish_proposal_pointer(paths, candidate)
+    _publish_proposal_pointer(paths, candidate, fence=fence)
     authority = SimpleNamespace(
         read=SimpleNamespace(
-            current_contributor_fences=lambda: (candidate.contributor_fence,),
+            current_contributor_fences=lambda: (fence,),
             contributor_progress=lambda _key: None,
             controller_status=lambda: {"state": "open"},
             pending_update_contributor_keys=lambda: (),
@@ -727,15 +729,14 @@ def test_proposal_ingest_accepts_every_current_pointer_before_merge(tmp_path: Pa
         for stream_id in range(2)
     )
     candidates = (
-        proposal(fence=fences[0].as_dict()),
+        proposal(),
         proposal(
-            fence=fences[1].as_dict(),
             stable_contributor_key="1",
             update_id="10000000-0000-4000-8000-000000000001",
         ),
     )
-    for candidate in candidates:
-        _publish_proposal_pointer(paths, candidate)
+    for fence, candidate in zip(fences, candidates, strict=True):
+        _publish_proposal_pointer(paths, candidate, fence=fence)
     ingested: list[str] = []
 
     def ingest_proposal(**kwargs: object) -> ProposalDisposition:
@@ -778,11 +779,9 @@ def test_proposal_receipt_ack_waits_for_proposal_ingestion(tmp_path: Path) -> No
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
     receipt_path.write_bytes(receipt.canonical_bytes())
     candidate = proposal(
-        receipt_sha256=receipt.immutable_sha256(),
-        fence=fence.as_dict(),
         update_id=receipt.planned_update_id,
     )
-    _publish_proposal_pointer(paths, candidate)
+    _publish_proposal_pointer(paths, candidate, fence=fence)
     operations: list[str] = []
 
     def ingest_receipt(**_kwargs: object) -> None:
@@ -829,6 +828,7 @@ def test_proposal_ingest_follows_pointer_replacement_without_history_scan(tmp_pa
 
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
+    fence = ContributorFence.from_dict(contributor_fence())
     candidates = [proposal(cycle_seq=sequence) for sequence in (1, 2)]
     inspected: list[str] = []
 
@@ -842,7 +842,7 @@ def test_proposal_ingest_follows_pointer_replacement_without_history_scan(tmp_pa
 
     authority = SimpleNamespace(
         read=SimpleNamespace(
-            current_contributor_fences=lambda: (candidates[0].contributor_fence,),
+            current_contributor_fences=lambda: (fence,),
             contributor_progress=lambda _key: None,
             controller_status=lambda: {"state": "open"},
             pending_update_contributor_keys=lambda: (),
@@ -851,9 +851,9 @@ def test_proposal_ingest_follows_pointer_replacement_without_history_scan(tmp_pa
     leader = SimpleNamespace(ingest_proposal=ingest_proposal)
     loaded = _loaded(paths, config_sha256=hashlib.sha256(b"config").hexdigest())
 
-    _publish_proposal_pointer(paths, candidates[0])
+    _publish_proposal_pointer(paths, candidates[0], fence=fence, cycle_seq=1)
     _ingest_proposals(loaded, authority, leader, SimpleNamespace(), _Telemetry())
-    _publish_proposal_pointer(paths, candidates[1])
+    _publish_proposal_pointer(paths, candidates[1], fence=fence, cycle_seq=2)
     _ingest_proposals(loaded, authority, leader, SimpleNamespace(), _Telemetry())
 
     assert inspected == [candidates[0].update_id, candidates[1].update_id]
@@ -873,23 +873,22 @@ def test_proposal_ingest_prioritizes_streams_missing_from_pending_quorum(
         for stream_id in range(2)
     )
     candidates = (
-        proposal(fence=fences[0].as_dict()),
+        proposal(),
         proposal(
-            fence=fences[1].as_dict(),
             stable_contributor_key="1",
             update_id="10000000-0000-4000-8000-000000000001",
         ),
     )
-    for candidate in candidates:
-        _publish_proposal_pointer(paths, candidate)
+    for fence, candidate in zip(fences, candidates, strict=True):
+        _publish_proposal_pointer(paths, candidate, fence=fence)
     ingested: list[str] = []
 
     def ingest_proposal(**kwargs: object) -> ProposalDisposition:
         """Record the only proposal allowed to reach the authority boundary."""
 
         candidate = kwargs["proposal"]
-        assert hasattr(candidate, "stable_contributor_key")
-        ingested.append(candidate.stable_contributor_key)
+        assert hasattr(candidate, "update_id")
+        ingested.append(candidate.update_id)
         return ProposalDisposition.ACCEPTED
 
     authority = SimpleNamespace(
@@ -909,7 +908,7 @@ def test_proposal_ingest_prioritizes_streams_missing_from_pending_quorum(
         _Telemetry(),
     )
 
-    assert ingested == ["1", "0"]
+    assert ingested == [candidates[1].update_id, candidates[0].update_id]
 
 
 def test_proposal_ingest_skips_terminal_stale_pointer_before_authority(
@@ -919,19 +918,20 @@ def test_proposal_ingest_skips_terminal_stale_pointer_before_authority(
 
     paths = RunPaths(tmp_path)
     prepare_authority_dirs(paths)
+    fence = ContributorFence.from_dict(contributor_fence())
     candidate = proposal()
-    _publish_proposal_pointer(paths, candidate)
+    _publish_proposal_pointer(paths, candidate, fence=fence)
     telemetry = _Telemetry()
     authority = SimpleNamespace(
         read=SimpleNamespace(
-            current_contributor_fences=lambda: (candidate.contributor_fence,),
+            current_contributor_fences=lambda: (fence,),
             contributor_progress=lambda _key: None,
             controller_status=lambda: {"state": "draining"},
             pending_update_contributor_keys=lambda: (),
             terminal_contributor_fences=lambda: (
                 {
-                    "stable_contributor_key": candidate.stable_contributor_key,
-                    "fence_json": json.dumps(candidate.contributor_fence.as_dict()),
+                    "stable_contributor_key": fence.stable_contributor_key,
+                    "fence_json": json.dumps(fence.as_dict()),
                     "state": "acked",
                     "final_update_id": "different-update",
                 },

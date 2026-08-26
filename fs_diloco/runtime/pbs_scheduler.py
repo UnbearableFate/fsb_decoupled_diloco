@@ -104,6 +104,8 @@ class PBSJobObservation:
 
 
 class PBSScheduler:
+    """Submit and inspect learner jobs through bounded PBS subprocess calls."""
+
     def __init__(
         self,
         *,
@@ -112,6 +114,8 @@ class PBSScheduler:
         timeout_seconds: float = 30.0,
         request_scan_limit: int = 256,
     ) -> None:
+        """Configure PBS binaries, command timeout, and bounded history scan size."""
+
         self.qsub_binary = qsub_binary
         self.qstat_binary = qstat_binary
         self.timeout_seconds = float(timeout_seconds)
@@ -161,15 +165,15 @@ class PBSScheduler:
         stream_id: int,
         replace_instance_id: str | None,
         shared_root: str | Path,
-        descriptor_sha256: str,
         walltime: str,
         queue: str | None = None,
     ) -> dict[str, Any]:
+        """Submit one learner job with the minimal launch authorization variables."""
+
         launch_request_id = _pbs_variable_value(launch_request_id, name="launch_request_id")
         if isinstance(stream_id, bool) or not isinstance(stream_id, int) or stream_id < 0:
             raise ValueError("stream_id must be a non-negative integer")
         resolved_root = _pbs_variable_value(Path(shared_root).resolve(), name="shared_root")
-        descriptor_sha256 = _pbs_variable_value(descriptor_sha256, name="descriptor_sha256")
         if replace_instance_id is not None:
             replace_instance_id = _pbs_variable_value(
                 replace_instance_id, name="replace_instance_id"
@@ -178,7 +182,6 @@ class PBSScheduler:
             f"FS_DILOCO_SHARED_ROOT={resolved_root}",
             f"FS_DILOCO_LAUNCH_REQUEST_ID={launch_request_id}",
             f"FS_DILOCO_STREAM_ID={stream_id}",
-            f"FS_DILOCO_EXPECTED_DESCRIPTOR_SHA256={descriptor_sha256}",
         ]
         if replace_instance_id is not None:
             variable_items.append(f"FS_DILOCO_REPLACE_INSTANCE_ID={replace_instance_id}")

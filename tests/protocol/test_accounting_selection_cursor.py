@@ -151,6 +151,8 @@ def test_indexed_cursor_is_explicit_stable_and_resumable() -> None:
 
 
 def test_indexed_cursor_uses_one_bijection_for_nonoverlapping_shards() -> None:
+    """Logical shard positions must not overlap before the finite dataset wraps."""
+
     streams = tuple(
         IndexedBlockCursor(
             stable_contributor_key=f"learner-{shard}",
@@ -176,7 +178,6 @@ def test_indexed_cursor_uses_one_bijection_for_nonoverlapping_shards() -> None:
     assert not (selections[0] & selections[1])
     assert not (selections[0] & selections[2])
     assert not (selections[1] & selections[2])
-    assert len({stream.stream_identity_sha256 for stream in streams}) == 3
 
 
 def test_indexed_cursor_rejects_invalid_or_undersized_shards() -> None:

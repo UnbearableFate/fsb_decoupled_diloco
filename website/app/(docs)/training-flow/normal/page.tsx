@@ -67,8 +67,8 @@ export default function NormalTrainingPage() {
               <strong>在 staging 目录构造完整运行。</strong>
               <p>
                 <CodeReference module="fs_diloco.tools.init_run" symbol="_populate_staging" />
-                写入 resolved config、最小 run descriptor、artifact policy、SQLite schema、
-                <code>.identity</code> 和完成清单。
+                写入 resolved config、最小 run descriptor、artifact policy、SQLite schema 和
+                <code>.complete</code> 发布标记。
               </p>
             </div>
           </li>
@@ -78,7 +78,7 @@ export default function NormalTrainingPage() {
               <strong>无替换发布运行根目录。</strong>
               <p>
                 <CodeReference module="fs_diloco.storage.run_initializer" symbol="publish_staged_run" />
-                使用身份预留、hard link、目录同步和最后写入的 <code>.complete</code> 标记，防止两个初始化进程覆盖同一路径。
+                将完整 staging 目录一次性重命名到最终路径；目标已存在时直接拒绝覆盖。
               </p>
             </div>
           </li>
@@ -189,8 +189,8 @@ export default function NormalTrainingPage() {
             symbol="ContributorFence"
             kind="class"
           />
-          把逻辑 stream、当前 instance、stream epoch、leader epoch 和 admission token 绑定在一起；
-          <code>resume</code> 则给出下一个 cycle 序号、数据游标和上一份 receipt 的 ID 与摘要。bootstrap
+          用当前 instance、逻辑 stream 和 stream epoch 表示唯一有效的 Learner incarnation；
+          <code>resume</code> 则给出下一个 cycle 序号、数据游标和上一份 receipt ID。bootstrap
           请求最多等待 <code>bootstrap_admission_timeout_seconds</code>；该值不再叠加 leader recovery 时间。
           初始重叠窗口结束后到达的请求由 Syncer 主循环继续处理。
         </p>
@@ -203,8 +203,8 @@ export default function NormalTrainingPage() {
           <CodeReference module="fs_diloco.runtime.learner" symbol="run_admitted_learner" />
           才加载模型，并等待当前 leader 发布 latest 或 terminal。真实数据 Learner 不加载 tokenizer，也不调用
           <code>load_dataset</code>。模型参数和 latest 校验通过后，Learner 严格读取
-          <code>control/data_artifact.json</code>，验证 manifest、payload SHA-256、只读 tensor schema 和 token
-          范围，再保留一个只读映射供本地训练使用。
+          <code>control/data_artifact.json</code>，验证 manifest、只读文件大小和 tensor schema，再保留一个只读映射供本地训练使用。
+          payload SHA-256 和 token 范围只在唯一 builder 发布时计算，不在每个 Learner 启动时重复扫描。
         </p>
         <ol className="source-steps">
           <li>
@@ -302,8 +302,8 @@ export default function NormalTrainingPage() {
           <table>
             <thead><tr><th>校验</th><th>失败时的结果</th><th>成功后写入</th></tr></thead>
             <tbody>
-              <tr><td>receipt 序号必须连续，previous receipt 摘要和 <code>data_cursor_start</code> 必须等于 authority 进度。</td><td>拒绝该观察；不推进 contributor progress。</td><td><code>cycle_receipts</code>、<code>contributor_progress</code> 和 token fate。</td></tr>
-              <tr><td>proposal 必须与当前 fence、receipt 计划、payload 身份和逻辑 cycle 对应。</td><td>记录 conflict、quarantine 或 stale-fence disposition。</td><td><code>updates</code> 中的 pending proposal。</td></tr>
+              <tr><td>receipt 的 cycle 序号必须连续，<code>data_cursor_start</code> 必须等于 authority 进度。</td><td>拒绝该观察；不推进 contributor progress。</td><td><code>cycle_receipts</code>、<code>contributor_progress</code> 和 token fate。</td></tr>
+              <tr><td>proposal 必须引用当前 receipt，并匹配其 update 计划和 payload 身份；fence 与 cycle 事实从 receipt 读取。</td><td>记录 conflict、quarantine 或 stale-fence disposition。</td><td><code>updates</code> 中的 pending proposal。</td></tr>
               <tr><td>同一 stream 只能有一份当前 pending proposal。</td><td>较旧或迟到的 proposal 被标记 dropped。</td><td>最新合法 proposal 保持 pending。</td></tr>
             </tbody>
           </table>
@@ -353,7 +353,7 @@ export default function NormalTrainingPage() {
         </p>
         <ol className="commit-phases">
           <li><span>SELECTED</span><p>authority 锁定 batch、target version 和 reduction order。</p></li>
-          <li><span>PREPARED</span><p><code>prepare_publication()</code> 登记两个目标文件的路径、大小、内容摘要和 theta 身份。</p></li>
+          <li><span>PREPARED</span><p><code>prepare_publication()</code> 登记两个目标文件的路径、大小和内容摘要；optimizer metadata 绑定 weight digest。</p></li>
           <li><span>PUBLISHED</span><p>权重和外层优化器状态以不可变文件发布。</p></li>
           <li><span>COMMITTED</span><p><code>commit_merge()</code> 再次验证 leader、controller、selection 和 contributor fence，然后一次事务推进版本、proposal 状态和 token fate。</p></li>
           <li><span>PROJECTED</span><p><code>ControlPublisher.publish_latest()</code> 把已提交版本投影到 epoch-scoped control 和固定路径缓存。</p></li>

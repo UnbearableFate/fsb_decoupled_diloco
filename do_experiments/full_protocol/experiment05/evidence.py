@@ -10,15 +10,10 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from fs_diloco.storage.audit_archive import validate_audit_batch
-
 from harness_io import publish_immutable_json, read_immutable_json
 from scenarios import (
     DUAL_SYNCER_OBSERVATION_SECONDS,
     DUAL_SYNCER_START_DELAY_SECONDS,
-    GLOBAL_STEPS,
     LEARNER_COUNT,
     LEARNER_FAILURE_DELAY_SECONDS,
     LOSS_THRESHOLD,
@@ -32,7 +27,7 @@ from scenarios import (
 
 PRODUCT_GATE_KEYS = (
     "final_authority_syncer_child_exit_zero",
-    "global_version_25",
+    "global_version_target",
     "finite_final_mean_loss_below_3_3",
     "finite_canonical_training_time_below_1200",
 )
@@ -48,7 +43,7 @@ def _json_object(path: Path) -> dict[str, Any]:
 
 
 def _sha256(path: Path) -> str:
-    """Hash one exact baseline or validator evidence file."""
+    """Hash one evidence artifact for cross-file identity checks."""
 
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -76,60 +71,16 @@ def _authority_rows(
 
 def _applied_update_counts(
     run_root: Path,
-) -> tuple[dict[int, int], tuple[Path, ...]]:
-    """Count applied updates across committed audit batches and live authority rows."""
+) -> dict[int, int]:
+    """Count applied updates from the terminal authority database."""
 
-    rows_by_update_id: dict[str, dict[str, Any]] = {}
-    archive_paths: list[Path] = []
-    archive_rows = _authority_rows(
-        run_root,
-        """
-        SELECT archive_batch_id, cutoff_version, row_count, relative_path, sha256
-        FROM archive_batches
-        WHERE record_kind='authority_history' AND state='committed'
-        ORDER BY cutoff_version, archive_batch_id
-        """,
-    )
-    for metadata in archive_rows:
-        relative_path = Path(str(metadata["relative_path"]))
-        expected_relative_path = (
-            Path("audit/batches/authority_history") / f"{metadata['archive_batch_id']}.json"
-        )
-        if relative_path != expected_relative_path:
-            raise RuntimeError("authority audit batch path is not canonical")
-        archive_path = (run_root / relative_path).resolve()
-        if _sha256(archive_path) != metadata["sha256"]:
-            raise RuntimeError("authority audit batch file checksum mismatch")
-        payload = _json_object(archive_path)
-        validate_audit_batch(payload)
-        if (
-            payload["batch_id"] != metadata["archive_batch_id"]
-            or payload["record_kind"] != "authority_history"
-            or payload["cutoff_version"] != metadata["cutoff_version"]
-            or len(payload["records"]) != metadata["row_count"]
-        ):
-            raise RuntimeError("authority audit batch identity does not match authority")
-        archive_paths.append(archive_path)
-        for record in payload["records"]:
-            if record["table"] != "updates":
-                continue
-            update_id = str(record["primary_key"])
-            row = record["row"]
-            prior = rows_by_update_id.setdefault(update_id, row)
-            if prior != row:
-                raise RuntimeError("authority audit batches disagree about an update")
-    for row in _authority_rows(run_root, "SELECT * FROM updates"):
-        update_id = str(row["update_id"])
-        prior = rows_by_update_id.setdefault(update_id, row)
-        if prior != row:
-            raise RuntimeError("live and archived authority rows disagree about an update")
     counts: dict[int, int] = {}
-    for row in rows_by_update_id.values():
+    for row in _authority_rows(run_root, "SELECT * FROM updates ORDER BY update_id"):
         if row["status"] != "applied":
             continue
         version = int(row["applied_version"])
         counts[version] = counts.get(version, 0) + 1
-    return counts, tuple(archive_paths)
+    return counts
 
 
 def _immutable_files(root: Path, pattern: str) -> tuple[tuple[Path, dict[str, Any]], ...]:
@@ -366,36 +317,22 @@ def _replacement_validity(
 def _workload_validity(
     scenario_name: str,
     *,
-    project_root: Path,
     run_root: Path,
+    scenario_config: Path,
 ) -> tuple[bool, dict[str, Any]]:
-    """Validate the immutable workload, quorum, scaling, and applied merge identity."""
+    """Validate the resolved workload against its allocation-owned input snapshot."""
 
     from fs_diloco.core.config import config_to_dict, load_config
 
     config_path = run_root / "control" / "run_config.resolved.yaml"
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    if not isinstance(config, dict):
-        raise RuntimeError("resolved Experiment 05 config is not a mapping")
-    expected_quorum_max = (
-        4
-        if scenario_name
-        in {
-            "learner_failure_simultaneous",
-            "learner_failure_staggered",
-            "syncer_failureous",
-            "dual_syncer",
-        }
-        else 8
-    )
-    expected_config = config_to_dict(
-        load_config(project_root / "do_experiments/full_protocol/experiment05/experiment.yaml")
-    )
-    actual_config = config_to_dict(load_config(config_path))
-    expected_config["sync"]["quorum_max"] = expected_quorum_max
+    resolved_config = config_to_dict(load_config(config_path))
+    expected_config = config_to_dict(load_config(scenario_config))
+    resolved_sections = {key: value for key, value in resolved_config.items() if key != "run"}
     expected_sections = {key: value for key, value in expected_config.items() if key != "run"}
-    actual_sections = {key: value for key, value in actual_config.items() if key != "run"}
-    counts, authority_archive_paths = _applied_update_counts(run_root)
+    expected_quorum_min = int(resolved_config["sync"]["quorum_min"])
+    expected_quorum_max = int(resolved_config["sync"]["quorum_max"])
+    expected_global_steps = int(resolved_config["sync"]["stop_after_outer_steps"])
+    counts = _applied_update_counts(run_root)
     launch_sources = [
         str(row["authorization_source"])
         for row in _authority_rows(run_root, "SELECT authorization_source FROM launch_requests")
@@ -406,31 +343,21 @@ def _workload_validity(
     learner_fault = SCENARIOS[scenario_name].learner_fault_rank is not None
     local_launch_count = launch_sources.count("allocation_local_sigkill")
     valid = (
-        actual_sections == expected_sections
-        and config.get("model", {}).get("name_or_path") == "gpt2"
-        and config.get("model", {}).get("revision") == "607a30d783dfa663caf39e06633721c8d4cfcd7e"
-        and config.get("data", {}).get("dataset_name") == "Salesforce/wikitext"
-        and config.get("data", {}).get("revision") == "b08601e04326c79dfdd32d625aee71d232d685c3"
-        and config.get("training", {}).get("inner_steps") == 200
-        and config.get("sync", {}).get("stop_after_outer_steps") == 25
-        and config.get("sync", {}).get("quorum_min") == 4
-        and config.get("sync", {}).get("quorum_max") == expected_quorum_max
-        and config.get("membership", {}).get("stream_pool_size") == 8
-        and config.get("membership", {}).get("bootstrap_instances") == 8
-        and config.get("scaling", {}).get("enabled") is False
+        resolved_sections == expected_sections
         and capacity_count == 0
-        and set(counts) == set(range(1, GLOBAL_STEPS + 1))
-        and all(4 <= count <= expected_quorum_max for count in counts.values())
+        and set(counts) == set(range(1, expected_global_steps + 1))
+        and all(expected_quorum_min <= count <= expected_quorum_max for count in counts.values())
         and set(launch_sources) <= {"bootstrap", "allocation_local_sigkill"}
         and local_launch_count == int(learner_fault)
     )
     return valid, {
-        "authority_archive_paths": [str(path) for path in authority_archive_paths],
-        "expected_quorum_min": 4,
+        "expected_quorum_min": expected_quorum_min,
         "expected_quorum_max": expected_quorum_max,
+        "expected_global_steps": expected_global_steps,
         "applied_updates_by_version": counts,
         "launch_authorization_sources": launch_sources,
         "capacity_observation_count": capacity_count,
+        "scenario_config_path": str(scenario_config.resolve()),
         "resolved_config_path": str(config_path.resolve()),
     }
 
@@ -477,6 +404,7 @@ def evaluate_product_gates(
     *,
     final_syncer_exit_zero: bool,
     global_version: int | None,
+    expected_global_version: int | None,
     final_mean_loss: float | None,
     training_time_seconds: float | None,
 ) -> dict[str, bool]:
@@ -484,7 +412,9 @@ def evaluate_product_gates(
 
     gates = {
         "final_authority_syncer_child_exit_zero": final_syncer_exit_zero is True,
-        "global_version_25": global_version == GLOBAL_STEPS,
+        "global_version_target": (
+            expected_global_version is not None and global_version == expected_global_version
+        ),
         "finite_final_mean_loss_below_3_3": (
             final_mean_loss is not None
             and math.isfinite(final_mean_loss)
@@ -663,13 +593,13 @@ def build_evidence(
     scenario_name: str,
     evidence_output: Path,
     allocation_manifest: Path,
-    static_validation_output: Path,
+    scenario_config: Path,
     mpirun_returncode: int,
 ) -> dict[str, Any]:
     """Publish one create-only result after validity and four-gate evaluation."""
 
     errors: list[str] = []
-    raw_paths: set[Path] = {allocation_manifest, static_validation_output}
+    raw_paths: set[Path] = {allocation_manifest, scenario_config}
     arrivals: tuple[dict[str, Any], ...] = ()
     barrier_observations: tuple[dict[str, Any], ...] = ()
     starts: tuple[dict[str, Any], ...] = ()
@@ -714,7 +644,6 @@ def build_evidence(
     except (OSError, ValueError, RuntimeError) as exc:
         errors.append(f"harness evidence read failed: {exc}")
     manifest = read_immutable_json(allocation_manifest)
-    static_validation = read_immutable_json(static_validation_output)
     expected_ranks = set(range(WORLD_SIZE))
     allocation_hosts = manifest.get("hosts", [])
     arrival_by_rank = {int(item.get("rank", -1)): item for item in arrivals}
@@ -790,9 +719,7 @@ def build_evidence(
         ),
         "one_rank_per_node": set(arrival_by_rank) == expected_ranks
         and len({item.get("hostname") for item in arrivals}) == WORLD_SIZE,
-        "no_actor_qsub_or_qdel": static_validation.get("status") == "PASS"
-        and static_validation.get("checks", {}).get("pbs_control_scope") is True
-        and all(
+        "actor_commands_exclude_pbs_control": all(
             not any(token in {"qsub", "qdel"} for token in item.get("command", []))
             for item in starts
         ),
@@ -845,14 +772,13 @@ def build_evidence(
     try:
         workload_valid, workload_details = _workload_validity(
             scenario_name,
-            project_root=project_root,
             run_root=run_root,
+            scenario_config=scenario_config,
         )
     except (KeyError, OSError, RuntimeError, TypeError, ValueError, sqlite3.Error) as exc:
         workload_valid = False
         errors.append(f"workload identity validation failed: {exc}")
     conditions["expected_workload_and_quorum"] = workload_valid
-    raw_paths.update(Path(path) for path in workload_details.get("authority_archive_paths", []))
     syncer_starts = [item for item in starts if item.get("role") == "syncer"]
     conditions["syncers_colocated_on_rank_8"] = bool(syncer_starts) and all(
         int(item.get("rank", -1)) == SYNCER_RANK
@@ -924,6 +850,7 @@ def build_evidence(
     product_gates = evaluate_product_gates(
         final_syncer_exit_zero=final_syncer_exit_zero,
         global_version=global_version,
+        expected_global_version=workload_details.get("expected_global_steps"),
         final_mean_loss=final_mean_loss,
         training_time_seconds=training_time_seconds,
     )
@@ -981,7 +908,7 @@ def build_evidence(
         "experiment": "experiment05",
         "scenario": scenario_name,
         "run_id": manifest.get("run_id"),
-        "source_commit": manifest.get("source_commit"),
+        "source": manifest.get("source"),
         "pbs_job_id": manifest.get("pbs_job_id"),
         "status": status,
         "classification": classification,

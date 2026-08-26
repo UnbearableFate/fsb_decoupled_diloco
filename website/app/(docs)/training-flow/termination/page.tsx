@@ -207,7 +207,7 @@ export default function TerminationPage() {
             symbol="publish_terminal"
             kind="method"
           />
-          发布 epoch-scoped terminal 和固定路径摘要，最后强制运行一次 maintenance。
+          发布 epoch-scoped terminal 和固定路径摘要。终态 SQLite 行继续作为完整运行记录。
         </p>
         <div className="terminal-verification">
           <article><strong>版本</strong><p>latest committed version 与 terminal 记录一致，版本号连续。</p></article>

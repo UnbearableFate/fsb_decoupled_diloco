@@ -12,12 +12,9 @@ trap 'echo "[ERROR] Experiment 05 allocation failed at line $LINENO" >&2' ERR
 
 : "${SCENARIO:?SCENARIO is required}"
 : "${RUN_ID:?RUN_ID is required}"
-: "${SOURCE_COMMIT:?SOURCE_COMMIT is required}"
 : "${RUN_ROOT:?RUN_ROOT is required}"
 : "${LOG_ROOT:?LOG_ROOT is required}"
 : "${EVIDENCE_OUTPUT:?EVIDENCE_OUTPUT is required}"
-: "${STATIC_VALIDATION_OUTPUT:?STATIC_VALIDATION_OUTPUT is required}"
-: "${STATIC_VALIDATION_SHA256:?STATIC_VALIDATION_SHA256 is required}"
 : "${CONFIG:?CONFIG is required}"
 : "${PBS_JOBID:?PBS_JOBID is required}"
 : "${PBS_NODEFILE:?PBS_NODEFILE is required}"
@@ -38,8 +35,8 @@ test -x "$PYTHON_BIN"
 test -f "$CONFIG"
 test -f "$PBS_NODEFILE"
 module list 2>&1 | cat
-printf 'PBS_JOBID=%s\nPBS_NODEFILE=%s\nPROJECT_ROOT=%s\nSCENARIO=%s\nRUN_ID=%s\nSOURCE_COMMIT=%s\n' \
-  "$PBS_JOBID" "$PBS_NODEFILE" "$PROJECT_ROOT" "$SCENARIO" "$RUN_ID" "$SOURCE_COMMIT"
+printf 'PBS_JOBID=%s\nPBS_NODEFILE=%s\nPROJECT_ROOT=%s\nSCENARIO=%s\nRUN_ID=%s\n' \
+  "$PBS_JOBID" "$PBS_NODEFILE" "$PROJECT_ROOT" "$SCENARIO" "$RUN_ID"
 printf 'PBS_HOST %s\n' $(sort -u "$PBS_NODEFILE")
 
 "$PYTHON_BIN" - <<'PY'
@@ -68,10 +65,7 @@ exec "$PYTHON_BIN" \
   --base-config "$CONFIG" \
   --scenario "$SCENARIO" \
   --run-id "$RUN_ID" \
-  --source-commit "$SOURCE_COMMIT" \
   --run-root "$RUN_ROOT" \
   --log-root "$LOG_ROOT" \
   --evidence-output "$EVIDENCE_OUTPUT" \
-  --static-validation-output "$STATIC_VALIDATION_OUTPUT" \
-  --static-validation-sha256 "$STATIC_VALIDATION_SHA256" \
   --timeout-seconds "$TIMEOUT_SECONDS"

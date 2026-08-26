@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,14 +12,6 @@ from ..storage.data_artifact import dataset_recipe_identity
 from ..storage.paths import RunPaths
 from ..storage.run_initializer import validate_completed_run_for_actor
 from .config import Config, load_config
-
-
-def _sha256_json_without(payload: dict[str, Any], field: str) -> str:
-    """Hash one canonical JSON object while excluding its checksum field."""
-
-    content = {key: value for key, value in payload.items() if key != field}
-    data = json.dumps(content, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(data).hexdigest()
 
 
 def descriptor_dataset_identity(config: Config) -> dict[str, Any]:
@@ -42,7 +32,6 @@ def _validate_descriptor_shape(descriptor: dict[str, Any]) -> None:
         "resolved_config_sha256",
         "bootstrap_slots",
         "stream_pool_size",
-        "descriptor_sha256",
     }
     if set(descriptor) != required:
         missing = sorted(required - set(descriptor))
@@ -75,7 +64,7 @@ class LoadedRunDescriptor:
     """Bundle the validated startup objects consumed by one actor."""
 
     paths: RunPaths  # Canonical paths under the validated run root.
-    descriptor: dict[str, Any]  # Exact minimal descriptor payload.
+    descriptor: dict[str, Any]  # Descriptor plus its completion-marker digest.
     config: Config  # Immutable resolved configuration bound by checksum.
     identity: "DescriptorAuthorityIdentity"  # Identity accepted by SQLite authority.
 
@@ -100,22 +89,13 @@ def load_run_descriptor(
     shared_root: str | Path,
     *,
     expected_run_id: str | None = None,
-    expected_descriptor_sha256: str | None = None,
 ) -> LoadedRunDescriptor:
     """Load and cross-check the immutable config and run identity."""
 
     paths = RunPaths(Path(shared_root).resolve())
+    manifest = validate_completed_run_for_actor(paths.shared_root)
     descriptor = read_json(paths.run_descriptor_json)
     _validate_descriptor_shape(descriptor)
-    recorded_descriptor_sha = str(descriptor.get("descriptor_sha256", ""))
-    actual_descriptor_sha = _sha256_json_without(descriptor, "descriptor_sha256")
-    if not recorded_descriptor_sha or recorded_descriptor_sha != actual_descriptor_sha:
-        raise RuntimeError("run descriptor self-checksum mismatch")
-    if (
-        expected_descriptor_sha256 is not None
-        and actual_descriptor_sha != expected_descriptor_sha256
-    ):
-        raise RuntimeError("run descriptor does not match the submitted job identity")
     checks = {"shared_root": str(paths.shared_root)}
     if expected_run_id is not None:
         checks["run_id"] = expected_run_id
@@ -153,5 +133,5 @@ def load_run_descriptor(
         run_id=str(descriptor["run_id"]),
         config_sha256=str(descriptor["resolved_config_sha256"]),
     )
-    validate_completed_run_for_actor(paths.shared_root)
+    descriptor["descriptor_sha256"] = manifest["descriptor_sha256"]
     return LoadedRunDescriptor(paths, descriptor, config, identity)

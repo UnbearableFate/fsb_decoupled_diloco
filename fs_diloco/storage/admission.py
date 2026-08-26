@@ -74,7 +74,6 @@ def publish_admission_request(
     descriptor_sha256: str,
     instance_id: str,
     stream_id: int,
-    admission_token_sha256: str,
     bootstrap_slot: int | None = None,
     launch_request_id: str | None = None,
     replace_instance_id: str | None = None,
@@ -87,7 +86,6 @@ def publish_admission_request(
         descriptor_sha256=descriptor_sha256,
         instance_id=instance_id,
         stream_id=stream_id,
-        admission_token_sha256=admission_token_sha256,
         bootstrap_slot=bootstrap_slot,
         launch_request_id=launch_request_id,
         replace_instance_id=replace_instance_id,
@@ -102,7 +100,6 @@ def publish_admission_request_with_sha256(
     descriptor_sha256: str,
     instance_id: str,
     stream_id: int,
-    admission_token_sha256: str,
     bootstrap_slot: int | None = None,
     launch_request_id: str | None = None,
     replace_instance_id: str | None = None,
@@ -123,7 +120,6 @@ def publish_admission_request_with_sha256(
             hostname=hostname,
             accelerator=accelerator,
         ),
-        "admission_token_sha256": admission_token_sha256,
         "hostname": hostname,
         "pid": os.getpid(),
         "pbs_job_id": os.environ.get("PBS_JOBID"),
@@ -196,7 +192,6 @@ def admission_request_error(
         "launch_request_id",
         "replace_instance_id",
         "placement_id",
-        "admission_token_sha256",
     }
     if set(request) != expected:
         return "MalformedAdmissionRequest", "request fields are invalid"
@@ -219,13 +214,6 @@ def admission_request_error(
             or request["replace_instance_id"] is not None
         ):
             raise ValueError("bootstrap authorization does not match the requested stream")
-        digest = request["admission_token_sha256"]
-        if (
-            not isinstance(digest, str)
-            or len(digest) != 64
-            or any(character not in "0123456789abcdef" for character in digest)
-        ):
-            raise ValueError("admission_token_sha256 is invalid")
     except (TypeError, ValueError) as exc:
         return "MalformedAdmissionRequest", str(exc)
     return None
@@ -253,7 +241,6 @@ def publish_admission_response(
         "resume": {
             "cursor": resume.cursor,
             "last_receipt_id": resume.last_receipt_id,
-            "last_receipt_sha256": resume.last_receipt_sha256,
             "last_update_id": resume.last_update_id,
             "next_cycle_seq": resume.next_cycle_seq,
             "stream_epoch": resume.stream_epoch,
@@ -462,7 +449,6 @@ def _decode_admission_response_control(
     if not isinstance(resume_payload, dict) or set(resume_payload) != {
         "cursor",
         "last_receipt_id",
-        "last_receipt_sha256",
         "last_update_id",
         "next_cycle_seq",
         "stream_epoch",
@@ -473,7 +459,6 @@ def _decode_admission_response_control(
         resume = ContributorResumeState(
             cursor=resume_payload["cursor"],
             last_receipt_id=resume_payload["last_receipt_id"],
-            last_receipt_sha256=resume_payload["last_receipt_sha256"],
             last_update_id=resume_payload["last_update_id"],
             next_cycle_seq=resume_payload["next_cycle_seq"],
             stream_epoch=resume_payload["stream_epoch"],

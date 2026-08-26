@@ -11,7 +11,7 @@ data:
   revision: b08601e04326c79dfdd32d625aee71d232d685c3
   train_split: train
   block_size: 1024
-  cache_dir: /work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec02
+  cache_dir: /work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/spec03
 sync:
   quorum_min: 4
   quorum_max: 8
@@ -23,6 +23,7 @@ syncer:
   device: cpu
   compute_dtype: float32
   publish_dtype: float32
+  quarantine_records_per_contributor: 64
 membership:
   stream_pool_size: 8
   bootstrap_instances: 8
@@ -77,8 +78,3 @@ leader:
   candidate_acquire_poll_seconds: 0.5
   candidate_wait_seconds: 180.0
   learner_recovery_wait_seconds: 180.0
-maintenance:
-  archive_batch_rows: 256
-  recent_batch_dedup_count: 64
-  quarantine_records_per_contributor: 64
-  publication_orphan_grace_seconds: 20.0
