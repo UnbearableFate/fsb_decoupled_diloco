@@ -2,7 +2,10 @@
 
 Experiment 05 使用一个九节点 PBS allocation 运行一个 Full Protocol 场景。实验验证九个常驻 rank 完成统一屏障后，再启动八个 Learner 和 Syncer 流程的行为。
 
-正式验收先运行 Experiment 04 `normal` cold 场景建立并验证真实数据 cache，再按下表稳定顺序运行本实验的全部七个 warm 场景。所有运行使用不同 run ID，但复用相同 cache root、recipe SHA 和 payload SHA。
+正式验收先运行 Experiment 04 `normal` cold 场景，建立并验证真实数据 cache。下表顺序只用于
+场景编号、结果展示和汇总，不要求串行提交。七个 warm 场景没有跨场景结果依赖，可以在前置
+检查完成后并行提交。所有运行使用不同 run ID，但复用相同 cache root、recipe SHA 和
+payload SHA。
 
 ## 场景
 
@@ -17,6 +20,17 @@ Experiment 05 使用一个九节点 PBS allocation 运行一个 Full Protocol �
 | `learner_failure_staggered` | 4+4 启动后终止一个 admitted Learner，并完成同节点合法 replacement。 |
 | `syncer_failureous` | 场景时间达到 60 秒且主 Syncer 取得 authority 后将其终止；实际终止后等待 30 秒，再启动后继 Syncer。 |
 | `dual_syncer` | 场景时间达到 30 秒后在第九个节点启动候选 Syncer；确认候选运行并重叠观察 30 秒，再终止原主 Syncer。 |
+
+## 并行提交
+
+完成 Experiment 04 cold cache、compute-side definition validator 和 PBS 提交前检查后，可以并行
+提交互不依赖的 Experiment 05 场景。并行提交仍遵守以下边界：
+
+- 每次 `submit.sh` 调用只提交一个场景，并创建独立的 allocation、run、log 和 evidence 路径。
+- 不在同一个 allocation 内串行或并行运行多个场景。
+- 不要同时重复提交同一个场景。需要重试时，先记录上一运行的状态和重试依据。
+- 如果当前 Spec 为某些场景定义了前序条件，只并行提交已满足前序条件的场景。
+- 每个场景独立执行正式 reader 回读。一个场景失败或无效，不影响其他已完成场景的有效性。
 
 Experiment 05 不提交 Baseline。`baseline_reference.json` 通过 SHA-256 固定复用已验证并纳入版本控制的 Spec 01 summary 中一组 DDP 和 periodic-average 结果；不依赖可能已清理的历史 run payload。
 

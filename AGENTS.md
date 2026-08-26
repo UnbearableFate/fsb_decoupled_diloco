@@ -26,6 +26,15 @@ Before submitting any PBS script:
 - Keep each production module or functional area with one clear test-file owner. If ownership is unclear, identify the closest existing owner before editing; consolidate overlapping test files instead of adding another one.
 - Near every added or changed test, include a concise English comment explaining the behavioral or regression reason for the test. The test function's docstring may serve as this comment. Describe the enduring reason the assertion exists, not edit history or an issue narrative, and do not repeat what the assertion already says.
 
+## Change-Scoped Validation and Experiment Reruns
+
+- Before rerunning tests or experiments after a change, identify the directly affected modules, behaviors, test owners, and experiment scenarios.
+- Rerun only the smallest relevant test set and the experiment scenario or scenarios most directly affected by the change. Start with the single highest-impact affected path when one path is sufficient.
+- Never rerun the full test suite or all experiment scenarios solely because a commit, branch, version, SHA, or other source identifier changed. Do not rerun everything merely to make evidence share one source revision.
+- Expand validation only when an affected check fails, new evidence shows a wider impact, the change modifies a shared path that actually affects the wider set, or the user or current Spec explicitly requires the wider run.
+- Documentation-only and presentation-only changes do not require runtime test or experiment reruns. Use only the relevant static checks.
+- Record the impact-based reason whenever validation expands beyond the initially selected tests or experiments.
+
 ## Python Documentation
 
 - All new or modified handwritten Python code, including production modules, tests, and repository scripts, must use English documentation comments.
