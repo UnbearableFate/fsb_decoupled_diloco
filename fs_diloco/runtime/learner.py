@@ -1,815 +1,812 @@
-"""Admitted Full Protocol learner training loop."""
+"""Three-state training runtime backed only by the four-table authority."""
 
 from __future__ import annotations
 
-import hashlib
-import json
 import time
 import uuid
-from typing import Any
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any
 
 import torch
 
-from ..core.run_descriptor import LoadedRunDescriptor
-from ..modeling.hf_data import build_indexed_batch_iterator
+from ..modeling.hf_data import Batch, build_indexed_batch_iterator
 from ..modeling.hf_model import choose_device, load_causal_lm
-from ..modeling.outer_optim import outer_optimizer_step
 from ..modeling.param_index import (
     build_param_index,
     flatten_trainable_params,
     load_flat_into_model,
-    load_param_index,
-    validate_matching_index,
 )
 from ..modeling.training import build_inner_optimizer_and_scheduler
 from ..observability.logging_utils import ActorTelemetryWriter
-from ..protocol.cycle_receipt import CycleReceipt, canonical_receipt_relative_path
 from ..protocol.data_cursor import IndexedBlockCursor
-from ..protocol.proposal import FullUpdateProposal, canonical_update_relative_path
-from ..protocol.token_accounting import TrainingSegmentAccumulator
-from ..storage.admission import AdmissionContext
-from ..storage.atomic_io import atomic_write_json, publish_immutable_bytes
-from ..storage.data_artifact import DataArtifactReader, load_data_artifact_binding
-from ..storage.control import (
-    latest_cache_signature,
-    publish_terminal_ack,
-    read_current_control,
-    wait_for_current_latest,
-    wait_for_receipt_barrier,
+from ..storage.authority import (
+    AuthorityFenceError,
+    LearnerAuthority,
+    LearnerObservation,
 )
-from ..storage.object_store import tensor_schema_sha256
+from ..storage.data_artifact import DataArtifactReader, load_data_artifact
+from ..storage.run_initializer import RuntimeRun
 from ..storage.tensor_codec import (
     dtype_from_name,
     load_global_weights_flat,
     load_global_weights_into_model,
     load_outer_state,
-    publish_safetensors_immutable,
+    publish_local_update,
 )
 from .adoption import (
-    AdoptionContext,
-    PublishResult,
-    StrategyAction,
-    make_global_adoption_strategy,
+    prepare_predicted_successor,
+    rebase_post_publish_delta,
+    reconcile_predicted_successor,
 )
 from .learner_control import (
-    completed_local_steps_from_cycle,
-    should_poll_latest_after_inner_step,
+    CycleLoss,
+    GlobalAction,
+    LearnerState,
+    SuccessfulStepPollCounter,
+    classify_global,
 )
 
-
-def _wait_for_newer(
-    loaded: LoadedRunDescriptor,
-    version: int,
-    *,
-    wait_seconds: float,
-    poll_seconds: float,
-) -> tuple[dict[str, Any] | None, float]:
-    started = time.monotonic()
-    deadline = started + max(0.0, float(wait_seconds))
-    while True:
-        current = read_current_control(
-            loaded.paths,
-            run_id=str(loaded.config.run.run_id),
-            max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
-        )
-        if current is not None:
-            if current.terminal is not None:
-                return None, time.monotonic() - started
-            if current.latest is not None and int(current.latest["version"]) > version:
-                return current.latest, time.monotonic() - started
-        remaining = deadline - time.monotonic()
-        if remaining <= 0.0:
-            return None, time.monotonic() - started
-        time.sleep(min(float(poll_seconds), remaining))
+if TYPE_CHECKING:
+    from .learner_entrypoint import RegisteredLearner
 
 
-def _apply_strategy_action(
-    action: StrategyAction,
-    *,
-    model: torch.nn.Module,
-    config: Any,
-    telemetry: ActorTelemetryWriter,
-    optimizer: torch.optim.Optimizer,
-    scheduler: torch.optim.lr_scheduler.LRScheduler | None,
-    completed_local_steps: int,
-    current_version: int,
-) -> tuple[
-    torch.optim.Optimizer,
-    torch.optim.lr_scheduler.LRScheduler | None,
-    int,
-    dict[str, Any] | None,
-    int | None,
-]:
-    outcome = action.adoption
-    if outcome is not None:
-        if not outcome.preserve_inner_state:
-            optimizer, scheduler = build_inner_optimizer_and_scheduler(
-                model,
-                config,
-                completed_local_steps=completed_local_steps,
-            )
-        telemetry.event(
-            outcome.reason,
-            version=outcome.version,
-            preserve_inner_state=outcome.preserve_inner_state,
-        )
-        return (
-            optimizer,
-            scheduler,
-            outcome.version,
-            outcome.latest,
-            outcome.tokens_since_global_load,
-        )
-    if action.reset_optimizer_reason is not None:
-        optimizer, scheduler = build_inner_optimizer_and_scheduler(
-            model,
-            config,
-            completed_local_steps=completed_local_steps,
-        )
-        telemetry.event(
-            "inner_optimizer_reset",
-            version=current_version,
-            reason=action.reset_optimizer_reason,
-        )
-    return optimizer, scheduler, current_version, None, action.tokens_since_global_load
+class LearnerLoop:
+    """Own one registered Learner's process-local training state."""
 
-
-def run_admitted_learner(
-    loaded: LoadedRunDescriptor,
-    admission: AdmissionContext,
-    *,
-    startup_milestones: dict[str, float],
-) -> None:
-    """Start model/GPU work only after the torch-free admission gate succeeded."""
-
-    config = loaded.config
-    paths = loaded.paths
-    actor_id = admission.actor_id
-    attempt_id = admission.attempt_id
-    telemetry = ActorTelemetryWriter(
-        paths.actor_metrics_path("learner", actor_id, attempt_id),
-        actor_kind="learner",
-        actor_id=actor_id,
-        attempt_id=attempt_id,
-    )
-    startup_started = startup_milestones["startup_started"]
-    telemetry.event(
-        "descriptor_validated",
-        duration_seconds=startup_milestones["descriptor_validated"] - startup_started,
-    )
-    telemetry.event(
-        "admission_granted",
-        duration_seconds=startup_milestones["admission_granted"] - startup_started,
-        fence=admission.fence.as_dict(),
-    )
-    device = choose_device()
-    model_started = time.monotonic()
-    model = load_causal_lm(config.model)
-    model.to(device)
-    telemetry.event(
-        "model_loaded",
-        duration_seconds=time.monotonic() - model_started,
-        device=str(device),
-    )
-
-    latest_started = time.monotonic()
-    initial = wait_for_current_latest(
-        paths,
-        run_id=str(config.run.run_id),
-        timeout_seconds=loaded.config.leader.learner_recovery_wait_seconds,
-        poll_seconds=config.sync.scan_interval_seconds,
-        max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
-    )
-    if initial.kind == "terminal":
-        telemetry.event("terminal_observed", terminal=initial.payload)
-        return
-    latest = initial.payload
-    param_index = load_param_index(paths.param_index_json)
-    local_index = build_param_index(model, model_name_or_path=config.model.name_or_path)
-    validate_matching_index(param_index, local_index)
-    load_global_weights_into_model(
-        paths.shared_root,
-        str(latest["weight_path"]),
-        model,
-        param_index,
-        expected_size=int(latest["weight_size_bytes"]),
-        expected_sha256=str(latest["weight_sha256"]),
-    )
-    base_version = int(latest["version"])
-    telemetry.event(
-        "latest_loaded",
-        duration_seconds=time.monotonic() - latest_started,
-        version=base_version,
-    )
-    data_binding = None
-    block_reader = None
-    if config.data.dataset_name != "synthetic":
-        data_started = time.monotonic()
-        data_binding = load_data_artifact_binding(loaded)
-        block_reader = DataArtifactReader(data_binding.artifact)
-        telemetry.event(
-            "data_artifact_validated",
-            duration_seconds=time.monotonic() - data_started,
-            recipe_sha256=data_binding.artifact.recipe_sha256,
-            payload_sha256=data_binding.artifact.payload_sha256,
-            payload_size_bytes=data_binding.artifact.payload_size_bytes,
-            block_count=data_binding.artifact.block_count,
-            cache_status="validated",
-        )
-    resumed_local_steps = completed_local_steps_from_cycle(
-        next_cycle_seq=admission.resume.next_cycle_seq,
-        inner_steps=config.training.inner_steps,
-    )
-    optimizer, scheduler = build_inner_optimizer_and_scheduler(
-        model,
-        config,
-        completed_local_steps=resumed_local_steps,
-    )
-    latest_metadata = latest
-    observed_latest_cache = latest_cache_signature(paths)
-    tokens_since_global_load = 0
-    # The exact proposal tensor doubles as the post-publication rebase anchor.
-    proposal_rebase_reference: torch.Tensor | None = None
-
-    def read_newer(_paths: Any, version: int) -> dict[str, Any] | None:
-        """Read fenced latest control only after the repairable cache changes."""
-
-        nonlocal observed_latest_cache
-        current_signature = latest_cache_signature(paths)
-        if current_signature is not None and current_signature == observed_latest_cache:
-            return None
-        current = read_current_control(
-            paths,
-            run_id=str(config.run.run_id),
-            max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
-        )
-        observed_latest_cache = current_signature
-        if current is None or current.latest is None:
-            return None
-        if int(current.latest["version"]) <= int(version):
-            return None
-        return current.latest
-
-    def wait_newer(
-        _paths: Any,
-        version: int,
-        *,
-        wait_seconds: float,
-        poll_seconds: float,
-    ) -> tuple[dict[str, Any] | None, float]:
-        return _wait_for_newer(
-            loaded,
-            version,
-            wait_seconds=wait_seconds,
-            poll_seconds=poll_seconds,
-        )
-
-    def adopt_global(
-        *,
-        model: torch.nn.Module,
-        latest: dict[str, Any],
-        param_index: dict[str, Any],
-        device: torch.device,
-    ) -> int:
-        """Replace model parameters with one verified committed checkpoint."""
-
-        load_global_weights_into_model(
-            paths.shared_root,
-            str(latest["weight_path"]),
-            model,
-            param_index,
-            expected_size=int(latest["weight_size_bytes"]),
-            expected_sha256=str(latest["weight_sha256"]),
-        )
-        model.to(device)
-        return int(latest["version"])
-
-    def snapshot_model(**_kwargs: Any) -> tuple[torch.Tensor, dict[str, Any]]:
-        """Reuse the exact cycle-boundary proposal tensor as the rebase anchor."""
-
-        if proposal_rebase_reference is None:
-            raise RuntimeError("proposal rebase reference is unavailable")
-        return proposal_rebase_reference, {"compute_device": str(proposal_rebase_reference.device)}
-
-    def rebase_local_delta(
-        *,
-        latest: dict[str, Any],
-        reference_flat: torch.Tensor,
-        **_kwargs: Any,
-    ) -> tuple[int, float, dict[str, Any]]:
-        """Apply the local delta to a newer verified global checkpoint."""
-
-        compute_dtype = dtype_from_name(config.syncer.compute_dtype)
-        reference = reference_flat.to(device=device, dtype=compute_dtype)
-        local = flatten_trainable_params(
-            model,
-            param_index,
-            device=device,
-            dtype=compute_dtype,
-        )
-        global_flat = load_global_weights_flat(
-            paths.shared_root,
-            str(latest["weight_path"]),
-            param_index,
-            expected_size=int(latest["weight_size_bytes"]),
-            expected_sha256=str(latest["weight_sha256"]),
-            device=device,
-            dtype=compute_dtype,
-        )
-        local.sub_(reference)
-        delta_norm = float(torch.linalg.vector_norm(local, dtype=torch.float32).item())
-        local.add_(global_flat)
-        load_flat_into_model(model, local, param_index)
-        model.to(device)
-        return int(latest["version"]), delta_norm, {"compute_device": str(device)}
-
-    def prepare_prediction(
-        *,
-        cached_latest: dict[str, Any],
-        local_tokens: int,
-        **_kwargs: Any,
-    ) -> tuple[
-        torch.Tensor | None,
-        dict[str, Any] | None,
-        dict[str, Any] | None,
-        dict[str, Any] | None,
-    ]:
-        """Prepare prediction inputs unless a newer committed version is visible."""
-
-        newer = read_newer(paths, int(cached_latest["version"]))
-        if newer is not None:
-            return None, None, newer, {"reason": "newer_latest_before_prediction"}
-        compute_dtype = dtype_from_name(config.syncer.compute_dtype)
-        local_flat = flatten_trainable_params(
-            model,
-            param_index,
-            device=device,
-            dtype=compute_dtype,
-        )
-        global_flat = load_global_weights_flat(
-            paths.shared_root,
-            str(cached_latest["weight_path"]),
-            param_index,
-            expected_size=int(cached_latest["weight_size_bytes"]),
-            expected_sha256=str(cached_latest["weight_sha256"]),
-            device=device,
-            dtype=compute_dtype,
-        )
-        outer_state = load_outer_state(
-            paths.shared_root,
-            str(cached_latest["optim_path"]),
-            expected_size=int(cached_latest["optim_size_bytes"]),
-            expected_sha256=str(cached_latest["optim_sha256"]),
-            expected_weight_sha256=str(cached_latest["weight_sha256"]),
-            device=device,
-            dtype=compute_dtype,
-        )
-        momentum = outer_state.get("momentum")
-        if momentum is None:
-            raise RuntimeError("prediction requires outer momentum")
-        previous_tokens = int(cached_latest.get("direct_weight_tokens_applied", 0))
-        estimated_tokens = previous_tokens or int(local_tokens) * max(
-            1, int(config.sync.quorum_min)
-        )
-        local_weight = min(1.0, float(local_tokens) / float(max(local_tokens, estimated_tokens)))
-        local_delta = local_flat.sub(global_flat)
-        historical_delta = momentum.mul(-(1.0 - float(config.outer_optimizer.momentum)))
-        predicted_delta = historical_delta.mul(1.0 - local_weight).add(
-            local_delta,
-            alpha=local_weight,
-        )
-        predicted, _state = outer_optimizer_step(
-            global_flat,
-            predicted_delta.neg(),
-            outer_state,
-            config.outer_optimizer,
-        )
-        predicted = predicted.detach().contiguous()
-        load_flat_into_model(model, predicted, param_index)
-        model.to(device)
-        return (
-            predicted,
-            {
-                "compute_device": str(device),
-                "local_weight": local_weight,
-                "estimated_total_tokens": estimated_tokens,
-            },
-            None,
-            None,
-        )
-
-    def terminal_published(_paths: Any) -> bool:
-        current = read_current_control(
-            paths,
-            run_id=str(config.run.run_id),
-            max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
-        )
-        return current is not None and current.terminal is not None
-
-    def adoption_context() -> AdoptionContext:
-        return AdoptionContext(
-            model=model,
-            paths=paths,
-            param_index=param_index,
-            device=device,
-            config=config,
-            logger=telemetry,
-            last_loaded_global_version=base_version,
-            last_loaded_latest=latest_metadata,
-            tokens_since_global_load=tokens_since_global_load,
-            read_latest_if_newer_fn=read_newer,
-            wait_for_latest_if_newer_fn=wait_newer,
-            adopt_global_fn=adopt_global,
-            rebase_local_delta_fn=rebase_local_delta,
-            snapshot_model_fn=snapshot_model,
-            prepare_prediction_fn=prepare_prediction,
-            terminal_published_fn=terminal_published,
-        )
-
-    strategy = make_global_adoption_strategy(config)
-    fence = admission.fence
-
-    def acknowledge_terminal(
-        drain: dict[str, Any],
-        *,
-        final_cycle_seq: int,
-        final_update_id: str | None,
+    def __init__(
+        self,
+        runtime_run: RuntimeRun,
+        authority: LearnerAuthority,
+        registration: "RegisteredLearner",
+        initial_observation: LearnerObservation,
+        telemetry: ActorTelemetryWriter,
     ) -> None:
-        ack_path = publish_terminal_ack(
-            paths,
-            run_id=str(config.run.run_id),
-            descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),
-            generation=int(drain["generation"]),
-            actor_id=actor_id,
-            attempt_id=attempt_id,
-            fence=fence,
-            final_cycle_seq=final_cycle_seq,
-            final_update_id=final_update_id,
-        )
-        telemetry.event(
-            "terminal_ack_published",
-            generation=int(drain["generation"]),
-            final_cycle_seq=final_cycle_seq,
-            final_update_id=final_update_id,
-            path=str(ack_path),
-        )
-        deadline = time.monotonic() + loaded.config.leader.learner_recovery_wait_seconds
-        while time.monotonic() < deadline:
-            observed = read_current_control(
-                paths,
-                run_id=str(config.run.run_id),
-                max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
-            )
-            if observed is not None and observed.terminal is not None:
-                telemetry.event("terminal_observed", terminal=observed.terminal)
-                return
-            time.sleep(config.sync.scan_interval_seconds)
-        raise TimeoutError("terminal acknowledgement was not finalized by a current leader")
+        """Construct model and data state from only current global and stable progress."""
 
-    def wait_for_ingestion(
-        receipt: CycleReceipt,
-        *,
-        final_update_id: str | None,
-    ) -> bool:
-        barrier = wait_for_receipt_barrier(
-            paths,
-            run_id=str(config.run.run_id),
-            descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),
-            receipt=receipt,
-            timeout_seconds=loaded.config.leader.learner_recovery_wait_seconds,
-            poll_seconds=config.sync.scan_interval_seconds,
-            max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
+        self.runtime_run = runtime_run  # Immutable config, run record, and paths.
+        self.config = runtime_run.config  # Sole resolved runtime configuration.
+        self.paths = runtime_run.paths  # Canonical final-root paths.
+        self.authority = authority  # Process-owned Learner authority connection.
+        self.registration = registration  # Fresh identity and registered slot.
+        self.telemetry = telemetry  # Non-authoritative process diagnostics.
+        self.device = choose_device()  # Model and adapter compute device.
+        self.model = load_causal_lm(self.config.model)  # Sole trainable model instance.
+        self.model.to(self.device)
+        self.param_index = build_param_index(  # Deterministic in-memory tensor structure.
+            self.model,
+            model_name_or_path=self.config.model.name_or_path,
         )
-        if barrier.kind == "ack":
-            telemetry.event(
-                "receipt_ingestion_acknowledged",
-                cycle_seq=receipt.cycle_seq,
-                receipt_id=receipt.receipt_id,
-                leader_epoch=int(barrier.payload["epoch"]),
+        self.base_version = initial_observation.global_model.version  # Current parameter base.
+        self._load_global_into_model(initial_observation.global_model.weight_relative_path)
+        self.completed_local_steps = (  # Stable cumulative scheduler coordinate.
+            registration.slot.completed_local_optimizer_steps
+        )
+        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+            self.model,
+            self.config,
+            completed_local_steps=self.completed_local_steps,
+        )
+        self.cursor = registration.slot.resume_cursor  # Next stable data batch coordinate.
+        indexed_cursor = IndexedBlockCursor(
+            seed=self.config.training.seed,
+            block_index=self.cursor,
+            stream_id=registration.stream_id,
+            stream_count=self.config.membership.stream_pool_size,
+        )
+        self.data_reader: DataArtifactReader | None = None  # Real-data mapped artifact owner.
+        if self.config.data.dataset_name != "synthetic":
+            self.data_reader = DataArtifactReader(load_data_artifact(self.config))
+        self.batch_iterator: Iterator[Batch] | None = build_indexed_batch_iterator(
+            self.config,
+            cursor=indexed_cursor,
+            block_reader=self.data_reader,
+        )
+        self.state = LearnerState.INNER_TRAINING  # Current stable training state.
+        self.inner_cycle_progress = 0  # Successful steps in the required base cycle.
+        self.steps_since_base = 0  # Effective local steps represented by current lineage.
+        self.tokens_since_base = 0  # Effective tokens represented by current lineage.
+        self.cycle_loss = CycleLoss()  # Loss not yet committed in a contribution.
+        self.poll_counter = SuccessfulStepPollCounter(
+            self.config.learner.inner_cycle_poll_interval_steps
+        )
+        self.published_anchor: torch.Tensor | None = None  # Exact committed update snapshot.
+        self.predicted_anchor: torch.Tensor | None = None  # Exact prediction-start snapshot.
+        self.training_released = False  # Guards cleanup before non-training waits.
+        self.liveness_interval_seconds = min(  # Low-frequency owner evidence cadence.
+            60.0,
+            self.config.membership.heartbeat_dead_after_seconds / 3.0,
+        )
+        self.next_liveness_at = (  # Monotonic boundary; never persisted as protocol state.
+            time.monotonic() + self.liveness_interval_seconds
+        )
+        self.force_poll = False  # Converts a lost liveness fence into a fresh full query.
+
+    def run(self) -> None:
+        """Execute stable states until version ``K`` is observed and acknowledged."""
+
+        try:
+            observation, action = self._observe_classified()
+            if action is not GlobalAction.CURRENT:
+                if self._handle_noncurrent(observation, action):
+                    return
+            while True:
+                if self.state is LearnerState.INNER_TRAINING:
+                    completed = self._run_inner_training()
+                elif self.state is LearnerState.DECLARED_CONTINUING:
+                    completed = self._run_declared_continuing()
+                else:
+                    completed = self._run_published_continuing()
+                if completed:
+                    return
+        finally:
+            self.release_training()
+
+    def _run_inner_training(self) -> bool:
+        """Finish one full base cycle, polling only by successful-step count."""
+
+        while self.inner_cycle_progress < self.config.training.inner_steps:
+            self._train_one_step()
+            self.inner_cycle_progress += 1
+            if self.poll_counter.record_success() or self.force_poll:
+                self.force_poll = False
+                observation, action = self._observe_classified()
+                self.poll_counter.reset_after_poll()
+                if action is not GlobalAction.CURRENT:
+                    return self._handle_noncurrent(observation, action)
+        observation, action = self._observe_classified()
+        self.poll_counter.reset_after_poll()
+        if action is not GlobalAction.CURRENT:
+            return self._handle_noncurrent(observation, action)
+        try:
+            self.authority.declare_inner_cycle(
+                stream_id=self.registration.stream_id,
+                learner_id=self.registration.learner_id,
+                base_global_version=self.base_version,
+                resume_cursor=self.cursor,
+                completed_local_optimizer_steps=self.completed_local_steps,
             )
+        except AuthorityFenceError:
+            observation, action = self._observe_classified()
+            if action is GlobalAction.CURRENT:
+                raise
+            return self._handle_noncurrent(observation, action)
+        self.state = LearnerState.DECLARED_CONTINUING
+        self.poll_counter = SuccessfulStepPollCounter(
+            self.config.learner.local_continue_poll_interval
+        )
+        self.telemetry.event(
+            "inner_cycle_declared",
+            base_global_version=self.base_version,
+            resume_cursor=self.cursor,
+            completed_local_optimizer_steps=self.completed_local_steps,
+        )
+        return False
+
+    def _run_declared_continuing(self) -> bool:
+        """Train in exact short intervals until declaration quorum permits publication."""
+
+        while True:
+            observation, action = self._observe_classified()
+            self.poll_counter.reset_after_poll()
+            if action is not GlobalAction.CURRENT:
+                return self._handle_noncurrent(observation, action)
+            contribution = observation.contribution
+            if contribution is None or contribution.payload_relative_path is not None:
+                raise RuntimeError("declared state lacks its empty contribution")
+            if observation.declaration_count >= self.config.sync.quorum_min:
+                return self._publish_update()
+            for _step in range(self.config.learner.local_continue_poll_interval):
+                self._train_one_step()
+                self.poll_counter.record_success()
+                if self.force_poll:
+                    break
+            forced = self.force_poll
+            self.force_poll = False
+            if not forced and self.poll_counter.steps_since_poll != self.poll_counter.interval:
+                raise AssertionError("declared-state polling interval did not complete exactly")
+
+    def _publish_update(self) -> bool:
+        """Publish one UUID payload before atomically filling contribution metadata."""
+
+        observation, action = self._observe_classified()
+        if action is not GlobalAction.CURRENT:
+            return self._handle_noncurrent(observation, action)
+        if observation.declaration_count < self.config.sync.quorum_min:
             return False
-        if barrier.kind == "terminal":
-            telemetry.event("terminal_observed", terminal=barrier.payload)
-            return True
-        acknowledge_terminal(
-            barrier.payload,
-            final_cycle_seq=receipt.cycle_seq,
-            final_update_id=final_update_id,
+        snapshot = flatten_trainable_params(
+            self._model(),
+            self.param_index,
+            device=self.device,
+            dtype=dtype_from_name(self.config.io.tensor_dtype),
         )
-        return True
+        snapshot_steps = self.steps_since_base
+        snapshot_tokens = self.tokens_since_base
+        snapshot_loss = self.cycle_loss.mean()
+        attempt_uuid = str(uuid.uuid4())
+        payload_path = self.paths.update_path(
+            self.base_version,
+            self.registration.learner_id,
+            attempt_uuid,
+        )
+        publish_local_update(
+            payload_path,
+            snapshot,
+            self.param_index,
+            dtype=dtype_from_name(self.config.io.tensor_dtype),
+        )
+        relative_path = self.paths.relative(payload_path)
+        try:
+            self.authority.publish_local_update(
+                stream_id=self.registration.stream_id,
+                learner_id=self.registration.learner_id,
+                base_global_version=self.base_version,
+                payload_relative_path=relative_path,
+                steps_since_base_at_snapshot=snapshot_steps,
+                token_from_base_at_snapshot=snapshot_tokens,
+                cycle_mean_loss=snapshot_loss,
+                resume_cursor=self.cursor,
+                completed_local_optimizer_steps=self.completed_local_steps,
+            )
+        except AuthorityFenceError:
+            observation, action = self._observe_classified()
+            if action is GlobalAction.CURRENT:
+                raise
+            return self._handle_noncurrent(observation, action)
+        self.published_anchor = snapshot.detach().clone()
+        self.predicted_anchor = None
+        self.steps_since_base = 0
+        self.tokens_since_base = 0
+        self.cycle_loss.reset()
+        self.telemetry.event(
+            "local_update_published",
+            base_global_version=self.base_version,
+            payload_relative_path=relative_path,
+            steps_since_base_at_snapshot=snapshot_steps,
+            token_from_base_at_snapshot=snapshot_tokens,
+            cycle_mean_loss=snapshot_loss,
+        )
+        time.sleep(self.config.learner.post_publish_latest_wait_seconds)
+        observation, action = self._observe_classified()
+        if action is not GlobalAction.CURRENT:
+            return self._handle_noncurrent(observation, action)
+        if self.base_version == self.config.sync.stop_after_outer_steps - 1:
+            self.release_training()
+            return self._final_wait()
+        self.state = LearnerState.PUBLISHED_CONTINUING
+        self.poll_counter = SuccessfulStepPollCounter(
+            self.config.learner.local_continue_poll_interval
+        )
+        if self.config.learner.global_adoption_strategy == "predict_post_publish_global":
+            self._prepare_prediction(observation)
+        return False
 
-    cursor = admission.resume.cursor
-    shard_index = fence.stream_id
-    shard_count = config.membership.stream_pool_size
-    dataset_identity_sha256 = hashlib.sha256(
-        json.dumps(
-            loaded.descriptor["dataset_identity"],
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
-    ).hexdigest()
-    indexed_cursor = IndexedBlockCursor(
-        stable_contributor_key=fence.stable_contributor_key,
-        dataset_identity_sha256=dataset_identity_sha256,
-        seed=int(config.training.seed),
-        block_index=cursor,
-        shard_index=shard_index,
-        shard_count=shard_count,
-    )
-    batch_iterator = build_indexed_batch_iterator(
-        config,
-        cursor=indexed_cursor,
-        block_reader=block_reader,
-    )
-    cycle_seq = admission.resume.next_cycle_seq
-    last_cycle_update_id = admission.resume.last_update_id
-    local_step = resumed_local_steps
-    first_batch_reported = False
-    while True:
-        current = read_current_control(
-            paths,
-            run_id=str(config.run.run_id),
-            max_clock_skew_seconds=loaded.config.leader.max_clock_skew_seconds,
-        )
-        if current is not None and current.terminal is not None:
-            telemetry.event("terminal_observed", terminal=current.terminal)
-            return
-        if current is not None and current.drain is not None:
-            acknowledge_terminal(
-                current.drain,
-                final_cycle_seq=cycle_seq - 1,
-                final_update_id=last_cycle_update_id,
-            )
-            return
-        cycle_id = str(uuid.uuid4())
-        update_id = str(uuid.uuid4())
-        cursor_start = cursor
-        accounting = TrainingSegmentAccumulator(
-            base_global_version=base_version,
-            interval_start_step=local_step,
-        )
+    def _run_published_continuing(self) -> bool:
+        """Idle or train speculatively until the state machine sees a newer global."""
+
+        strategy = self.config.learner.global_adoption_strategy
+        while True:
+            if strategy == "replace":
+                time.sleep(float(self.config.learner.local_continue_poll_interval))
+            else:
+                for _step in range(self.config.learner.local_continue_poll_interval):
+                    self._train_one_step()
+                    self.poll_counter.record_success()
+                    if self.force_poll:
+                        break
+                forced = self.force_poll
+                self.force_poll = False
+                if not forced and self.poll_counter.steps_since_poll != self.poll_counter.interval:
+                    raise AssertionError(
+                        "published-state polling interval did not complete exactly"
+                    )
+            observation, action = self._observe_classified()
+            self.poll_counter.reset_after_poll()
+            if action is GlobalAction.CURRENT:
+                continue
+            if action is GlobalAction.DIRECT_SUCCESSOR and strategy != "replace":
+                self._adopt_successor(observation)
+                return False
+            return self._handle_noncurrent(observation, action)
+
+    def _train_one_step(self) -> None:
+        """Commit counters only after one complete optimizer and scheduler step."""
+
+        model = self._model()
+        optimizer = self._optimizer()
+        optimizer.zero_grad(set_to_none=True)
+        losses: list[float] = []
+        tokens = 0
+        examples = 0
+        accumulation = self.config.training.gradient_accumulation_steps
         model.train()
-        for inner_step in range(1, config.training.inner_steps + 1):
-            optimizer.zero_grad(set_to_none=True)
-            step_tokens = 0
-            step_examples = 0
-            step_loss = 0.0
-            for _micro in range(config.training.gradient_accumulation_steps):
-                batch = next(batch_iterator)
-                if not first_batch_reported:
-                    telemetry.event(
-                        "first_batch_ready",
-                        duration_seconds=time.monotonic() - startup_started,
-                        recipe_sha256=(
-                            None if data_binding is None else data_binding.artifact.recipe_sha256
-                        ),
-                        payload_sha256=(
-                            None if data_binding is None else data_binding.artifact.payload_sha256
-                        ),
-                        payload_size_bytes=(
-                            None
-                            if data_binding is None
-                            else data_binding.artifact.payload_size_bytes
-                        ),
-                        block_count=(
-                            None if data_binding is None else data_binding.artifact.block_count
-                        ),
-                        cache_status=("synthetic" if data_binding is None else "validated"),
-                    )
-                    first_batch_reported = True
-                batch = batch.to(device)
-                cursor += 1
-                output = model(input_ids=batch.input_ids, labels=batch.labels)
-                if output.loss is None:
-                    raise RuntimeError("model did not return a training loss")
-                loss = output.loss / config.training.gradient_accumulation_steps
-                loss.backward()
-                step_loss += float(output.loss.detach().cpu())
-                step_tokens += batch.num_tokens
-                step_examples += batch.num_examples
-            grad_norm = None
-            if config.training.grad_clip is not None:
-                grad_norm = float(
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), config.training.grad_clip)
-                    .detach()
-                    .cpu()
+        for _micro_batch in range(accumulation):
+            batch = next(self._batches()).to(self.device)
+            output = model(input_ids=batch.input_ids, labels=batch.labels)
+            if output.loss is None:
+                raise RuntimeError("model did not return a training loss")
+            unscaled_loss = float(output.loss.detach().to(device="cpu", dtype=torch.float64))
+            if not torch.isfinite(output.loss).all() or unscaled_loss < 0.0:
+                raise RuntimeError("model returned a non-finite or negative training loss")
+            (output.loss / accumulation).backward()
+            losses.append(unscaled_loss)
+            tokens += batch.num_tokens
+            examples += batch.num_examples
+        grad_norm = None
+        if self.config.training.grad_clip is not None:
+            grad_norm = float(
+                torch.nn.utils.clip_grad_norm_(
+                    model.parameters(),
+                    self.config.training.grad_clip,
                 )
-            optimizer.step()
-            if scheduler is not None:
-                scheduler.step()
-            local_step += 1
-            accounting.record_step(
-                local_step_end=local_step,
-                tokens=step_tokens,
-                examples=step_examples,
-                loss=step_loss / config.training.gradient_accumulation_steps,
-                grad_norm=grad_norm,
+                .detach()
+                .to(device="cpu", dtype=torch.float64)
             )
-            tokens_since_global_load += step_tokens
-            strategy.on_local_tokens(step_tokens)
-            if strategy.wants_inner_poll(config) and should_poll_latest_after_inner_step(
-                completed_inner_steps=inner_step,
-                total_inner_steps=config.training.inner_steps,
-                interval_steps=config.learner.inner_poll_interval_steps,
+        optimizer.step()
+        if self.scheduler is not None:
+            self.scheduler.step()
+        step_mean_loss = self.cycle_loss.add_successful_step(losses, examples=examples)
+        self.completed_local_steps += 1
+        self.steps_since_base += 1
+        self.tokens_since_base += tokens
+        self.cursor += accumulation
+        try:
+            self._maybe_record_liveness()
+        except AuthorityFenceError:
+            self.force_poll = True
+        self.telemetry.event(
+            "optimizer_step",
+            base_global_version=self.base_version,
+            completed_local_optimizer_steps=self.completed_local_steps,
+            data_cursor=self.cursor,
+            step_tokens=tokens,
+            step_examples=examples,
+            step_mean_loss=step_mean_loss,
+            grad_norm=grad_norm,
+        )
+
+    def _observe_classified(self) -> tuple[LearnerObservation, GlobalAction]:
+        """Read one complete observation and fresh-reread an apparent regression."""
+
+        observation = self.authority.observe(
+            stream_id=self.registration.stream_id,
+            learner_id=self.registration.learner_id,
+            base_global_version=self.base_version,
+        )
+        action = classify_global(
+            base_version=self.base_version,
+            global_version=observation.global_model.version,
+            target_version=self.config.sync.stop_after_outer_steps,
+        )
+        if action is GlobalAction.REGRESSION_ERROR:
+            observation = self.authority.observe(
+                stream_id=self.registration.stream_id,
+                learner_id=self.registration.learner_id,
+                base_global_version=self.base_version,
+            )
+            action = classify_global(
+                base_version=self.base_version,
+                global_version=observation.global_model.version,
+                target_version=self.config.sync.stop_after_outer_steps,
+            )
+            if action is GlobalAction.REGRESSION_ERROR:
+                raise RuntimeError("authority global version regressed below the Learner base")
+        self._validate_control_observation(observation, action)
+        if action is GlobalAction.CURRENT:
+            try:
+                self._maybe_record_liveness()
+            except AuthorityFenceError:
+                observation = self.authority.observe(
+                    stream_id=self.registration.stream_id,
+                    learner_id=self.registration.learner_id,
+                    base_global_version=self.base_version,
+                )
+                action = classify_global(
+                    base_version=self.base_version,
+                    global_version=observation.global_model.version,
+                    target_version=self.config.sync.stop_after_outer_steps,
+                )
+                self._validate_control_observation(observation, action)
+                if action is GlobalAction.CURRENT:
+                    raise
+        return observation, action
+
+    def _validate_control_observation(
+        self,
+        observation: LearnerObservation,
+        action: GlobalAction,
+    ) -> None:
+        """Enforce phase, horizon, and current-owner invariants at query boundaries."""
+
+        state = observation.run_state
+        if state.phase == "error":
+            raise RuntimeError(f"run entered error: {state.close_reason}")
+        if action is GlobalAction.HORIZON_ERROR:
+            raise RuntimeError("authority global version exceeds configured horizon")
+        if action is not GlobalAction.COMPLETE:
+            if state.phase != "open":
+                raise RuntimeError("run left open phase before reaching the global horizon")
+            if (
+                observation.slot.current_learner_id != self.registration.learner_id
+                or observation.slot.owner_state != "active"
             ):
-                newer = read_newer(paths, base_version)
-                if newer is not None:
-                    action = strategy.on_newer_latest(adoption_context(), newer)
-                    if action.adoption is not None:
-                        accounting.replace_base(
-                            new_base_global_version=action.adoption.version,
-                            retain_effective_work=action.adoption.preserve_inner_state,
-                        )
-                    (
-                        optimizer,
-                        scheduler,
-                        base_version,
-                        adopted_latest,
-                        adopted_tokens,
-                    ) = _apply_strategy_action(
-                        action,
-                        model=model,
-                        config=config,
-                        telemetry=telemetry,
-                        optimizer=optimizer,
-                        scheduler=scheduler,
-                        completed_local_steps=local_step,
-                        current_version=base_version,
-                    )
-                    if adopted_latest is not None:
-                        latest_metadata = adopted_latest
-                    if adopted_tokens is not None:
-                        tokens_since_global_load = adopted_tokens
-        cycle_end_action = strategy.on_cycle_end(adoption_context())
-        if cycle_end_action.adoption is not None:
-            accounting.replace_base(
-                new_base_global_version=cycle_end_action.adoption.version,
-                retain_effective_work=cycle_end_action.adoption.preserve_inner_state,
-            )
-        (
-            optimizer,
-            scheduler,
-            base_version,
-            adopted_latest,
-            adopted_tokens,
-        ) = _apply_strategy_action(
-            cycle_end_action,
-            model=model,
-            config=config,
-            telemetry=telemetry,
-            optimizer=optimizer,
-            scheduler=scheduler,
-            completed_local_steps=local_step,
-            current_version=base_version,
+                raise AuthorityFenceError("Learner is no longer the active current owner")
+
+    def _handle_noncurrent(
+        self,
+        observation: LearnerObservation,
+        action: GlobalAction,
+    ) -> bool:
+        """Apply completion or direct replacement outside adapter version selection."""
+
+        if action is GlobalAction.COMPLETE:
+            self.release_training()
+            self._wait_for_terminal_ack()
+            return True
+        if action in {GlobalAction.DIRECT_SUCCESSOR, GlobalAction.JUMP_REPLACE}:
+            self._direct_replace(observation)
+            return False
+        raise RuntimeError(f"unhandled global action: {action.value}")
+
+    def _direct_replace(self, observation: LearnerObservation) -> None:
+        """Discard old lineage work and restart a full cycle from fresh global ``G``."""
+
+        new_version = observation.global_model.version
+        target = self.config.sync.stop_after_outer_steps
+        if not self.base_version < new_version < target:
+            raise RuntimeError("direct replace requires X < G < K")
+        discarded_steps = self.steps_since_base
+        discarded_tokens = self.tokens_since_base
+        self._load_global_into_model(observation.global_model.weight_relative_path)
+        self.base_version = new_version
+        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+            self._model(),
+            self.config,
+            completed_local_steps=self.completed_local_steps,
         )
-        if adopted_latest is not None:
-            latest_metadata = adopted_latest
-        if adopted_tokens is not None:
-            tokens_since_global_load = adopted_tokens
-        cycle_accounting = accounting.finalize_cycle()
-        proposal_expected = cycle_accounting.proposal_expected
-        payload_relative = None
-        payload_publication = None
-        schema_digest = None
-        local_theta = None
-        if proposal_expected:
-            strategy.before_publish(adoption_context())
-            local_theta = flatten_trainable_params(
-                model,
-                param_index,
-                dtype=dtype_from_name(config.io.tensor_dtype),
-            )
-            proposal_rebase_reference = local_theta
-            payload_relative = canonical_update_relative_path(
-                fence.stable_contributor_key, update_id
-            )
-            payload_publication = publish_safetensors_immutable(
-                paths.shared_root / payload_relative,
-                {"local_params": local_theta},
-            )
-            schema_digest = tensor_schema_sha256(
-                [
-                    {
-                        "key": "local_params",
-                        "dtype": config.io.tensor_dtype,
-                        "shape": [int(local_theta.numel())],
-                    }
-                ]
-            )
-        receipt = CycleReceipt.from_dict(
-            {
-                "run_id": config.run.run_id,
-                "stable_contributor_key": fence.stable_contributor_key,
-                "cycle_seq": cycle_seq,
-                "cycle_id": cycle_id,
-                "receipt_id": f"receipt-{fence.stable_contributor_key}-{cycle_seq}",
-                "processed_tokens_this_cycle": cycle_accounting.processed_tokens,
-                "effective_tokens_this_cycle": cycle_accounting.effective_tokens,
-                "local_discarded_tokens_this_cycle": (cycle_accounting.local_discarded_tokens),
-                "retained_tokens_since_base": (cycle_accounting.retained_tokens_since_base),
-                "data_cursor_start": cursor_start,
-                "data_cursor_end": cursor,
-                "proposal_expected": proposal_expected,
-                "planned_update_id": update_id if proposal_expected else None,
-                "planned_payload_sha256": (
-                    payload_publication.sha256 if payload_publication is not None else None
-                ),
-                "contributor_fence": fence.as_dict(),
-                "created_at": time.time(),
-            }
+        self.state = LearnerState.INNER_TRAINING
+        self.inner_cycle_progress = 0
+        self.steps_since_base = 0
+        self.tokens_since_base = 0
+        self.cycle_loss.reset()
+        self.published_anchor = None
+        self.predicted_anchor = None
+        self.poll_counter = SuccessfulStepPollCounter(
+            self.config.learner.inner_cycle_poll_interval_steps
         )
-        receipt_path = paths.shared_root / canonical_receipt_relative_path(fence, receipt.cycle_seq)
-        publish_immutable_bytes(receipt_path, receipt.canonical_bytes() + b"\n")
-        cycle_seq += 1
-        if not proposal_expected:
-            last_cycle_update_id = None
-            telemetry.event(
-                "receipt_only_cycle_published",
-                cycle_seq=receipt.cycle_seq,
-                processed_tokens=cycle_accounting.processed_tokens,
-                local_discarded_tokens=cycle_accounting.local_discarded_tokens,
-                data_cursor=cursor,
+        self.telemetry.event(
+            "global_direct_replace",
+            version=new_version,
+            discarded_steps=discarded_steps,
+            discarded_tokens=discarded_tokens,
+        )
+
+    def _prepare_prediction(self, observation: LearnerObservation) -> None:
+        """Install a predicted successor and reset optimizer moments at its anchor."""
+
+        if observation.global_model.version != self.base_version:
+            raise RuntimeError("prediction preparation requires an unchanged current global")
+        dtype = dtype_from_name(self.config.syncer.compute_dtype)
+        current_local = flatten_trainable_params(
+            self._model(),
+            self.param_index,
+            device=self.device,
+            dtype=dtype,
+        )
+        current_global = self._load_global_flat(
+            observation.global_model.weight_relative_path,
+            dtype=dtype,
+        )
+        outer_state = self._load_outer(
+            f"{observation.global_model.weight_relative_path}.outer",
+            dtype=dtype,
+        )
+        predicted = prepare_predicted_successor(
+            current_local,
+            current_global,
+            outer_state,
+            self.config.outer_optimizer,
+            quorum_min=self.config.sync.quorum_min,
+        )
+        load_flat_into_model(self._model(), predicted, self.param_index)
+        self.predicted_anchor = predicted.detach().clone()
+        self.published_anchor = None
+        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+            self._model(),
+            self.config,
+            completed_local_steps=self.completed_local_steps,
+        )
+        self.telemetry.event("predicted_successor_prepared", base_global_version=self.base_version)
+
+    def _adopt_successor(self, observation: LearnerObservation) -> None:
+        """Carry exactly one adapter anchor's local work to direct successor ``X+1``."""
+
+        new_version = observation.global_model.version
+        if new_version != self.base_version + 1:
+            raise RuntimeError("parameter adapters require the direct successor")
+        dtype = dtype_from_name(self.config.syncer.compute_dtype)
+        current_local = flatten_trainable_params(
+            self._model(),
+            self.param_index,
+            device=self.device,
+            dtype=dtype,
+        )
+        successor = self._load_global_flat(
+            observation.global_model.weight_relative_path,
+            dtype=dtype,
+        )
+        strategy = self.config.learner.global_adoption_strategy
+        if strategy == "rebase_post_publish_delta":
+            if self.published_anchor is None:
+                raise RuntimeError("rebase requires the exact published anchor")
+            outcome = rebase_post_publish_delta(
+                current_local,
+                self.published_anchor.to(device=self.device, dtype=dtype),
+                successor,
             )
-            if wait_for_ingestion(receipt, final_update_id=None):
-                return
-            continue
-        assert local_theta is not None
-        assert payload_relative is not None
-        assert payload_publication is not None
-        assert schema_digest is not None
-        proposal = FullUpdateProposal.from_dict(
-            {
-                "update_id": update_id,
-                "cycle_receipt_id": receipt.receipt_id,
-                "base_global_version": base_version,
-                "payload_relative_path": payload_relative,
-                "payload_size": payload_publication.size_bytes,
-                "payload_sha256": payload_publication.sha256,
-                "tensor_schema_sha256": schema_digest,
-                "tensor_dtype": config.io.tensor_dtype,
-                "tensor_numel": int(local_theta.numel()),
-                "created_at": time.time(),
-            }
+        elif strategy == "predict_post_publish_global":
+            if self.predicted_anchor is None:
+                raise RuntimeError("prediction reconciliation requires its anchor")
+            outcome = reconcile_predicted_successor(
+                current_local,
+                self.predicted_anchor.to(device=self.device, dtype=dtype),
+                successor,
+            )
+        else:
+            raise RuntimeError("replace strategy must use direct replacement")
+        load_flat_into_model(self._model(), outcome.parameters, self.param_index)
+        self.base_version = new_version
+        self.state = LearnerState.INNER_TRAINING
+        self.inner_cycle_progress = 0
+        self.published_anchor = None
+        self.predicted_anchor = None
+        self.poll_counter = SuccessfulStepPollCounter(
+            self.config.learner.inner_cycle_poll_interval_steps
         )
-        proposal_path = (
-            paths.shared_root
-            / "updates"
-            / "proposals"
-            / fence.stable_contributor_key
-            / f"{update_id}.json"
+        self.telemetry.event(
+            "global_successor_adopted",
+            version=new_version,
+            strategy=strategy,
+            carried_steps=self.steps_since_base,
+            carried_tokens=self.tokens_since_base,
+            carried_delta_norm=outcome.carried_delta_norm,
         )
-        publish_immutable_bytes(proposal_path, proposal.canonical_bytes() + b"\n")
-        atomic_write_json(
-            paths.update_pointer_path(fence.stable_contributor_key),
-            {
-                "run_id": config.run.run_id,
-                "stable_contributor_key": fence.stable_contributor_key,
-                "cycle_seq": receipt.cycle_seq,
-                "update_id": update_id,
-                "proposal_path": proposal_path.relative_to(paths.shared_root).as_posix(),
-                "fence": fence.as_dict(),
-            },
+
+    def _final_wait(self) -> bool:
+        """Wait before every final global query without training or SQLite cursors."""
+
+        target = self.config.sync.stop_after_outer_steps
+        while True:
+            time.sleep(self.config.learner.final_wait_poll_seconds)
+            observation, action = self._observe_classified()
+            if action is GlobalAction.CURRENT and self.base_version == target - 1:
+                continue
+            if action is GlobalAction.COMPLETE:
+                self._wait_for_terminal_ack()
+                return True
+            raise RuntimeError("FINAL_WAIT observed an invalid global transition")
+
+    def _wait_for_terminal_ack(self) -> None:
+        """Wait for the draining participant row, write its ack, and exit."""
+
+        _wait_for_terminal_ack(
+            self.runtime_run,
+            self.authority,
+            self.registration,
+            self.telemetry,
+            base_version=self.base_version,
+            cursor=self.cursor,
+            completed_local_steps=self.completed_local_steps,
         )
-        telemetry.event(
-            "proposal_published",
-            cycle_seq=receipt.cycle_seq,
-            update_id=update_id,
-            base_global_version=base_version,
-            processed_tokens=cycle_accounting.processed_tokens,
-            processed_examples=cycle_accounting.processed_examples,
-            effective_tokens=cycle_accounting.effective_tokens,
-            local_discarded_tokens=cycle_accounting.local_discarded_tokens,
-            mean_loss=cycle_accounting.segment.mean_loss,
-            data_cursor=cursor,
+
+    def _load_global_into_model(self, relative_path: str) -> None:
+        """Load one committed global, retrying only temporary absence."""
+
+        self._retry_missing_artifact(
+            lambda: load_global_weights_into_model(
+                self.paths.shared_root,
+                relative_path,
+                self._model(),
+                self.param_index,
+            )
         )
-        last_cycle_update_id = update_id
-        if wait_for_ingestion(receipt, final_update_id=update_id):
+
+    def _load_global_flat(self, relative_path: str, *, dtype: torch.dtype) -> torch.Tensor:
+        """Load one committed global vector with bounded missing-file recovery."""
+
+        return self._retry_missing_artifact(
+            lambda: load_global_weights_flat(
+                self.paths.shared_root,
+                relative_path,
+                self.param_index,
+                device=self.device,
+                dtype=dtype,
+            )
+        )
+
+    def _load_outer(self, relative_path: str, *, dtype: torch.dtype) -> dict[str, torch.Tensor]:
+        """Load one committed outer sidecar with bounded missing-file recovery."""
+
+        return self._retry_missing_artifact(
+            lambda: load_outer_state(
+                self.paths.shared_root,
+                relative_path,
+                device=self.device,
+                dtype=dtype,
+            )
+        )
+
+    def _retry_missing_artifact(self, operation: Any) -> Any:
+        """Retry temporary referenced-file absence within the directed recovery window."""
+
+        deadline = time.monotonic() + self.config.leader.learner_recovery_wait_seconds
+        while True:
+            try:
+                return operation()
+            except FileNotFoundError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(self.config.sync.scan_interval_seconds)
+
+    def _maybe_record_liveness(self) -> None:
+        """Advance only the owner timestamp when its monotonic cadence is due."""
+
+        now = time.monotonic()
+        if now < self.next_liveness_at:
             return
-        if config.learner.adopt_global_after_upload:
-            action = strategy.on_after_publish(
-                adoption_context(),
-                PublishResult(update_id=update_id, base_global_version=base_version),
+        self.authority.record_liveness(
+            stream_id=self.registration.stream_id,
+            learner_id=self.registration.learner_id,
+        )
+        self.next_liveness_at = now + self.liveness_interval_seconds
+
+    def _model(self) -> torch.nn.Module:
+        """Return the live model or reject use after training-resource release."""
+
+        if self.model is None:
+            raise RuntimeError("training model has already been released")
+        return self.model
+
+    def _optimizer(self) -> torch.optim.Optimizer:
+        """Return the live optimizer or reject use after resource release."""
+
+        if self.optimizer is None:
+            raise RuntimeError("inner optimizer has already been released")
+        return self.optimizer
+
+    def _batches(self) -> Iterator[Batch]:
+        """Return the live batch iterator or reject use after resource release."""
+
+        if self.batch_iterator is None:
+            raise RuntimeError("training data iterator has already been released")
+        return self.batch_iterator
+
+    def release_training(self) -> None:
+        """Release mapped data, model, optimizer, and anchors exactly once."""
+
+        if self.training_released:
+            return
+        if self.data_reader is not None:
+            self.data_reader.close()
+            self.data_reader = None
+        if self.model is not None:
+            self.model.to("cpu")
+        self.model = None
+        self.optimizer = None
+        self.scheduler = None
+        self.batch_iterator = None
+        self.published_anchor = None
+        self.predicted_anchor = None
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        self.training_released = True
+
+
+def _wait_for_terminal_ack(
+    runtime_run: RuntimeRun,
+    authority: LearnerAuthority,
+    registration: "RegisteredLearner",
+    telemetry: ActorTelemetryWriter,
+    *,
+    base_version: int,
+    cursor: int,
+    completed_local_steps: int,
+) -> None:
+    """Wait for one draining participant and commit its final stable progress."""
+
+    config = runtime_run.config
+    target = config.sync.stop_after_outer_steps
+    while True:
+        observation = authority.observe(
+            stream_id=registration.stream_id,
+            learner_id=registration.learner_id,
+            base_global_version=min(base_version, target),
+        )
+        if observation.global_model.version > target:
+            raise RuntimeError("authority global version exceeds configured horizon")
+        if observation.global_model.version != target:
+            raise RuntimeError("terminal phase observed before the global horizon")
+        state = observation.run_state
+        slot = observation.slot
+        if state.phase == "error":
+            raise RuntimeError(f"run entered error: {state.close_reason}")
+        if state.phase == "finalized":
+            return
+        if slot.current_learner_id != registration.learner_id:
+            raise AuthorityFenceError("Learner lost its slot before terminal acknowledgement")
+        if state.phase == "draining" and slot.owner_state == "draining":
+            if slot.terminal_resolution == "acked":
+                return
+            if slot.terminal_generation != state.terminal_generation:
+                raise RuntimeError("slot terminal generation does not match run state")
+            authority.acknowledge_terminal(
+                stream_id=registration.stream_id,
+                learner_id=registration.learner_id,
+                terminal_generation=state.terminal_generation,
+                target_global_version=target,
+                terminal_ack_cursor=cursor,
+                completed_local_optimizer_steps=completed_local_steps,
             )
-            (
-                optimizer,
-                scheduler,
-                base_version,
-                adopted_latest,
-                adopted_tokens,
-            ) = _apply_strategy_action(
-                action,
-                model=model,
-                config=config,
-                telemetry=telemetry,
-                optimizer=optimizer,
-                scheduler=scheduler,
-                completed_local_steps=local_step,
-                current_version=base_version,
+            telemetry.event(
+                "terminal_acknowledged",
+                terminal_generation=state.terminal_generation,
+                data_cursor=cursor,
+                completed_local_optimizer_steps=completed_local_steps,
             )
-            if adopted_latest is not None:
-                latest_metadata = adopted_latest
-            if adopted_tokens is not None:
-                tokens_since_global_load = adopted_tokens
-        proposal_rebase_reference = None
-        local_theta = None
+            return
+        if state.phase not in {"open", "preclosing", "draining"}:
+            raise RuntimeError(f"unexpected terminal wait phase: {state.phase}")
+        time.sleep(config.sync.scan_interval_seconds)
+
+
+def run_registered_learner(
+    runtime_run: RuntimeRun,
+    authority: LearnerAuthority,
+    registration: "RegisteredLearner",
+) -> None:
+    """Run one fresh registered identity from current global or terminal wait."""
+
+    config = runtime_run.config
+    telemetry_path = runtime_run.paths.metrics / "learner" / f"{registration.learner_id}.jsonl"
+    telemetry = ActorTelemetryWriter(
+        telemetry_path,
+        actor_kind="learner",
+        actor_id=registration.learner_id,
+        attempt_id=registration.learner_id,
+    )
+    current = authority.read_global_model()
+    target = config.sync.stop_after_outer_steps
+    if current.version > target:
+        telemetry.event(
+            "authority_horizon_error",
+            global_version=current.version,
+            target_version=target,
+        )
+        raise RuntimeError("authority global version exceeds configured horizon")
+    observation = authority.observe(
+        stream_id=registration.stream_id,
+        learner_id=registration.learner_id,
+        base_global_version=current.version,
+    )
+    if observation.run_state.phase == "error":
+        raise RuntimeError(f"run entered error: {observation.run_state.close_reason}")
+    if observation.global_model.version >= target:
+        if observation.global_model.version > target:
+            raise RuntimeError("authority global version exceeds configured horizon")
+        _wait_for_terminal_ack(
+            runtime_run,
+            authority,
+            registration,
+            telemetry,
+            base_version=target,
+            cursor=registration.slot.resume_cursor,
+            completed_local_steps=registration.slot.completed_local_optimizer_steps,
+        )
+        return
+    if (
+        observation.run_state.phase != "open"
+        or observation.slot.current_learner_id != registration.learner_id
+        or observation.slot.owner_state != "active"
+    ):
+        raise AuthorityFenceError("Learner startup is no longer active and open")
+    loop = LearnerLoop(runtime_run, authority, registration, observation, telemetry)
+    loop.run()

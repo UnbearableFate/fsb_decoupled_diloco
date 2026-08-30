@@ -109,6 +109,39 @@ def test_autocommit_response_loss_recovers_without_double_application(
     assert state.capacity_low_streak == 1
 
 
+def test_registration_response_loss_recovers_the_same_fresh_owner(
+    authority_database: Callable[..., Path],
+) -> None:
+    """A lost registration response must reread the installed identity, not register twice."""
+
+    database = authority_database()
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute(
+            "UPDATE learner_slots SET pending_launch_request_id='request-0', "
+            "pending_launch_source='pbs_scheduler', pending_launch_state='started', "
+            "pending_launch_revision=3, pending_pbs_job_id='job-0', "
+            "pending_launch_deadline=100.0 WHERE stream_id=0"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    fault = OneShotFault("after_autocommit")
+
+    with LearnerAuthority(database, fault_injector=fault, wall_clock=lambda: 20.0) as learner:
+        slot = learner.register(
+            stream_id=0,
+            request_id="request-0",
+            learner_id="learner-fresh",
+            placement_id="placement-0",
+            pbs_job_id="job-0",
+        )
+
+    assert fault.fired
+    assert slot.current_learner_id == "learner-fresh"
+    assert slot.pending_launch_request_id is None
+
+
 def test_commit_response_loss_recovers_without_replaying_transaction_body(
     authority_database: Callable[..., Path],
 ) -> None:

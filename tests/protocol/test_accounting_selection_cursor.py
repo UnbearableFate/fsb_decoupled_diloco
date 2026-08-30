@@ -13,6 +13,8 @@ from fs_diloco.protocol.token_accounting import TrainingSegmentAccumulator
 
 
 def test_direct_weight_stop_is_valid() -> None:
+    """Retain the legacy merge owner until the Syncer phase replaces it."""
+
     direct = Config()
     direct.model.name_or_path = "synthetic-tiny"
     direct.data.dataset_name = "synthetic"
@@ -22,6 +24,8 @@ def test_direct_weight_stop_is_valid() -> None:
 
 @pytest.mark.parametrize("tokens", [0, -1, math.nan, math.inf, -math.inf, True])
 def test_merge_weights_reject_each_nonpositive_nonfinite_or_untyped_token(tokens) -> None:
+    """Legacy merge weights must reject invalid token counts before Syncer replacement."""
+
     with pytest.raises(ValueError, match="positive integer direct tokens"):
         normalized_update_weights(
             [
@@ -40,6 +44,8 @@ def test_merge_weights_reject_each_nonpositive_nonfinite_or_untyped_token(tokens
 def test_merge_weights_reject_nonfinite_or_negative_weight_parameters(
     staleness_lambda,
 ) -> None:
+    """Legacy staleness weighting rejects invalid factors before its scheduled removal."""
+
     with pytest.raises(ValueError, match="finite and non-negative"):
         normalized_update_weights(
             [
@@ -55,6 +61,8 @@ def test_merge_weights_reject_nonfinite_or_negative_weight_parameters(
 
 
 def test_merge_weights_use_stable_fsum_and_reject_duplicate_ids() -> None:
+    """Legacy weighting remains deterministic until the Syncer owner is rewritten."""
+
     updates = [
         {"update_id": "large", "base_global_version": 0, "tokens_this_update": 10**200},
         {"update_id": "small", "base_global_version": 0, "tokens_this_update": 1},
@@ -87,6 +95,8 @@ def test_merge_weights_use_stable_fsum_and_reject_duplicate_ids() -> None:
 
 
 def test_prepublication_replace_discards_old_segment_and_resets_effective_metrics() -> None:
+    """Legacy accounting remains owned here until current merge accounting replaces it."""
+
     accumulator = TrainingSegmentAccumulator(base_global_version=0, interval_start_step=0)
     accumulator.record_step(local_step_end=1, tokens=10, examples=2, loss=4.0, grad_norm=2.0)
     closed = accumulator.replace_base(new_base_global_version=1)
@@ -106,6 +116,8 @@ def test_prepublication_replace_discards_old_segment_and_resets_effective_metric
 
 
 def test_cycle_end_replace_produces_receipt_only_balanced_accounting() -> None:
+    """Legacy receipt accounting remains explicit until its Syncer-phase deletion."""
+
     accumulator = TrainingSegmentAccumulator(base_global_version=0, interval_start_step=0)
     accumulator.record_step(local_step_end=1, tokens=8, examples=1, loss=2.0)
     accumulator.replace_base(new_base_global_version=1)
@@ -120,6 +132,8 @@ def test_cycle_end_replace_produces_receipt_only_balanced_accounting() -> None:
 
 
 def test_predict_rebase_retains_work_without_loss_or_double_count() -> None:
+    """Legacy accumulator coverage remains until current Syncer accounting lands."""
+
     accumulator = TrainingSegmentAccumulator(base_global_version=0, interval_start_step=0)
     accumulator.record_step(local_step_end=1, tokens=8, examples=2, loss=3.0)
     accumulator.replace_base(new_base_global_version=1, retain_effective_work=True)
@@ -133,20 +147,22 @@ def test_predict_rebase_retains_work_without_loss_or_double_count() -> None:
 
 
 def test_indexed_cursor_is_explicit_stable_and_resumable() -> None:
+    """Only seed, stable stream coordinates, and cursor determine resumed selection."""
+
     cursor = IndexedBlockCursor(
-        stable_contributor_key="stream-7",
-        dataset_identity_sha256="a" * 64,
         seed=42,
         block_index=10,
+        stream_id=7,
+        stream_count=8,
     )
     assert cursor.deterministic_sample_index(
         dataset_blocks=997
     ) == cursor.deterministic_sample_index(dataset_blocks=997)
     assert cursor.advance(3) == IndexedBlockCursor(
-        stable_contributor_key="stream-7",
-        dataset_identity_sha256="a" * 64,
         seed=42,
         block_index=13,
+        stream_id=7,
+        stream_count=8,
     )
 
 
@@ -155,12 +171,10 @@ def test_indexed_cursor_uses_one_bijection_for_nonoverlapping_shards() -> None:
 
     streams = tuple(
         IndexedBlockCursor(
-            stable_contributor_key=f"learner-{shard}",
-            dataset_identity_sha256="b" * 64,
             seed=7,
             block_index=0,
-            shard_index=shard,
-            shard_count=3,
+            stream_id=shard,
+            stream_count=3,
         )
         for shard in range(3)
     )
@@ -181,22 +195,20 @@ def test_indexed_cursor_uses_one_bijection_for_nonoverlapping_shards() -> None:
 
 
 def test_indexed_cursor_rejects_invalid_or_undersized_shards() -> None:
-    with pytest.raises(ValueError, match="shard_index"):
+    """Stream coordinates cannot exceed the pool or finite data population."""
+
+    with pytest.raises(ValueError, match="stream_id"):
         IndexedBlockCursor(
-            stable_contributor_key="learner-1",
-            dataset_identity_sha256="c" * 64,
             seed=0,
             block_index=0,
-            shard_index=2,
-            shard_count=2,
+            stream_id=2,
+            stream_count=2,
         )
     cursor = IndexedBlockCursor(
-        stable_contributor_key="learner-1",
-        dataset_identity_sha256="c" * 64,
         seed=0,
         block_index=0,
-        shard_index=1,
-        shard_count=2,
+        stream_id=1,
+        stream_count=2,
     )
-    with pytest.raises(ValueError, match="at least shard_count"):
+    with pytest.raises(ValueError, match="at least stream_count"):
         cursor.deterministic_sample_index(dataset_blocks=1)

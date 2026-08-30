@@ -1,104 +1,285 @@
-"""Exercise learner completion decisions without importing the training runtime."""
+"""Exercise Torch-free boundaries of the three-state Learner protocol."""
 
 from __future__ import annotations
 
+import math
 from types import SimpleNamespace
 
 import pytest
 
 from fs_diloco.runtime.learner_control import (
-    completed_local_steps_from_cycle,
-    configured_global_work_target_reached,
-    should_poll_latest_after_inner_step,
+    CycleLoss,
+    GlobalAction,
+    LearnerState,
+    SuccessfulStepPollCounter,
+    classify_global,
 )
-from fs_diloco.storage import control as control_module
-from fs_diloco.storage.atomic_io import atomic_write_json
-from fs_diloco.storage.paths import RunPaths
 
 
-def _config(
-    *,
-    target: int | None = 2,
-):
-    """Build the control-only subset needed for work-target decisions."""
-
-    return SimpleNamespace(sync=SimpleNamespace(stop_after_outer_steps=target))
-
-
-@pytest.mark.parametrize(("version", "expected"), [(1, False), (2, True), (3, True)])
-def test_configured_work_target_compares_the_committed_version(
-    version: int,
-    expected: bool,
+@pytest.mark.parametrize(
+    ("base", "observed", "target", "expected"),
+    [
+        (2, 2, 5, GlobalAction.CURRENT),
+        (2, 3, 5, GlobalAction.DIRECT_SUCCESSOR),
+        (2, 4, 5, GlobalAction.JUMP_REPLACE),
+        (2, 5, 5, GlobalAction.COMPLETE),
+        (2, 6, 5, GlobalAction.HORIZON_ERROR),
+        (2, 1, 5, GlobalAction.REGRESSION_ERROR),
+    ],
+)
+def test_fresh_global_classification_has_one_action_for_every_boundary(
+    base: int,
+    observed: int,
+    target: int,
+    expected: GlobalAction,
 ) -> None:
-    """Syncer manual-close waiting starts only at the configured work horizon."""
+    """Version selection must stay outside parameter adapters and model loading."""
 
-    assert configured_global_work_target_reached(_config(), version) is expected
-    assert configured_global_work_target_reached(_config(target=None), version) is False
-
-
-def test_replacement_resumes_the_stable_stream_local_step_coordinate() -> None:
-    """A replacement must finish the existing stream horizon instead of restarting it."""
-
-    assert completed_local_steps_from_cycle(next_cycle_seq=1, inner_steps=200) == 0
-    assert completed_local_steps_from_cycle(next_cycle_seq=4, inner_steps=200) == 600
-    assert completed_local_steps_from_cycle(next_cycle_seq=11, inner_steps=200) == 2000
-
-
-def test_inner_poll_schedule_uses_three_step_intervals_and_one_cycle_end_check() -> None:
-    """Latest checks run every third step while the cycle-end path owns the final check."""
-
-    polled_steps = [
-        step
-        for step in range(1, 11)
-        if should_poll_latest_after_inner_step(
-            completed_inner_steps=step,
-            total_inner_steps=10,
-            interval_steps=3,
+    assert (
+        classify_global(
+            base_version=base,
+            global_version=observed,
+            target_version=target,
         )
-    ]
-
-    assert polled_steps == [3, 6, 9]
-    assert not should_poll_latest_after_inner_step(
-        completed_inner_steps=9,
-        total_inner_steps=9,
-        interval_steps=3,
+        is expected
     )
 
 
-def test_initial_latest_wait_returns_terminal_as_normal_control_flow(
+def test_poll_counter_uses_successes_since_query_instead_of_absolute_step_modulo() -> None:
+    """Adoption may change state without corrupting the next relative query interval."""
+
+    counter = SuccessfulStepPollCounter(3)
+    assert [counter.record_success() for _step in range(3)] == [False, False, True]
+    counter.reset_after_poll()
+    assert [counter.record_success() for _step in range(3)] == [False, False, True]
+    assert counter.steps_since_poll == 3
+
+
+def test_cycle_loss_weights_successful_step_means_by_actual_examples() -> None:
+    """Different micro-batch counts must contribute by examples, not step count."""
+
+    loss = CycleLoss()
+    first = loss.add_successful_step([1.0, 3.0], examples=2)
+    second = loss.add_successful_step([4.0, 6.0], examples=6)
+
+    assert first == 2.0
+    assert second == 5.0
+    assert loss.mean() == pytest.approx((2.0 * 2 + 5.0 * 6) / 8)
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), float("inf"), -0.1])
+def test_invalid_microbatch_loss_never_enters_the_publication_mean(invalid: float) -> None:
+    """Non-finite or negative work must leave the cycle accumulator unchanged."""
+
+    loss = CycleLoss()
+    with pytest.raises(ValueError, match="finite and nonnegative"):
+        loss.add_successful_step([1.0, invalid], examples=2)
+
+    assert loss.example_count == 0
+    assert math.isclose(loss.weighted_loss_sum, 0.0)
+
+
+def test_declaration_preserves_loss_and_publication_reset_starts_next_cycle() -> None:
+    """Only a committed publication boundary resets formal loss accounting."""
+
+    loss = CycleLoss()
+    loss.add_successful_step([2.0], examples=3)
+    declared_mean = loss.mean()
+    loss.add_successful_step([4.0], examples=1)
+
+    assert declared_mean == 2.0
+    assert loss.mean() == pytest.approx(2.5)
+    loss.reset()
+    with pytest.raises(ValueError, match="no successful examples"):
+        loss.mean()
+
+
+def test_final_wait_sleeps_its_positive_interval_before_every_query(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Terminal close during model startup must not escape as an iterator exception."""
+    """A zero post-publish wait must not turn final completion into a busy loop."""
 
-    terminal = {"state": "finalized", "final_version": 10}
+    from fs_diloco.runtime import learner as learner_module
+
+    events: list[str] = []
+    actions = iter((GlobalAction.CURRENT, GlobalAction.COMPLETE))
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.config = SimpleNamespace(
+        sync=SimpleNamespace(stop_after_outer_steps=5),
+        learner=SimpleNamespace(final_wait_poll_seconds=7.0),
+    )
+    loop.base_version = 4
+    loop._observe_classified = lambda: (None, next(actions))
+    loop._wait_for_terminal_ack = lambda: events.append("ack")
     monkeypatch.setattr(
-        control_module,
-        "read_current_control",
-        lambda *_args, **_kwargs: SimpleNamespace(terminal=terminal, latest=None),
+        learner_module.time,
+        "sleep",
+        lambda seconds: events.append(f"sleep:{seconds}"),
     )
 
-    result = control_module.wait_for_current_latest(
-        SimpleNamespace(),
-        run_id="run-current",
-        timeout_seconds=1.0,
-        poll_seconds=0.01,
-        max_clock_skew_seconds=0.0,
+    assert loop._final_wait()
+    assert events == ["sleep:7.0", "sleep:7.0", "ack"]
+
+
+def test_inner_state_polls_by_relative_success_count_and_forces_cycle_end_query() -> None:
+    """A full inner cycle declares only after interval polls and one final fresh read."""
+
+    from fs_diloco.runtime import learner as learner_module
+
+    events: list[str] = []
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.config = SimpleNamespace(
+        training=SimpleNamespace(inner_steps=5),
+        learner=SimpleNamespace(
+            inner_cycle_poll_interval_steps=2,
+            local_continue_poll_interval=3,
+        ),
+    )
+    loop.inner_cycle_progress = 0
+    loop.poll_counter = SuccessfulStepPollCounter(2)
+    loop.force_poll = False
+    loop.cursor = 0
+    loop.completed_local_steps = 0
+    loop.base_version = 4
+    loop.registration = SimpleNamespace(stream_id=1, learner_id="learner")
+    loop.state = LearnerState.INNER_TRAINING
+    loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
+    loop.authority = SimpleNamespace(
+        declare_inner_cycle=lambda **kwargs: events.append(f"declare:{kwargs['resume_cursor']}")
     )
 
-    assert result.kind == "terminal"
-    assert result.payload == terminal
+    def train() -> None:
+        """Advance the two durable coordinates as one successful optimizer step."""
+
+        loop.cursor += 1
+        loop.completed_local_steps += 1
+        events.append("train")
+
+    def observe() -> tuple[None, GlobalAction]:
+        """Record each current-global query without introducing a transaction."""
+
+        events.append("query")
+        return None, GlobalAction.CURRENT
+
+    loop._train_one_step = train
+    loop._observe_classified = observe
+
+    assert not loop._run_inner_training()
+    assert events == [
+        "train",
+        "train",
+        "query",
+        "train",
+        "train",
+        "query",
+        "train",
+        "query",
+        "declare:5",
+    ]
+    assert loop.state is LearnerState.DECLARED_CONTINUING
 
 
-def test_latest_cache_signature_tracks_atomic_publication(tmp_path) -> None:
-    """Inner polling may skip full authority reads only while the cache inode is unchanged."""
+def test_published_replace_path_idles_without_advancing_training(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Replace strategy must use wall-clock polling and perform zero stale optimizer steps."""
 
-    paths = RunPaths(tmp_path)
-    assert control_module.latest_cache_signature(paths) is None
-    atomic_write_json(paths.latest_json, {"version": 1})
-    first = control_module.latest_cache_signature(paths)
-    atomic_write_json(paths.latest_json, {"version": 2})
-    second = control_module.latest_cache_signature(paths)
+    from fs_diloco.runtime import learner as learner_module
 
-    assert first is not None
-    assert second is not None
-    assert first != second
+    events: list[str] = []
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.config = SimpleNamespace(
+        learner=SimpleNamespace(
+            global_adoption_strategy="replace",
+            local_continue_poll_interval=3,
+        )
+    )
+    loop.poll_counter = SuccessfulStepPollCounter(3)
+    loop.force_poll = False
+    loop._train_one_step = lambda: pytest.fail("replace path performed an optimizer step")
+    loop._observe_classified = lambda: (None, GlobalAction.COMPLETE)
+    loop._handle_noncurrent = lambda _observation, action: action is GlobalAction.COMPLETE
+    monkeypatch.setattr(
+        learner_module.time,
+        "sleep",
+        lambda seconds: events.append(f"sleep:{seconds}"),
+    )
+
+    assert loop._run_published_continuing()
+    assert events == ["sleep:3.0"]
+    assert loop.poll_counter.steps_since_poll == 0
+
+
+def test_published_rebase_path_trains_exact_interval_before_successor_adoption() -> None:
+    """A direct successor may reach an adapter only after the configured successful steps."""
+
+    from fs_diloco.runtime import learner as learner_module
+
+    events: list[str] = []
+    observation = SimpleNamespace(global_model=SimpleNamespace(version=3))
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.config = SimpleNamespace(
+        learner=SimpleNamespace(
+            global_adoption_strategy="rebase_post_publish_delta",
+            local_continue_poll_interval=3,
+        )
+    )
+    loop.poll_counter = SuccessfulStepPollCounter(3)
+    loop.force_poll = False
+    loop._train_one_step = lambda: events.append("train")
+    loop._observe_classified = lambda: (observation, GlobalAction.DIRECT_SUCCESSOR)
+    loop._adopt_successor = lambda value: events.append(f"adopt:{value.global_model.version}")
+
+    assert not loop._run_published_continuing()
+    assert events == ["train", "train", "train", "adopt:3"]
+    assert loop.poll_counter.steps_since_poll == 0
+
+
+def test_draining_participant_ack_commits_terminal_cursor_without_json() -> None:
+    """Version K completion must write the selected slot generation and stable progress."""
+
+    from fs_diloco.runtime import learner as learner_module
+
+    calls: list[dict[str, object]] = []
+    observation = SimpleNamespace(
+        global_model=SimpleNamespace(version=5),
+        run_state=SimpleNamespace(phase="draining", close_reason=None, terminal_generation=2),
+        slot=SimpleNamespace(
+            current_learner_id="learner",
+            owner_state="draining",
+            terminal_resolution=None,
+            terminal_generation=2,
+        ),
+    )
+    authority = SimpleNamespace(
+        observe=lambda **_kwargs: observation,
+        acknowledge_terminal=lambda **kwargs: calls.append(kwargs),
+    )
+    runtime_run = SimpleNamespace(
+        config=SimpleNamespace(
+            sync=SimpleNamespace(stop_after_outer_steps=5, scan_interval_seconds=1.0)
+        )
+    )
+    registration = SimpleNamespace(stream_id=1, learner_id="learner")
+    telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
+
+    learner_module._wait_for_terminal_ack(
+        runtime_run,
+        authority,
+        registration,
+        telemetry,
+        base_version=4,
+        cursor=19,
+        completed_local_steps=7,
+    )
+
+    assert calls == [
+        {
+            "stream_id": 1,
+            "learner_id": "learner",
+            "terminal_generation": 2,
+            "target_global_version": 5,
+            "terminal_ack_cursor": 19,
+            "completed_local_optimizer_steps": 7,
+        }
+    ]

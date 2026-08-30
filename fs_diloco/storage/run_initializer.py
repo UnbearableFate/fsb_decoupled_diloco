@@ -43,6 +43,35 @@ class ValidatedRun:
     weight_relative_path: str  # Existing version-zero global artifact path.
 
 
+@dataclass(frozen=True)
+class RuntimeRun:
+    """Carry immutable runtime inputs without requiring initial database state."""
+
+    config: Config  # Sole resolved configuration loaded from the final root.
+    run_record: dict[str, Any]  # Exact immutable initialization provenance.
+    paths: RunPaths  # Canonical paths rooted at the published run directory.
+
+
+def load_runtime_run(final_root: str | Path) -> RuntimeRun:
+    """Load immutable actor inputs while allowing the four tables to have advanced."""
+
+    root = Path(final_root)
+    if root.is_symlink() or not root.is_dir():
+        raise RuntimeError("final run root must be a real directory")
+    root = root.resolve()
+    paths = RunPaths(root)
+    _require_nonwritable_regular(paths.config_yaml, "config.yaml")
+    _require_nonwritable_regular(paths.run_json, "control/run.json")
+    config = load_config(paths.config_yaml)
+    if config.run.shared_root != str(root):
+        raise RuntimeError("config.yaml run.shared_root does not match the run root")
+    run_record = read_json(paths.run_json)
+    _validate_run_record(run_record, config=config, paths=paths)
+    if paths.sqlite_db.is_symlink() or not paths.sqlite_db.is_file():
+        raise RuntimeError("authority SQLite file is missing or unsafe")
+    return RuntimeRun(config=config, run_record=run_record, paths=paths)
+
+
 def create_staging_root(final_root: Path) -> Path:
     """Create one unpublished UUID sibling for atomic run publication."""
 

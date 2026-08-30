@@ -14,7 +14,7 @@ import pytest
 from fs_diloco.core import config as config_module
 from fs_diloco.core.config import ResolvedConfig, resolve_config
 from fs_diloco.storage.paths import RunPaths
-from fs_diloco.storage.run_initializer import validate_run_root
+from fs_diloco.storage.run_initializer import load_runtime_run, validate_run_root
 from fs_diloco.tools.init_run import initialize_run
 
 
@@ -109,6 +109,31 @@ def test_fresh_run_contains_only_current_initialization_authorities(tmp_path: Pa
             "control/param_index.json",
         )
     )
+
+
+def test_runtime_loader_accepts_advanced_tables_without_requiring_initial_rows(
+    tmp_path: Path,
+) -> None:
+    """Actors validate immutable root identity while allowing authority state to advance."""
+
+    resolved = _resolved(tmp_path, "advanced")
+    initialize_run(resolved, wall_time=lambda: 12.0)
+    paths = RunPaths(Path(str(resolved.config.run.shared_root)))
+    connection = sqlite3.connect(paths.sqlite_db)
+    try:
+        connection.execute(
+            "UPDATE run_state SET leader_epoch=3, leader_owner_id='leader', "
+            "leader_lease_expires_at=50.0 WHERE singleton=1"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    loaded = load_runtime_run(paths.shared_root)
+
+    assert loaded.config.run.run_id == "advanced"
+    assert loaded.run_record["run_id"] == "advanced"
+    assert loaded.paths == paths
 
 
 @pytest.mark.parametrize(

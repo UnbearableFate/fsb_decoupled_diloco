@@ -1,0 +1,25 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ ruff format tests/runtime/test_learner_control.py
+1 file left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ ruff format --check tests/runtime/test_learner_control.py fs_diloco/runtime/learner.py
+2 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check tests/runtime/test_learner_control.py fs_diloco/runtime/learner.py
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest -q tests/runtime/test_learner_control.py
+.................                                                        [100%]
+17 passed in 1.54s
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_apply=0 format_check=0 check=0 pytest=0
+
+$ qstat allocation status after validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:04:09
+    job_state = R
+    Resource_List.walltime = 01:00:00

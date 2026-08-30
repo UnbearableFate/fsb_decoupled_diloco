@@ -64,7 +64,7 @@ def build_indexed_batch_iterator(
         if block_reader is None:
             raise ValueError("real data requires the bound read-only block artifact")
         dataset_blocks = int(block_reader.block_count)
-        if dataset_blocks < cursor.shard_count:
+        if dataset_blocks < cursor.stream_count:
             raise ValueError("tokenized dataset has fewer blocks than configured data shards")
 
     next_cursor = cursor
@@ -72,12 +72,10 @@ def build_indexed_batch_iterator(
         sample_indices: list[int] = []
         for micro_index in range(micro_batch_size):
             block_cursor = IndexedBlockCursor(
-                stable_contributor_key=next_cursor.stable_contributor_key,
-                dataset_identity_sha256=next_cursor.dataset_identity_sha256,
                 seed=next_cursor.seed,
                 block_index=next_cursor.block_index * micro_batch_size + micro_index,
-                shard_index=next_cursor.shard_index,
-                shard_count=next_cursor.shard_count,
+                stream_id=next_cursor.stream_id,
+                stream_count=next_cursor.stream_count,
             )
             sample_indices.append(
                 block_cursor.deterministic_sample_index(dataset_blocks=dataset_blocks)

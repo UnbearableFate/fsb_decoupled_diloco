@@ -5,8 +5,8 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 2 complete; next work item `PLAN-P3-W01`
-- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs on confirmed `mg*` compute nodes
+- Current phase: phase 3 complete; next work item `PLAN-P4-W01`
+- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, and phase 3 checks reused one user-requested persistent interactive `interact-g` allocation (`3267352.opbs`, `mg0013`, one node, `01:00:00` walltime)
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
 
@@ -133,3 +133,22 @@ Impact-scoped validation ran on confirmed PBS compute nodes. Ruff format and lin
 The old runtime actors still import the deleted Authority interface and remain intentionally pending for phases 3–6. No full-suite result is claimed, and no formal candidate or Experiment 05 work has begun.
 
 Phase 2 implementation/evidence commit: `282f373` (`282f3736c4efe27c68d3840c3bb1de4cfb486989`). This records-only line intentionally lands one commit later and does not change the phase 2 evidence.
+
+## Phase 3 gate audit
+
+Recorded at `2026-08-30T21:38:19+09:00` against commit `ed66dbf8` and worktree-only phase 3 implementation.
+
+- `PLAN-P3-W01` passed: the Learner entry point loads only the final run root, resolves placement from explicit input or `PBS_JOBID`, generates one canonical UUIDv4, consumes the pending slot through `LearnerAuthority.register`, and imports the Torch runtime only after registration commits. Admission request/response files, descriptor identity, and response polling are absent from the production path.
+- `PLAN-P3-W02` passed: a registered process carries only the slot's stable `resume_cursor` and `completed_local_optimizer_steps`. Startup reads current global, recreates model/data/optimizer state, starts `INNER_TRAINING(G)` with zero base-local progress, and never infers state 2, state 3, post-publication wait, or final wait from an old contribution.
+- `PLAN-P3-W03` passed: the Learner has exactly three stable states with relative successful-step query counters, forced cycle-end reads, actual-example-weighted cycle loss, fixed query-free post-publication wait, independent wait-before-read `FINAL_WAIT`, direct replacement, pure direct-successor rebase/predict adapters, and explicit current/direct-successor/jump/K/over-horizon/regression actions.
+- `PLAN-P3-W04` passed: parameter structure is built in memory, real data opens the resolved external artifact directly, and tensor readers use only canonical run-relative paths plus in-memory structure. The Learner path contains no run-local data binding, parameter-index file load, dynamic latest/control reader, descriptor, content digest, or hash argument.
+- `PLAN-P3-W05` passed: each update uses one fresh UUID path, validates the fsynced safetensors temporary before create-no-replace publication, then commits declaration or publication metadata, immutable time, publication loss, and stable stream progress through the phase 2 short transactions. A file without a committed contribution path remains an unreferenced orphan.
+- `PLAN-P3-W06` passed: the Learner produces no cycle receipt, proposal, pointer, receipt acknowledgement, or terminal JSON. Terminal completion observes and acknowledges the selected SQLite slot generation directly.
+- `PLAN-P3-G01` passed: `phase3/learner-matrix.csv` maps all `LRN-001`–`LRN-064` rows to direct phase 1–3 evidence or an exact phase 4–7 integration gate. Deferred rows remain `PENDING` in the authoritative requirement index and are not presented as verified.
+- `PLAN-P3-G02` passed: the entrypoint, control, adoption, scheduler, tensor, data-cursor, runtime-loader, Authority, and publication owners cover the new entry, all three state cuts, relative polling, cycle loss, independent final wait, direct registration, stable recovery coordinates, pure adapters, and digest-free payload boundaries.
+- `PLAN-P3-G03` passed: `phase3/learner-scenarios.csv` classifies all `L01`–`L41` cuts. Every phase-3-direct cut passed; old-owner late write is proven by `test_old_owner_cannot_write_after_replacement_fence`, SQL response loss by registration/declaration recovery tests, and orphan payload by `test_local_payload_before_sql_remains_an_unreferenced_orphan`. Syncer, capacity, closing, or full actor crash cuts are assigned to their exact later gates.
+- `PLAN-P3-G04` passed: task-scoped current-source search found no production Learner reachability to admission, proposal, cycle receipt, dynamic control JSON, `load_param_index`, descriptor, or SHA-256. A late CodeGraph audit returned stale dependency edges to removed callers while showing current verbatim source; direct live-source and repository search were therefore used as the authoritative negative evidence.
+
+The user requested one persistent interactive compute allocation for pytest and Ruff and prohibited repeated `qsub` validation. The validation agent acquired `3267352.opbs` on `mg0013` with a one-hour walltime and reused that same live shell for every phase 3 check. The final gate checked Ruff format and lint for all 20 changed Python files and passed all 115 tests from the 11 directly affected owners in 5.54 seconds. Earlier focused passes established the control and liveness corrections without broadening to unrelated tests. Static `bash -n scripts/miyabi/agent/*.pbs`, CSV parsing, repository residual searches, and `git diff --check` passed on the control plane. Raw evidence is in `p3-validation-1.log` through `p3-validation-6.log` and `p3-gate-final.log`.
+
+No full-suite result is claimed because phase 4 must still replace the old Syncer consumers of removed tensor/cursor interfaces. No formal candidate or Experiment 05 run has been established.

@@ -150,6 +150,17 @@ class FinalizedMetrics:
     final_report_count: int  # Positive report count.
 
 
+@dataclass(frozen=True)
+class LearnerObservation:
+    """Materialize one cursor-free Learner protocol observation."""
+
+    global_model: GlobalModel  # Sole current global pointer.
+    run_state: RunState  # Current phase and terminal generation.
+    slot: LearnerSlot  # Current-owner fence and durable progress.
+    declaration_count: int  # All declarations for the requested base.
+    contribution: LearnerContribution | None  # This Learner's requested-base row.
+
+
 FaultInjector = Callable[[str], None]
 T = TypeVar("T")
 _RETRY = object()
@@ -1338,10 +1349,9 @@ class _LearnerProgressRole(_LearnerRegistrationRole):
         *,
         stream_id: int,
         learner_id: str,
-        base_global_version: int,
         observed_at: float | None = None,
     ) -> LearnerSlot:
-        """Advance current-owner liveness while its training base remains current."""
+        """Advance current-owner liveness independently of durable training progress."""
 
         _nonempty(learner_id, "learner_id")
         now = _time(self.wall_clock() if observed_at is None else observed_at, "observed_at")
@@ -1357,12 +1367,9 @@ class _LearnerProgressRole(_LearnerRegistrationRole):
                 and slot.last_progress_at >= now
             ):
                 return slot
-            if (
-                self.read_run_state().phase == "open"
-                and self.read_global_model().version == base_global_version
-            ):
+            if self.read_run_state().phase == "open":
                 return _RETRY
-            raise AuthorityFenceError("liveness owner, phase, or global base is stale")
+            raise AuthorityFenceError("liveness owner or phase is stale")
 
         return self._autocommit(
             """
@@ -1370,9 +1377,8 @@ class _LearnerProgressRole(_LearnerRegistrationRole):
             WHERE stream_id=? AND current_learner_id=? AND owner_state='active'
               AND last_progress_at <= ?
               AND EXISTS (SELECT 1 FROM run_state WHERE singleton=1 AND phase='open')
-              AND EXISTS (SELECT 1 FROM global_model WHERE singleton=1 AND version=?)
             """,
-            (now, stream_id, learner_id, now, base_global_version),
+            (now, stream_id, learner_id, now),
             recover,
             stale_error=AuthorityFenceError,
         )
@@ -1804,6 +1810,109 @@ class AnalysisAuthority(_AuthorityRole):
 
 class LearnerAuthority(_LearnerProgressRole):
     """Expose only current-owner registration, progress, and contribution writes."""
+
+    def observe(
+        self,
+        *,
+        stream_id: int,
+        learner_id: str,
+        base_global_version: int,
+    ) -> LearnerObservation:
+        """Read global, phase, owner, quorum, and own contribution in one query."""
+
+        _nonempty(learner_id, "learner_id")
+        base = _progress(base_global_version, "base_global_version")
+        rows = self._query(
+            """
+            SELECT
+                global.version AS global_version,
+                global.weight_relative_path,
+                state.*,
+                slots.stream_id AS slot_stream_id,
+                slots.owner_state AS slot_owner_state,
+                slots.current_learner_id AS slot_current_learner_id,
+                slots.placement_id AS slot_placement_id,
+                slots.pbs_job_id AS slot_pbs_job_id,
+                slots.admitted_at AS slot_admitted_at,
+                slots.last_progress_at AS slot_last_progress_at,
+                slots.resume_cursor AS slot_resume_cursor,
+                slots.completed_local_optimizer_steps AS slot_completed_steps,
+                slots.pending_launch_request_id AS slot_pending_request_id,
+                slots.pending_replace_learner_id AS slot_pending_replace_id,
+                slots.pending_launch_source AS slot_pending_source,
+                slots.pending_launch_state AS slot_pending_state,
+                slots.pending_launch_revision AS slot_pending_revision,
+                slots.pending_pbs_job_id AS slot_pending_pbs_job_id,
+                slots.pending_launch_deadline AS slot_pending_deadline,
+                slots.terminal_generation AS slot_terminal_generation,
+                slots.close_resume_cursor AS slot_close_resume_cursor,
+                slots.terminal_resolution AS slot_terminal_resolution,
+                slots.terminal_ack_cursor AS slot_terminal_ack_cursor,
+                (
+                    SELECT COUNT(*) FROM learner_contributions
+                    WHERE base_global_version=?
+                ) AS declaration_count,
+                contribution.base_global_version AS contribution_base,
+                contribution.learner_id AS contribution_learner_id,
+                contribution.payload_relative_path AS contribution_payload,
+                contribution.steps_since_base_at_snapshot AS contribution_steps,
+                contribution.token_from_base_at_snapshot AS contribution_tokens,
+                contribution.cycle_mean_loss AS contribution_loss,
+                contribution.inner_cycle_declared_at AS contribution_declared_at,
+                contribution.local_update_published_at AS contribution_published_at
+            FROM global_model AS global
+            JOIN run_state AS state ON state.singleton=1
+            JOIN learner_slots AS slots ON slots.stream_id=?
+            LEFT JOIN learner_contributions AS contribution
+              ON contribution.base_global_version=? AND contribution.learner_id=?
+            WHERE global.singleton=1
+            """,
+            (base, stream_id, base, learner_id),
+        )
+        if len(rows) != 1:
+            raise AuthorityStorageError("Learner observation did not return exactly one row")
+        row = rows[0]
+        slot = LearnerSlot(
+            int(row["slot_stream_id"]),
+            str(row["slot_owner_state"]),
+            cast(str | None, row["slot_current_learner_id"]),
+            cast(str | None, row["slot_placement_id"]),
+            cast(str | None, row["slot_pbs_job_id"]),
+            cast(float | None, row["slot_admitted_at"]),
+            cast(float | None, row["slot_last_progress_at"]),
+            int(row["slot_resume_cursor"]),
+            int(row["slot_completed_steps"]),
+            cast(str | None, row["slot_pending_request_id"]),
+            cast(str | None, row["slot_pending_replace_id"]),
+            cast(str | None, row["slot_pending_source"]),
+            cast(str | None, row["slot_pending_state"]),
+            cast(int | None, row["slot_pending_revision"]),
+            cast(str | None, row["slot_pending_pbs_job_id"]),
+            cast(float | None, row["slot_pending_deadline"]),
+            cast(int | None, row["slot_terminal_generation"]),
+            cast(int | None, row["slot_close_resume_cursor"]),
+            cast(str | None, row["slot_terminal_resolution"]),
+            cast(int | None, row["slot_terminal_ack_cursor"]),
+        )
+        contribution = None
+        if row["contribution_base"] is not None:
+            contribution = LearnerContribution(
+                int(row["contribution_base"]),
+                str(row["contribution_learner_id"]),
+                cast(str | None, row["contribution_payload"]),
+                cast(int | None, row["contribution_steps"]),
+                cast(int | None, row["contribution_tokens"]),
+                cast(float | None, row["contribution_loss"]),
+                float(row["contribution_declared_at"]),
+                cast(float | None, row["contribution_published_at"]),
+            )
+        return LearnerObservation(
+            GlobalModel(int(row["global_version"]), str(row["weight_relative_path"])),
+            _state(row),
+            slot,
+            int(row["declaration_count"]),
+            contribution,
+        )
 
     def declare_inner_cycle(
         self,

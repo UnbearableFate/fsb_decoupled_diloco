@@ -1,0 +1,54 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ ruff format --check [modified Python production/test files]
+Would reformat: fs_diloco/runtime/learner.py
+Would reformat: fs_diloco/runtime/learner_control.py
+2 files would be reformatted, 16 files already formatted
+RUFF_FORMAT_STATUS=1
+
+$ ruff check [modified Python production/test files]
+F401 [*] `pathlib.Path` imported but unused
+ --> fs_diloco/runtime/learner.py:8:21
+  |
+6 | import uuid
+7 | from collections.abc import Iterator
+8 | from pathlib import Path
+  |                     ^^^^
+9 | from typing import TYPE_CHECKING, Any
+  |
+help: Remove unused import: `pathlib.Path`
+
+Found 1 error.
+[*] 1 fixable with the `--fix` option.
+RUFF_CHECK_STATUS=1
+
+$ pytest [nine focused Phase 3 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 96 items
+
+tests/runtime/test_learner_entrypoint.py ...                             [  3%]
+tests/runtime/test_learner_control.py .............                      [ 16%]
+tests/test_adoption_strategy.py ......                                   [ 22%]
+tests/test_inner_scheduler.py .............                              [ 36%]
+tests/test_tensor_codec.py .....                                         [ 41%]
+tests/test_data_shuffle.py ..                                            [ 43%]
+tests/protocol/test_accounting_selection_cursor.py ...................   [ 63%]
+tests/storage/test_run_initializer.py ..........................         [ 90%]
+tests/storage/test_authority_membership.py .........                     [100%]
+
+============================== 96 passed in 7.68s ==============================
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format=1 check=1 pytest=0
+
+$ qstat allocation status after validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:01:16
+    job_state = R
+    Resource_List.walltime = 01:00:00

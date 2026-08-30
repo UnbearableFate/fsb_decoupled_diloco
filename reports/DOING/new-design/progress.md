@@ -46,3 +46,13 @@
 - Recorded the phase 2 implementation and evidence in commit `282f373`.
 - This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
 - Next action: implement `PLAN-P3-W01` by replacing Learner admission/descriptor startup with final-root loading and direct fresh-identity slot registration.
+
+## 2026-08-30T21:38:19+09:00 — Phase 3 complete (`ed66dbf8`, worktree-only implementation)
+
+- Replaced the legacy Learner admission/descriptor/control-file flow with final-root loading, fresh direct slot registration, and one three-state SQLite-authoritative runtime.
+- Replaced digest-bound data cursors and tensor codecs with stream-indexed cursors, in-memory parameter structure, canonical path/structure validation, and fresh UUID create-no-replace update publication.
+- Implemented relative successful-step polling, actual-example-weighted cycle loss, fixed post-publication wait, independent `FINAL_WAIT`, direct replacement, pure rebase/predict adapters, stable-coordinate-only recovery, low-frequency liveness, and direct SQLite terminal acknowledgement.
+- Mapped every Learner requirement and `L01`–`L41` scenario to direct evidence or an exact later integration gate; deferred control-plane and actor-crash assertions remain pending.
+- Reused the single persistent interactive allocation `3267352.opbs` exactly as requested. Ruff passed on 20 changed Python files and all 115 tests from the 11 affected owners passed; PBS syntax, residual searches, CSV parsing, and diff checks also passed.
+- No authoritative-input adjustment was needed. Phase 4 intentionally owns replacement of the remaining old Syncer consumers.
+- Next action: implement `PLAN-P4-W01` by replacing Syncer descriptor/ingestion startup with final-root loading and direct lease acquisition.

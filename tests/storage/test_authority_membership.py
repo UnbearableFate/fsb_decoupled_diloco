@@ -114,6 +114,75 @@ def test_declaration_and_publication_commit_progress_and_metrics_atomically(
     assert slot.completed_local_optimizer_steps == 8
 
 
+def test_learner_observation_returns_global_owner_quorum_and_own_row_once(
+    authority_database: Callable[..., Path],
+) -> None:
+    """State 2 must receive every decision input without retaining a read cursor."""
+
+    database = authority_database()
+    with _registered(database) as learner:
+        learner.declare_inner_cycle(
+            stream_id=0,
+            learner_id="learner-0",
+            base_global_version=0,
+            resume_cursor=4,
+            completed_local_optimizer_steps=2,
+            declared_at=21.0,
+        )
+        connection = sqlite3.connect(database)
+        try:
+            connection.execute(
+                "INSERT INTO learner_contributions "
+                "(base_global_version, learner_id, inner_cycle_declared_at) "
+                "VALUES (0, 'learner-1', 21.5)"
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        observation = learner.observe(
+            stream_id=0,
+            learner_id="learner-0",
+            base_global_version=0,
+        )
+
+    assert observation.global_model.version == 0
+    assert observation.run_state.phase == "open"
+    assert observation.slot.current_learner_id == "learner-0"
+    assert observation.declaration_count == 2
+    assert observation.contribution is not None
+    assert observation.contribution.payload_relative_path is None
+
+
+def test_liveness_advances_independently_without_persisting_speculative_progress(
+    authority_database: Callable[..., Path],
+) -> None:
+    """Low-frequency owner evidence must not move cursor or scheduler coordinates."""
+
+    database = authority_database()
+    with _registered(database) as learner:
+        connection = sqlite3.connect(database)
+        try:
+            connection.execute(
+                "UPDATE global_model SET version=1, "
+                "weight_relative_path='globals/e1/owner/g1/attempt.safetensors' "
+                "WHERE singleton=1"
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        slot = learner.record_liveness(
+            stream_id=0,
+            learner_id="learner-0",
+            observed_at=25.0,
+        )
+
+    assert slot.last_progress_at == 25.0
+    assert slot.resume_cursor == 0
+    assert slot.completed_local_optimizer_steps == 0
+
+
 @pytest.mark.parametrize("fault_point", ["after_contribution_write", "after_progress_write"])
 def test_declaration_fault_rolls_back_both_business_rows(
     authority_database: Callable[..., Path], fault_point: str
@@ -207,7 +276,6 @@ def test_old_owner_cannot_write_after_replacement_fence(
         learner.record_liveness(
             stream_id=0,
             learner_id="learner-0",
-            base_global_version=0,
             observed_at=21.0,
         )
     with pytest.raises(AuthorityFenceError):

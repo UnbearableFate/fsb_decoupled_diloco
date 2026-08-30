@@ -22,3 +22,11 @@ These failures did not invalidate later passing evidence. No check was weakened,
 - Job `3267272.opbs` found that a read-only connection did not touch a corrupt file during setup. Classification: product-source validation failure. Connection setup now reads and verifies the exact four-table object catalog and converts malformed storage to a controlled non-retryable error; the focused correction passed in `3267274.opbs`.
 
 Jobs `3267275.opbs` and final gate rerun `3267291.opbs` passed Ruff and all 39 phase 2 tests. No assertion was weakened, no retry or timeout was broadened, and failed jobs are retained only as correction evidence.
+
+## 2026-08-30T21:38:19+09:00 — Phase 3 validation corrections (`ed66dbf8`, worktree-only)
+
+- In the single persistent allocation `3267352.opbs`, `p3-validation-1.log` passed all 96 then-selected tests but reported two Ruff formatting changes and one unused `Path` import. Classification: expected-red static/test-source validation. The import was removed, formatting was applied, and the next Ruff check passed.
+- `p3-validation-4.log` found one test-fixture setup error because the new direct registration test used invalid pending source `pbs` instead of the DDL value `pbs_scheduler`. Classification: test-harness contract error. The fixture was corrected; the exact test passed in `p3-validation-5.log`.
+- Review of long training intervals found that owner liveness must remain low-frequency and independent of stable cursor publication. This was a design-conformance correction before the final gate, not a failing runtime reproduction. The Learner now updates only `last_progress_at` on a bounded cadence and converts a lost liveness fence into a fresh full observation; 41 focused tests passed in `p3-validation-6.log`.
+
+The final gate passed Ruff format, Ruff lint, and all 115 affected-owner tests. No second PBS job was submitted, no assertion was weakened, and no timeout or retry bound was increased.

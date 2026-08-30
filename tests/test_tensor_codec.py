@@ -1,8 +1,7 @@
-"""Verify identity-bound tensor consumption for updates and checkpoints."""
+"""Verify digest-free current-protocol safetensors publication and loading."""
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 
 import pytest
@@ -11,152 +10,117 @@ import torch
 from fs_diloco.modeling.hf_model import TinyCausalLM
 from fs_diloco.modeling.outer_optim import init_outer_state
 from fs_diloco.modeling.param_index import build_param_index, flatten_trainable_params
-from fs_diloco.protocol.proposal import FullUpdateProposal
-from fs_diloco.storage.atomic_io import publish_immutable_bytes
-from fs_diloco.storage.object_store import ArtifactIdentityError, tensor_schema_sha256
+from fs_diloco.storage.atomic_io import publish_create_only_bytes
 from fs_diloco.storage.tensor_codec import (
     encode_global_weights,
     encode_outer_state,
+    load_global_weights_flat,
     load_global_weights_into_model,
     load_outer_state,
     load_update_vector,
-    publish_safetensors_immutable,
+    publish_local_update,
 )
-from tests.support.protocol import proposal_payload
 
 
-def _update_proposal(run_root: Path, value: float = 1.0) -> FullUpdateProposal:
-    """Publish one BF16 update and return its exact accepted proposal identity."""
+def _model_and_index() -> tuple[TinyCausalLM, dict[str, object]]:
+    """Build one small model and its deterministic in-memory parameter index."""
 
-    payload = proposal_payload()
-    publication = publish_safetensors_immutable(
-        run_root / str(payload["payload_relative_path"]),
-        {"local_params": torch.tensor([value], dtype=torch.bfloat16)},
+    model = TinyCausalLM(vocab_size=16, hidden_size=8)
+    return model, build_param_index(model, model_name_or_path="synthetic-tiny")
+
+
+def test_local_update_is_validated_before_one_create_only_publication(tmp_path: Path) -> None:
+    """A fresh UUID path may be created once and must contain one exact finite vector."""
+
+    model, index = _model_and_index()
+    theta = flatten_trainable_params(model, index)
+    path = tmp_path / "updates/g0/learner/attempt.safetensors"
+
+    publication = publish_local_update(path, theta, index, dtype=torch.bfloat16)
+    loaded = load_update_vector(
+        tmp_path,
+        "updates/g0/learner/attempt.safetensors",
+        index,
     )
-    payload.update(
-        {
-            "payload_size": publication.size_bytes,
-            "payload_sha256": publication.sha256,
-            "tensor_schema_sha256": tensor_schema_sha256(
-                [{"key": "local_params", "dtype": "bfloat16", "shape": [1]}]
-            ),
-            "tensor_dtype": "bfloat16",
-            "tensor_numel": 1,
-        }
-    )
-    return FullUpdateProposal.from_dict(payload)
+
+    assert publication.path == path
+    assert publication.size_bytes > 0
+    assert torch.equal(loaded, theta.to(dtype=torch.bfloat16).to(dtype=torch.float32))
+    with pytest.raises(FileExistsError):
+        publish_local_update(path, theta, index)
 
 
-def _replace_immutable(path: Path, payload: bytes) -> None:
-    """Simulate owner-level pathname replacement after authority acceptance."""
-
-    path.chmod(0o644)
-    path.unlink()
-    publish_immutable_bytes(path, payload)
-
-
-def test_update_reader_preserves_requested_dtype_for_exact_accepted_bytes(tmp_path: Path) -> None:
-    """Merge computation may cast only after proposal identity and schema are proven."""
-
-    proposal = _update_proposal(tmp_path, 3.5)
-
-    loaded = load_update_vector(tmp_path, proposal)
-    loaded_bf16 = load_update_vector(tmp_path, proposal, dtype=torch.bfloat16)
-
-    assert loaded.dtype == torch.float32
-    assert torch.equal(loaded, torch.tensor([3.5]))
-    assert loaded_bf16.dtype == torch.bfloat16
-
-
-def test_update_reader_rejects_same_shaped_path_replacement(tmp_path: Path) -> None:
-    """A valid tensor replacing an accepted name must never enter a merge."""
-
-    proposal = _update_proposal(tmp_path, 1.0)
-    path = tmp_path / proposal.payload_relative_path
-    replacement = tmp_path / "replacement.safetensors"
-    replacement_publication = publish_safetensors_immutable(
-        replacement,
-        {"local_params": torch.tensor([9.0], dtype=torch.bfloat16)},
-    )
-    _replace_immutable(path, replacement.read_bytes())
-
-    assert replacement_publication.sha256 != proposal.payload_sha256
-    with pytest.raises(ArtifactIdentityError, match="SHA-256"):
-        load_update_vector(tmp_path, proposal)
-
-
-def test_checkpoint_readers_bind_weight_and_optimizer_files_before_model_mutation(
+@pytest.mark.parametrize("invalid", [float("nan"), float("inf")])
+def test_nonfinite_local_parameters_never_reach_the_shared_namespace(
+    invalid: float,
     tmp_path: Path,
 ) -> None:
-    """Consumers prove committed file identities before mutating model state."""
+    """Invalid payloads must fail before their final UUID pathname exists."""
 
-    source_model = TinyCausalLM(vocab_size=16, hidden_size=8).to(dtype=torch.bfloat16)
-    param_index = build_param_index(source_model, model_name_or_path="synthetic-tiny")
-    theta = flatten_trainable_params(source_model, param_index, dtype=torch.bfloat16)
-    outer_state = init_outer_state(theta, type("Outer", (), {"name": "nesterov"})())
-    weight_bytes = encode_global_weights(
-        theta,
-        param_index,
-        dtype=torch.bfloat16,
-    )
-    weight_sha256 = hashlib.sha256(weight_bytes).hexdigest()
-    outer_bytes = encode_outer_state(
-        outer_state,
-        weight_sha256=weight_sha256,
-        dtype=torch.bfloat16,
-    )
-    weight_relative = "weights/weight.safetensors"
-    outer_relative = "optim/outer.safetensors"
-    weight_publication = publish_immutable_bytes(tmp_path / weight_relative, weight_bytes)
-    outer_publication = publish_immutable_bytes(tmp_path / outer_relative, outer_bytes)
+    _model, index = _model_and_index()
+    theta = torch.zeros(int(index["total_numel"]))
+    theta[0] = invalid
+    path = tmp_path / "updates/g0/learner/invalid.safetensors"
 
-    target_model = TinyCausalLM(vocab_size=16, hidden_size=8).to(dtype=torch.bfloat16)
+    with pytest.raises(ValueError, match="non-finite"):
+        publish_local_update(path, theta, index)
+
+    assert not path.exists()
+
+
+def test_global_and_outer_loaders_use_path_structure_without_identity_metadata(
+    tmp_path: Path,
+) -> None:
+    """Actors reconstruct tensor contracts in memory instead of reading hashes or index files."""
+
+    source, index = _model_and_index()
+    theta = flatten_trainable_params(source, index)
+    outer = type(
+        "Outer",
+        (),
+        {
+            "name": "nesterov",
+            "lr": 0.7,
+            "momentum": 0.9,
+            "weight_decay": 0.0,
+            "betas": (0.9, 0.999),
+            "eps": 1.0e-8,
+        },
+    )()
+    outer_state = init_outer_state(theta, outer)
+    relative = "globals/e1/owner/g1/attempt.safetensors"
+    publish_create_only_bytes(tmp_path / relative, encode_global_weights(theta, index))
+    publish_create_only_bytes(
+        tmp_path / f"{relative}.outer",
+        encode_outer_state(outer_state),
+    )
+    target, target_index = _model_and_index()
     with torch.no_grad():
-        for parameter in target_model.parameters():
+        for parameter in target.parameters():
             parameter.zero_()
-    load_global_weights_into_model(
-        tmp_path,
-        weight_relative,
-        target_model,
-        param_index,
-        expected_size=weight_publication.size_bytes,
-        expected_sha256=weight_publication.sha256,
-    )
-    loaded_state = load_outer_state(
-        tmp_path,
-        outer_relative,
-        expected_size=outer_publication.size_bytes,
-        expected_sha256=outer_publication.sha256,
-        expected_weight_sha256=weight_publication.sha256,
-        dtype=torch.bfloat16,
-    )
-    assert torch.equal(
-        flatten_trainable_params(target_model, param_index, dtype=torch.bfloat16),
-        theta,
-    )
-    assert "theta" not in loaded_state
-    assert torch.equal(loaded_state["momentum"], outer_state["momentum"])
 
-    changed = theta.add(1)
-    replacement_bytes = encode_global_weights(
-        changed,
-        param_index,
-        dtype=torch.bfloat16,
-    )
-    before = flatten_trainable_params(target_model, param_index, dtype=torch.bfloat16).clone()
-    _replace_immutable(tmp_path / weight_relative, replacement_bytes)
+    load_global_weights_into_model(tmp_path, relative, target, target_index)
+    flat = load_global_weights_flat(tmp_path, relative, target_index)
+    restored_outer = load_outer_state(tmp_path, f"{relative}.outer")
 
-    with pytest.raises(ArtifactIdentityError, match="SHA-256"):
-        load_global_weights_into_model(
+    assert torch.equal(flatten_trainable_params(target, target_index), theta)
+    assert torch.equal(flat, theta)
+    assert torch.equal(restored_outer["momentum"], outer_state["momentum"])
+
+
+def test_reader_rejects_path_traversal_and_wrong_tensor_structure(tmp_path: Path) -> None:
+    """SQLite paths stay inside the run and tensor contracts fail closed."""
+
+    _model, index = _model_and_index()
+    with pytest.raises(ValueError, match="canonical and run-relative"):
+        load_update_vector(tmp_path, "../outside.safetensors", index)
+    wrong = tmp_path / "updates/g0/learner/wrong.safetensors"
+    from safetensors.torch import save
+
+    publish_create_only_bytes(wrong, save({"wrong": torch.zeros(1)}))
+    with pytest.raises(ValueError, match="only local_params"):
+        load_update_vector(
             tmp_path,
-            weight_relative,
-            target_model,
-            param_index,
-            expected_size=weight_publication.size_bytes,
-            expected_sha256=weight_publication.sha256,
+            "updates/g0/learner/wrong.safetensors",
+            index,
         )
-    assert torch.equal(
-        flatten_trainable_params(target_model, param_index, dtype=torch.bfloat16),
-        before,
-    )
-    assert hashlib.sha256(replacement_bytes).hexdigest() != weight_publication.sha256

@@ -1,0 +1,17 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ ruff check tests/storage/test_authority_operational.py
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest -q tests/storage/test_authority_operational.py::test_registration_response_loss_recovers_the_same_fresh_owner
+.                                                                        [100%]
+1 passed in 0.04s
+PYTEST_STATUS=0
+VALIDATION_SUMMARY check=0 pytest=0
+
+$ qstat allocation status after validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:06:12
+    job_state = R
+    Resource_List.walltime = 01:00:00

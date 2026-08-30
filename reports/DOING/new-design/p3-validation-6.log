@@ -1,0 +1,25 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ ruff format [five requested files]
+5 files left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ ruff format --check [seven requested files]
+7 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check [seven requested files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest -q [four requested test owners]
+.........................................                                [100%]
+41 passed in 1.59s
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_apply=0 format_check=0 check=0 pytest=0
+
+$ qstat allocation status after validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:10:01
+    job_state = R
+    Resource_List.walltime = 01:00:00

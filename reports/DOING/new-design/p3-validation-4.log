@@ -1,0 +1,54 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ ruff format tests/storage/test_authority_operational.py tests/storage/test_publication.py
+2 files left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ ruff format --check tests/storage/test_authority_operational.py tests/storage/test_publication.py
+2 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check tests/storage/test_authority_operational.py tests/storage/test_publication.py
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest -q tests/storage/test_authority_operational.py tests/storage/test_publication.py
+...F..........                                                           [100%]
+=================================== FAILURES ===================================
+________ test_registration_response_loss_recovers_the_same_fresh_owner _________
+
+authority_database = <function authority_database.<locals>.create at 0x40000ab6b380>
+
+    def test_registration_response_loss_recovers_the_same_fresh_owner(
+        authority_database: Callable[..., Path],
+    ) -> None:
+        """A lost registration response must reread the installed identity, not register twice."""
+
+        database = authority_database()
+        connection = sqlite3.connect(database)
+        try:
+>           connection.execute(
+                "UPDATE learner_slots SET pending_launch_request_id='request-0', "
+                "pending_launch_source='pbs', pending_launch_state='started', "
+                "pending_launch_revision=3, pending_pbs_job_id='job-0', "
+                "pending_launch_deadline=100.0 WHERE stream_id=0"
+            )
+E           sqlite3.IntegrityError: CHECK constraint failed: pending_launch_source IS NULL
+E                   OR pending_launch_source IN (
+E                       'bootstrap',
+E                       'pbs_scheduler',
+E                       'allocation_local'
+E                   )
+
+tests/storage/test_authority_operational.py:120: IntegrityError
+=========================== short test summary info ============================
+FAILED tests/storage/test_authority_operational.py::test_registration_response_loss_recovers_the_same_fresh_owner
+1 failed, 13 passed in 0.16s
+PYTEST_STATUS=1
+VALIDATION_SUMMARY format_apply=0 format_check=0 check=0 pytest=1
+
+$ qstat allocation status after validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:05:08
+    job_state = R
+    Resource_List.walltime = 01:00:00

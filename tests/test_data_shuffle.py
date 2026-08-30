@@ -22,16 +22,14 @@ def _config() -> Config:
     return config
 
 
-def _cursor(*, block_index: int = 0, shard_index: int = 0) -> IndexedBlockCursor:
+def _cursor(*, block_index: int = 0, stream_id: int = 0) -> IndexedBlockCursor:
     """Build one stable cursor in a two-shard data stream."""
 
     return IndexedBlockCursor(
-        stable_contributor_key=f"stream-{shard_index}",
-        dataset_identity_sha256="a" * 64,
         seed=987,
         block_index=block_index,
-        shard_index=shard_index,
-        shard_count=2,
+        stream_id=stream_id,
+        stream_count=2,
     )
 
 
@@ -59,7 +57,7 @@ def test_indexed_iterator_replays_and_resumes_the_exact_stream() -> None:
 def test_indexed_iterator_keeps_contributor_shards_distinct() -> None:
     """Current contributors must not consume the same permuted block positions."""
 
-    first = _sample(_cursor(shard_index=0), 8)
-    second = _sample(_cursor(shard_index=1), 8)
+    first = _sample(_cursor(stream_id=0), 8)
+    second = _sample(_cursor(stream_id=1), 8)
 
     assert all(not torch.equal(left, right) for left, right in zip(first, second))

@@ -1,0 +1,65 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ git diff --name-only -- *.py
+fs_diloco/modeling/hf_data.py
+fs_diloco/protocol/data_cursor.py
+fs_diloco/runtime/adoption.py
+fs_diloco/runtime/learner.py
+fs_diloco/runtime/learner_control.py
+fs_diloco/runtime/learner_entrypoint.py
+fs_diloco/storage/atomic_io.py
+fs_diloco/storage/authority.py
+fs_diloco/storage/run_initializer.py
+fs_diloco/storage/tensor_codec.py
+tests/protocol/test_accounting_selection_cursor.py
+tests/runtime/test_learner_control.py
+tests/runtime/test_learner_entrypoint.py
+tests/storage/test_authority_membership.py
+tests/storage/test_authority_operational.py
+tests/storage/test_publication.py
+tests/storage/test_run_initializer.py
+tests/test_adoption_strategy.py
+tests/test_data_shuffle.py
+tests/test_tensor_codec.py
+PYTHON_FILE_COUNT=20
+
+$ ruff format --check [all git-diff Python files]
+20 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check [all git-diff Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [11 affected Phase 3 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 115 items
+
+tests/runtime/test_learner_entrypoint.py ...                             [  2%]
+tests/runtime/test_learner_control.py .................                  [ 17%]
+tests/test_adoption_strategy.py ......                                   [ 22%]
+tests/test_inner_scheduler.py .............                              [ 33%]
+tests/test_tensor_codec.py .....                                         [ 38%]
+tests/test_data_shuffle.py ..                                            [ 40%]
+tests/protocol/test_accounting_selection_cursor.py ...................   [ 56%]
+tests/storage/test_run_initializer.py ..........................         [ 79%]
+tests/storage/test_authority_membership.py ..........                    [ 87%]
+tests/storage/test_authority_operational.py ..........                   [ 96%]
+tests/storage/test_publication.py ....                                   [100%]
+
+============================= 115 passed in 5.54s ==============================
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_check=0 check=0 pytest=0
+
+$ qstat allocation status after final Phase 3 gate
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:10:01
+    job_state = R
+    Resource_List.walltime = 01:00:00

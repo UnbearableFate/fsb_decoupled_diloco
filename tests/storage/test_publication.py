@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from fs_diloco.storage.atomic_io import publish_create_only_bytes
-from fs_diloco.storage.authority import AuthorityFenceError, SyncerAuthority
+from fs_diloco.storage.authority import AuthorityFenceError, LearnerAuthority, SyncerAuthority
 
 
 def test_create_only_publication_never_replays_or_replaces_a_uuid_attempt(
@@ -58,6 +59,40 @@ def test_global_pointer_is_committed_only_after_attempt_files_exist(
     assert outer.is_file()
     assert pointer.weight_relative_path == weight_relative_path
     syncer.close()
+
+
+def test_local_payload_before_sql_remains_an_unreferenced_orphan(
+    authority_database: Callable[..., Path], tmp_path: Path
+) -> None:
+    """A create-only Learner file is not an update until its contribution path commits."""
+
+    database = authority_database()
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute(
+            "UPDATE learner_slots SET owner_state='active', "
+            "current_learner_id='learner-0', placement_id='placement-0', "
+            "admitted_at=10.0, last_progress_at=10.0 WHERE stream_id=0"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    relative = "updates/g0/learner-0/attempt.safetensors"
+    with LearnerAuthority(database) as learner:
+        learner.declare_inner_cycle(
+            stream_id=0,
+            learner_id="learner-0",
+            base_global_version=0,
+            resume_cursor=4,
+            completed_local_optimizer_steps=1,
+            declared_at=20.0,
+        )
+        publish_create_only_bytes(tmp_path / relative, b"orphan")
+        contribution = learner.read_contribution(0, "learner-0")
+
+    assert (tmp_path / relative).read_bytes() == b"orphan"
+    assert contribution is not None
+    assert contribution.payload_relative_path is None
 
 
 def test_failed_global_cas_leaves_unreferenced_attempt_for_fenced_cleanup(

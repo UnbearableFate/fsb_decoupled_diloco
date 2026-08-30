@@ -1,8 +1,9 @@
-"""Identity-bound safetensors codecs for protocol updates and checkpoints."""
+"""Digest-free safetensors codecs for current protocol artifacts."""
 
 from __future__ import annotations
 
-from pathlib import Path
+import stat
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import torch
@@ -11,33 +12,16 @@ from safetensors.torch import save
 
 from ..modeling.outer_optim import state_from_tensors, state_to_tensors
 from ..modeling.param_index import flat_to_named_tensors, load_flat_into_model
-from ..protocol.proposal import FullUpdateProposal
-from .atomic_io import ImmutablePublication, publish_immutable_bytes
-from .object_store import tensor_schema_sha256, verify_artifact_path
+from .atomic_io import CreateOnlyPublication, publish_create_only_bytes
 
 
 def dtype_from_name(name: str) -> torch.dtype:
     """Decode the exact floating-point dtype names allowed by the protocol."""
 
-    mapping = {
-        "float32": torch.float32,
-        "bfloat16": torch.bfloat16,
-    }
+    mapping = {"float32": torch.float32, "bfloat16": torch.bfloat16}
     if name not in mapping:
         raise ValueError(f"unsupported tensor dtype: {name}")
     return mapping[name]
-
-
-def publish_safetensors_immutable(
-    path: str | Path,
-    tensors: dict[str, torch.Tensor],
-    *,
-    metadata: dict[str, str] | None = None,
-) -> ImmutablePublication:
-    """Publish one create-no-replace safetensors object from contiguous CPU tensors."""
-
-    cpu_tensors = {key: value.detach().cpu().contiguous() for key, value in tensors.items()}
-    return publish_immutable_bytes(path, save(cpu_tensors, metadata=metadata))
 
 
 def encode_global_weights(
@@ -46,64 +30,66 @@ def encode_global_weights(
     *,
     dtype: torch.dtype | None = None,
 ) -> bytes:
-    """Serialize deterministic named weight tensors in parameter-index order."""
+    """Serialize deterministic named weights in the in-memory index order."""
 
     published = theta.detach().cpu().contiguous()
     if dtype is not None:
         published = published.to(dtype=dtype)
-    named_tensors = flat_to_named_tensors(published, param_index)
-    return save(named_tensors)
+    return save(flat_to_named_tensors(published, param_index))
 
 
 def encode_outer_state(
     state: dict[str, torch.Tensor],
     *,
-    weight_sha256: str,
     dtype: torch.dtype | None = None,
 ) -> bytes:
-    """Serialize optimizer-only state bound to the committed weight file."""
+    """Serialize optimizer-only state without weight identity metadata."""
 
-    if len(weight_sha256) != 64 or any(
-        character not in "0123456789abcdef" for character in weight_sha256
-    ):
-        raise ValueError("weight_sha256 must be a lowercase SHA-256 digest")
-    return save(
-        state_to_tensors(state, dtype=dtype),
-        metadata={"fs_diloco_weight_sha256": weight_sha256},
+    return save(state_to_tensors(state, dtype=dtype))
+
+
+def publish_local_update(
+    path: str | Path,
+    local_params: torch.Tensor,
+    param_index: dict[str, Any],
+    *,
+    dtype: torch.dtype | None = None,
+) -> CreateOnlyPublication:
+    """Publish one finite flat local-parameter snapshot at a fresh UUID path."""
+
+    flat = local_params.detach().cpu().contiguous()
+    if dtype is not None:
+        flat = flat.to(dtype=dtype)
+    if int(flat.numel()) != int(param_index["total_numel"]):
+        raise ValueError("local update size does not match the parameter index")
+    if not bool(torch.isfinite(flat).all().item()):
+        raise ValueError("local update contains non-finite values")
+    payload = save({"local_params": flat})
+
+    def validate_temporary(temporary: Path) -> None:
+        """Reopen the fsynced temporary file before its create-only link."""
+
+        _validated_update_tensor(temporary, param_index, device="cpu", dtype=flat.dtype)
+
+    return publish_create_only_bytes(
+        path,
+        payload,
+        validate_temporary=validate_temporary,
     )
 
 
 def load_update_vector(
     run_root: str | Path,
-    proposal: FullUpdateProposal,
+    relative_path: str,
+    param_index: dict[str, Any],
     *,
     device: str | torch.device = "cpu",
     dtype: torch.dtype = torch.float32,
 ) -> torch.Tensor:
-    """Load the exact finite update bytes accepted for one proposal."""
+    """Load one SQLite-referenced finite local-parameter snapshot."""
 
-    tensors, _metadata = _load_verified_tensors(
-        run_root,
-        proposal.payload_relative_path,
-        expected_size=proposal.payload_size,
-        expected_sha256=proposal.payload_sha256,
-    )
-    if set(tensors) != {"local_params"}:
-        raise ValueError("update artifact must contain only local_params")
-    tensor = tensors["local_params"]
-    tensor_dtype = _protocol_dtype_name(tensor.dtype)
-    schema = tensor_schema_sha256(
-        [{"key": "local_params", "dtype": tensor_dtype, "shape": list(tensor.shape)}]
-    )
-    if schema != proposal.tensor_schema_sha256:
-        raise ValueError("update tensor schema does not match the accepted proposal")
-    if tensor_dtype != proposal.tensor_dtype:
-        raise ValueError("update tensor dtype does not match the accepted proposal")
-    if int(tensor.numel()) != proposal.tensor_numel:
-        raise ValueError("update tensor size does not match the accepted proposal")
-    if not bool(torch.isfinite(tensor).all().item()):
-        raise ValueError("update tensor contains non-finite values")
-    return tensor.detach().to(device=device, dtype=dtype)
+    path = _resolve_artifact(run_root, relative_path)
+    return _validated_update_tensor(path, param_index, device=device, dtype=dtype)
 
 
 def load_global_weights_flat(
@@ -111,26 +97,13 @@ def load_global_weights_flat(
     relative_path: str,
     param_index: dict[str, Any],
     *,
-    expected_size: int,
-    expected_sha256: str,
     device: str | torch.device = "cpu",
     dtype: torch.dtype = torch.float32,
 ) -> torch.Tensor:
-    """Load one exact committed weight artifact as a validated flat tensor."""
+    """Load one committed global using only its path and in-memory index."""
 
-    tensors, _metadata = _load_verified_tensors(
-        run_root,
-        relative_path,
-        expected_size=expected_size,
-        expected_sha256=expected_sha256,
-    )
-    theta = _validated_global_theta(
-        tensors,
-        param_index,
-        device=device,
-        dtype=dtype,
-    )
-    return theta
+    tensors = _load_tensors(_resolve_artifact(run_root, relative_path))
+    return _validated_global_theta(tensors, param_index, device=device, dtype=dtype)
 
 
 @torch.no_grad()
@@ -139,26 +112,18 @@ def load_global_weights_into_model(
     relative_path: str,
     model: torch.nn.Module,
     param_index: dict[str, Any],
-    *,
-    expected_size: int,
-    expected_sha256: str,
 ) -> None:
-    """Validate one committed weight identity before replacing model parameters."""
+    """Validate and replace model parameters from one committed global path."""
 
-    tensors, _metadata = _load_verified_tensors(
+    reference = next(model.parameters(), None)
+    if reference is None:
+        raise ValueError("global weights cannot be loaded into a parameterless model")
+    theta = load_global_weights_flat(
         run_root,
         relative_path,
-        expected_size=expected_size,
-        expected_sha256=expected_sha256,
-    )
-    reference_param = next(model.parameters(), None)
-    if reference_param is None:
-        raise ValueError("global weights cannot be loaded into a parameterless model")
-    theta = _validated_global_theta(
-        tensors,
         param_index,
-        device=reference_param.device,
-        dtype=reference_param.dtype,
+        device=reference.device,
+        dtype=reference.dtype,
     )
     load_flat_into_model(model, theta, param_index)
 
@@ -167,44 +132,65 @@ def load_outer_state(
     run_root: str | Path,
     relative_path: str,
     *,
-    expected_size: int,
-    expected_sha256: str,
-    expected_weight_sha256: str,
     device: str | torch.device = "cpu",
     dtype: torch.dtype | None = None,
 ) -> dict[str, torch.Tensor]:
-    """Load optimizer-only state bound to the committed weight identity."""
+    """Load the optimizer sidecar deterministically derived from a global path."""
 
-    tensors, metadata = _load_verified_tensors(
-        run_root,
-        relative_path,
-        expected_size=expected_size,
-        expected_sha256=expected_sha256,
-    )
-    if metadata.get("fs_diloco_weight_sha256") != expected_weight_sha256:
-        raise ValueError("outer-state metadata does not match committed weight identity")
+    tensors = _load_tensors(_resolve_artifact(run_root, relative_path))
     return state_from_tensors(tensors, device=device, dtype=dtype)
 
 
-def _load_verified_tensors(
-    run_root: str | Path,
-    relative_path: str,
-    *,
-    expected_size: int,
-    expected_sha256: str,
-) -> tuple[dict[str, torch.Tensor], dict[str, str]]:
-    """Map tensors only after one streaming verification pass."""
+def _resolve_artifact(run_root: str | Path, relative_path: str) -> Path:
+    """Resolve one canonical immutable regular file beneath the run root."""
 
-    path = verify_artifact_path(
-        run_root,
-        relative_path,
-        expected_size=expected_size,
-        expected_sha256=expected_sha256,
-    )
+    relative = PurePosixPath(relative_path)
+    if (
+        relative.is_absolute()
+        or "\\" in relative_path
+        or relative.as_posix() != relative_path
+        or any(part in {"", ".", ".."} for part in relative.parts)
+    ):
+        raise ValueError("artifact path must be canonical and run-relative")
+    root = Path(run_root).resolve()
+    path = root.joinpath(*relative.parts)
+    if not path.exists():
+        raise FileNotFoundError(path)
+    if path.is_symlink() or not path.is_file() or path.resolve() != path:
+        raise ValueError("artifact must be a real file inside the run root")
+    metadata = path.stat()
+    if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o222:
+        raise ValueError("artifact must be an immutable regular file")
+    return path
+
+
+def _load_tensors(path: Path) -> dict[str, torch.Tensor]:
+    """Materialize every tensor while closing the safetensors mapping promptly."""
+
     with safe_open(str(path), framework="pt", device="cpu") as handle:
-        tensors = {name: handle.get_tensor(name) for name in handle.keys()}
-        metadata = handle.metadata() or {}
-    return tensors, metadata
+        return {name: handle.get_tensor(name) for name in handle.keys()}
+
+
+def _validated_update_tensor(
+    path: Path,
+    param_index: dict[str, Any],
+    *,
+    device: str | torch.device,
+    dtype: torch.dtype,
+) -> torch.Tensor:
+    """Load one exact finite ``local_params`` vector."""
+
+    tensors = _load_tensors(path)
+    if set(tensors) != {"local_params"}:
+        raise ValueError("update artifact must contain only local_params")
+    tensor = tensors["local_params"]
+    if tensor.ndim != 1 or int(tensor.numel()) != int(param_index["total_numel"]):
+        raise ValueError("update tensor size does not match the parameter index")
+    if tensor.dtype not in {torch.float32, torch.bfloat16}:
+        raise ValueError("update tensor dtype is not supported")
+    if not bool(torch.isfinite(tensor).all().item()):
+        raise ValueError("update tensor contains non-finite values")
+    return tensor.detach().to(device=device, dtype=dtype)
 
 
 def _validated_global_theta(
@@ -214,41 +200,27 @@ def _validated_global_theta(
     device: str | torch.device,
     dtype: torch.dtype,
 ) -> torch.Tensor:
-    """Copy schema-valid named weights directly into one target flat tensor."""
+    """Copy schema-valid named weights into one flat destination tensor."""
 
     expected_names = tuple(str(entry["name"]) for entry in param_index["params"])
     if set(tensors) != set(expected_names):
         raise ValueError("weight artifact tensor names do not match the parameter index")
-    ordered_tensors: list[torch.Tensor] = []
+    theta = torch.empty(int(param_index["total_numel"]), dtype=dtype, device=device)
     published_dtype: torch.dtype | None = None
     for entry in param_index["params"]:
         tensor = tensors[str(entry["name"])]
         if tuple(tensor.shape) != tuple(entry["shape"]):
             raise ValueError(f"weight shape mismatch for {entry['name']}")
-        if int(tensor.numel()) != int(entry["numel"]):
-            raise ValueError(f"weight size mismatch for {entry['name']}")
+        if tensor.dtype not in {torch.float32, torch.bfloat16}:
+            raise ValueError("weight artifact dtype is not supported")
         if published_dtype is not None and tensor.dtype != published_dtype:
             raise ValueError("weight artifact contains mixed tensor dtypes")
+        if not bool(torch.isfinite(tensor).all().item()):
+            raise ValueError("weight artifact contains non-finite values")
         published_dtype = tensor.dtype
-        ordered_tensors.append(tensor.reshape(-1))
-    if not ordered_tensors:
-        raise ValueError("weight artifact cannot represent an empty parameter index")
-    theta = torch.empty(int(param_index["total_numel"]), dtype=dtype, device=device)
-    for entry, tensor in zip(param_index["params"], ordered_tensors, strict=True):
         offset = int(entry["offset"])
         numel = int(entry["numel"])
-        theta[offset : offset + numel].copy_(tensor, non_blocking=False)
+        theta[offset : offset + numel].copy_(tensor.reshape(-1), non_blocking=False)
+    if published_dtype is None:
+        raise ValueError("weight artifact cannot represent an empty parameter index")
     return theta
-
-
-def _protocol_dtype_name(dtype: torch.dtype) -> str:
-    """Encode a tensor dtype using the exact proposal vocabulary."""
-
-    mapping = {
-        torch.float32: "float32",
-        torch.bfloat16: "bfloat16",
-    }
-    try:
-        return mapping[dtype]
-    except KeyError as exc:
-        raise ValueError(f"unsupported protocol tensor dtype: {dtype}") from exc

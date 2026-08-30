@@ -11,6 +11,7 @@ import json
 import os
 import stat
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -91,8 +92,9 @@ def publish_create_only_bytes(
     data: bytes,
     *,
     mode: int = 0o444,
+    validate_temporary: Callable[[Path], None] | None = None,
 ) -> CreateOnlyPublication:
-    """Publish bytes at a unique pathname without replacement or content digests."""
+    """Validate and publish bytes at a unique pathname without content digests."""
 
     if mode & 0o222:
         raise ValueError("create-only publication mode must not contain write bits")
@@ -108,6 +110,8 @@ def publish_create_only_bytes(
             handle.flush()
             os.fchmod(handle.fileno(), mode)
             os.fsync(handle.fileno())
+        if validate_temporary is not None:
+            validate_temporary(temporary)
         os.link(temporary, target, follow_symlinks=False)
         _fsync_directory(target.parent)
         return CreateOnlyPublication(target, len(data))

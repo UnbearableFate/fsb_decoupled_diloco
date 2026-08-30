@@ -1,4 +1,4 @@
-"""Verify Torch-free learner admission and the sole current command line."""
+"""Verify Torch-free direct Learner registration and its sole command line."""
 
 from __future__ import annotations
 
@@ -11,189 +11,176 @@ import pytest
 from fs_diloco.runtime import learner_entrypoint
 
 
-def _loaded(tmp_path: Path) -> SimpleNamespace:
-    """Build the minimal unique-protocol learner descriptor fixture."""
+def _runtime_run(tmp_path: Path) -> SimpleNamespace:
+    """Build the final-root and config subset consumed before the Torch import."""
 
     return SimpleNamespace(
-        paths=SimpleNamespace(
-            resolved_config_yaml=tmp_path / "run/control/run_config.resolved.yaml"
-        ),
-        descriptor={
-            "run_id": "run-current",
-            "descriptor_sha256": "d" * 64,
-            "stream_pool_size": 2,
-        },
+        paths=SimpleNamespace(sqlite_db=tmp_path / "control/authority.sqlite3"),
         config=SimpleNamespace(
-            membership=SimpleNamespace(
-                bootstrap_admission_timeout_seconds=30.0,
-                registration_request_ttl_seconds=10.0,
-                registration_scan_interval_seconds=0.1,
-            ),
-            sync=SimpleNamespace(scan_interval_seconds=0.1),
+            membership=SimpleNamespace(stream_pool_size=2),
             leader=SimpleNamespace(
+                business_busy_timeout_ms=1234,
                 max_clock_skew_seconds=1.0,
-                learner_recovery_wait_seconds=20.0,
             ),
         ),
     )
 
 
-def test_bootstrap_admission_is_revalidated_before_runtime_import(
+def test_main_registers_fresh_identity_before_importing_training_runtime(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A bootstrap fence is read twice before the Torch-dependent runtime imports."""
+    """Model code must remain unreachable until the pending slot update commits."""
 
-    loaded = _loaded(tmp_path)
-    admission = SimpleNamespace(
-        fence={
-            "instance_id": "instance-current",
-            "stream_id": 0,
-            "stream_epoch": 1,
-        }
-    )
-    request_calls: list[dict[str, object]] = []
-    response_calls: list[dict[str, object]] = []
-    runtime_calls: list[tuple[object, object]] = []
+    runtime_run = _runtime_run(tmp_path)
+    events: list[str] = []
+    registered_kwargs: list[dict[str, object]] = []
     fake_runtime = ModuleType("fs_diloco.runtime.learner")
 
-    def run_runtime(
-        loaded_value: object,
-        admission_value: object,
-        *,
-        startup_milestones: dict[str, float],
-    ) -> None:
-        """Record the admitted runtime call and its monotonic startup milestones."""
+    class FakeAuthority:
+        """Record one direct registration and provide a context-managed role."""
 
-        assert set(startup_milestones) == {
-            "startup_started",
-            "descriptor_validated",
-            "admission_granted",
-        }
-        runtime_calls.append((loaded_value, admission_value))
+        def __init__(self, database: Path, *, busy_timeout_ms: int) -> None:
+            """Verify the final-root database and resolved timeout are used."""
 
-    fake_runtime.run_admitted_learner = run_runtime  # type: ignore[attr-defined]
+            assert database == runtime_run.paths.sqlite_db
+            assert busy_timeout_ms == 1234
 
+        def __enter__(self) -> "FakeAuthority":
+            """Return the sole fake process connection."""
+
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            """Accept deterministic connection cleanup."""
+
+        def register(self, **kwargs: object) -> SimpleNamespace:
+            """Commit the fake current owner before runtime import."""
+
+            events.append("registered")
+            registered_kwargs.append(kwargs)
+            return SimpleNamespace(resume_cursor=7, completed_local_optimizer_steps=11)
+
+    def run_registered(*args: object) -> None:
+        """Record that the Torch-dependent boundary follows registration."""
+
+        assert events == ["registered"]
+        assert args[0] is runtime_run
+        events.append("runtime")
+
+    fake_runtime.run_registered_learner = run_registered  # type: ignore[attr-defined]
     monkeypatch.delitem(sys.modules, "torch", raising=False)
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.learner", fake_runtime)
-    monkeypatch.setattr(learner_entrypoint, "load_run_descriptor", lambda *_a, **_kw: loaded)
-    monkeypatch.setattr(learner_entrypoint, "prepare_learner_instance_dir", lambda *_a: None)
-
-    def publish_request(*_args: object, **kwargs: object) -> tuple[Path, str]:
-        """Record the bootstrap request without touching the filesystem."""
-
-        request_calls.append(kwargs)
-        return tmp_path / "request.json", "r" * 64
-
+    monkeypatch.setattr(learner_entrypoint, "load_runtime_run", lambda root: runtime_run)
+    monkeypatch.setattr(learner_entrypoint, "LearnerAuthority", FakeAuthority)
     monkeypatch.setattr(
-        learner_entrypoint,
-        "publish_admission_request_with_sha256",
-        publish_request,
-    )
-
-    def read_response(*_args: object, **kwargs: object) -> object:
-        """Return one stable admission while recording both validation reads."""
-
-        response_calls.append(kwargs)
-        return admission
-
-    monkeypatch.setattr(learner_entrypoint, "read_admission_response", read_response)
-
-    learner_entrypoint.main(
-        [
-            "--config",
-            str(loaded.paths.resolved_config_yaml),
-            "--shared-root",
-            str(tmp_path / "run"),
-            "--bootstrap-slot",
-            "0",
-        ]
-    )
-
-    assert request_calls[0]["bootstrap_slot"] == 0
-    assert request_calls[0]["stream_id"] == 0
-    assert request_calls[0]["launch_request_id"] is None
-    assert len(response_calls) == 2
-    assert "expected_fence" not in response_calls[0]
-    assert response_calls[1]["expected_fence"] == admission.fence
-    assert runtime_calls == [(loaded, admission)]
-
-
-def test_bootstrap_admission_uses_its_explicit_timeout(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Bootstrap admission must not add the unrelated leader recovery window."""
-
-    loaded = _loaded(tmp_path)
-    admission = SimpleNamespace(fence={"stream_id": 0})
-    elapsed = [0.0]  # Mutable monotonic time controlled by the test.
-    fake_runtime = ModuleType("fs_diloco.runtime.learner")
-    fake_runtime.run_admitted_learner = (  # type: ignore[attr-defined]
-        lambda *_args, **_kwargs: None
-    )
-
-    monkeypatch.delitem(sys.modules, "torch", raising=False)
-    monkeypatch.setitem(sys.modules, "fs_diloco.runtime.learner", fake_runtime)
-    monkeypatch.setattr(learner_entrypoint, "load_run_descriptor", lambda *_a, **_kw: loaded)
-    monkeypatch.setattr(learner_entrypoint, "prepare_learner_instance_dir", lambda *_a: None)
-    monkeypatch.setattr(
-        learner_entrypoint,
-        "publish_admission_request_with_sha256",
-        lambda *_a, **_kw: (tmp_path / "request.json", "r" * 64),
-    )
-    monkeypatch.setattr(learner_entrypoint.time, "monotonic", lambda: elapsed[0])
-    monkeypatch.setattr(
-        learner_entrypoint.time,
-        "sleep",
-        lambda seconds: elapsed.__setitem__(0, elapsed[0] + seconds),
-    )
-    monkeypatch.setattr(
-        learner_entrypoint,
-        "read_admission_response",
-        lambda *_a, **_kw: admission if elapsed[0] >= 25.0 else None,
+        learner_entrypoint.uuid,
+        "uuid4",
+        lambda: learner_entrypoint.uuid.UUID("12345678-1234-4234-9234-123456789abc"),
     )
 
     learner_entrypoint.main(
         [
-            "--config",
-            str(loaded.paths.resolved_config_yaml),
             "--shared-root",
-            str(tmp_path / "run"),
-            "--bootstrap-slot",
+            str(tmp_path),
+            "--launch-request-id",
+            "request-0",
+            "--stream-id",
+            "1",
+            "--placement-id",
+            "placement-0",
+            "--pbs-job-id",
+            "job-0",
+        ]
+    )
+
+    assert events == ["registered", "runtime"]
+    assert registered_kwargs == [
+        {
+            "stream_id": 1,
+            "request_id": "request-0",
+            "learner_id": "12345678-1234-4234-9234-123456789abc",
+            "placement_id": "placement-0",
+            "pbs_job_id": "job-0",
+            "max_clock_skew_seconds": 1.0,
+        }
+    ]
+
+
+def test_pbs_job_identity_is_the_default_unique_placement(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PBS launches need no second source of placement identity."""
+
+    runtime_run = _runtime_run(tmp_path)
+    captured: list[tuple[str, str | None]] = []
+    fake_runtime = ModuleType("fs_diloco.runtime.learner")
+    fake_runtime.run_registered_learner = lambda *_args: None  # type: ignore[attr-defined]
+
+    class FakeAuthority:
+        """Capture the placement values supplied to direct registration."""
+
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            """Accept the configured authority constructor."""
+
+        def __enter__(self) -> "FakeAuthority":
+            """Return the fake role."""
+
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            """Accept deterministic cleanup."""
+
+        def register(self, **kwargs: object) -> SimpleNamespace:
+            """Capture placement and return stable progress."""
+
+            captured.append((str(kwargs["placement_id"]), kwargs["pbs_job_id"]))
+            return SimpleNamespace(resume_cursor=0, completed_local_optimizer_steps=0)
+
+    monkeypatch.setenv("PBS_JOBID", "987.server")
+    monkeypatch.setitem(sys.modules, "fs_diloco.runtime.learner", fake_runtime)
+    monkeypatch.setattr(learner_entrypoint, "load_runtime_run", lambda root: runtime_run)
+    monkeypatch.setattr(learner_entrypoint, "LearnerAuthority", FakeAuthority)
+
+    learner_entrypoint.main(
+        [
+            "--shared-root",
+            str(tmp_path),
+            "--launch-request-id",
+            "request-0",
+            "--stream-id",
             "0",
         ]
     )
 
-    assert 25.0 <= elapsed[0] < loaded.config.membership.bootstrap_admission_timeout_seconds
+    assert captured == [("987.server", "987.server")]
 
 
-@pytest.mark.parametrize(
-    "identity_args",
-    [
-        ["--bootstrap-slot", "0", "--stream-id", "0"],
-        ["--bootstrap-slot", "0", "--replace-instance-id", "old"],
-        ["--launch-request-id", "launch-1"],
-    ],
-)
-def test_learner_rejects_inconsistent_current_authorization(
+def test_direct_registration_rejects_nonrandom_or_out_of_pool_identity(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    identity_args: list[str],
 ) -> None:
-    """Bootstrap and launch authorization fields remain mutually consistent."""
+    """Fresh UUIDv4 and stable stream bounds are process-start invariants."""
 
-    loaded = _loaded(tmp_path)
-    monkeypatch.delitem(sys.modules, "torch", raising=False)
-    monkeypatch.setattr(learner_entrypoint, "load_run_descriptor", lambda *_a, **_kw: loaded)
-
-    with pytest.raises(ValueError, match="bootstrap admission|requires --stream-id"):
-        learner_entrypoint.main(
-            [
-                "--config",
-                str(loaded.paths.resolved_config_yaml),
-                "--shared-root",
-                str(tmp_path / "run"),
-                *identity_args,
-            ]
+    runtime_run = _runtime_run(tmp_path)
+    authority = SimpleNamespace(register=lambda **_kwargs: None)
+    with pytest.raises(ValueError, match="stream_id"):
+        learner_entrypoint.register_learner(
+            runtime_run,
+            authority,
+            stream_id=2,
+            launch_request_id="request-0",
+            placement_id="placement-0",
+            pbs_job_id=None,
+            learner_id="12345678-1234-4234-9234-123456789abc",
+        )
+    with pytest.raises(ValueError, match="random UUID"):
+        learner_entrypoint.register_learner(
+            runtime_run,
+            authority,
+            stream_id=0,
+            launch_request_id="request-0",
+            placement_id="placement-0",
+            pbs_job_id=None,
+            learner_id="12345678-1234-1234-9234-123456789abc",
         )
