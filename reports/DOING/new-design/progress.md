@@ -56,3 +56,9 @@
 - Reused the single persistent interactive allocation `3267352.opbs` exactly as requested. Ruff passed on 20 changed Python files and all 115 tests from the 11 affected owners passed; PBS syntax, residual searches, CSV parsing, and diff checks also passed.
 - No authoritative-input adjustment was needed. Phase 4 intentionally owns replacement of the remaining old Syncer consumers.
 - Next action: implement `PLAN-P4-W01` by replacing Syncer descriptor/ingestion startup with final-root loading and direct lease acquisition.
+
+## 2026-08-30T21:41:54+09:00 — Phase 3 evidence committed (`175a656`)
+
+- Recorded the phase 3 implementation and evidence in commit `175a656`.
+- This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
+- Next action: implement `PLAN-P4-W01` by replacing Syncer descriptor/ingestion startup with final-root loading and direct lease acquisition.
