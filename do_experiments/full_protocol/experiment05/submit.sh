@@ -83,7 +83,7 @@ RUN_ID="experiment05_e${EXPERIMENT_ID}_${SCENARIO}_${STAMP}"
 RUN_ROOT="$CONTROL_ROOT/runs/full_protocol/experiment05/$CANDIDATE_SHORT/$RUN_ID"
 LOG_ROOT="$CONTROL_ROOT/logs/experiment05/$CANDIDATE_SHORT/$RUN_ID"
 ALLOCATION_LOG="$CONTROL_ROOT/logs/experiment05/$CANDIDATE_SHORT/${RUN_ID}_allocation.log"
-EVIDENCE_OUTPUT="$CONTROL_ROOT/reports/DOING/new-design/phase8/formal/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
+EVIDENCE_OUTPUT="$CONTROL_ROOT/reports/checked/new-design/phase8/formal/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
 for value in \
   "$PROJECT_ROOT" "$ACTOR_PYTHON_BIN" "$CONFIG" "$SCENARIO" "$RUN_ID" \
   "$RUN_ROOT" "$LOG_ROOT" "$EVIDENCE_OUTPUT" "$CANDIDATE_COMMIT" "$CACHE_ROOT"; do

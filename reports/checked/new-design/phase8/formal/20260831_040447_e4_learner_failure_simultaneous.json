@@ -1,0 +1,68 @@
+{
+  "candidate_commit": "0dbeb734172089a85b7c9ac83b6fcaf11970816c",
+  "configuration": {
+    "learner_count": 8,
+    "quorum_max": 4,
+    "quorum_min": 4,
+    "target_global_version": 25
+  },
+  "diagnostics": {
+    "actor_exit_count": 10,
+    "actor_start_count": 10,
+    "committed_selection_event_count": 25,
+    "errors": []
+  },
+  "experiment": "experiment05",
+  "first_actor_started_at": 1788116757.5574746,
+  "format_version": 2,
+  "metrics": {
+    "created_at": 1788116755.8255382,
+    "final_mean_loss": 3.042965219333521,
+    "final_report_count": 8,
+    "finalized_at": 1788117349.5436387,
+    "global_version": 25,
+    "scenario_elapsed_seconds": 593.4645917415619,
+    "training_time_seconds": 593.7181005477905
+  },
+  "pbs_job_id": "3269726.opbs",
+  "product_gates": {
+    "final_syncer_exit_zero": true,
+    "finite_final_mean_loss_below_3_15": true,
+    "finite_training_time_below_1200": true,
+    "global_version_equals_target": true,
+    "run_finalized": true
+  },
+  "product_pass": true,
+  "raw_evidence_paths": [
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/0dbeb7341720/experiment05_e4_learner_failure_simultaneous_20260831_040447/harness/allocation.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/0dbeb7341720/experiment05_e4_learner_failure_simultaneous_20260831_040447/scenario_config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/0dbeb7341720/experiment05_e4_learner_failure_simultaneous_20260831_040447/config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/0dbeb7341720/experiment05_e4_learner_failure_simultaneous_20260831_040447/control/run.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/0dbeb7341720/experiment05_e4_learner_failure_simultaneous_20260831_040447/control/authority.sqlite3",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/0dbeb7341720/experiment05_e4_learner_failure_simultaneous_20260831_040447/metrics",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/0dbeb7341720/experiment05_e4_learner_failure_simultaneous_20260831_040447/harness"
+  ],
+  "run_id": "experiment05_e4_learner_failure_simultaneous_20260831_040447",
+  "scenario": "learner_failure_simultaneous",
+  "status": "PASS",
+  "validity": {
+    "conditions": {
+      "all_actor_process_groups_reaped": true,
+      "all_rank_wrappers_completed": true,
+      "allocation_local_replacement_observed": true,
+      "clean_detached_candidate": true,
+      "committed_selections_within_configured_quorum": true,
+      "current_direct_actor_commands": true,
+      "eight_terminal_slots_without_pending_launches": true,
+      "exact_actor_attempts": true,
+      "exact_nine_node_allocation": true,
+      "final_learners_exit_zero": true,
+      "learner_start_schedule_observed": true,
+      "mpirun_exit_zero": true,
+      "one_commit_event_per_global_version": true,
+      "run_identity_consistent": true,
+      "scenario_config_matches_final_root": true
+    },
+    "valid": true
+  }
+}

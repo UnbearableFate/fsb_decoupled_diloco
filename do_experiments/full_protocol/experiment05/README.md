@@ -82,7 +82,7 @@ Learner 故障场景调用 `AllocationLocalReplacement`。执行顺序固定为�
 ```text
 runs/full_protocol/experiment05/<candidate>/<run_id>/
 logs/experiment05/<candidate>/<run_id>/
-reports/DOING/new-design/phase8/formal/<scenario-evidence>.json
+reports/checked/new-design/phase8/formal/<scenario-evidence>.json
 ```
 
 具体步骤见 [RUNBOOK.md](RUNBOOK.md)。配置迁移和设计决定见 [ADR.md](ADR.md)。术语定义见 [GLOSSARY.md](GLOSSARY.md)。

@@ -311,7 +311,7 @@ def _check_config_migration() -> None:
 def _check_config_execution_record() -> None:
     """Verify the execution CSV classifies every source field with the same decision."""
 
-    record = PROJECT_ROOT / "reports/DOING/new-design/phase8/config-migration.csv"
+    record = PROJECT_ROOT / "reports/checked/new-design/phase8/config-migration.csv"
     with record.open("r", encoding="utf-8", newline="") as handle:
         rows = list(csv.DictReader(handle))
     source_rows = {

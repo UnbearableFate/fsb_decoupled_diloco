@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "fs_diloco/storage/schema.sql"
-DDL_DOCUMENT = ROOT / "plans/DOING/spec/new-design/03-3-authority-ddl.md"
+DDL_DOCUMENT = ROOT / "plans/DONE/new-design/03-3-authority-ddl.md"
 
 
 def _schema_connection() -> sqlite3.Connection:

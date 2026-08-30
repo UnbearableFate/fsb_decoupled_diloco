@@ -1,0 +1,55 @@
+=== Phase8 final relocation gate ===
+2026-08-31T05:08:30+09:00
++ hostname
+mg0022
+PBS_JOBID=3269848.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3269848.opbs
+cwd=/work/xg24i002/x10041/fsb_decoupled_diloco
++ module -t list
+Currently Loaded Modulefiles:
+nvidia/25.9
+nv-hpcx/25.9
++ command -v python
+/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
++ command -v ruff
+/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/ruff
++ ruff format --check do_experiments/full_protocol/experiment05/validate.py tests/storage/test_schema.py
+2 files already formatted
+format_status=0
++ ruff check do_experiments/full_protocol/experiment05/validate.py tests/storage/test_schema.py
+All checks passed!
+lint_status=0
++ pytest -q tests/storage/test_schema.py
+.....                                                                    [100%]
+5 passed in 0.06s
+pytest_status=0
++ python do_experiments/full_protocol/experiment05/validate.py
+{
+  "checks": {
+    "config_execution_record": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_only",
+  "status": "PASS"
+}
+validator_status=0
+SUMMARY format=0 lint=0 pytest=0 validator=0
++ qstat -f 3269848.opbs (state/walltime)
+    resources_used.walltime = 00:00:09
+    job_state = R
+    Resource_List.walltime = 01:00:00
+=== Post-exit PBS history ===
+qsub: job 3269848.opbs completed
+    resources_used.walltime = 00:00:55
+    job_state = F
+    Exit_status = 0
+    comment = Job run at Sun Aug 31 at 05:07 on (mg0022:ncpus=1:mem=98560kb) and finished
