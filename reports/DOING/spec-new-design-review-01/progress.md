@@ -58,3 +58,13 @@
 - Correction: formal submission remains login-only and outside PBS; `PREPARE_ONLY=1` now requires a confirmed `mg<number>` PBS allocation. This keeps `qsub` off compute nodes while allowing workflow-required executable preflight beside dependency checks.
 - Rejected evidence is retained at `preflight/candidate-793c64aa-validation.json`. Candidate `793c64aa` will not be used for a formal run.
 - Next gate: Bash syntax, replacement candidate commit and checkout, then repeat only the detached preflight in the still-live allocation.
+
+## 2026-08-31T07:10:42+09:00 — `9d4397c0` — replacement candidate accepted
+
+- Replacement candidate `C`: `9d4397c0799c085539fbc25d97c5e78fdcd83c01`.
+- Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-review01-candidate2`, clean and detached after preflight.
+- Detached validator result: `PASS`; every check passed, including the actual prepare-only submit entry and active report-root containment.
+- Evidence: `preflight/candidate-9d4397c0-validation.json` and `preflight/interactive-validation.log`.
+- Interactive allocation `3270089.opbs` ended normally with historical state `F`, exit status `0`, and used walltime `00:08:09`.
+- Formal plan: one `regular-g` job, nine nodes with one process per node, requested walltime `00:25:00`, scenario `normal`, evidence under this report package's `formal/` namespace.
+- Next gate: create records-only commit `R`, then submit the planned formal job from the accepted candidate checkout.

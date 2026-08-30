@@ -1,17 +1,17 @@
 # Execution: spec-new-design-review-01
 
-- Updated: 2026-08-31T07:08:55+09:00
+- Updated: 2026-08-31T07:10:42+09:00
 - Starting commit: `eed9f0ff`
 - Authoritative input: `plans/DOING/spec-new-design-review-01/spec.md` (worktree-only until the first task commit)
 - Supporting review: `plans/DOING/reviews/ponytail-audit.md` (not authoritative outside the items selected by the Spec)
 - Workflow: `plans/workflow-v2.md` v2.1, including the user's staged worktree revision
 - Branch: `spec-new-design-review-01`
-- Current phase: formal candidate preflight
+- Current phase: candidate accepted; record revision pending
 - Control environment: `miyabi-c2`, no PBS allocation
 - Report root: `reports/DOING/spec-new-design-review-01`
-- Candidate commit: pending replacement; `793c64aa553e4112e4faa730ee3bd142444fd782` was rejected by executable preflight
-- Candidate checkout: pending replacement; rejected checkout retained at `/work/xg24i002/x10041/fsb_decoupled_diloco-review01-candidate`
-- Record commit: pending
+- Candidate commit: `9d4397c0799c085539fbc25d97c5e78fdcd83c01`
+- Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-review01-candidate2` (clean, detached)
+- Record commit: pending creation after accepted preflight
 - Finalization commit: pending
 
 ## Input boundary
