@@ -134,7 +134,7 @@ class SyncSection(ConfigSection):
 
     quorum_min: int = 4
     quorum_max: int = 8
-    quorum_collection_grace_seconds: float = 2.0  # Bounded wait after reaching quorum_min.
+    quorum_collection_grace_seconds: float = 2.0  # Base T before 0.2T extensions.
     scan_interval_seconds: float = 2.0
     stop_after_outer_steps: int = 25
 

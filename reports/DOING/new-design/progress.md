@@ -62,3 +62,14 @@
 - Recorded the phase 3 implementation and evidence in commit `175a656`.
 - This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
 - Next action: implement `PLAN-P4-W01` by replacing Syncer descriptor/ingestion startup with final-root loading and direct lease acquisition.
+
+## 2026-08-30T22:07:14+09:00 — Phase 4 complete (`83294582`, worktree-only implementation)
+
+- Replaced the descriptor/ingestion Syncer startup with final-root loading, one fresh directly acquired owner, and an independent lease-renewal connection.
+- Replaced persistent selection and short-interval collection with exact-base materialized scans, precise staged Grace, accumulated declaration identities, one triggering-scan freeze, and sorted bounded candidates.
+- Replaced token/staleness weighting with exact `T_i^2/S_i`, deterministic streaming reduction, normal outer optimization, fresh UUID file pairs, and one fenced `G -> G+1` CAS.
+- Added controlled over-horizon/current-artifact/candidate-artifact error handling, UUID collision retry, and online failed-epoch cleanup before business work and at every later outer-loop boundary.
+- Mapped all 51 Syncer requirements and all 77 related Syncer/database/artifact scenarios to direct evidence, explicit trust boundaries, or exact later integration gates.
+- Reused only allocation `3267352.opbs` as requested. The final gate passed Ruff on 12 changed Python files and all 89 tests from the nine affected owners; PBS syntax, CSV coverage, residual searches, and diff checks passed.
+- No authoritative-input adjustment was needed. Phase 5 owns capacity, scheduler, and allocation-local replacement; phase 6 owns the post-K closing flow.
+- Next action: implement `PLAN-P5-W01` by replacing observation-history capacity recovery with the singleton `run_state` counters and throttles.

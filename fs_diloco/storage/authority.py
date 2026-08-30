@@ -80,6 +80,17 @@ class LearnerContribution:
 
 
 @dataclass(frozen=True)
+class SyncerContribution:
+    """Describe only the contribution fields consumed by a normal Syncer."""
+
+    base_global_version: int  # Exact base fixed by the materialized query.
+    learner_id: str  # Fresh contribution identity and deterministic sort key.
+    payload_relative_path: str | None  # Null declaration or published payload.
+    steps_since_base_at_snapshot: int | None  # Positive only for publications.
+    token_from_base_at_snapshot: int | None  # Positive only for publications.
+
+
+@dataclass(frozen=True)
 class RunState:
     """Describe the singleton run-control and finalized-metric row."""
 
@@ -159,6 +170,14 @@ class LearnerObservation:
     slot: LearnerSlot  # Current-owner fence and durable progress.
     declaration_count: int  # All declarations for the requested base.
     contribution: LearnerContribution | None  # This Learner's requested-base row.
+
+
+@dataclass(frozen=True)
+class SyncerControlObservation:
+    """Materialize current global and leader-control state without contributions."""
+
+    global_model: GlobalModel  # Sole committed global pointer.
+    run_state: RunState  # Current phase, leader owner, epoch, and lease.
 
 
 FaultInjector = Callable[[str], None]
@@ -758,6 +777,49 @@ class _LearnerRegistrationRole(_AuthorityRole):
 
 class SyncerAuthority(_AuthorityRole):
     """Expose leader-fenced global, closing, terminal, and error operations."""
+
+    def observe_control(self) -> SyncerControlObservation:
+        """Read current global and run state in one materialized statement."""
+
+        rows = self._query(
+            """
+            SELECT global.version, global.weight_relative_path, state.*
+            FROM global_model AS global, run_state AS state
+            WHERE global.singleton=1 AND state.singleton=1
+            """
+        )
+        if len(rows) != 1:
+            raise AuthorityStorageError("global and run-state singleton rows are missing")
+        return SyncerControlObservation(_global(rows[0]), _state(rows[0]))
+
+    def list_base_contributions(self, base_global_version: int) -> tuple[SyncerContribution, ...]:
+        """Materialize one base's contribution scan in deterministic identity order."""
+
+        if (
+            isinstance(base_global_version, bool)
+            or not isinstance(base_global_version, int)
+            or base_global_version < 0
+        ):
+            raise ValueError("base_global_version must be a nonnegative integer")
+        return tuple(
+            SyncerContribution(
+                base_global_version,
+                str(row["learner_id"]),
+                cast(str | None, row["payload_relative_path"]),
+                cast(int | None, row["steps_since_base_at_snapshot"]),
+                cast(int | None, row["token_from_base_at_snapshot"]),
+            )
+            for row in self._query(
+                """
+                SELECT learner_id, payload_relative_path,
+                       steps_since_base_at_snapshot, token_from_base_at_snapshot
+                FROM learner_contributions
+                WHERE base_global_version=?
+                ORDER BY learner_id
+                """,
+                (base_global_version,),
+            )
+        )
 
     def acquire_leadership(
         self,

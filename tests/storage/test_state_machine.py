@@ -109,6 +109,33 @@ def test_acquire_renew_takeover_and_global_cas_are_fenced(
     successor.close()
 
 
+def test_normal_scan_materializes_control_and_exact_base_rows_in_identity_order(
+    authority_database: Callable[..., Path],
+) -> None:
+    """Syncer scans must not retain cursors or mix historical-base contributions."""
+
+    database = authority_database()
+    connection = sqlite3.connect(database)
+    try:
+        connection.executemany(
+            "INSERT INTO learner_contributions "
+            "(base_global_version, learner_id, inner_cycle_declared_at) VALUES (?, ?, 1.0)",
+            [(0, "learner-b"), (1, "historical"), (0, "learner-a")],
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    with SyncerAuthority(database) as syncer:
+        control = syncer.observe_control()
+        contributions = syncer.list_base_contributions(0)
+
+    assert control.global_model.version == 0
+    assert control.run_state.phase == "open"
+    assert [row.learner_id for row in contributions] == ["learner-a", "learner-b"]
+    assert not hasattr(contributions[0], "cycle_mean_loss")
+
+
 def test_closing_requires_target_global_and_selects_all_current_participants(
     authority_database: Callable[..., Path],
 ) -> None:

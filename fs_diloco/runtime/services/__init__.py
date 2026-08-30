@@ -1,13 +1,5 @@
-"""Narrow stateful services composed by the Full Protocol runtime."""
+"""Current runtime services exposed to actor composition."""
 
-from .dynamic_capacity import DynamicCapacityService
-from .merge import MergeAttemptStatus, MergeService
-from .terminal import TerminalService, terminal_close_reason
+from .merge import MergeResult, MergeService, NormalMergeError
 
-__all__ = [
-    "DynamicCapacityService",
-    "MergeService",
-    "MergeAttemptStatus",
-    "TerminalService",
-    "terminal_close_reason",
-]
+__all__ = ["MergeResult", "MergeService", "NormalMergeError"]

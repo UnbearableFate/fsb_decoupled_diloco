@@ -1,239 +1,259 @@
-"""Single merge/publication implementation shared by normal and terminal paths."""
+"""Normal Syncer merge computation and file-before-SQL publication."""
 
 from __future__ import annotations
 
-import hashlib
+import time
 import uuid
-from enum import Enum
+from dataclasses import dataclass
 from typing import Any
 
 import torch
 
-from ...core.run_descriptor import LoadedRunDescriptor
 from ...modeling.outer_optim import outer_optimizer_step
-from ...protocol.authority import MergeFenceConflict
 from ...protocol.merge import normalized_update_weights, weighted_average_tensors
-from ...storage.atomic_io import publish_immutable_bytes
-from ...storage.authority import CommittedVersion, LeaderAuthority, LeaderSession
-from ...storage.control import ControlPublisher
-from ...storage.object_store import ArtifactIdentityError
+from ...storage.atomic_io import publish_create_only_bytes
+from ...storage.authority import (
+    AuthorityFenceError,
+    GlobalModel,
+    LeaderFence,
+    SyncerAuthority,
+    SyncerContribution,
+)
+from ...storage.run_initializer import RuntimeRun
 from ...storage.tensor_codec import (
     dtype_from_name,
     encode_global_weights,
     encode_outer_state,
-    load_global_weights_flat,
-    load_outer_state,
     load_update_vector,
 )
 
 
-class MergeAttemptStatus(str, Enum):
-    NO_BATCH = "no_batch"
-    FENCE_CONFLICT = "fence_conflict"
+class NormalMergeError(RuntimeError):
+    """Report a stable input, computation, or artifact-publication failure."""
+
+
+@dataclass(frozen=True)
+class MergeResult:
+    """Return the committed pointer and deterministic selected identities."""
+
+    global_model: GlobalModel  # Sole committed ``G+1`` pointer.
+    selected_learner_ids: tuple[str, ...]  # Freeze-order identities.
 
 
 class MergeService:
-    """Own selection, merge computation, and recoverable checkpoint publication."""
+    """Own one leader epoch's current parameters and normal merge operation."""
 
     def __init__(
         self,
         *,
-        loaded: LoadedRunDescriptor,
-        authority: LeaderAuthority,
-        leader: LeaderSession,
-        control: ControlPublisher,
+        runtime_run: RuntimeRun,
+        authority: SyncerAuthority,
+        fence: LeaderFence,
         telemetry: Any,
         theta: torch.Tensor,
         outer_state: dict[str, torch.Tensor],
         param_index: dict[str, Any],
         device: torch.device,
+        monotonic: Any = time.monotonic,
+        wall_clock: Any = time.time,
+        sleep: Any = time.sleep,
     ) -> None:
-        """Bind one leader epoch to its in-memory global and optimizer state."""
+        """Bind immutable runtime inputs and mutable committed in-memory state."""
 
-        self.loaded = loaded
-        self.authority = authority
-        self.leader = leader
-        self.control = control
-        self.telemetry = telemetry
-        self.theta = theta
-        self.outer_state = outer_state
-        self.param_index = param_index
-        self.device = device
-        self.sequence = 0
-        self.last_selected_contributors = 0
+        self.runtime_run = runtime_run  # Final-root config, run record, and paths.
+        self.authority = authority  # Main-thread Syncer authority connection.
+        self.fence = fence  # Current owner/epoch business-write fence.
+        self.telemetry = telemetry  # Non-authoritative structured diagnostics.
+        self.theta = theta  # Current committed global in compute dtype.
+        self.outer_state = outer_state  # Matching committed outer state.
+        self.param_index = param_index  # Deterministic in-memory parameter structure.
+        self.device = device  # Reduction and optimizer device.
+        self.monotonic = monotonic  # Bounded referenced-artifact retry clock.
+        self.wall_clock = wall_clock  # Lease-safety observation clock.
+        self.sleep = sleep  # Bounded referenced-artifact retry wait.
 
     def merge_once(
-        self, *, quorum_min: int, quorum_max: int, purpose: str
-    ) -> CommittedVersion | MergeAttemptStatus:
-        """Commit at most one quorum while releasing any unprepared failed selection."""
+        self,
+        *,
+        base_global_version: int,
+        candidates: tuple[SyncerContribution, ...],
+    ) -> MergeResult:
+        """Merge one frozen current-base candidate set and commit exactly ``G+1``."""
 
-        if purpose not in {"normal", "terminal"}:
-            raise ValueError("merge purpose must be normal or terminal")
-        config = self.loaded.config
-        paths = self.loaded.paths
-        self.sequence += 1
-        selection = self.leader.try_select_batch(
-            command_id=f"select-{purpose}-e{self.leader.token.epoch}-n{self.sequence}",
-            quorum_min=quorum_min,
-            quorum_max=quorum_max,
-        )
-        if selection.batch is None:
-            self.last_selected_contributors = 0
-            return MergeAttemptStatus.NO_BATCH
-        batch = selection.batch
-        self.last_selected_contributors = len(batch.candidates)
-        latest = self.authority.read.latest_committed_version()
-        assert latest is not None
-        invalid_update_ids: tuple[str, ...] = ()
+        selected = tuple(sorted(candidates, key=lambda item: item.learner_id))
+        self._validate_candidates(base_global_version, selected)
         try:
-            updates = [
-                {
-                    "update_id": item.proposal.update_id,
-                    "tokens_this_update": item.proposal.effective_tokens_this_update,
-                    "base_global_version": item.proposal.base_global_version,
-                }
-                for item in batch.candidates
-            ]
-            weights_by_id = normalized_update_weights(
-                updates,
-                current_version=latest.version,
-                staleness_lambda=config.sync.staleness_lambda,
+            weights = normalized_update_weights(
+                (
+                    (
+                        candidate.learner_id,
+                        self._snapshot_steps(candidate),
+                        self._snapshot_tokens(candidate),
+                    )
+                    for candidate in selected
+                )
             )
-            compute_dtype = dtype_from_name(config.syncer.compute_dtype)
-
-            def selected_vectors() -> Any:
-                """Load and release proposal vectors in deterministic reduction order."""
-
-                nonlocal invalid_update_ids
-                for item in batch.candidates:
-                    try:
-                        yield load_update_vector(
-                            paths.shared_root,
-                            item.proposal,
-                            device=self.device,
-                            dtype=compute_dtype,
-                        )
-                    except (ArtifactIdentityError, OSError, ValueError):
-                        invalid_update_ids = (item.proposal.update_id,)
-                        raise
-
-            p_bar = weighted_average_tensors(
-                selected_vectors(),
-                (weights_by_id[item.proposal.update_id] for item in batch.candidates),
+            compute_dtype = dtype_from_name(self.runtime_run.config.syncer.compute_dtype)
+            vectors = (
+                self._load_candidate(candidate, dtype=compute_dtype) for candidate in selected
+            )
+            averaged = weighted_average_tensors(
+                vectors,
+                (weights[candidate.learner_id] for candidate in selected),
             )
             next_theta, next_outer = outer_optimizer_step(
-                self.theta, self.theta - p_bar, self.outer_state, config.outer_optimizer
+                self.theta,
+                self.theta - averaged,
+                self.outer_state,
+                self.runtime_run.config.outer_optimizer,
             )
-            publication_id = str(uuid.uuid4())
-            target_version = batch.target_version
-            weight_path = paths.epoch_weight_path(
-                self.leader.token.epoch,
-                self.leader.token.owner_id,
-                target_version,
-                publication_id,
-            )
-            optim_path = paths.epoch_outer_optim_path(
-                self.leader.token.epoch,
-                self.leader.token.owner_id,
-                target_version,
-                publication_id,
-            )
+            publish_dtype = dtype_from_name(self.runtime_run.config.syncer.publish_dtype)
             weight_payload = encode_global_weights(
                 next_theta,
                 self.param_index,
-                dtype=dtype_from_name(config.syncer.publish_dtype),
+                dtype=publish_dtype,
             )
-            weight_sha256 = hashlib.sha256(weight_payload).hexdigest()
-            optim_payload = encode_outer_state(
-                next_outer,
-                weight_sha256=weight_sha256,
-                dtype=dtype_from_name(config.syncer.publish_dtype),
-            )
-            optim_sha256 = hashlib.sha256(optim_payload).hexdigest()
-            self.leader.prepare_publication(
-                command_id=f"prepare-{publication_id}",
-                publication_id=publication_id,
-                target_version=target_version,
-                selection_batch_id=batch.batch_id,
+            outer_payload = encode_outer_state(next_outer, dtype=publish_dtype)
+            target_version = base_global_version + 1
+            paths = self.runtime_run.paths
+            while True:
+                self._require_current_open(base_global_version)
+                attempt_uuid = str(uuid.uuid4())
+                weight_path = paths.global_path(
+                    self.fence.epoch,
+                    self.fence.owner_id,
+                    target_version,
+                    attempt_uuid,
+                )
+                outer_path = paths.outer_path(weight_path)
+                try:
+                    publish_create_only_bytes(weight_path, weight_payload)
+                    publish_create_only_bytes(outer_path, outer_payload)
+                except FileExistsError:
+                    self.telemetry.event(
+                        "normal_publication_uuid_collision",
+                        weight_relative_path=paths.relative(weight_path),
+                    )
+                    continue
+                break
+            self._require_current_open(base_global_version)
+            committed = self.authority.commit_normal_global(
+                self.fence,
+                base_global_version=base_global_version,
                 weight_relative_path=paths.relative(weight_path),
-                weight_size=len(weight_payload),
-                weight_sha256=weight_sha256,
-                optim_relative_path=paths.relative(optim_path),
-                optim_size=len(optim_payload),
-                optim_sha256=optim_sha256,
+                max_clock_skew_seconds=(self.runtime_run.config.leader.max_clock_skew_seconds),
             )
-        except Exception:
-            self.leader.abandon_unprepared_batch(
-                command_id=f"abandon-unprepared-{batch.batch_id}",
-                batch_id=batch.batch_id,
-                reason="merge_preparation_failed",
-                invalid_update_ids=invalid_update_ids,
-            )
+        except AuthorityFenceError:
             raise
-        publish_immutable_bytes(weight_path, weight_payload, known_sha256=weight_sha256)
-        publish_immutable_bytes(optim_path, optim_payload, known_sha256=optim_sha256)
-        terminal_arguments: dict[str, int] = {}
-        if purpose == "terminal":
-            controller = self.authority.read.controller_status()
-            terminal_arguments = {
-                "terminal_generation": int(controller["generation"]),
-                "terminal_merge_limit": int(config.terminal.max_terminal_merges),
-            }
-        committed = self.leader.commit_merge(
-            command_id=f"commit-{publication_id}",
-            publication_id=publication_id,
-            **terminal_arguments,
-        )
-        if isinstance(committed, MergeFenceConflict):
-            self.telemetry.event(
-                "merge_fence_conflict",
-                publication_id=publication_id,
-                invalid_update_ids=committed.invalid_update_ids,
-            )
-            latest = self.authority.read.latest_committed_version()
-            assert latest is not None
-            self.theta = load_global_weights_flat(
-                paths.shared_root,
-                latest.weight_relative_path,
-                self.param_index,
-                expected_size=latest.weight_size,
-                expected_sha256=latest.weight_sha256,
-                device=self.device,
-                dtype=dtype_from_name(config.syncer.compute_dtype),
-            )
-            self.outer_state = load_outer_state(
-                paths.shared_root,
-                latest.optim_relative_path,
-                expected_size=latest.optim_size,
-                expected_sha256=latest.optim_sha256,
-                expected_weight_sha256=latest.weight_sha256,
-                device=self.device,
-                dtype=dtype_from_name(config.syncer.compute_dtype),
-            )
-            return MergeAttemptStatus.FENCE_CONFLICT
-        publish_dtype = dtype_from_name(config.syncer.publish_dtype)
-        if compute_dtype == publish_dtype:
-            self.theta, self.outer_state = next_theta, next_outer
-        else:
-            self.theta = next_theta.detach().to(dtype=publish_dtype).to(
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise NormalMergeError(str(exc)) from exc
+
+        self.theta = (
+            next_theta.detach()
+            .to(dtype=publish_dtype)
+            .to(
                 device=self.device,
                 dtype=compute_dtype,
             )
-            self.outer_state = {
-                name: value.detach()
-                .to(dtype=publish_dtype if value.is_floating_point() else value.dtype)
-                .to(
-                    device=self.device,
-                    dtype=compute_dtype if value.is_floating_point() else value.dtype,
-                )
-                for name, value in next_outer.items()
-            }
-        self.control.publish_latest(committed)
-        self.telemetry.event(
-            "version_committed",
-            version=committed.version,
-            publication_id=committed.publication_id,
-            selected_update_ids=[item.proposal.update_id for item in batch.candidates],
-            purpose=purpose,
         )
-        return committed
+        self.outer_state = {
+            name: value.detach()
+            .to(dtype=publish_dtype if value.is_floating_point() else value.dtype)
+            .to(
+                device=self.device,
+                dtype=compute_dtype if value.is_floating_point() else value.dtype,
+            )
+            for name, value in next_outer.items()
+        }
+        identities = tuple(candidate.learner_id for candidate in selected)
+        self.telemetry.event(
+            "normal_global_committed",
+            base_global_version=base_global_version,
+            target_global_version=committed.version,
+            selected_learner_ids=identities,
+            normalized_weights=weights,
+            weight_relative_path=committed.weight_relative_path,
+            outer_relative_path=paths.relative(outer_path),
+        )
+        return MergeResult(committed, identities)
+
+    def _validate_candidates(
+        self,
+        base_global_version: int,
+        candidates: tuple[SyncerContribution, ...],
+    ) -> None:
+        """Reject a non-current, unordered, incomplete, or out-of-quorum freeze."""
+
+        config = self.runtime_run.config.sync
+        if not config.quorum_min <= len(candidates) <= config.quorum_max:
+            raise NormalMergeError("frozen candidate count is outside the configured quorum")
+        identities = tuple(candidate.learner_id for candidate in candidates)
+        if identities != tuple(sorted(identities)) or len(set(identities)) != len(identities):
+            raise NormalMergeError("frozen candidates must have unique sorted identities")
+        for candidate in candidates:
+            if candidate.base_global_version != base_global_version:
+                raise NormalMergeError("historical-base candidate reached the normal merge")
+            if candidate.payload_relative_path is None:
+                raise NormalMergeError("declaration-only row reached the normal merge")
+            self._snapshot_steps(candidate)
+            self._snapshot_tokens(candidate)
+
+    def _load_candidate(
+        self,
+        candidate: SyncerContribution,
+        *,
+        dtype: torch.dtype,
+    ) -> torch.Tensor:
+        """Load one referenced payload with bounded temporary-absence recovery."""
+
+        if candidate.payload_relative_path is None:
+            raise NormalMergeError("candidate payload path is missing")
+        deadline = self.monotonic() + self.runtime_run.config.leader.learner_recovery_wait_seconds
+        while True:
+            try:
+                return load_update_vector(
+                    self.runtime_run.paths.shared_root,
+                    candidate.payload_relative_path,
+                    self.param_index,
+                    device=self.device,
+                    dtype=dtype,
+                )
+            except (OSError, RuntimeError, ValueError):
+                remaining = deadline - self.monotonic()
+                if remaining <= 0.0:
+                    raise
+                self.sleep(min(self.runtime_run.config.sync.scan_interval_seconds, remaining))
+
+    def _require_current_open(self, base_global_version: int) -> None:
+        """Fresh-read the global, phase, owner, epoch, and safe lease boundary."""
+
+        observation = self.authority.observe_control()
+        state = observation.run_state
+        safe_after = self.wall_clock() + self.runtime_run.config.leader.max_clock_skew_seconds
+        if (
+            observation.global_model.version != base_global_version
+            or state.phase != "open"
+            or state.leader_owner_id != self.fence.owner_id
+            or state.leader_epoch != self.fence.epoch
+            or state.leader_lease_expires_at is None
+            or state.leader_lease_expires_at <= safe_after
+        ):
+            raise AuthorityFenceError("normal merge lost its global, phase, or leader fence")
+
+    @staticmethod
+    def _snapshot_steps(candidate: SyncerContribution) -> int:
+        """Return the schema-complete positive snapshot step count."""
+
+        value = candidate.steps_since_base_at_snapshot
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise NormalMergeError("candidate snapshot steps are invalid")
+        return value
+
+    @staticmethod
+    def _snapshot_tokens(candidate: SyncerContribution) -> int:
+        """Return the schema-complete positive snapshot token count."""
+
+        value = candidate.token_from_base_at_snapshot
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise NormalMergeError("candidate snapshot tokens are invalid")
+        return value

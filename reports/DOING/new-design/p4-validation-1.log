@@ -1,0 +1,75 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ qstat allocation status before Phase 4 validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:30:26
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+$ git diff --name-only -- *.py
+fs_diloco/core/config.py
+fs_diloco/protocol/merge.py
+fs_diloco/protocol/token_accounting.py
+fs_diloco/runtime/services/__init__.py
+fs_diloco/runtime/services/merge.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/authority.py
+tests/protocol/test_accounting_selection_cursor.py
+tests/runtime/test_syncer_composition.py
+tests/runtime/test_syncer_fault_boundary.py
+tests/runtime/test_syncer_startup_admission.py
+tests/storage/test_state_machine.py
+tests/test_merge.py
+PYTHON_FILE_COUNT=14
+
+$ ruff format --check [all current git-diff Python files]
+error: Failed to format fs_diloco/protocol/token_accounting.py: No such file or directory (os error 2)
+error: Failed to format tests/protocol/test_accounting_selection_cursor.py: No such file or directory (os error 2)
+Would reformat: fs_diloco/runtime/services/merge.py
+Would reformat: fs_diloco/runtime/syncer.py
+Would reformat: tests/runtime/test_syncer_composition.py
+Would reformat: tests/test_merge.py
+4 files would be reformatted, 8 files already formatted
+RUFF_FORMAT_CHECK_STATUS=2
+
+$ ruff check [all current git-diff Python files]
+E902 No such file or directory (os error 2)
+--> fs_diloco/protocol/token_accounting.py:1:1
+
+E902 No such file or directory (os error 2)
+--> tests/protocol/test_accounting_selection_cursor.py:1:1
+
+Found 2 errors.
+RUFF_CHECK_STATUS=1
+
+$ pytest [nine affected Phase 4 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 82 items
+
+tests/runtime/test_syncer_composition.py ........                        [  9%]
+tests/runtime/test_syncer_fault_boundary.py ..                           [ 12%]
+tests/runtime/test_syncer_startup_admission.py ....                      [ 17%]
+tests/test_merge.py ..........                                           [ 29%]
+tests/test_outer_optim.py ....                                           [ 34%]
+tests/storage/test_state_machine.py ........                             [ 43%]
+tests/storage/test_publication.py ....                                   [ 48%]
+tests/test_config.py .....................................               [ 93%]
+tests/test_tensor_codec.py .....                                         [100%]
+
+============================== 82 passed in 3.96s ==============================
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_check=2 check=1 pytest=0
+
+$ qstat allocation status after Phase 4 validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:32:26
+    job_state = R
+    Resource_List.walltime = 01:00:00

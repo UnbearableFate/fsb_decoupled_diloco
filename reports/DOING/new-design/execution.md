@@ -5,7 +5,7 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 3 complete; next work item `PLAN-P4-W01`
+- Current phase: phase 4 complete; next work item `PLAN-P5-W01`
 - Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, and phase 3 checks reused one user-requested persistent interactive `interact-g` allocation (`3267352.opbs`, `mg0013`, one node, `01:00:00` walltime)
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
@@ -154,3 +154,23 @@ The user requested one persistent interactive compute allocation for pytest and 
 No full-suite result is claimed because phase 4 must still replace the old Syncer consumers of removed tensor/cursor interfaces. No formal candidate or Experiment 05 run has been established.
 
 Phase 3 implementation/evidence commit: `175a656` (`175a656ab76f8986e36985ea6f3d0bb17eec3c9d`). This records-only line intentionally lands one commit later and does not change the phase 3 evidence.
+
+## Phase 4 gate audit
+
+Recorded at `2026-08-30T22:07:14+09:00` against commit `83294582` and worktree-only phase 4 implementation.
+
+- `PLAN-P4-W01` passed: the Torch-free entry point accepts only the final run root, loads the resolved runtime once, generates one fresh owner UUID, acquires the singleton lease directly, and starts an independent role connection for renewal before importing tensor code. Descriptor, bootstrap-marker, control-heartbeat, and ingestion paths are absent.
+- `PLAN-P4-W02` passed: normal collection uses exact-base materialized scans, does not lower pre-quorum, and implements the sole `0.7T`, `T`, then successive `0.2T` plan. The scan at each boundary updates accumulated identities; the max-quorum or first quiet scan is copied directly into one freeze without a second contribution read.
+- `PLAN-P4-W03` passed: `SyncerAuthority.list_base_contributions` selects exactly the four normal fields for base `G`, orders by `learner_id`, and never joins slots. Freeze truncates that order at `quorum_max`; there is no persistent selection, eligible set, fairness state, or historical backlog.
+- `PLAN-P4-W04` passed: raw weights are exactly `T_i^2/S_i`, normalized by `math.fsum`, and consumed with payloads in deterministic identity order by the streaming reduction. The established outer optimizer receives `theta_G-P_bar`.
+- `PLAN-P4-W05` passed: every attempt uses `globals/e{epoch}/{owner}/g{G+1}/{uuid}.safetensors` plus its derived `.outer`, retries a UUID collision without trusting the existing object, publishes both before one phase/leader/base CAS, and checks the fresh fence before publication and before commit. Stable current or candidate artifact failures enter the fenced Authority error operation and never trigger candidate substitution.
+- `PLAN-P4-W06` passed: takeover cleanup materializes the current weights and derived sidecar protection set, skips the current and future epochs, traverses only older epoch namespaces without following symlinks, runs before candidate collection and again at each outer boundary, and treats deletion failure as retryable cleanup only.
+- `PLAN-P4-G01` passed: `phase4/syncer-matrix.csv` has one unique row for every `SYN-001`–`SYN-051`, with direct evidence or an exact phase 5–8 integration gate. Deferred rows remain `PENDING` in the authoritative requirement index and are not presented as verified.
+- `PLAN-P4-G02` passed: the composition, fault-boundary, merge, startup, outer-optimizer, Authority, publication, config, and tensor owners directly cover planned Grace boundaries, control wake-up without extra contribution scans, exact freeze, weighting/order, horizon and sidecar errors, lease races, create-only collisions, and file-before-SQL crash prefixes.
+- `PLAN-P4-G03` passed: `phase4/syncer-scenarios.csv` maps all `S01`–`S36`, `D01`–`D20`, and `F01`–`F21`. All phase-4-direct cuts pass; deployment trust boundaries are labeled, and actor-kill, capacity, terminal, offline-cleanup, and formal-experiment cuts point to their exact later gate.
+- `PLAN-P4-G04` passed: CodeGraph was consulted before and after the source rewrite. Its dependency index still reported stale callers from the old terminal module, while its verbatim Syncer entry source was current. Direct live-source and task-scoped repository search found no reachable proposal/cycle ingestion, selection batch, publication intent, historical-base staleness, control heartbeat, digest, or parameter-index file path from the normal Syncer.
+- `PLAN-P4-G05` and `AUTH-016` passed: direct tests preserve the current weights, derived sidecar, and current epoch; remove only an old-epoch orphan; reclaim a stale writer's late file on a repeated scan; and leave a transient deletion failure for successful retry at the next boundary.
+
+All pytest and Ruff work reused the user-requested persistent allocation `3267352.opbs` on `mg0013`; no second validation job was submitted. The final gate passed Ruff format and lint for all 12 existing changed Python files and all 89 tests from the nine affected owners in 1.82 seconds. Static PBS syntax, CSV uniqueness/coverage, repository residual search, and `git diff --check` passed on the control plane. Raw evidence is in `p4-validation-1.log` through `p4-validation-6.log` and `p4-gate-final.log`.
+
+No full-suite result is claimed because phases 5 and 6 still own replacement of the old capacity and terminal consumers. No formal candidate or Experiment 05 run has been established.

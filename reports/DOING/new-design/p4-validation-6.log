@@ -1,0 +1,53 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ git diff --name-only --diff-filter=ACMRT -- *.py
+fs_diloco/core/config.py
+fs_diloco/protocol/merge.py
+fs_diloco/runtime/services/__init__.py
+fs_diloco/runtime/services/merge.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/authority.py
+tests/runtime/test_syncer_composition.py
+tests/runtime/test_syncer_fault_boundary.py
+tests/runtime/test_syncer_startup_admission.py
+tests/storage/test_state_machine.py
+tests/test_merge.py
+PYTHON_FILE_COUNT=12
+
+$ ruff format [all existing git-diff Python files]
+12 files left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ ruff format --check [all existing git-diff Python files]
+12 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check [all existing git-diff Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [three requested test owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 27 items
+
+tests/runtime/test_syncer_composition.py ...........                     [ 40%]
+tests/runtime/test_syncer_fault_boundary.py .....                        [ 59%]
+tests/test_merge.py ...........                                          [100%]
+
+============================== 27 passed in 2.07s ==============================
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_apply=0 format_check=0 check=0 pytest=0
+
+$ qstat allocation status after Phase 4 validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:42:28
+    job_state = R
+    Resource_List.walltime = 01:00:00

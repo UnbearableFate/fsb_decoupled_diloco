@@ -1,0 +1,37 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ ruff format [two syncer test owners]
+2 files left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ ruff format --check [two syncer test owners]
+2 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check [two syncer test owners]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [two complete syncer test owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 13 items
+
+tests/runtime/test_syncer_composition.py ..........                      [ 76%]
+tests/runtime/test_syncer_fault_boundary.py ...                          [100%]
+
+============================== 13 passed in 1.72s ==============================
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_apply=0 format_check=0 check=0 pytest=0
+
+$ qstat allocation status after Phase 4 validation
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:36:27
+    job_state = R
+    Resource_List.walltime = 01:00:00

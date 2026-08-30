@@ -30,3 +30,11 @@ Jobs `3267275.opbs` and final gate rerun `3267291.opbs` passed Ruff and all 39 p
 - Review of long training intervals found that owner liveness must remain low-frequency and independent of stable cursor publication. This was a design-conformance correction before the final gate, not a failing runtime reproduction. The Learner now updates only `last_progress_at` on a bounded cadence and converts a lost liveness fence into a fresh full observation; 41 focused tests passed in `p3-validation-6.log`.
 
 The final gate passed Ruff format, Ruff lint, and all 115 affected-owner tests. No second PBS job was submitted, no assertion was weakened, and no timeout or retry bound was increased.
+
+## 2026-08-30T22:07:14+09:00 — Phase 4 validation corrections (`83294582`, worktree-only)
+
+- `p4-validation-1.log` passed all 82 selected tests but gave Ruff deleted paths and four unformatted live files because its scope did not filter deletions. Classification: validation-harness scope error plus expected-red formatting. The next check used `--diff-filter=ACMRT`, formatted the four live files, and passed Ruff.
+- `p4-validation-3.log` passed Ruff and 42 tests but one control-wait test failed during fixture construction because `_Clock.sleep` was missing. Classification: test-fixture failure. The deterministic sleep method was added; both directly affected owners then passed all 13 tests.
+- Review before the gate found uncovered current-design boundaries for `G>K`, stable current-sidecar failure, UUID collision, and deletion-failure retry. These were evidence-coverage corrections, not reproduced production failures. The implementation and direct tests were completed before the final gate.
+
+The final gate passed Ruff format, Ruff lint, and all 89 affected-owner tests in the same persistent allocation. No second PBS job was submitted, no assertion was weakened, and no timeout or retry bound was increased.
