@@ -52,3 +52,11 @@ No Phase 5 gate result is claimed from the partial log. The latest source and 19
 - The requester clarified that the test subagent may acquire another persistent interactive node and renew it near walltime, while non-interactive per-check submissions remain prohibited. The subagent acquired only allocation `3268016.opbs` for this gate and retained one PTY throughout.
 - The first current-source pass reported two files requiring Ruff formatting. Classification: expected-red mechanical formatting. Ruff lint and all 131 focused tests passed in that same pass.
 - The main agent directed formatting of only those two files. The second pass in the same allocation passed Ruff format, Ruff lint, and all 131 affected-owner tests. No assertion, retry rule, timeout, or production behavior changed to obtain the passing gate.
+
+## 2026-08-30T23:46:18+09:00 — Phase 6 validation corrections (`8f415fcb`, worktree-only)
+
+- The first Phase 6 pass in persistent allocation `3268016.opbs` reported three files requiring Ruff formatting. Classification: expected-red mechanical formatting. Ruff lint and all 133 then-current affected-owner tests passed in the same attempt.
+- The main agent directed formatting of only those three files. The second pass passed Ruff format, lint, and the same 133 tests.
+- Final scenario review added direct registration, cross-table rollback, ack response-loss, nonfinite report, finalization rollback, report-exclusion, and terminal idempotence evidence. Classification: evidence-coverage completion, not reproduced product failure. The third pass found no further format changes, passed all 42 directly affected tests, and passed all 140 affected-owner tests.
+
+No production failure, scheduler failure, assertion weakening, timeout increase, or retry broadening occurred. Every pytest/Ruff attempt reused the same interactive allocation; no non-interactive validation job was submitted.

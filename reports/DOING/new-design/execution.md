@@ -5,7 +5,7 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 5 complete; next work item `PLAN-P6-W01`
+- Current phase: phase 6 complete; next work item `PLAN-P7-W01`
 - Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, phases 3–4 reused persistent allocation `3267352.opbs`, and the phase 5 final gate reused persistent allocation `3268016.opbs` (`mg0005`, one `interact-g` node, `01:00:00` walltime)
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
@@ -195,3 +195,22 @@ The validation subagent acquired persistent interactive allocation `3268016.opbs
 No full-suite result is claimed because phase 6 still owns replacement of the terminal service and operator interfaces. No formal candidate or Experiment 05 work has begun.
 
 Phase 5 implementation/evidence commit: `0fc8d33` (`0fc8d3386774d6bcae6233e8ca4b49125c364dcf`). This records-only line intentionally lands one commit later and does not change the phase 5 evidence.
+
+## Phase 6 gate audit
+
+Recorded at `2026-08-30T23:46:18+09:00` against commit `8f415fcb` and worktree-only phase 6 implementation.
+
+- `PLAN-P6-W01` passed: `run_normal_syncer` remains the sole global-transition path and returns terminal ownership only after observing or committing `K`; `G<K` continues normal quorum/Grace/freeze/merge/publication/CAS work, and both automatic and operator closing reject a lower global.
+- `PLAN-P6-W02` passed: the current leader automatically hands `G=K` to `TerminalService`, which creates one generation through `SyncerAuthority.begin_preclosing`. Repetition and unknown results reread that generation. The operator uses normal candidate acquisition with a fresh owner/epoch and cannot bypass a live lease.
+- `PLAN-P6-W03` passed: preclosing admits registration only before the early skew boundary, waits throughout the guard, reconciles only existing pending launches, and blocks on durable uncertainty. `begin_draining` rechecks the deadline, horizon, pending set, generation, and leader fence before atomically freezing the exact active/fenced identities and their cursors.
+- `PLAN-P6-W04` passed: Learner acknowledgement writes resolution and final cursor directly in one slot statement. Terminal orchestration writes `hard_crash` only after explicit live or historical PBS `finished` evidence; an overdue live or unknown participant stays unresolved. Closing exposes no training, declaration, publication, candidate, merge, or global commit operation.
+- `PLAN-P6-W05` passed: finalization performs the sole closing contribution read inside one `BEGIN IMMEDIATE` transaction, selects each terminal identity's maximum-base published loss, excludes identities without a report, computes the unweighted finite mean with `math.fsum`, and atomically writes the four formal metrics, finalized phase, and empty lease. `N=0`, nonfinite report input, and invalid time roll back; the service then enters controlled `error` without changing participants. Obsolete control/request modules are deleted.
+- `PLAN-P6-G01` passed: the terminal service, operator, state-machine, startup, Learner, dynamic-capacity, Syncer, config, and merge owners cover the current closing surface, transaction cuts, fences, recovery, and removal boundaries.
+- `PLAN-P6-G02` passed: `phase6/terminal-scenarios.csv` contains exact ordered `T01`–`T30` outcomes. Twenty-three have direct runtime evidence and seven are mapped to exact current-source or already-passed ordinary Syncer/publication evidence; no deadline or scheduler ambiguity is presented as a terminal result.
+- `PLAN-P6-G03` passed: task-scoped source search finds no terminal candidate, terminal quorum, terminal merge, terminal contribution, closing-path global publication, or terminal protocol JSON in the active closing implementation. The only closing loss read is the bounded `AUTH-020` metadata aggregation and it neither loads payloads nor changes contributions.
+
+The validation subagent reused persistent interactive allocation `3268016.opbs` on `mg0005` for all Phase 6 checks. The final gate passed Ruff format and lint for all 13 changed Python files, all 42 tests from the three final directly changed owners, and all 140 tests from the ten affected owners. Static PBS syntax, ordered scenario parsing, current closing residual searches, Experiment 05 isolation, and `git diff --check` passed on the control plane. Exact commands, environment, intermediate formatting-only results, and final results are in `p6-validation-1.log`.
+
+No full-suite result is claimed because phase 7 still owns analysis, cleanup, validation-suite, and repository-wide legacy removal. Experiment 05 remains unchanged and no formal candidate exists.
+
+Phase 6 implementation/evidence commit: `269db67` (`269db671a3edfd6cba8dbb15fd2e626c94c6f67f`). This records-only line intentionally lands one commit later and does not change the phase 6 evidence.

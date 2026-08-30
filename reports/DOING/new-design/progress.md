@@ -103,3 +103,18 @@
 - Recorded the Phase 5 implementation and evidence in commit `0fc8d33`.
 - This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
 - Next action: implement `PLAN-P6-W01` through the existing normal Syncer transition, then replace the terminal service and operator interfaces in work-item order.
+
+## 2026-08-30T23:46:18+09:00 — Phase 6 complete (`8f415fcb`, worktree-only implementation)
+
+- Kept every global transition on the ordinary Syncer quorum/Grace/freeze/merge/publication/CAS path and added an automatic same-leader handoff only after `G==K`.
+- Replaced terminal closing and the operator tool with the four-table leader/generation-fenced flow: one preclosing generation, guarded registration and pending reconciliation, atomic participant freeze, direct slot ack or scheduler-proven hard crash, and transactional formal metrics.
+- Deleted the obsolete control and terminal-request modules plus their request/drain/ack JSON paths. The active closing path has no terminal candidate, quorum, merge, contribution type, global write, payload load, or summary script.
+- Added exact `T01`–`T30` evidence mapping and direct coverage for preclosing/ack response loss, draining/finalization rollback, registered pending participants, deadline safety, unweighted last-report aggregation, report exclusion, invalid metrics, takeover, and terminal idempotence.
+- Reused interactive allocation `3268016.opbs`. The final gate passed Ruff on 13 changed Python files, 42 directly affected tests, and all 140 tests from the ten affected owners; static checks also passed.
+- Experiment 05 remains untouched. Next action: commit the coherent Phase 6 implementation and evidence, then begin `PLAN-P7-W01` with the query-only analysis reader.
+
+## 2026-08-30T23:49:23+09:00 — Phase 6 evidence committed (`269db67`)
+
+- Recorded the Phase 6 implementation and evidence in commit `269db67`.
+- This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
+- Next action: replace the analysis and cleanup readers under `PLAN-P7-W01`–`PLAN-P7-W05` before running the repository-wide phase 7 gate.
