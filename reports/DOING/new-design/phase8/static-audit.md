@@ -64,3 +64,11 @@ Experiment 05 已删除以下旧依赖：
 首次正式运行在配置物化阶段发现 current create-only API 名称错误。修正后，新的持久交互 allocation `3268836.opbs` 在 `mg0007` 直接执行配置物化边界，并通过 8 项 validator 检查以及两个直接改动文件的 Ruff format/lint。补充 accepted evidence 为 `reports/DOING/new-design/experiment05-candidate2-gate.log`；首次 candidate 的 gate 不能替代这项运行时边界证据。
 
 本审计不声明 7 个正式场景已经运行。`EXP05-S01`–`EXP05-S07` 和产品门槛仍等待 immutable candidate 的多节点结果。
+
+## 正式运行反馈与生产修正
+
+Candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` 的 `normal` 正式运行通过全部有效性条件并完成 25 个 global version，但 persisted `training_time_seconds=1064.3412990570068`，超过 `800.0` 门槛。完整 FAIL evidence 为 `phase8/formal/20260831_013652_e1_normal.json`。
+
+直接受影响的生产热路径检查定位到两项不属于正式指标或恢复输入的同步 I/O：每个 gradient-accumulation micro-batch 单独将 loss 物化到 host，以及每个 optimizer step 写入并 `fsync` 共享 JSONL。`LearnerLoop._train_one_step` 现在在训练 device 上收集该 step 的全部标量 loss，只进行一次批量 device-to-host materialization，并在 gradient clipping、optimizer、scheduler 和计数推进前统一拒绝非有限或负 loss；逐 optimizer-step telemetry 已删除，状态和业务边界 telemetry 保持不变。
+
+最小受影响门槛复用 persistent interactive allocation `3269128.opbs`（`mg0041`）：两个直接改动 Python 文件的 Ruff format/lint 均通过，`tests/runtime/test_learner_control.py` 为 20/20 通过。Accepted evidence 为 `reports/DOING/new-design/experiment05-performance-fix-gate-1.log`。Experiment 04、Experiment 05 resolved workload、七场景顺序和产品门槛均未修改。

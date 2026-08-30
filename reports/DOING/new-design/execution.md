@@ -279,3 +279,17 @@ The corrective gate reused one new persistent interactive allocation, `3268836.o
 Replacement candidate `C`: `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` (`Fix Experiment 05 scenario config publication`). Its dedicated checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate2` is clean, detached, and resolves to that full commit. The exact resolved configuration, compute environment, external data artifact, create-only output layout, and ordered seven-scenario contract recorded above are unchanged. Formal execution restarts from `normal`; no result from candidate `84ea5617bd42` is reusable.
 
 `PLAN-P8-W03` is complete for the replacement candidate. The control commit produced by this record is the replacement formal revision `R`; its full identity is added immediately after the commit without changing candidate `C`.
+
+Replacement formal control revision `R`: `cd7ed101e8744b7e2464f7e21190045ae0d3e954` (`Record replacement Experiment 05 candidate`).
+
+### Valid run with failed product time gate
+
+Candidate `ebfb7e843d7a`, `normal` job `3268860.opbs`, completed as a valid nine-node run with all 25 commits, all 9 actors exiting zero, finalized loss `3.0483722063273335`, report count 8, and no validity error. Its finalized `training_time_seconds=1064.3412990570068` exceeds the inclusive `800.0` limit, so the evidence status is `FAIL` and is not reusable in a final same-candidate seven-scenario set.
+
+The direct hot path executed 8 separate device-to-host loss conversions per optimizer step and wrote/fsynced one non-authoritative shared JSONL record per optimizer step. Those operations are neither formal metrics nor recovery inputs. The owner contract in `01-learner.md` and Phase 8 plan now require one batched device-to-host loss materialization and state-boundary telemetry only. Formal submission stops here until the production Learner, its existing test owner, affected validation, `PLAN-P7-G04`, and a new immutable candidate are complete.
+
+### Learner performance correction gate
+
+`LearnerLoop._train_one_step` now collects the complete gradient-accumulation loss vector on the training device, performs one batched host materialization, and rejects any non-scalar, non-finite, or negative loss before gradient clipping, optimizer/scheduler mutation, counters, liveness persistence, or loss accounting. The non-authoritative per-optimizer-step shared-filesystem telemetry event and its gradient-norm host conversion were removed; state and business-boundary telemetry remain unchanged.
+
+The existing Learner test owner directly covers the one-transfer success boundary and the non-finite/negative rejection boundary. Persistent interactive allocation `3269128.opbs` on `mg0041` passed Ruff format/lint for both changed Python files and all 20 tests in `tests/runtime/test_learner_control.py`; exact commands and results are in `experiment05-performance-fix-gate-1.log`. This is the smallest affected set because only the Learner local optimizer-step boundary changed. `PLAN-P3-G02` and `PLAN-P7-G04` are re-satisfied for the corrected current contract. Experiment 04 and all formal workload, configuration, scenario-order, and product-gate values remain unchanged. A new immutable candidate is required before formal execution restarts from `normal`.

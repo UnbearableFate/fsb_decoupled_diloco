@@ -314,7 +314,7 @@ class LearnerLoop:
         model = self._model()
         optimizer = self._optimizer()
         optimizer.zero_grad(set_to_none=True)
-        losses: list[float] = []
+        device_losses: list[torch.Tensor] = []
         tokens = 0
         examples = 0
         accumulation = self.config.training.gradient_accumulation_steps
@@ -324,27 +324,27 @@ class LearnerLoop:
             output = model(input_ids=batch.input_ids, labels=batch.labels)
             if output.loss is None:
                 raise RuntimeError("model did not return a training loss")
-            unscaled_loss = float(output.loss.detach().to(device="cpu", dtype=torch.float64))
-            if not torch.isfinite(output.loss).all() or unscaled_loss < 0.0:
-                raise RuntimeError("model returned a non-finite or negative training loss")
+            if output.loss.numel() != 1:
+                raise RuntimeError("model training loss must be scalar")
             (output.loss / accumulation).backward()
-            losses.append(unscaled_loss)
+            device_losses.append(output.loss.detach())
             tokens += batch.num_tokens
             examples += batch.num_examples
-        grad_norm = None
+        materialized_losses = torch.stack(device_losses).to(device="cpu", dtype=torch.float64)
+        if not bool(torch.isfinite(materialized_losses).all()) or bool(
+            (materialized_losses < 0.0).any()
+        ):
+            raise RuntimeError("model returned a non-finite or negative training loss")
+        losses = materialized_losses.tolist()
         if self.config.training.grad_clip is not None:
-            grad_norm = float(
-                torch.nn.utils.clip_grad_norm_(
-                    model.parameters(),
-                    self.config.training.grad_clip,
-                )
-                .detach()
-                .to(device="cpu", dtype=torch.float64)
+            torch.nn.utils.clip_grad_norm_(
+                model.parameters(),
+                self.config.training.grad_clip,
             )
         optimizer.step()
         if self.scheduler is not None:
             self.scheduler.step()
-        step_mean_loss = self.cycle_loss.add_successful_step(losses, examples=examples)
+        self.cycle_loss.add_successful_step(losses, examples=examples)
         self.completed_local_steps += 1
         self.steps_since_base += 1
         self.tokens_since_base += tokens
@@ -353,16 +353,6 @@ class LearnerLoop:
             self._maybe_record_liveness()
         except AuthorityFenceError:
             self.force_poll = True
-        self.telemetry.event(
-            "optimizer_step",
-            base_global_version=self.base_version,
-            completed_local_optimizer_steps=self.completed_local_steps,
-            data_cursor=self.cursor,
-            step_tokens=tokens,
-            step_examples=examples,
-            step_mean_loss=step_mean_loss,
-            grad_norm=grad_norm,
-        )
 
     def _observe_classified(self) -> tuple[LearnerObservation, GlobalAction]:
         """Read one complete observation and fresh-reread an apparent regression."""

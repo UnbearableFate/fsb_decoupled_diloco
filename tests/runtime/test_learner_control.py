@@ -1,4 +1,4 @@
-"""Exercise Torch-free boundaries of the three-state Learner protocol."""
+"""Exercise local-step and Torch-free control boundaries of the Learner protocol."""
 
 from __future__ import annotations
 
@@ -6,7 +6,10 @@ import math
 from types import SimpleNamespace
 
 import pytest
+import torch
 
+from fs_diloco.modeling.hf_data import Batch
+from fs_diloco.runtime import learner as learner_module
 from fs_diloco.runtime.learner_control import (
     CycleLoss,
     GlobalAction,
@@ -14,6 +17,67 @@ from fs_diloco.runtime.learner_control import (
     SuccessfulStepPollCounter,
     classify_global,
 )
+
+
+def _optimizer_step_loop(
+    losses: tuple[float, ...],
+) -> tuple[learner_module.LearnerLoop, list[str]]:
+    """Build one minimal Learner step whose observable mutations can be asserted."""
+
+    class ScalarLossModel(torch.nn.Module):
+        """Return prescribed scalar losses while retaining one differentiable parameter."""
+
+        def __init__(self, values: tuple[float, ...]) -> None:
+            """Bind the ordered micro-batch losses consumed by forward calls."""
+
+            super().__init__()
+            self.weight = torch.nn.Parameter(torch.ones(()))  # Differentiable test parameter.
+            self.values = iter(values)  # Remaining prescribed micro-batch losses.
+
+        def forward(
+            self,
+            *,
+            input_ids: torch.Tensor,
+            labels: torch.Tensor,
+        ) -> SimpleNamespace:
+            """Return the next scalar without making the test depend on LM internals."""
+
+            del input_ids, labels
+            return SimpleNamespace(loss=self.weight * 0.0 + next(self.values))
+
+    actions: list[str] = []
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.config = SimpleNamespace(
+        training=SimpleNamespace(
+            gradient_accumulation_steps=len(losses),
+            grad_clip=None,
+        )
+    )
+    loop.device = torch.device("cpu")
+    loop.model = ScalarLossModel(losses)
+    loop.optimizer = SimpleNamespace(
+        zero_grad=lambda *, set_to_none: actions.append(f"zero:{set_to_none}"),
+        step=lambda: actions.append("optimizer"),
+    )
+    loop.scheduler = SimpleNamespace(step=lambda: actions.append("scheduler"))
+    loop.batch_iterator = iter(
+        Batch(
+            input_ids=torch.zeros((1, 1), dtype=torch.long),
+            labels=torch.zeros((1, 1), dtype=torch.long),
+            num_tokens=1,
+            num_examples=1,
+        )
+        for _loss in losses
+    )
+    loop.cycle_loss = CycleLoss()
+    loop.completed_local_steps = 0
+    loop.steps_since_base = 0
+    loop.tokens_since_base = 0
+    loop.cursor = 0
+    loop.force_poll = False
+    loop._maybe_record_liveness = lambda: None
+    loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: actions.append("telemetry"))
+    return loop, actions
 
 
 @pytest.mark.parametrize(
@@ -77,6 +141,60 @@ def test_invalid_microbatch_loss_never_enters_the_publication_mean(invalid: floa
 
     assert loss.example_count == 0
     assert math.isclose(loss.weighted_loss_sum, 0.0)
+
+
+def test_optimizer_step_materializes_all_microbatch_losses_in_one_transfer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One batched host transfer must replace synchronization after every micro-batch."""
+
+    loop, actions = _optimizer_step_loop((1.0, 3.0))
+    original_stack = torch.stack
+    transfers: list[tuple[object, object]] = []
+
+    class TransferProbe:
+        """Count the sole explicit device-to-host materialization after stacking."""
+
+        def __init__(self, tensor: torch.Tensor) -> None:
+            """Wrap the real stacked tensor until its host transfer is requested."""
+
+            self.tensor = tensor  # Real loss vector returned after the counted transfer.
+
+        def to(self, *, device: object, dtype: object) -> torch.Tensor:
+            """Record the target and delegate conversion to the real tensor."""
+
+            transfers.append((device, dtype))
+            return self.tensor.to(device=device, dtype=dtype)
+
+    def stack_once(values: list[torch.Tensor]) -> TransferProbe:
+        """Wrap exactly the loss-vector stack used by the production step."""
+
+        return TransferProbe(original_stack(values))
+
+    monkeypatch.setattr(learner_module.torch, "stack", stack_once)
+
+    loop._train_one_step()
+
+    assert transfers == [("cpu", torch.float64)]
+    assert actions == ["zero:True", "optimizer", "scheduler"]
+    assert loop.cycle_loss.mean() == pytest.approx(2.0)
+    assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (1, 1, 2)
+    assert loop.cursor == 2
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), -0.1])
+def test_invalid_batched_step_loss_stops_before_optimizer_and_counters(invalid: float) -> None:
+    """A bad accumulated loss may backpropagate but must not mutate successful-step state."""
+
+    loop, actions = _optimizer_step_loop((1.0, invalid))
+
+    with pytest.raises(RuntimeError, match="non-finite or negative"):
+        loop._train_one_step()
+
+    assert actions == ["zero:True"]
+    assert loop.cycle_loss.example_count == 0
+    assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (0, 0, 0)
+    assert loop.cursor == 0
 
 
 def test_declaration_preserves_loss_and_publication_reset_starts_next_cycle() -> None:

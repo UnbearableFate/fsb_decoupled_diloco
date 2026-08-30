@@ -85,3 +85,10 @@ No failed check was converted into a product claim. No assertion, timeout, retry
 - The allocation raised `ImportError` because `_materialize_scenario_config` referenced the removed name `publish_immutable_bytes` instead of the current `publish_create_only_bytes` API. Classification: Experiment harness source failure and validation-coverage gap, not a product result.
 - The create-only INVALID evidence is retained at `phase8/formal/20260831_012848_e1_normal.json`; its run root was never created and no actor or MPI process started.
 - The call now uses the current publication API, and the static validator exercises both normal and fixed-quorum scenario materialization so this boundary is no longer compile-only. `PLAN-P8-W03` returned to `PENDING` until a corrected candidate is validated and frozen.
+
+## 2026-08-31T01:59:00+09:00 — Replacement candidate missed the formal time gate
+
+- Candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832`, scenario `normal`, job `3268860.opbs`, run `experiment05_e1_normal_20260831_013652` completed all 25 global versions and produced valid attributable evidence.
+- Every validity condition passed, all 9 final actors exited zero, final mean loss was `3.0483722063273335`, and the finalized report count was 8. Persisted training time was `1064.3412990570068` seconds, so the inclusive `<=800.0` gate failed. Classification: reproducible production performance failure; the result does not satisfy `EXP05-S01` for a final same-candidate set.
+- Learner telemetry contains one fsynced JSONL event per optimizer step, and `_train_one_step` synchronously copies and validates each of 8 micro-batch losses separately. The owner document and implementation plan now require one batched loss materialization and no per-step shared-filesystem telemetry before a new candidate is created.
+- No later scenario was submitted from this candidate. The complete FAIL evidence is retained at `phase8/formal/20260831_013652_e1_normal.json`.

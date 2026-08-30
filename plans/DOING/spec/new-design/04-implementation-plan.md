@@ -243,7 +243,7 @@ Coordinator 必须从权威文档逐项复制这些 ID，并在 notes 中记录�
 
 阶段 8 只有在 `PLAN-P7-G04` 已有证据时才能开始。它优先适配和执行 Experiment 05，同时必须把适配、故障注入和性能测量当作检查 `fs_diloco` 设计、实现与性能边界的证据来源。修改范围不限于 `do_experiments/full_protocol/experiment05/`。
 
-若实验证据暴露生产缺陷、未定义行为或可定位的性能瓶颈，执行者按 workflow 第 6 节记录触发证据，先修改拥有该契约的 01–03 文档和本实施计划，再修正直接受影响的 `fs_diloco/`、配置、脚本和现有测试所有者。修正后运行最小受影响验证，重新满足对应阶段门槛和 `PLAN-P7-G04`，再建立新的 formal candidate。不得只改 harness 来遮蔽生产问题，也不得让实验产物单独定义运行时契约。
+若实验证据暴露生产缺陷、未定义行为或可定位的性能瓶颈，执行者按 workflow 第 6 节记录触发证据，先修改拥有该契约的 01–03 文档和本实施计划，再修正直接受影响的 `fs_diloco/`、配置、脚本和现有测试所有者。修正后运行最小受影响验证，重新满足对应阶段门槛和 `PLAN-P7-G04`，再建立新的 formal candidate。不得只改 harness 来遮蔽生产问题，也不得让实验产物单独定义运行时契约。Candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` 的首个 `normal` 正式运行完整有效，但 persisted `training_time_seconds=1064.3412990570068`，超过 `800.0`。运行 telemetry 显示 Learner 热路径为每个 gradient-accumulation micro-batch 单独执行 device-to-host loss conversion，并为每个 optimizer step 写入、刷新和 `fsync` 共享 JSONL；这两项不属于训练、恢复或正式 evidence 契约。恢复正式执行前，按 01 的 `LRN-063` 将同一步 loss 合并为一次 device-to-host transfer，删除逐 optimizer-step shared-filesystem telemetry，覆盖成功与非有限/负 loss 边界，并在新的 immutable candidate 上从 `normal` 重启七组场景。不得改变 Experiment 04 workload、七组 resolved 配置或 `800.0` 门槛。
 
 `do_experiments/full_protocol/experiment04/experiment.yaml` 仍是只读配置来源；不得修改或提交 Experiment 04 文件，也不要求执行 Experiment 04 场景。
 

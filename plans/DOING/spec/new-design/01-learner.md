@@ -108,7 +108,7 @@ cycle_example_count += step_example_count
 cycle_mean_loss = cycle_weighted_loss_sum / cycle_example_count
 ```
 
-`step_example_count` 是该 optimizer step 的 `A` 个 micro-batch 实际 example 数之和。只有 `optimizer.step()` 成功后，该 step 才进入 loss 分子和分母；未完成的 accumulation、失败的 optimizer step、非有限 loss 或零 example 不得进入统计。`cycle_mean_loss` 必须为有限非负数。
+`step_example_count` 是该 optimizer step 的 `A` 个 micro-batch 实际 example 数之和。只有 `optimizer.step()` 成功后，该 step 才进入 loss 分子和分母；未完成的 accumulation、失败的 optimizer step、非有限 loss 或零 example 不得进入统计。`cycle_mean_loss` 必须为有限非负数。同一步的 `A` 个标量 loss 必须先在训练 device 上收集，再通过至多一次 device-to-host transfer 物化并验证；不得为每个 micro-batch 单独执行 host scalar conversion 或同步。发现任一非有限或负 loss 时，Learner 可以已经完成该 step 的 forward/backward，但必须在 gradient clipping、`optimizer.step()`、scheduler、计数器和持久化操作之前失败，因此该 step 仍不进入任何可观察训练结果。
 
 Learner 维护以下本地计数：
 
@@ -856,7 +856,7 @@ Learner 至少记录：
 - control-plane 恢复：观察到的 leader epoch 变化、drain/terminal 原因和定向恢复等待失败；
 - final contribution、`FINAL_WAIT`、正常退出和 authority horizon error。
 
-除 03-3 明定的 `cycle_mean_loss`、`inner_cycle_declared_at` 和 `local_update_published_at` 外，操作遥测不进入 `global_model` 或 `learner_contributions`。这三个字段随 declaration/publication 业务事实提交，但不参与训练状态转换、候选选择或恢复判断。
+除 03-3 明定的 `cycle_mean_loss`、`inner_cycle_declared_at` 和 `local_update_published_at` 外，操作遥测不进入 `global_model` 或 `learner_contributions`。这三个字段随 declaration/publication 业务事实提交，但不参与训练状态转换、候选选择或恢复判断。必需遥测按上列状态或业务边界记录。逐 optimizer-step JSONL 不是必需接口；Learner 不得在训练热路径为每个 optimizer step 写入并 `fsync` 共享文件系统。正式指标、恢复和 fencing 均不得依赖这种高频诊断记录。
 
 ## 13. 验收条件
 
@@ -956,7 +956,7 @@ Learner 至少记录：
 
 ### 13.11 Cycle loss 与 contribution 时间
 
-- **LRN-063** — 每个成功 optimizer step 的 `step_mean_loss` 是全部 gradient-accumulation micro-batch 的未缩放有限 `output.loss` 算术平均；`cycle_mean_loss` 是这些 step mean 按对应实际 example 数加权后的平均，失败 step、未完成 accumulation、非有限 loss 和零 example 不进入统计。
+- **LRN-063** — 每个成功 optimizer step 的 `step_mean_loss` 是全部 gradient-accumulation micro-batch 的未缩放有限 `output.loss` 算术平均；这些标量先在训练 device 收集，再通过至多一次 device-to-host transfer 物化和验证。`cycle_mean_loss` 是这些 step mean 按对应实际 example 数加权后的平均；失败 step、未完成 accumulation、非有限 loss 和零 example 在 gradient clipping、optimizer、scheduler 与计数推进前被拒绝，不进入统计。训练热路径不写入或 `fsync` 逐 optimizer-step JSONL。
 - **LRN-064** — Declaration 不重置 cycle loss；状态 2 在 publication snapshot 前的额外训练继续累计。Publication commit 原子保存 `cycle_mean_loss` 并开始下一 publication cycle；rebase/predict 只 carry 与成功保留 local work 对应的 loss，direct replace 丢弃旧谱系 loss。
 
 ## 14. 与 Syncer 设计的接口

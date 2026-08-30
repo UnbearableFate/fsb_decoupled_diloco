@@ -155,3 +155,16 @@
 
 - Committed corrected candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` and created clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate2`.
 - `PLAN-P8-W03` is complete again. The seven formal scenarios restart from `normal`; no candidate-1 result is eligible for reuse.
+- Replacement control revision before the restart is `cd7ed101e8744b7e2464f7e21190045ae0d3e954`.
+
+## 2026-08-31T01:59:00+09:00 — Normal scenario exposed production performance failure
+
+- Candidate `ebfb7e843d7a` completed a fully valid `normal` run: 25/25 commits, final loss `3.0483722063273335`, 8 reports, and all validity conditions passed.
+- Persisted training time was `1064.3412990570068` seconds, above the required `800.0`; the run is retained as FAIL and no later scenario was submitted.
+- Updated the Learner owner contract and implementation plan before code changes: aggregate micro-batch loss diagnostics into one device-to-host transfer per optimizer step and remove fsynced per-step shared telemetry. Next action is the focused production correction and interactive-node validation.
+
+## 2026-08-31T02:04:10+09:00 — Learner performance correction gate passed
+
+- Corrected the production optimizer-step hot path without changing the Experiment 05 workload or thresholds: one batched host loss materialization replaces eight transfers, and non-authoritative per-step shared-filesystem telemetry is gone.
+- Persistent interactive allocation `3269128.opbs` on `mg0041` passed Ruff format/lint for the two affected Python files and all 20 tests in the existing Learner control owner.
+- `LRN-063`, the corresponding Phase 3 affected gate, and `PLAN-P7-G04` are re-satisfied. Next action is to freeze a new immutable candidate and restart formal execution from `normal`.
