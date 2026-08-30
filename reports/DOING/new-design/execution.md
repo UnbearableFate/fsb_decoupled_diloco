@@ -87,3 +87,5 @@ Recorded at `2026-08-30T19:48:39+09:00` against starting commit `b6681c4` and wo
 - `PLAN-P0-G03` passed: changed paths are limited to the owning migration document and `reports/DOING/new-design/`; no runtime, config, script, test, or Experiment 05 file changed. Static validation passed: Ruby CSV parsing and completeness checks for both CSV files, required Launcher-callgraph boundary checks, exact requirement counts and uniqueness, `README.md` authority exclusion, affected-path restriction, and `git diff --check`.
 
 No pytest, Ruff, project import, model construction, or runtime experiment was run during phase 0. This is intentional: phase 0 changed only design/evidence records, and the repository requires project-environment checks to run in a confirmed PBS compute allocation.
+
+Phase 0 implementation/evidence commit: `7404d70` (`7404d7057c1672904ea8318921e9beecf15b91c3`). This records-only line intentionally lands one commit later and does not change the phase 0 evidence.

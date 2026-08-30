@@ -15,3 +15,4 @@
 - Added the 27-row configuration migration/test matrix, the current-to-target Launcher call graph, and the exact affected-scope index.
 - Passed `PLAN-P0-W01`–`PLAN-P0-W05` and `PLAN-P0-G01`–`PLAN-P0-G03` using static evidence. Runtime behavior and Experiment 05 remain unchanged.
 - Next action: begin `PLAN-P1-W01` with the configuration surface and digest-free data resolver, then proceed through phase 1 in work-item order.
+- Phase 0 implementation/evidence commit: `7404d70` (`7404d7057c1672904ea8318921e9beecf15b91c3`).
