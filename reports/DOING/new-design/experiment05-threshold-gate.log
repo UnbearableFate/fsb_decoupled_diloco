@@ -1,0 +1,363 @@
+=== Experiment05 threshold gate ===
+2026-08-31T03:22:17+09:00
++ hostname
+mg0018
+PBS_JOBID=3269633.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3269633.opbs
++ python -m ruff format --check do_experiments/full_protocol/experiment05/scenarios.py do_experiments/full_protocol/experiment05/evidence.py do_experiments/full_protocol/experiment05/validate.py
+3 files already formatted
+format_status=0
++ python -m ruff check do_experiments/full_protocol/experiment05/scenarios.py do_experiments/full_protocol/experiment05/evidence.py do_experiments/full_protocol/experiment05/validate.py
+All checks passed!
+lint_status=0
++ python do_experiments/full_protocol/experiment05/validate.py
+{
+  "checks": {
+    "config_execution_record": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_only",
+  "status": "PASS"
+}
+validator_status=0
+STATIC_SUMMARY format=0 lint=0 validator=0
++ rg -n 'def evaluate_product_gates|1200|3.15|product_gate' do_experiments/full_protocol/experiment05
+do_experiments/full_protocol/experiment05/README.md:24:- `run_state.training_time_seconds` 是有限值，且严格小于 `1200.0` 秒。
+do_experiments/full_protocol/experiment05/README.md:25:- `run_state.final_mean_loss` 是有限值，且严格小于 `3.15`。
+do_experiments/full_protocol/experiment05/README.md:30:共享训练路径至少需要三次独立测量的时间优化尝试；当前批量 loss/去除逐 step I/O、cache-free forward 和 pre-index compile 已满足该条件，fused AdamW 的无收益结果也保留为负证据。若某个有效场景在最多五次优化后仍无法低于 1200 秒，保留其最短且 loss 合格的结果并记录用户接受的时间限制；不得以 `final_mean_loss >= 3.15` 换取更短时间。
+do_experiments/full_protocol/experiment05/evidence.py:26:    "finite_training_time_below_1200",
+do_experiments/full_protocol/experiment05/evidence.py:27:    "finite_final_mean_loss_below_3_15",
+do_experiments/full_protocol/experiment05/evidence.py:31:def evaluate_product_gates(
+do_experiments/full_protocol/experiment05/evidence.py:60:        "finite_training_time_below_1200": finite_time,
+do_experiments/full_protocol/experiment05/evidence.py:61:        "finite_final_mean_loss_below_3_15": finite_loss,
+do_experiments/full_protocol/experiment05/evidence.py:386:    gates = evaluate_product_gates(
+do_experiments/full_protocol/experiment05/evidence.py:409:        "product_gates": gates,
+do_experiments/full_protocol/experiment05/evidence.py:457:    gates = evaluate_product_gates(
+do_experiments/full_protocol/experiment05/evidence.py:477:            "product_gates": gates,
+do_experiments/full_protocol/experiment05/GLOSSARY.md:49:判断场景是否满足正式目标的条件：最终 Syncer 正常退出、run finalized、global version 等于 25、训练时间严格小于 1200.0 秒、final mean loss 严格小于 3.15。两个数值上界都不包含边界值。
+do_experiments/full_protocol/experiment05/RUNBOOK.md:107:- `metrics.training_time_seconds` 严格小于 `1200.0`。
+do_experiments/full_protocol/experiment05/RUNBOOK.md:108:- `metrics.final_mean_loss` 严格小于 `3.15`。
+do_experiments/full_protocol/experiment05/RUNBOOK.md:113:时间优化尝试按实施计划 11.3 的共享训练路径干预计数；不把未改代码的随机重跑算作新尝试。至少三次有测量证据且 loss 合格的尝试已经完成后，低于 1200 秒的场景可以进入下一项。若有效场景仍超时，继续优化到最多五次；五次后保留最短且 `final_mean_loss < 3.15` 的有效结果，明确记录用户接受的时间限制，再继续下一项。
+do_experiments/full_protocol/experiment05/validate.py:26:from evidence import PRODUCT_GATE_KEYS, evaluate_product_gates, expected_actor_attempt_count  # noqa: E402
+do_experiments/full_protocol/experiment05/validate.py:224:    if (LOSS_THRESHOLD, TRAINING_TIME_THRESHOLD_SECONDS) != (3.15, 1200.0):
+do_experiments/full_protocol/experiment05/validate.py:345:    gates = evaluate_product_gates(
+do_experiments/full_protocol/experiment05/validate.py:355:    over_loss = evaluate_product_gates(
+do_experiments/full_protocol/experiment05/validate.py:363:    over_time = evaluate_product_gates(
+do_experiments/full_protocol/experiment05/validate.py:371:    if over_loss["finite_final_mean_loss_below_3_15"]:
+do_experiments/full_protocol/experiment05/validate.py:372:        raise RuntimeError("loss gate accepted the excluded 3.15 boundary")
+do_experiments/full_protocol/experiment05/validate.py:373:    if over_time["finite_training_time_below_1200"]:
+do_experiments/full_protocol/experiment05/validate.py:374:        raise RuntimeError("training-time gate accepted the excluded 1200 boundary")
+do_experiments/full_protocol/experiment05/scenarios.py:17:LOSS_THRESHOLD = 3.15
+do_experiments/full_protocol/experiment05/scenarios.py:18:TRAINING_TIME_THRESHOLD_SECONDS = 1200.0
++ sed -n '1,190p' do_experiments/full_protocol/experiment05/evidence.py
+"""Build Experiment 05 evidence from current authority and harness interfaces."""
+
+from __future__ import annotations
+
+import json
+import math
+import signal
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from harness_io import publish_immutable_json, read_immutable_json
+from scenarios import (
+    LEARNER_COUNT,
+    LOSS_THRESHOLD,
+    SCENARIOS,
+    SYNCER_RESTART_DELAY_SECONDS,
+    TRAINING_TIME_THRESHOLD_SECONDS,
+    WORLD_SIZE,
+)
+
+PRODUCT_GATE_KEYS = (
+    "final_syncer_exit_zero",
+    "run_finalized",
+    "global_version_equals_target",
+    "finite_training_time_below_1200",
+    "finite_final_mean_loss_below_3_15",
+)
+
+
+def evaluate_product_gates(
+    *,
+    final_syncer_exit_zero: bool,
+    run_finalized: bool,
+    global_version: int | None,
+    expected_global_version: int | None,
+    final_mean_loss: float | None,
+    training_time_seconds: float | None,
+) -> dict[str, bool]:
+    """Evaluate the exact strict Experiment 05 product boundaries."""
+
+    finite_loss = (
+        final_mean_loss is not None
+        and math.isfinite(final_mean_loss)
+        and final_mean_loss < LOSS_THRESHOLD
+    )
+    finite_time = (
+        training_time_seconds is not None
+        and math.isfinite(training_time_seconds)
+        and training_time_seconds < TRAINING_TIME_THRESHOLD_SECONDS
+    )
+    return {
+        "final_syncer_exit_zero": final_syncer_exit_zero,
+        "run_finalized": run_finalized,
+        "global_version_equals_target": (
+            global_version is not None
+            and expected_global_version is not None
+            and global_version == expected_global_version
+        ),
+        "finite_training_time_below_1200": finite_time,
+        "finite_final_mean_loss_below_3_15": finite_loss,
+    }
+
+
+def expected_actor_attempt_count(scenario_name: str) -> int:
+    """Return the exact actor-process count for one fixed scenario."""
+
+    scenario = SCENARIOS[scenario_name]
+    return WORLD_SIZE + int(
+        scenario.learner_fault_rank is not None or scenario.syncer_fault != "none"
+    )
+
+
+def _read_actor_records(harness_root: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Read every actor start and exit object from canonical harness paths."""
+
+    starts = [
+        read_immutable_json(path) for path in sorted(harness_root.glob("actors/*/*/start.json"))
+    ]
+    exits = [
+        read_immutable_json(path) for path in sorted(harness_root.glob("actors/*/*/exit.json"))
+    ]
+    return starts, exits
+
+
+def _record_index(records: list[dict[str, Any]]) -> dict[tuple[int, str], dict[str, Any]]:
+    """Index actor records and reject duplicate rank-label identities."""
+
+    result: dict[tuple[int, str], dict[str, Any]] = {}
+    for record in records:
+        key = (int(record["rank"]), str(record["label"]))
+        if key in result:
+            raise RuntimeError(f"duplicate actor evidence for rank-label {key}")
+        result[key] = record
+    return result
+
+
+def _read_rank_records(harness_root: Path) -> list[dict[str, Any]]:
+    """Read the nine terminal rank records in stable rank order."""
+
+    return [
+        read_immutable_json(harness_root / "ranks" / f"rank_{rank:03d}_done.json")
+        for rank in range(WORLD_SIZE)
+    ]
+
+
+def _read_syncer_commits(run_root: Path) -> list[dict[str, Any]]:
+    """Read diagnostic committed-selection events without deriving formal metrics."""
+
+    commits: list[dict[str, Any]] = []
+    metrics_root = run_root / "metrics" / "syncer"
+    for path in sorted(metrics_root.glob("*.jsonl")):
+        with path.open("r", encoding="utf-8") as handle:
+            for line_number, line in enumerate(handle, start=1):
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise RuntimeError(f"invalid Syncer telemetry {path}:{line_number}") from exc
+                if not isinstance(row, dict):
+                    raise RuntimeError(f"non-object Syncer telemetry {path}:{line_number}")
+                if row.get("event_type") == "normal_global_committed":
+                    commits.append(row)
+    return commits
+
+
+def _runtime_facts(
+    run_root: Path,
+    scenario_config: Path,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], bool]:
+    """Read formal metrics and current authority facts through production readers."""
+
+    from fs_diloco.core.config import config_to_dict, load_config
+    from fs_diloco.storage.authority import AnalysisAuthority
+    from fs_diloco.storage.data_artifact import load_data_artifact
+    from fs_diloco.storage.run_initializer import load_runtime_run
+    from fs_diloco.tools.analysis import read_finalized_metrics
+
+    runtime = load_runtime_run(run_root)
+    formal_metrics = read_finalized_metrics(run_root)
+    with AnalysisAuthority(
+        runtime.paths.sqlite_db,
+        busy_timeout_ms=runtime.config.leader.business_busy_timeout_ms,
+    ) as authority:
+        global_model = authority.read_global_model()
+        run_state = authority.read_run_state()
+        slots = tuple(
+            authority.read_slot(stream_id)
+            for stream_id in range(runtime.config.membership.stream_pool_size)
+        )
+    expected = load_config(scenario_config)
+    expected.run.run_id = runtime.config.run.run_id
+    expected.run.shared_root = runtime.config.run.shared_root
+    config_matches = config_to_dict(expected) == config_to_dict(runtime.config)
+    data = load_data_artifact(runtime.config)
+    if data.payload_path != Path(str(runtime.config.data.preprocessed_artifact_path)):
+        raise RuntimeError("loaded data artifact does not match the explicit config path")
+    return (
+        formal_metrics,
+        {
+            "global_model": asdict(global_model),
+            "run_state": asdict(run_state),
+            "learner_slots": [asdict(slot) for slot in slots],
+        },
+        runtime.run_record,
+        config_matches,
+    )
+
+
+def _actor_conditions(
+    scenario_name: str,
+    starts: list[dict[str, Any]],
+    exits: list[dict[str, Any]],
+    rank_records: list[dict[str, Any]],
+) -> tuple[dict[str, bool], bool]:
+    """Validate complete actor ownership, exit, and final-Syncer evidence."""
+
+    expected_count = expected_actor_attempt_count(scenario_name)
+    start_index = _record_index(starts)
+    exit_index = _record_index(exits)
+    scenario = SCENARIOS[scenario_name]
+    expected_labels = {(rank, "learner_bootstrap") for rank in range(LEARNER_COUNT)}
+    expected_labels.add((8, "syncer_primary"))
+    if scenario.learner_fault_rank is not None:
+        expected_labels.add((scenario.learner_fault_rank, "learner_replacement"))
+    if scenario.syncer_fault == "restart":
+        expected_labels.add((8, "syncer_successor"))
+    elif scenario.syncer_fault == "dual":
+        expected_labels.add((8, "syncer_candidate"))
+    final_syncer_label = {
+        "none": "syncer_primary",
++ rg --files reports/DOING/new-design | rg 'candidate4|candidate-4|candidate_4|normal.*json|fixed.*json'
+reports/DOING/new-design/phase8/formal/20260831_012848_e1_normal.json
+reports/DOING/new-design/phase8/formal/20260831_025017_e1_normal.json
+reports/DOING/new-design/phase8/formal/20260831_021059_e1_normal.json
+reports/DOING/new-design/phase8/formal/20260831_013652_e1_normal.json
++ ls -lt reports/DOING/new-design/phase8/formal
+total 20
+-r--r--r-- 1 x10041 xg24i002 2936 Aug 31 03:15 20260831_030359_e2_stagger_4_4.json
+-r--r--r-- 1 x10041 xg24i002 2891 Aug 31 03:02 20260831_025017_e1_normal.json
+-r--r--r-- 1 x10041 xg24i002 2894 Aug 31 02:29 20260831_021059_e1_normal.json
+-r--r--r-- 1 x10041 xg24i002 2897 Aug 31 01:58 20260831_013652_e1_normal.json
+-r--r--r-- 1 x10041 xg24i002  809 Aug 31 01:31 20260831_012848_e1_normal.json
++ for f in reports/DOING/new-design/phase8/formal/*.json; do echo FILE=; python -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); print(json.dumps({k:d.get(k) for k in (scenario,status,metrics,product_gates,run_root,source_commit)},sort_keys=True,default=str))' ""; done
+FILE=reports/DOING/new-design/phase8/formal/20260831_012848_e1_normal.json
+{"metrics": null, "product_gates": {"final_syncer_exit_zero": false, "finite_final_mean_loss_at_most_3_3": false, "finite_training_time_at_most_800": false, "global_version_equals_target": false, "run_finalized": false}, "run_root": null, "scenario": "normal", "source_commit": null, "status": "INVALID"}
+FILE=reports/DOING/new-design/phase8/formal/20260831_013652_e1_normal.json
+{"metrics": {"created_at": 1788108063.6997883, "final_mean_loss": 3.0483722063273335, "final_report_count": 8, "finalized_at": 1788109128.0410874, "global_version": 25, "scenario_elapsed_seconds": 1059.2737867832184, "training_time_seconds": 1064.3412990570068}, "product_gates": {"final_syncer_exit_zero": true, "finite_final_mean_loss_at_most_3_3": true, "finite_training_time_at_most_800": false, "global_version_equals_target": true, "run_finalized": true}, "run_root": null, "scenario": "normal", "source_commit": null, "status": "FAIL"}
+FILE=reports/DOING/new-design/phase8/formal/20260831_021059_e1_normal.json
+{"metrics": {"created_at": 1788109997.0127075, "final_mean_loss": 3.0477758527079164, "final_report_count": 8, "finalized_at": 1788110956.4445906, "global_version": 25, "scenario_elapsed_seconds": 959.0209653377533, "training_time_seconds": 959.431883096695}, "product_gates": {"final_syncer_exit_zero": true, "finite_final_mean_loss_at_most_3_3": true, "finite_training_time_at_most_800": false, "global_version_equals_target": true, "run_finalized": true}, "run_root": null, "scenario": "normal", "source_commit": null, "status": "FAIL"}
+FILE=reports/DOING/new-design/phase8/formal/20260831_025017_e1_normal.json
+{"metrics": {"created_at": 1788112347.5991795, "final_mean_loss": 3.04127809037939, "final_report_count": 8, "finalized_at": 1788112938.7877703, "global_version": 25, "scenario_elapsed_seconds": 591.0055515766144, "training_time_seconds": 591.1885907649994}, "product_gates": {"final_syncer_exit_zero": true, "finite_final_mean_loss_at_most_3_3": true, "finite_training_time_at_most_800": true, "global_version_equals_target": true, "run_finalized": true}, "run_root": null, "scenario": "normal", "source_commit": null, "status": "PASS"}
+FILE=reports/DOING/new-design/phase8/formal/20260831_030359_e2_stagger_4_4.json
+{"metrics": {"created_at": 1788113107.8432157, "final_mean_loss": 3.033933151011764, "final_report_count": 8, "finalized_at": 1788113720.282707, "global_version": 25, "scenario_elapsed_seconds": 612.1309809684753, "training_time_seconds": 612.4394912719727}, "product_gates": {"final_syncer_exit_zero": true, "finite_final_mean_loss_at_most_3_3": true, "finite_training_time_at_most_800": true, "global_version_equals_target": true, "run_finalized": true}, "run_root": null, "scenario": "stagger_4_4", "source_commit": null, "status": "PASS"}
++ python -  # direct strict-boundary and candidate4 persisted-metric gate proof
+IMPORT_DIR=do_experiments/full_protocol/experiment05
+CANDIDATE4_EVIDENCE=reports/DOING/new-design/phase8/formal/20260831_025017_e1_normal.json,reports/DOING/new-design/phase8/formal/20260831_030359_e2_stagger_4_4.json
+STRICT_BOUNDARY_PROOF={
+  "cases": {
+    "both_nextafter_below": {
+      "final_syncer_exit_zero": true,
+      "finite_final_mean_loss_below_3_15": true,
+      "finite_training_time_below_1200": true,
+      "global_version_equals_target": true,
+      "run_finalized": true
+    },
+    "exact_loss_3_15": {
+      "final_syncer_exit_zero": true,
+      "finite_final_mean_loss_below_3_15": false,
+      "finite_training_time_below_1200": true,
+      "global_version_equals_target": true,
+      "run_finalized": true
+    },
+    "exact_time_1200": {
+      "final_syncer_exit_zero": true,
+      "finite_final_mean_loss_below_3_15": true,
+      "finite_training_time_below_1200": false,
+      "global_version_equals_target": true,
+      "run_finalized": true
+    },
+    "nan_loss": {
+      "final_syncer_exit_zero": true,
+      "finite_final_mean_loss_below_3_15": false,
+      "finite_training_time_below_1200": true,
+      "global_version_equals_target": true,
+      "run_finalized": true
+    },
+    "nan_time": {
+      "final_syncer_exit_zero": true,
+      "finite_final_mean_loss_below_3_15": true,
+      "finite_training_time_below_1200": false,
+      "global_version_equals_target": true,
+      "run_finalized": true
+    }
+  },
+  "nextafter_loss": 3.1499999999999995,
+  "nextafter_time": 1199.9999999999998,
+  "product_gate_keys": [
+    "final_syncer_exit_zero",
+    "run_finalized",
+    "global_version_equals_target",
+    "finite_training_time_below_1200",
+    "finite_final_mean_loss_below_3_15"
+  ],
+  "status": "PASS"
+}
+CANDIDATE4_PERSISTED_METRIC_PROOF={
+  "evidence": [
+    {
+      "current_product_gates": {
+        "final_syncer_exit_zero": true,
+        "finite_final_mean_loss_below_3_15": true,
+        "finite_training_time_below_1200": true,
+        "global_version_equals_target": true,
+        "run_finalized": true
+      },
+      "final_mean_loss": 3.04127809037939,
+      "path": "reports/DOING/new-design/phase8/formal/20260831_025017_e1_normal.json",
+      "scenario": "normal",
+      "training_time_seconds": 591.1885907649994
+    },
+    {
+      "current_product_gates": {
+        "final_syncer_exit_zero": true,
+        "finite_final_mean_loss_below_3_15": true,
+        "finite_training_time_below_1200": true,
+        "global_version_equals_target": true,
+        "run_finalized": true
+      },
+      "final_mean_loss": 3.033933151011764,
+      "path": "reports/DOING/new-design/phase8/formal/20260831_030359_e2_stagger_4_4.json",
+      "scenario": "stagger_4_4",
+      "training_time_seconds": 612.4394912719727
+    }
+  ],
+  "status": "PASS"
+}
+boundary_status=0
++ qstat -f 3269633.opbs (state/walltime)
+    resources_used.walltime = 00:02:28
+    job_state = R
+    Resource_List.walltime = 01:00:00
+FINAL_SUMMARY boundary=0

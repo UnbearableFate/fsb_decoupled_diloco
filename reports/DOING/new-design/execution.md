@@ -54,7 +54,7 @@ The package is read in this contract order before implementation: 01 Learner; 02
 - Updated tests owned by the affected existing test areas, plus required 03-4 fault injection.
 - Phase 0 configuration matrix and Launcher call graph.
 - Repository-wide removal of old schema, dynamic protocol JSON, SHA-256 identities, summary-mode metrics, compatibility paths, obsolete tests/configuration/fixtures, and old production call paths.
-- Formal Experiment 05 candidate, immutable checkout, control-worktree records, seven valid ordered scenarios, production-reader evidence, and per-scenario persisted thresholds (`training_time_seconds <= 800.0`, `final_mean_loss <= 3.3`).
+- Formal Experiment 05 candidate, immutable checkout, control-worktree records, seven valid ordered scenarios, production-reader evidence, and per-scenario persisted thresholds (`training_time_seconds < 1200.0`, `final_mean_loss < 3.15`).
 - No content digest as protocol identity, no extra metric summary script, and no `tools/summarize_runs.py` in the formal metric path.
 - Final requirement audit, checked report package, completed package move, clean task/control/candidate worktrees, and no task-scoped queued or running PBS jobs.
 
@@ -325,3 +325,15 @@ Replacement candidate `C`: `09cea6bad20e6b644f20e232ab34f37d49e96285` (`Record c
 The previously recorded nine-node `regular-g` environment, external data artifact, create-only output layout, inclusive loss/time thresholds, and ordered seven-scenario contract remain unchanged. The resolved configuration differs from candidate 3 only by `model.compile=true`; `use_cache=False` is the corrected training execution contract, not a workload field. Formal execution restarts from `normal`; no result from candidates 1–3 is reusable.
 
 `PLAN-P8-W03` is complete for this replacement candidate. The control commit produced by this record is the compiled replacement formal revision `R`; its full identity is added immediately after the commit without changing candidate `C`.
+
+Compiled replacement formal control revision `R`: `000ce47da8ae0a3327db500ccd0ac24ea39beb8e` (`Record compiled Experiment 05 candidate`).
+
+### User-adjusted product bounds and optimization-attempt policy
+
+At `2026-08-31T03:19:31+09:00`, the requester superseded the current Experiment 05 product bounds with strict `training_time_seconds < 1200.0` and `final_mean_loss < 3.15`. The same shared training path already has at least three distinct measured optimization attempts: batched host loss plus removal of per-step shared I/O, cache-free forward, and pre-index compilation; fused AdamW was also measured and rejected because it had no material benefit. Candidate 4 `normal` job `3269503.opbs` and `stagger_4_4` job `3269544.opbs` were valid and passed even the former stricter gates, with `(591.1885907649994 s, 3.04127809037939)` and `(612.4394912719727 s, 3.033933151011764)` respectively. They are retained as performance evidence but cannot form a current same-candidate seven-scenario set because the canonical gate names and strict bounds changed afterward.
+
+Candidate 4 `stagger_3_3_2` job `3269605.opbs` had just entered execution when the product contract changed. It was canceled before run initialization completed; PBS history reports `Exit_status=271` and `resources_used.walltime=00:00:37`, and no formal evidence JSON was published. Its partial run/log roots are retained as canceled-attempt evidence. No later scenario was submitted.
+
+The current operational rule counts distinct evidence-backed interventions on the shared training path, not unchanged random reruns. After at least three such attempts, a loss-qualified result below 1200 seconds permits the seven-scenario sequence to proceed. If a later scenario remains at or above 1200 seconds, optimization may continue to five attempts; after five unsuccessful attempts, the shortest valid result with loss below 3.15 is retained as a requester-accepted time limitation and execution proceeds. Speed work may not change the semantic workload or accept loss at or above 3.15.
+
+Persistent interactive allocation `3269633.opbs` on `mg0018` passed Ruff format/lint for `scenarios.py`, `evidence.py`, and `validate.py`; all eight validator checks including `strict_product_formula`; direct next-representable-value, exact-boundary, and NaN rejection proofs; and current-gate evaluation of both completed candidate 4 metric pairs. Exact evidence is `experiment05-threshold-gate.log`; no pytest was rerun because no production or existing test-owner behavior changed. `PLAN-P8-W03` remains pending only until these changes are committed and a new clean immutable candidate is frozen. Formal execution then restarts from `normal`; candidate 4 results are not reused as final current-contract scenario evidence.

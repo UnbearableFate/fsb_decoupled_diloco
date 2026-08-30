@@ -215,13 +215,13 @@ def _check_shell_syntax() -> None:
 
 
 def _check_scenarios() -> None:
-    """Validate the seven schedules, fixed topology, and inclusive thresholds."""
+    """Validate the seven schedules, fixed topology, and strict thresholds."""
 
     if tuple(SCENARIOS) != EXPECTED_SCENARIOS:
         raise RuntimeError("scenario names or formal order changed")
     if (WORLD_SIZE, LEARNER_COUNT, SYNCER_RANK) != (9, 8, 8):
         raise RuntimeError("Experiment 05 topology must remain eight Learners plus rank eight")
-    if (LOSS_THRESHOLD, TRAINING_TIME_THRESHOLD_SECONDS) != (3.3, 800.0):
+    if (LOSS_THRESHOLD, TRAINING_TIME_THRESHOLD_SECONDS) != (3.15, 1200.0):
         raise RuntimeError("Experiment 05 product thresholds changed")
     schedules = {name: scenario.learner_delays for name, scenario in SCENARIOS.items()}
     if schedules["normal"] != (0.0,) * 8:
@@ -340,46 +340,46 @@ def _check_config_execution_record() -> None:
 
 
 def _check_product_formula() -> None:
-    """Exercise every gate and prove both documented boundaries are inclusive."""
+    """Exercise every gate and prove both documented boundaries are strict."""
 
     gates = evaluate_product_gates(
         final_syncer_exit_zero=True,
         run_finalized=True,
         global_version=25,
         expected_global_version=25,
-        final_mean_loss=LOSS_THRESHOLD,
-        training_time_seconds=TRAINING_TIME_THRESHOLD_SECONDS,
+        final_mean_loss=math_previous(LOSS_THRESHOLD),
+        training_time_seconds=math_previous(TRAINING_TIME_THRESHOLD_SECONDS),
     )
     if tuple(gates) != PRODUCT_GATE_KEYS or not all(gates.values()):
-        raise RuntimeError("inclusive product gate formula changed")
+        raise RuntimeError("strict product gate formula changed")
     over_loss = evaluate_product_gates(
         final_syncer_exit_zero=True,
         run_finalized=True,
         global_version=25,
         expected_global_version=25,
-        final_mean_loss=math_next(LOSS_THRESHOLD),
-        training_time_seconds=TRAINING_TIME_THRESHOLD_SECONDS,
+        final_mean_loss=LOSS_THRESHOLD,
+        training_time_seconds=math_previous(TRAINING_TIME_THRESHOLD_SECONDS),
     )
     over_time = evaluate_product_gates(
         final_syncer_exit_zero=True,
         run_finalized=True,
         global_version=25,
         expected_global_version=25,
-        final_mean_loss=LOSS_THRESHOLD,
-        training_time_seconds=math_next(TRAINING_TIME_THRESHOLD_SECONDS),
+        final_mean_loss=math_previous(LOSS_THRESHOLD),
+        training_time_seconds=TRAINING_TIME_THRESHOLD_SECONDS,
     )
-    if over_loss["finite_final_mean_loss_at_most_3_3"]:
-        raise RuntimeError("loss gate accepted a value above 3.3")
-    if over_time["finite_training_time_at_most_800"]:
-        raise RuntimeError("training-time gate accepted a value above 800")
+    if over_loss["finite_final_mean_loss_below_3_15"]:
+        raise RuntimeError("loss gate accepted the excluded 3.15 boundary")
+    if over_time["finite_training_time_below_1200"]:
+        raise RuntimeError("training-time gate accepted the excluded 1200 boundary")
 
 
-def math_next(value: float) -> float:
-    """Return the next representable value above one finite threshold."""
+def math_previous(value: float) -> float:
+    """Return the next representable value below one finite threshold."""
 
     import math
 
-    return math.nextafter(value, math.inf)
+    return math.nextafter(value, -math.inf)
 
 
 def _check_immutable_publication() -> None:
@@ -469,7 +469,7 @@ def run_validation() -> dict[str, Any]:
         "scenarios_and_topology": _check_scenarios,
         "experiment04_config_migration": _check_config_migration,
         "config_execution_record": _check_config_execution_record,
-        "inclusive_product_formula": _check_product_formula,
+        "strict_product_formula": _check_product_formula,
         "immutable_publication": _check_immutable_publication,
         "obsolete_protocol_absent": _check_obsolete_protocol_absent,
     }

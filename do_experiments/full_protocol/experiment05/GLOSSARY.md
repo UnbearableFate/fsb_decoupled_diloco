@@ -46,7 +46,7 @@ Finalized `run_state` 中的 `run_id`、`created_at`、`finalized_at`、`trainin
 
 ## Product gate
 
-判断场景是否满足正式目标的条件：最终 Syncer 正常退出、run finalized、global version 等于 25、训练时间不超过 800.0 秒、final mean loss 不超过 3.3。两个数值上界都包含边界值。
+判断场景是否满足正式目标的条件：最终 Syncer 正常退出、run finalized、global version 等于 25、训练时间严格小于 1200.0 秒、final mean loss 严格小于 3.15。两个数值上界都不包含边界值。
 
 ## Query-only reader
 

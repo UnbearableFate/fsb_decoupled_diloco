@@ -135,5 +135,5 @@ README 中的目标形态和完成定义只用于路由到上述权威成员。�
 - 旧 schema、动态 JSON 协议、SHA-256、兼容路径及其专用测试和配置全部删除；
 - 受影响测试通过，并按 03-4 执行所需故障注入；
 - 仓库范围残留引用检查通过；
-- 生产代码实现和测试完成后，Experiment 05 已按 04 适配，并且 `EXP05-S01`–`EXP05-S07` 七组正式实验分别满足各自 finalized `run_state` 中的 `training_time_seconds` 不超过 `800.0` 秒、`final_mean_loss` 不超过 `3.3`；Experiment evidence 只复制这些正式字段，不通过额外 Python summary 脚本重算；
+- 生产代码实现和测试完成后，Experiment 05 已按 04 适配，并且 `EXP05-S01`–`EXP05-S07` 七组正式实验分别满足各自 finalized `run_state` 中的 `training_time_seconds < 1200.0` 秒、`final_mean_loss < 3.15`；Experiment evidence 只复制这些正式字段，不通过额外 Python summary 脚本重算；
 - 长周期实施记录遵守 [Spec Implementation Workflow v2](../../../workflow-v2.md)。

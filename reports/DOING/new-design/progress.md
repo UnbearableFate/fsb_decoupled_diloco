@@ -191,3 +191,10 @@
 
 - Committed complete candidate `09cea6bad20e6b644f20e232ab34f37d49e96285` and created clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate4`.
 - `PLAN-P8-W03` is complete. Formal execution restarts from `normal` with `model.compile=true`, cache-free training forward, and otherwise unchanged workload, thresholds, environment, and seven-scenario order.
+
+## 2026-08-31T03:19:31+09:00 — Product bounds superseded by requester
+
+- Candidate 4 produced valid passing `normal` and `stagger_4_4` results at 591.189 and 612.439 seconds, with losses 3.04128 and 3.03393. These remain performance evidence only because the current gate contract then changed.
+- Replaced the active bounds with strict `training_time_seconds < 1200.0` and `final_mean_loss < 3.15`. The shared training path already has at least three measured optimization attempts; fused AdamW is retained as a measured negative result rather than adopted at the expense of loss or complexity.
+- Canceled candidate 4 `stagger_3_3_2` job `3269605.opbs` after 37 seconds when it became obsolete; it published no formal evidence. `PLAN-P8-W03` is pending a focused interactive-node gate and a new immutable candidate, after which formal execution restarts from `normal`.
+- Persistent interactive allocation `3269633.opbs` passed Ruff, all eight static validator checks, strict-boundary/NaN proof, and current-gate evaluation of both candidate 4 metric pairs. No pytest was rerun because only Experiment 05 acceptance code and documentation changed. The new immutable candidate is the remaining pre-formal step.

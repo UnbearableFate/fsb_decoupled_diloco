@@ -23,8 +23,8 @@ PRODUCT_GATE_KEYS = (
     "final_syncer_exit_zero",
     "run_finalized",
     "global_version_equals_target",
-    "finite_training_time_at_most_800",
-    "finite_final_mean_loss_at_most_3_3",
+    "finite_training_time_below_1200",
+    "finite_final_mean_loss_below_3_15",
 )
 
 
@@ -37,17 +37,17 @@ def evaluate_product_gates(
     final_mean_loss: float | None,
     training_time_seconds: float | None,
 ) -> dict[str, bool]:
-    """Evaluate the exact inclusive Experiment 05 product boundaries."""
+    """Evaluate the exact strict Experiment 05 product boundaries."""
 
     finite_loss = (
         final_mean_loss is not None
         and math.isfinite(final_mean_loss)
-        and final_mean_loss <= LOSS_THRESHOLD
+        and final_mean_loss < LOSS_THRESHOLD
     )
     finite_time = (
         training_time_seconds is not None
         and math.isfinite(training_time_seconds)
-        and training_time_seconds <= TRAINING_TIME_THRESHOLD_SECONDS
+        and training_time_seconds < TRAINING_TIME_THRESHOLD_SECONDS
     )
     return {
         "final_syncer_exit_zero": final_syncer_exit_zero,
@@ -57,8 +57,8 @@ def evaluate_product_gates(
             and expected_global_version is not None
             and global_version == expected_global_version
         ),
-        "finite_training_time_at_most_800": finite_time,
-        "finite_final_mean_loss_at_most_3_3": finite_loss,
+        "finite_training_time_below_1200": finite_time,
+        "finite_final_mean_loss_below_3_15": finite_loss,
     }
 
 

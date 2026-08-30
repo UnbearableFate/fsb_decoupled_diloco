@@ -21,11 +21,13 @@ Experiment 05 在一个 9 节点 PBS allocation 中运行 8 个 Learner 和 1 �
 - `run_state.phase` 为 `finalized`。
 - `global_model.version` 等于 `25`。
 - 最终 Syncer 的退出码为 `0`。
-- `run_state.training_time_seconds` 是有限值，且小于或等于 `800.0` 秒。
-- `run_state.final_mean_loss` 是有限值，且小于或等于 `3.3`。
+- `run_state.training_time_seconds` 是有限值，且严格小于 `1200.0` 秒。
+- `run_state.final_mean_loss` 是有限值，且严格小于 `3.15`。
 - 9 个 rank wrapper 全部完成，并且所有已记录的 actor 进程组均已回收。
 - 每个已提交 global version 的诊断事件都使用配置允许的 quorum。
 - 场景专属的启动、终止、替换或 leader 接管证据完整。
+
+共享训练路径至少需要三次独立测量的时间优化尝试；当前批量 loss/去除逐 step I/O、cache-free forward 和 pre-index compile 已满足该条件，fused AdamW 的无收益结果也保留为负证据。若某个有效场景在最多五次优化后仍无法低于 1200 秒，保留其最短且 loss 合格的结果并记录用户接受的时间限制；不得以 `final_mean_loss >= 3.15` 换取更短时间。
 
 正式指标只通过 `fs_diloco.tools.analysis.read_finalized_metrics` 读取 finalized `run_state`。Harness 不从 Learner contribution 重新计算时间或 loss，也不生成第二份 summary 数据模型。
 

@@ -243,7 +243,7 @@ Coordinator 必须从权威文档逐项复制这些 ID，并在 notes 中记录�
 
 阶段 8 只有在 `PLAN-P7-G04` 已有证据时才能开始。它优先适配和执行 Experiment 05，同时必须把适配、故障注入和性能测量当作检查 `fs_diloco` 设计、实现与性能边界的证据来源。修改范围不限于 `do_experiments/full_protocol/experiment05/`。
 
-若实验证据暴露生产缺陷、未定义行为或可定位的性能瓶颈，执行者按 workflow 第 6 节记录触发证据，先修改拥有该契约的 01–03 文档和本实施计划，再修正直接受影响的 `fs_diloco/`、配置、脚本和现有测试所有者。修正后运行最小受影响验证，重新满足对应阶段门槛和 `PLAN-P7-G04`，再建立新的 formal candidate。不得只改 harness 来遮蔽生产问题，也不得让实验产物单独定义运行时契约。Candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` 的首个 `normal` 正式运行完整有效，但 persisted `training_time_seconds=1064.3412990570068`，超过 `800.0`；按 01 的 `LRN-063` 批量物化 loss 并删除逐 optimizer-step telemetry 后，candidate `fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0` 仍以 `959.431883096695` 秒失败。交互节点分项测量确认约 96% step 时间位于 8 次 forward/backward；`use_cache=False` 单独改善约 6.75%，而 `use_cache=False` 与既有 `model.compile` 路径组合改善约 47.75%，fused AdamW 没有实质收益。下一 candidate 必须按 01 的 `LRN-065` 显式禁用训练 cache，并把 `model.compile=true` 作为唯一新增的 Experiment 05 target-only 执行字段；不得改变 Experiment 04 文件、模型/revision、数据、batch、gradient accumulation、optimizer、训练步数、七组场景值或 `800.0` 门槛。
+若实验证据暴露生产缺陷、未定义行为或可定位的性能瓶颈，执行者按 workflow 第 6 节记录触发证据，先修改拥有该契约的 01–03 文档和本实施计划，再修正直接受影响的 `fs_diloco/`、配置、脚本和现有测试所有者。修正后运行最小受影响验证，重新满足对应阶段门槛和 `PLAN-P7-G04`，再建立新的 formal candidate。不得只改 harness 来遮蔽生产问题，也不得让实验产物单独定义运行时契约。Candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` 的首个 `normal` 正式运行得到 `1064.3412990570068` 秒；按 01 的 `LRN-063` 批量物化 loss 并删除逐 optimizer-step telemetry 后，candidate `fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0` 得到 `959.431883096695` 秒。交互节点分项测量确认约 96% step 时间位于 8 次 forward/backward；`use_cache=False` 单独改善约 6.75%，`use_cache=False` 与既有 `model.compile` 路径组合改善约 47.75%，fused AdamW 没有实质收益。当前实现按 01 的 `LRN-065` 显式禁用训练 cache，并把 `model.compile=true` 作为唯一新增的 Experiment 05 target-only 执行字段。用户随后把当前正式门槛改为严格的 `training_time_seconds < 1200.0` 和 `final_mean_loss < 3.15`；不得改变 Experiment 04 文件、模型/revision、数据、batch、gradient accumulation、optimizer、训练步数或七组场景值。
 
 `do_experiments/full_protocol/experiment04/experiment.yaml` 仍是只读配置来源；不得修改或提交 Experiment 04 文件，也不要求执行 Experiment 04 场景。
 
@@ -273,6 +273,8 @@ Coordinator 必须从权威文档逐项复制这些 ID，并在 notes 中记录�
 
 一个场景只有在 allocation、目标进程和生产 reader evidence 完整且可归因时才是有效运行。infra-invalid、harness-invalid、缺失 evidence 或使用错误 candidate/config 的 attempt 不计入七组结果；可以按 workflow 重跑该场景，但必须保留失败记录及重跑理由。前一场景产生的 PBS job 和运行目录清理责任解决后，才能提交下一场景。
 
+时间优化按共享训练路径的、有独立测量证据的干预计数，不把相同代码的随机重跑算作新的优化尝试。进入后续场景或完成目标前至少完成三次尝试，并且所选结果同时满足 `training_time_seconds < 1200.0` 与 `final_mean_loss < 3.15`。当前证据已经分别测量并记录：(1) 批量 loss host materialization 与删除逐 step shared-filesystem telemetry；(2) `use_cache=False`；(3) pre-index compiled model path；另有 fused AdamW 的负结果。因为七个场景复用同一训练路径，这些尝试共同适用于七组场景。若后续有效场景仍无法低于时间门槛，只能继续做有证据且不破坏 loss 门槛的优化，最多累计五次；五次后仍超时则保留该场景最短且 loss 合格的有效结果，明确记为用户接受的时间限制，并继续下一场景。不得通过放宽 loss、改变语义 workload 或挑选 `final_mean_loss >= 3.15` 的结果换取更短时间。
+
 ### 11.4 正式指标读取
 
 七个有效运行各自完成后，Experiment 05 从 immutable candidate checkout 对该场景的显式 run directory 调用 new-design production query-only reader。不得传入 `latest`、含糊 glob 或可同时匹配其他运行的父目录。Reader 对 `run_state` 执行等价于以下查询的单行读取：
@@ -296,8 +298,8 @@ Loss 和 training time 已由正式 candidate 中的 Syncer finalization 计算�
 ### 11.5 正式验收与完成门槛
 
 - **EXP05-A01** — `EXP05-S01`–`EXP05-S07` 各有一个有效运行；每个运行的 production reader 均确认 `global_model.version=K=25`、`run_state.phase='finalized'`、目标进程退出和 evidence 归属一致。
-- **EXP05-A02** — 七个有效运行各自满足 `isfinite(training_time_seconds)` 且 `training_time_seconds <= 800.0`；该值必须直接取自第 11.4 节查询到的 finalized `run_state` 行。等于 `800.0` 秒通过；任一场景超限或缺值均不通过，不得以均值、中位数或其他场景抵消。
-- **EXP05-A03** — 七个有效运行各自满足 `isfinite(final_mean_loss)` 且 `final_mean_loss <= 3.3`。等于 `3.3` 通过；任一场景超限或缺值均不通过，不得以七组平均 loss 或部分通过替代。
+- **EXP05-A02** — 七个有效运行各自满足 `isfinite(training_time_seconds)` 且 `training_time_seconds < 1200.0`；该值必须直接取自第 11.4 节查询到的 finalized `run_state` 行。等于 `1200.0` 秒不通过；任一场景超限或缺值均不通过，不得以均值、中位数或其他场景抵消。只有第 11.3 节定义的五次优化均无法达标时，才可按用户明确接受的时间限制继续，并保留该场景的最短 loss 合格有效结果。
+- **EXP05-A03** — 七个有效运行各自满足 `isfinite(final_mean_loss)` 且 `final_mean_loss < 3.15`。等于 `3.15` 不通过；任一场景超限或缺值均不通过，不得以七组平均 loss 或部分通过替代，也不得用 loss 不合格结果满足第 11.3 节的时间限制例外。
 - **PLAN-P8-G01** — `requirements.csv` 已审计。全部 `LRN-001`–`LRN-065`、`SYN-001`–`SYN-051`、`AUTH-001`–`AUTH-020`、`DDL-001`–`DDL-007`、`MIG-001`–`MIG-009`、本文列出的 `PLAN-*`、03-4 场景和 `EXP05-*` 行均有可追溯证据，状态为 PASS 或用户明确接受的限制。
 - **PLAN-P8-G02** — 目标代码、测试、配置、脚本、Experiment 05 evidence 和文档只使用一套当前契约；实验中发现的生产缺陷和性能调整已按 workflow 第 6 节闭环，Experiment 04 保持未修改。
 - **PLAN-P8-G03** — 没有仍在运行或排队的任务内 PBS job；所有正式和无效运行的清理状态、保留 evidence 与未清理资源均已记录。

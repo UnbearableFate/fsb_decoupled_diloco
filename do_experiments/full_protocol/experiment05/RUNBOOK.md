@@ -104,11 +104,13 @@ sed -n '1,260p' EVIDENCE_OUTPUT
 - `validity.valid` 为 `true`。
 - `product_pass` 为 `true`。
 - `metrics.global_version` 为 `25`。
-- `metrics.training_time_seconds` 小于或等于 `800.0`。
-- `metrics.final_mean_loss` 小于或等于 `3.3`。
+- `metrics.training_time_seconds` 严格小于 `1200.0`。
+- `metrics.final_mean_loss` 严格小于 `3.15`。
 - `candidate_commit` 等于 `C`。
 
 如果状态不是 `PASS`，停止后续提交。保留 run、log、harness 和 evidence，不要修改失败 run 的 authority 或补写证据。先根据 `validity.conditions`、`diagnostics.errors`、allocation log 和 actor log 分类问题。
+
+时间优化尝试按实施计划 11.3 的共享训练路径干预计数；不把未改代码的随机重跑算作新尝试。至少三次有测量证据且 loss 合格的尝试已经完成后，低于 1200 秒的场景可以进入下一项。若有效场景仍超时，继续优化到最多五次；五次后保留最短且 `final_mean_loss < 3.15` 的有效结果，明确记录用户接受的时间限制，再继续下一项。
 
 ## 6. 完成正式审计
 
