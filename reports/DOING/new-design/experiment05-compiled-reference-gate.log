@@ -1,0 +1,263 @@
+=== Experiment05 compiled reference gate ===
+2026-08-31T02:40:05+09:00
++ hostname
+mg0033
+PBS_JOBID=3269379.opbs
++ git diff --name-only -- website (before)
++ cd website
++ PYTHON_BIN=../.venv/bin/python npm run reference:generate
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 89, "fields": 343, "functions": 193, "methods": 167, "modules": 46, "packages": 9, "symbols": 815, "variables": 23}
+generate_status=0
++ npm run lint
+
+> fs-diloco-documentation@0.1.0 lint
+> eslint . --ignore-pattern dist --ignore-pattern .next
+
+lint_status=0
++ PYTHON_BIN=../.venv/bin/python npm test
+
+> fs-diloco-documentation@0.1.0 test
+> npm run build && node --test tests/rendered-html.test.mjs
+
+
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 89, "fields": 343, "functions": 193, "methods": 167, "modules": 46, "packages": 9, "symbols": 815, "variables": 23}
+
+  vinext build  (Vite 8.0.13)
+
+[1/5] analyze client references...
+[2Ktransforming...✓ 248 modules transformed.
+rendering chunks...
+✓ built in 750ms
+[2/5] analyze server references...
+[2Ktransforming...✓ 111 modules transformed.
+rendering chunks...
+✓ built in 125ms
+[3/5] build rsc environment...
+[2Ktransforming...✓ 246 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 531ms
+[4/5] build client environment...
+[2Ktransforming...✓ 120 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 420ms
+[5/5] build ssr environment...
+[2Ktransforming...✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 318ms
+[0m
+  Route (app)
+  ┌ ? /
+  ├ ? /architecture
+  ├ ? /concepts
+  ├ ? /experiments
+  ├ ? /getting-started
+  ├ ? /overview
+  ├ ? /reference
+  ├ ? /reference/fs_diloco
+  ├ ƒ /reference/fs_diloco/:slug+
+  ├ ? /training-flow
+  ├ ? /training-flow/fault-tolerance
+  ├ ? /training-flow/normal
+  ├ ? /training-flow/termination
+  └ ? /user-guide
+
+  ƒ Dynamic  ? Unknown
+
+  ? Some routes could not be classified. vinext currently uses static analysis
+    and cannot detect dynamic API usage (headers(), cookies(), etc.) at build time.
+    Automatic classification will be improved in a future release.
+
+  Build complete. Run `vinext start` to start the production server.
+
+✔ server-renders / (110.440426ms)
+✔ server-renders /overview (14.81951ms)
+✔ server-renders /getting-started (12.079239ms)
+✔ server-renders /concepts (8.894356ms)
+✔ server-renders /user-guide (9.987802ms)
+✔ server-renders /architecture (10.463454ms)
+✔ server-renders /training-flow (9.359479ms)
+✔ server-renders /training-flow/normal (8.441297ms)
+✔ server-renders /training-flow/fault-tolerance (10.327678ms)
+✔ server-renders /training-flow/termination (8.718163ms)
+✔ server-renders /reference (22.625925ms)
+✔ server-renders /experiments (6.525414ms)
+✔ exposes every required documentation section from the landing page (6.865384ms)
+✔ renders internal navigation as native anchors (7.044297ms)
+✔ indexes every Python source file as a unique API module page (0.819045ms)
+✔ generates detailed descriptions for every module, class, function, and method (0.650947ms)
+✔ documents the complete fs_diloco.tools lifecycle and safety boundaries (28.422983ms)
+✔ renders the lifecycle tree only on the fs_diloco.tools package page (18.611822ms)
+✖ pins generated source links to the latest fs_diloco commit (12.451785ms)
+✔ links training prose to Reference and opens terms without a glossary route (33.44842ms)
+✔ resolves every training-flow code link to a generated Reference anchor (217.824928ms)
+✔ server-renders every generated Python API module page (525.250097ms)
+✔ renders complete member details for the hf_data API example (7.548844ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 22
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1182.04199
+
+✖ failing tests:
+
+test at tests/rendered-html.test.mjs:196:1
+✖ pins generated source links to the latest fs_diloco commit (12.451785ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /sourceRevision = "fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0"/. Input:
+
+  'export const repositoryUrl =\n' +
+    '  "https://github.com/UnbearableFate/fsb_decoupled_diloco";\n' +
+    '\n' +
+    'export const sourceRevision = "288de8d3e4f5fb9e4551f230e033972a0d059e39";\n' +
+    '\n' +
+    'export type SectionItem = {\n' +
+    '  href: string;\n' +
+    '  label: string;\n' +
+    '  description: string;\n' +
+    '  keywords: string[];\n' +
+    '};\n' +
+    '\n' +
+    'export type NavGroup = {\n' +
+    '  label: string;\n' +
+    '  items: SectionItem[];\n' +
+    '};\n' +
+    '\n' +
+    'export const navGroups: NavGroup[] = [\n' +
+    '  {\n' +
+    '    label: "开始",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/overview",\n' +
+    '        label: "Overview",\n' +
+    '        description: "项目定位、适用范围与阅读路径",\n' +
+    '        keywords: ["概览", "full protocol", "项目定位"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/getting-started",\n' +
+    '        label: "Getting Started",\n' +
+    '        description: "安装、初始化、提交与验证",\n' +
+    '        keywords: ["快速开始", "安装", "pbs", "qsub"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '  {\n' +
+    '    label: "理解系统",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/concepts",\n' +
+    '        label: "Concepts",\n' +
+    '        description: "四表、slot、contribution、fence 与终态指标",\n' +
+    '        keywords: ["概念", "learner", "syncer", "slot", "contribution"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/architecture",\n' +
+    '        label: "Architecture",\n' +
+    '        description: "控制面、数据面、提交流程与终态收敛",\n' +
+    '        keywords: ["架构", "sqlite", "filesystem", "leader lease"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '  {\n' +
+    '    label: "训练流程",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/training-flow",\n' +
+    '        label: "训练流程总览",\n' +
+    '        description: "从初始化到终态的源码阅读地图",\n' +
+    '        keywords: ["训练流程", "源码", "调用路径", "walkthrough"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/training-flow/normal",\n' +
+    '        label: "正常训练",\n' +
+    '        description: "Learner cycle、contribution、合并与版本采纳",\n' +
+    '        keywords: ["正常训练", "cycle", "contribution", "merge", "adoption"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/training-flow/fault-tolerance",\n' +
+    '        label: "故障与容错",\n' +
+    '        description: "进程失效、发布中断、替换与调度器不确定状态",\n' +
+    '        keywords: ["容错", "恢复", "failover", "replacement", "uncertainty"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/training-flow/termination",\n' +
+    '        label: "停止与终态",\n' +
+    '        description: "Drain、终态确认与最终指标原子记账",\n' +
+    '        keywords: ["停止", "终态", "drain", "terminal", "hard crash"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '  {\n' +
+    '    label: "运行与开发",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/user-guide",\n' +
+    '        label: "User Guide",\n' +
+    '        description: "配置、运行、观测、恢复与清理",\n' +
+    '        keywords: ["用户指南", "配置", "运维", "恢复", "清理"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/reference",\n' +
+    '        label: "Reference",\n' +
+    '        description: "CLI、配置、Python API 与目录结构",\n' +
+    '        keywords: ["参考", "api", "cli", "config", "runpaths"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '  {\n' +
+    '    label: "研究",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/experiments",\n' +
+    '        label: "Experiments",\n' +
+    '        description: "为实验协议、结果与证据预留",\n' +
+    '        keywords: ["实验", "结果", "证据", "benchmark"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '];\n' +
+    '\n' +
+    'export const allSections = navGroups.flatMap((group) => group.items);\n' +
+    '\n' +
+    'export function sourceUrl(path: string, line?: number): string {\n' +
+    '  const anchor = line ? `#L${line}` : "";\n' +
+    '  return `${repositoryUrl}/blob/${sourceRevision}/${path}${anchor}`;\n' +
+    '}\n'
+
+      at file:///work/xg24i002/x10041/fsb_decoupled_diloco/website/tests/rendered-html.test.mjs:205:14
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'export const repositoryUrl =\n  "https://github.com/UnbearableFate/fsb_decoupled_diloco";\n\nexport const sourceRevision = "288de8d3e4f5fb9e4551f230e033972a0d059e39";\n\nexport type SectionItem = {\n  href: string;\n  label: string;\n  description: string;\n  keywords: string[];\n};\n\nexport type NavGroup = {\n  label: string;\n  items: SectionItem[];\n};\n\nexport const navGroups: NavGroup[] = [\n  {\n    label: "开始",\n    items: [\n      {\n        href: "/overview",\n        label: "Overview",\n        description: "项目定位、适用范围与阅读路径",\n        keywords: ["概览", "full protocol", "项目定位"],\n      },\n      {\n        href: "/getting-started",\n        label: "Getting Started",\n        description: "安装、初始化、提交与验证",\n        keywords: ["快速开始", "安装", "pbs", "qsub"],\n      },\n    ],\n  },\n  {\n    label: "理解系统",\n    items: [\n      {\n        href: "/concepts",\n        label: "Concepts",\n        description: "四表、slot、contribution、fence 与终态指标",\n        keywords: ["概念", "learner", "syncer", "slot", "contribution"],\n      },\n      {\n        href: "/architecture",\n        label: "Architecture",\n        description: "控制面、数据面、提交流程与终态收敛",\n        keywords: ["架构", "sqlite", "filesystem", "leader lease"],\n      },\n    ],\n  },\n  {\n    label: "训练流程",\n    items: [\n      {\n        href: "/training-flow",\n        label: "训练流程总览",\n        description: "从初始化到终态的源码阅读地图",\n        keywords: ["训练流程", "源码", "调用路径", "walkthrough"],\n      },\n      {\n        href: "/training-flow/normal",\n        label: "正常训练",\n        description: "Learner cycle、contribution、合并与版本采纳",\n        keywords: ["正常训练", "cycle", "contribution", "merge", "adoption"],\n      },\n      {\n        href: "/training-flow/fault-tolerance",\n        label: "故障与容错",\n        description: "进程失效、发布中断、替换与调度器不确定状态",\n        keywords: ["容错", "恢复", "failover", "replacement", "uncertainty"],\n      },\n      {\n        href: "/training-flow/termination",\n        label: "停止与终态",\n        description: "Drain、终态确认与最终指标原子记账",\n        keywords: ["停止", "终态", "drain", "terminal", "hard crash"],\n      },\n    ],\n  },\n  {\n    label: "运行与开发",\n    items: [\n      {\n        href: "/user-guide",\n        label: "User Guide",\n        description: "配置、运行、观测、恢复与清理",\n        keywords: ["用户指南", "配置", "运维", "恢复", "清理"],\n      },\n      {\n        href: "/reference",\n        label: "Reference",\n        description: "CLI、配置、Python API 与目录结构",\n        keywords: ["参考", "api", "cli", "config", "runpaths"],\n      },\n    ],\n  },\n  {\n    label: "研究",\n    items: [\n      {\n        href: "/experiments",\n        label: "Experiments",\n        description: "为实验协议、结果与证据预留",\n        keywords: ["实验", "结果", "证据", "benchmark"],\n      },\n    ],\n  },\n];\n\nexport const allSections = navGroups.flatMap((group) => group.items);\n\nexport function sourceUrl(path: string, line?: number): string {\n  const anchor = line ? `#L${line}` : "";\n  return `${repositoryUrl}/blob/${sourceRevision}/${path}${anchor}`;\n}\n',
+    expected: /sourceRevision = "fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0"/,
+    operator: 'match',
+    diff: 'simple'
+  }
+test_status=1
++ git diff --name-only -- website (after)
+website/app/reference-data/api-index.ts
+website/app/reference-data/api-manifest.json
+SUMMARY reference_generate=0 lint=0 npm_test=1
++ git status --short -- website/app/reference-data/api-index.ts website/app/reference-data/api-manifest.json
+ M website/app/reference-data/api-index.ts
+ M website/app/reference-data/api-manifest.json
++ qstat -f 3269379.opbs (state/walltime)
+    resources_used.walltime = 00:20:23
+    job_state = R
+    Resource_List.walltime = 01:00:00

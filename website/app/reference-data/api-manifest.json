@@ -1,15 +1,15 @@
 {
   "schemaVersion": 2,
-  "sourceRevision": "288de8d3e4f5fb9e4551f230e033972a0d059e39",
+  "sourceRevision": "bc6804272a47087a7bb4f775180c858d5e93b4d9",
   "stats": {
     "modules": 46,
     "packages": 9,
     "classes": 89,
-    "functions": 196,
-    "methods": 166,
+    "functions": 193,
+    "methods": 167,
     "fields": 343,
     "variables": 23,
-    "symbols": 817
+    "symbols": 815
   },
   "modules": [
     {
@@ -2197,7 +2197,7 @@
       "module": "fs_diloco.modeling.hf_model",
       "route": "/reference/fs_diloco/modeling/hf_model",
       "sourcePath": "fs_diloco/modeling/hf_model.py",
-      "sourceSha256": "63391771cf3458ee2c16f59d85a28f0a57528e4b1d659cc0981fd55ac6789e14",
+      "sourceSha256": "cc3bdbb661b87584444738a296e8669a10d50a446e5e47b70ffa5c2ca826a319",
       "isPackage": false,
       "visibility": "public",
       "summary": "构造 Hugging Face 因果语言模型和合成冒烟测试模型。",
@@ -2323,9 +2323,9 @@
               "qualifiedName": "TinyCausalLM.forward",
               "kind": "method",
               "visibility": "public",
-              "signature": "forward(self, input_ids: torch.Tensor, labels: torch.Tensor | None=None) -> CausalLMOutput",
+              "signature": "forward(self, input_ids: torch.Tensor, labels: torch.Tensor | None=None, use_cache: bool | None=None) -> CausalLMOutput",
               "summary": "处理名为 `forward` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-              "description": "处理名为 `forward` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `input_ids`、`labels`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `CausalLMOutput` 类型的结果。实现直接组合 `self.embed`、`self.lm_head`、`contiguous`、`torch.nn.functional.cross_entropy`、`shift_logits.view`、`shift_logits.size` 等 8 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+              "description": "处理名为 `forward` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `input_ids`、`labels`、`use_cache`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `CausalLMOutput` 类型的结果。实现直接组合 `self.embed`、`self.lm_head`、`contiguous`、`torch.nn.functional.cross_entropy`、`shift_logits.view`、`shift_logits.size` 等 8 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
               "docstring": "Return logits and an optional next-token cross-entropy loss.",
               "parameters": [
                 {
@@ -2341,6 +2341,13 @@
                   "default": "None",
                   "kind": "positional-or-keyword",
                   "description": "输入的名为 `labels` 的数据。省略时使用 `None`。"
+                },
+                {
+                  "name": "use_cache",
+                  "type": "bool | None",
+                  "default": "None",
+                  "kind": "positional-or-keyword",
+                  "description": "输入的名为 `use_cache` 的数据。省略时使用 `None`。"
                 }
               ],
               "returns": {
@@ -2350,11 +2357,11 @@
               "raises": [],
               "decorators": [],
               "line": 38,
-              "endLine": 53
+              "endLine": 57
             }
           ],
           "line": 19,
-          "endLine": 53
+          "endLine": 57
         }
       ],
       "functions": [
@@ -2382,8 +2389,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 56,
-          "endLine": 59
+          "line": 60,
+          "endLine": 63
         },
         {
           "name": "model_dtype",
@@ -2411,8 +2418,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 62,
-          "endLine": 69
+          "line": 66,
+          "endLine": 73
         },
         {
           "name": "load_causal_lm",
@@ -2438,8 +2445,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 72,
-          "endLine": 92
+          "line": 76,
+          "endLine": 96
         },
         {
           "name": "load_tokenizer",
@@ -2467,8 +2474,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 95,
-          "endLine": 113
+          "line": 99,
+          "endLine": 117
         },
         {
           "name": "choose_device",
@@ -2486,8 +2493,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 116,
-          "endLine": 119
+          "line": 120,
+          "endLine": 123
         }
       ],
       "dependencies": [],
@@ -2497,7 +2504,7 @@
         "fs_diloco.storage.data_artifact",
         "fs_diloco.tools.init_run"
       ],
-      "lineCount": 119
+      "lineCount": 123
     },
     {
       "module": "fs_diloco.modeling.outer_optim",
@@ -3991,7 +3998,7 @@
       "module": "fs_diloco.runtime.learner",
       "route": "/reference/fs_diloco/runtime/learner",
       "sourcePath": "fs_diloco/runtime/learner.py",
-      "sourceSha256": "585ea8657971a46b89149f00b76c94baf5c774b1d74402a8d3505c31bc175c68",
+      "sourceSha256": "392a1c85e1b94b3c80ce2bcbb98fb0bbefc53358ece2bf325d8676f5dc7bdbbe",
       "isPackage": false,
       "visibility": "public",
       "summary": "执行已注册 Learner 的本地训练与 contribution 发布循环。",
@@ -4413,7 +4420,7 @@
               "visibility": "internal",
               "signature": "_train_one_step(self) -> None",
               "summary": "处理名为 `train_one_step` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-              "description": "处理名为 `train_one_step` 的数据；具体协作调用、返回值和失败边界由当前实现约束。当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。无返回值；成功时仅完成对应状态变更。实现直接组合 `self._model`、`self._optimizer`、`optimizer.zero_grad`、`model.train`、`to`、`self._batches` 等 20 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
+              "description": "处理名为 `train_one_step` 的数据；具体协作调用、返回值和失败边界由当前实现约束。当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。无返回值；成功时仅完成对应状态变更。实现直接组合 `self._model`、`self._optimizer`、`optimizer.zero_grad`、`model.train`、`to`、`self._batches` 等 21 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
               "docstring": "Commit counters only after one complete optimizer and scheduler step.",
               "parameters": [],
               "returns": {
@@ -4425,7 +4432,7 @@
               ],
               "decorators": [],
               "line": 311,
-              "endLine": 365
+              "endLine": 359
             },
             {
               "name": "_observe_classified",
@@ -4446,8 +4453,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 367,
-              "endLine": 411
+              "line": 361,
+              "endLine": 405
             },
             {
               "name": "_validate_control_observation",
@@ -4483,8 +4490,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 413,
-              "endLine": 432
+              "line": 407,
+              "endLine": 426
             },
             {
               "name": "_handle_noncurrent",
@@ -4519,8 +4526,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 434,
-              "endLine": 448
+              "line": 428,
+              "endLine": 442
             },
             {
               "name": "_direct_replace",
@@ -4548,8 +4555,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 450,
-              "endLine": 481
+              "line": 444,
+              "endLine": 475
             },
             {
               "name": "_prepare_prediction",
@@ -4577,8 +4584,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 483,
-              "endLine": 518
+              "line": 477,
+              "endLine": 512
             },
             {
               "name": "_adopt_successor",
@@ -4606,8 +4613,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 520,
-              "endLine": 572
+              "line": 514,
+              "endLine": 566
             },
             {
               "name": "_final_wait",
@@ -4627,8 +4634,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 574,
-              "endLine": 586
+              "line": 568,
+              "endLine": 580
             },
             {
               "name": "_wait_for_terminal_ack",
@@ -4646,8 +4653,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 588,
-              "endLine": 599
+              "line": 582,
+              "endLine": 593
             },
             {
               "name": "_load_global_into_model",
@@ -4673,8 +4680,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 601,
-              "endLine": 611
+              "line": 595,
+              "endLine": 605
             },
             {
               "name": "_load_global_flat",
@@ -4707,8 +4714,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 613,
-              "endLine": 624
+              "line": 607,
+              "endLine": 618
             },
             {
               "name": "_load_outer",
@@ -4741,8 +4748,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 626,
-              "endLine": 636
+              "line": 620,
+              "endLine": 630
             },
             {
               "name": "_retry_missing_artifact",
@@ -4770,8 +4777,8 @@
                 "当前异常"
               ],
               "decorators": [],
-              "line": 638,
-              "endLine": 648
+              "line": 632,
+              "endLine": 642
             },
             {
               "name": "_maybe_record_liveness",
@@ -4789,8 +4796,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 650,
-              "endLine": 660
+              "line": 644,
+              "endLine": 654
             },
             {
               "name": "_model",
@@ -4810,8 +4817,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 662,
-              "endLine": 667
+              "line": 656,
+              "endLine": 661
             },
             {
               "name": "_optimizer",
@@ -4831,8 +4838,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 669,
-              "endLine": 674
+              "line": 663,
+              "endLine": 668
             },
             {
               "name": "_batches",
@@ -4852,8 +4859,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 676,
-              "endLine": 681
+              "line": 670,
+              "endLine": 675
             },
             {
               "name": "release_training",
@@ -4871,12 +4878,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 683,
-              "endLine": 701
+              "line": 677,
+              "endLine": 695
             }
           ],
           "line": 53,
-          "endLine": 701
+          "endLine": 695
         }
       ],
       "functions": [
@@ -4949,8 +4956,8 @@
             "AuthorityFenceError"
           ],
           "decorators": [],
-          "line": 704,
-          "endLine": 758
+          "line": 698,
+          "endLine": 752
         },
         {
           "name": "run_registered_learner",
@@ -4993,8 +5000,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 761,
-          "endLine": 812
+          "line": 755,
+          "endLine": 806
         }
       ],
       "dependencies": [
@@ -5015,7 +5022,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 812
+      "lineCount": 806
     },
     {
       "module": "fs_diloco.runtime.learner_control",
@@ -10335,7 +10342,7 @@
       "module": "fs_diloco.storage.authority",
       "route": "/reference/fs_diloco/storage/authority",
       "sourcePath": "fs_diloco/storage/authority.py",
-      "sourceSha256": "3f15b798dc6ec0315463c79c746febcb19264e2afdc7cce05b5b7e88898e9a62",
+      "sourceSha256": "4e97238ed257a63d5dfe4c1ef1f256cd986c0c40a5604625f15b320e9d988d5a",
       "isPackage": false,
       "visibility": "public",
       "summary": "初始化 SQLite authority，并提供类型化读取与显式 fenced command。",
@@ -13075,7 +13082,7 @@
           "visibility": "public",
           "signature": "class LaunchAuthority(_AuthorityRole)",
           "summary": "封装 `LaunchAuthority` 的状态与操作。",
-          "description": "封装 `LaunchAuthority` 的状态与操作。该实现继承 `_AuthorityRole`，并在当前类体中集中维护下列状态和操作。行为入口包括 `advance_pending_launch`、`clear_pending_launch`；每个方法的参数、返回值和直接异常在下方独立说明。",
+          "description": "封装 `LaunchAuthority` 的状态与操作。该实现继承 `_AuthorityRole`，并在当前类体中集中维护下列状态和操作。行为入口包括 `create_bootstrap_launch`、`advance_pending_launch`、`clear_pending_launch`；每个方法的参数、返回值和直接异常在下方独立说明。",
           "docstring": "Advance, resolve, or clear the sole pending request on a stream.",
           "bases": [
             "_AuthorityRole"
@@ -13083,6 +13090,47 @@
           "decorators": [],
           "fields": [],
           "methods": [
+            {
+              "name": "create_bootstrap_launch",
+              "qualifiedName": "LaunchAuthority.create_bootstrap_launch",
+              "kind": "method",
+              "visibility": "public",
+              "signature": "create_bootstrap_launch(self, *, stream_id: int, request_id: str, deadline: float) -> LearnerSlot",
+              "summary": "创建启动请求。",
+              "description": "创建启动请求。调用契约包含 `stream_id`、`request_id`、`deadline`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `LearnerSlot` 类型的结果。实现直接组合 `_nonempty`、`_time`、`self._autocommit` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+              "docstring": "Create one unbudgeted bootstrap request on an empty vacant stream.",
+              "parameters": [
+                {
+                  "name": "stream_id",
+                  "type": "int",
+                  "default": null,
+                  "kind": "keyword-only",
+                  "description": "输入的名为 `stream_id` 的数据。"
+                },
+                {
+                  "name": "request_id",
+                  "type": "str",
+                  "default": null,
+                  "kind": "keyword-only",
+                  "description": "输入的请求。"
+                },
+                {
+                  "name": "deadline",
+                  "type": "float",
+                  "default": null,
+                  "kind": "keyword-only",
+                  "description": "输入的名为 `deadline` 的数据。"
+                }
+              ],
+              "returns": {
+                "type": "LearnerSlot",
+                "description": "返回 `LearnerSlot` 类型的结果。"
+              },
+              "raises": [],
+              "decorators": [],
+              "line": 1743,
+              "endLine": 1788
+            },
             {
               "name": "advance_pending_launch",
               "qualifiedName": "LaunchAuthority.advance_pending_launch",
@@ -13158,8 +13206,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1743,
-              "endLine": 1839
+              "line": 1790,
+              "endLine": 1886
             },
             {
               "name": "clear_pending_launch",
@@ -13208,12 +13256,12 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 1841,
-              "endLine": 1890
+              "line": 1888,
+              "endLine": 1937
             }
           ],
           "line": 1740,
-          "endLine": 1890
+          "endLine": 1937
         },
         {
           "name": "AnalysisAuthority",
@@ -13260,8 +13308,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1896,
-              "endLine": 1899
+              "line": 1943,
+              "endLine": 1946
             },
             {
               "name": "snapshot",
@@ -13279,12 +13327,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1901,
-              "endLine": 1916
+              "line": 1948,
+              "endLine": 1963
             }
           ],
-          "line": 1893,
-          "endLine": 1916
+          "line": 1940,
+          "endLine": 1963
         },
         {
           "name": "LearnerAuthority",
@@ -13340,8 +13388,8 @@
                 "AuthorityStorageError"
               ],
               "decorators": [],
-              "line": 1922,
-              "endLine": 2023
+              "line": 1969,
+              "endLine": 2070
             },
             {
               "name": "declare_inner_cycle",
@@ -13402,8 +13450,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 2025,
-              "endLine": 2107
+              "line": 2072,
+              "endLine": 2154
             },
             {
               "name": "publish_local_update",
@@ -13494,8 +13542,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 2109,
-              "endLine": 2248
+              "line": 2156,
+              "endLine": 2295
             },
             {
               "name": "acknowledge_terminal",
@@ -13556,12 +13604,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 2250,
-              "endLine": 2317
+              "line": 2297,
+              "endLine": 2364
             }
           ],
-          "line": 1919,
-          "endLine": 2317
+          "line": 1966,
+          "endLine": 2364
         }
       ],
       "functions": [
@@ -14048,9 +14096,10 @@
         "fs_diloco.storage.artifact_cleanup",
         "fs_diloco.tools.analysis",
         "fs_diloco.tools.clean_run",
+        "fs_diloco.tools.launch_independent_run",
         "fs_diloco.tools.request_terminal_close"
       ],
-      "lineCount": 2317
+      "lineCount": 2364
     },
     {
       "module": "fs_diloco.storage.data_artifact",
@@ -16887,7 +16936,7 @@
       "module": "fs_diloco.tools.analysis",
       "route": "/reference/fs_diloco/tools/analysis",
       "sourcePath": "fs_diloco/tools/analysis.py",
-      "sourceSha256": "f709db27fcdde87421558c60a7186156ae9605e9c9322e58d892798da2398981",
+      "sourceSha256": "edcd273854ea2116a9d800b68f097bc6f32f9c3ce57f4446d7747dae1361c7cc",
       "isPackage": false,
       "visibility": "public",
       "summary": "通过 durable authority 检查一个当前 Full Protocol 运行。",
@@ -16949,10 +16998,10 @@
           "qualifiedName": "_formal_metrics",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_formal_metrics(state: RunState) -> dict[str, float | int]",
+          "signature": "_formal_metrics(state: RunState) -> dict[str, float | int | str]",
           "summary": "处理名为 `formal_metrics` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理名为 `formal_metrics` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `state`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `dict[str, float | int]` 类型的结果。实现直接组合 `RuntimeError`、`math.isfinite` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
-          "docstring": "Copy and validate the sole persisted finalized metric tuple.",
+          "description": "处理名为 `formal_metrics` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `state`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `dict[str, float | int | str]` 类型的结果。实现直接组合 `RuntimeError`、`math.isfinite` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
+          "docstring": "Copy and validate the sole persisted finalized run identity and metric tuple.",
           "parameters": [
             {
               "name": "state",
@@ -16963,25 +17012,25 @@
             }
           ],
           "returns": {
-            "type": "dict[str, float | int]",
-            "description": "返回 `dict[str, float | int]` 类型的结果。"
+            "type": "dict[str, float | int | str]",
+            "description": "返回 `dict[str, float | int | str]` 类型的结果。"
           },
           "raises": [
             "RuntimeError"
           ],
           "decorators": [],
           "line": 35,
-          "endLine": 68
+          "endLine": 69
         },
         {
           "name": "read_finalized_metrics",
           "qualifiedName": "read_finalized_metrics",
           "kind": "function",
           "visibility": "public",
-          "signature": "read_finalized_metrics(shared_root: str | Path) -> dict[str, float | int]",
+          "signature": "read_finalized_metrics(shared_root: str | Path) -> dict[str, float | int | str]",
           "summary": "读取并校验名为 `read_finalized_metrics` 的数据。",
-          "description": "读取并校验名为 `read_finalized_metrics` 的数据。调用契约包含 `shared_root`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `dict[str, float | int]` 类型的结果。实现直接组合 `_load_current_run`、`AnalysisAuthority`、`authority.read_run_state`、`_formal_metrics` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
-          "docstring": "Read formal metrics only from the finalized ``run_state`` row.",
+          "description": "读取并校验名为 `read_finalized_metrics` 的数据。调用契约包含 `shared_root`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `dict[str, float | int | str]` 类型的结果。实现直接组合 `_load_current_run`、`AnalysisAuthority`、`authority.read_run_state`、`_formal_metrics` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+          "docstring": "Read formal run identity and metrics only from finalized ``run_state``.",
           "parameters": [
             {
               "name": "shared_root",
@@ -16992,13 +17041,13 @@
             }
           ],
           "returns": {
-            "type": "dict[str, float | int]",
-            "description": "返回 `dict[str, float | int]` 类型的结果。"
+            "type": "dict[str, float | int | str]",
+            "description": "返回 `dict[str, float | int | str]` 类型的结果。"
           },
           "raises": [],
           "decorators": [],
-          "line": 71,
-          "endLine": 80
+          "line": 72,
+          "endLine": 81
         },
         {
           "name": "_referenced_artifacts",
@@ -17040,8 +17089,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 83,
-          "endLine": 106
+          "line": 84,
+          "endLine": 107
         },
         {
           "name": "summarize_run",
@@ -17067,8 +17116,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 109,
-          "endLine": 140
+          "line": 110,
+          "endLine": 141
         },
         {
           "name": "assert_summary",
@@ -17117,8 +17166,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 143,
-          "endLine": 169
+          "line": 144,
+          "endLine": 170
         },
         {
           "name": "build_parser",
@@ -17136,8 +17185,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 172,
-          "endLine": 180
+          "line": 173,
+          "endLine": 181
         },
         {
           "name": "main",
@@ -17163,8 +17212,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 183,
-          "endLine": 194
+          "line": 184,
+          "endLine": 195
         }
       ],
       "dependencies": [
@@ -17172,7 +17221,7 @@
         "fs_diloco.storage.run_initializer"
       ],
       "usedBy": [],
-      "lineCount": 198
+      "lineCount": 199
     },
     {
       "module": "fs_diloco.tools.clean_run",
@@ -18422,7 +18471,7 @@
       "module": "fs_diloco.tools.launch_independent_run",
       "route": "/reference/fs_diloco/tools/launch_independent_run",
       "sourcePath": "fs_diloco/tools/launch_independent_run.py",
-      "sourceSha256": "8a13f5410d6b0c74483bfa8103fe73a3e0d9bccb930d278fd96035b5c7e640e1",
+      "sourceSha256": "4aab5b54b0e67b6ddb9333edc2d4d3047abe8fa2b3866df3d7709ef637d66dc6",
       "isPackage": false,
       "visibility": "public",
       "summary": "初始化运行并提交相互独立的 Full Protocol PBS Actor。",
@@ -18764,169 +18813,7 @@
           ],
           "decorators": [],
           "line": 161,
-          "endLine": 317
-        },
-        {
-          "name": "_create_bootstrap_pending",
-          "qualifiedName": "_create_bootstrap_pending",
-          "kind": "function",
-          "visibility": "internal",
-          "signature": "_create_bootstrap_pending(paths: RunPaths, *, stream_id: int, deadline: float, busy_timeout_ms: int) -> dict[str, Any]",
-          "summary": "创建名为 `create_bootstrap_pending` 的数据。",
-          "description": "创建名为 `create_bootstrap_pending` 的数据。调用契约包含 `paths`、`stream_id`、`deadline`、`busy_timeout_ms`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `dict[str, Any]` 类型的结果。实现直接组合 `uuid.uuid4`、`_connect`、`connection.execute`、`RuntimeError`、`connection.close` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
-          "docstring": "Create one bootstrap planned request on an empty vacant slot.",
-          "parameters": [
-            {
-              "name": "paths",
-              "type": "RunPaths",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的名为 `paths` 的数据。"
-            },
-            {
-              "name": "stream_id",
-              "type": "int",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的名为 `stream_id` 的数据。"
-            },
-            {
-              "name": "deadline",
-              "type": "float",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的名为 `deadline` 的数据。"
-            },
-            {
-              "name": "busy_timeout_ms",
-              "type": "int",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的名为 `busy_timeout_ms` 的数据。"
-            }
-          ],
-          "returns": {
-            "type": "dict[str, Any]",
-            "description": "返回 `dict[str, Any]` 类型的结果。"
-          },
-          "raises": [
-            "RuntimeError"
-          ],
-          "decorators": [],
-          "line": 320,
-          "endLine": 346
-        },
-        {
-          "name": "_advance_bootstrap_pending",
-          "qualifiedName": "_advance_bootstrap_pending",
-          "kind": "function",
-          "visibility": "internal",
-          "signature": "_advance_bootstrap_pending(paths: RunPaths, *, stream_id: int, request_id: str, revision: int, expected_state: str, target_state: str, pbs_job_id: str | None, busy_timeout_ms: int) -> None",
-          "summary": "处理名为 `advance_bootstrap_pending` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理名为 `advance_bootstrap_pending` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`stream_id`、`request_id`、`revision`、`expected_state`、`target_state` 等 8 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `_connect`、`connection.execute`、`RuntimeError`、`connection.close` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
-          "docstring": "Advance one exact bootstrap request and increment its revision.",
-          "parameters": [
-            {
-              "name": "paths",
-              "type": "RunPaths",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的名为 `paths` 的数据。"
-            },
-            {
-              "name": "stream_id",
-              "type": "int",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的名为 `stream_id` 的数据。"
-            },
-            {
-              "name": "request_id",
-              "type": "str",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的请求。"
-            },
-            {
-              "name": "revision",
-              "type": "int",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的名为 `revision` 的数据。"
-            },
-            {
-              "name": "expected_state",
-              "type": "str",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的状态。"
-            },
-            {
-              "name": "target_state",
-              "type": "str",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的状态。"
-            },
-            {
-              "name": "pbs_job_id",
-              "type": "str | None",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的名为 `pbs_job_id` 的数据。"
-            },
-            {
-              "name": "busy_timeout_ms",
-              "type": "int",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的名为 `busy_timeout_ms` 的数据。"
-            }
-          ],
-          "returns": {
-            "type": "None",
-            "description": "无返回值；成功时仅完成对应状态变更。"
-          },
-          "raises": [
-            "RuntimeError"
-          ],
-          "decorators": [],
-          "line": 349,
-          "endLine": 382
-        },
-        {
-          "name": "_connect",
-          "qualifiedName": "_connect",
-          "kind": "function",
-          "visibility": "internal",
-          "signature": "_connect(path: Path, *, busy_timeout_ms: int) -> sqlite3.Connection",
-          "summary": "处理名为 `connect` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理名为 `connect` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `path`、`busy_timeout_ms`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `sqlite3.Connection` 类型的结果。实现直接组合 `sqlite3.connect`、`connection.execute` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
-          "docstring": "Open one bounded autocommit control-plane SQLite connection.",
-          "parameters": [
-            {
-              "name": "path",
-              "type": "Path",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的路径。"
-            },
-            {
-              "name": "busy_timeout_ms",
-              "type": "int",
-              "default": null,
-              "kind": "keyword-only",
-              "description": "输入的名为 `busy_timeout_ms` 的数据。"
-            }
-          ],
-          "returns": {
-            "type": "sqlite3.Connection",
-            "description": "返回 `sqlite3.Connection` 类型的结果。"
-          },
-          "raises": [],
-          "decorators": [],
-          "line": 385,
-          "endLine": 392
+          "endLine": 319
         },
         {
           "name": "_pbs_variables",
@@ -18954,8 +18841,8 @@
             "ValueError"
           ],
           "decorators": [],
-          "line": 395,
-          "endLine": 407
+          "line": 322,
+          "endLine": 334
         },
         {
           "name": "_append_pbs_variables",
@@ -18988,8 +18875,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 410,
-          "endLine": 414
+          "line": 337,
+          "endLine": 341
         },
         {
           "name": "_encode_inferred_parameters",
@@ -19015,8 +18902,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 417,
-          "endLine": 421
+          "line": 344,
+          "endLine": 348
         },
         {
           "name": "main",
@@ -19044,18 +18931,19 @@
             "SystemExit"
           ],
           "decorators": [],
-          "line": 424,
-          "endLine": 454
+          "line": 351,
+          "endLine": 381
         }
       ],
       "dependencies": [
         "fs_diloco.core.config",
         "fs_diloco.runtime.pbs_scheduler",
+        "fs_diloco.storage.authority",
         "fs_diloco.storage.paths",
         "fs_diloco.storage.run_initializer"
       ],
       "usedBy": [],
-      "lineCount": 458
+      "lineCount": 385
     },
     {
       "module": "fs_diloco.tools.request_terminal_close",

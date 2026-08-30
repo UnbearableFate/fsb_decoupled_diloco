@@ -452,7 +452,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 25,
       "functions": 14,
-      "methods": 43
+      "methods": 44
     }
   },
   {
@@ -581,7 +581,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.tools",
     "counts": {
       "classes": 0,
-      "functions": 13,
+      "functions": 10,
       "methods": 0
     }
   },
@@ -604,9 +604,9 @@ export const apiReferenceStats = {
   "modules": 46,
   "packages": 9,
   "classes": 89,
-  "functions": 196,
-  "methods": 166,
+  "functions": 193,
+  "methods": 167,
   "fields": 343,
   "variables": 23,
-  "symbols": 817
+  "symbols": 815
 } as const;

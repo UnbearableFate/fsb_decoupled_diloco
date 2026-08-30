@@ -1,0 +1,131 @@
+=== Experiment05 compiled reference gate final ===
+2026-08-31T02:47:03+09:00
++ hostname
+mg0033
+PBS_JOBID=3269379.opbs
++ git rev-parse HEAD
+bc6804272a47087a7bb4f775180c858d5e93b4d9
++ git diff --name-only -- website (before)
+website/app/reference-data/api-index.ts
+website/app/reference-data/api-manifest.json
+website/app/site.ts
++ cd website
++ PYTHON_BIN=../.venv/bin/python npm run reference:generate
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 89, "fields": 343, "functions": 193, "methods": 167, "modules": 46, "packages": 9, "symbols": 815, "variables": 23}
+generate_status=0
++ npm run lint
+
+> fs-diloco-documentation@0.1.0 lint
+> eslint . --ignore-pattern dist --ignore-pattern .next
+
+lint_status=0
++ PYTHON_BIN=../.venv/bin/python npm test
+
+> fs-diloco-documentation@0.1.0 test
+> npm run build && node --test tests/rendered-html.test.mjs
+
+
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 89, "fields": 343, "functions": 193, "methods": 167, "modules": 46, "packages": 9, "symbols": 815, "variables": 23}
+
+  vinext build  (Vite 8.0.13)
+
+[1/5] analyze client references...
+[2Ktransforming...✓ 248 modules transformed.
+rendering chunks...
+✓ built in 684ms
+[2/5] analyze server references...
+[2Ktransforming...✓ 111 modules transformed.
+rendering chunks...
+✓ built in 133ms
+[3/5] build rsc environment...
+[2Ktransforming...✓ 246 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 531ms
+[4/5] build client environment...
+[2Ktransforming...✓ 120 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 365ms
+[5/5] build ssr environment...
+[2Ktransforming...✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 379ms
+[0m
+  Route (app)
+  ┌ ? /
+  ├ ? /architecture
+  ├ ? /concepts
+  ├ ? /experiments
+  ├ ? /getting-started
+  ├ ? /overview
+  ├ ? /reference
+  ├ ? /reference/fs_diloco
+  ├ ƒ /reference/fs_diloco/:slug+
+  ├ ? /training-flow
+  ├ ? /training-flow/fault-tolerance
+  ├ ? /training-flow/normal
+  ├ ? /training-flow/termination
+  └ ? /user-guide
+
+  ƒ Dynamic  ? Unknown
+
+  ? Some routes could not be classified. vinext currently uses static analysis
+    and cannot detect dynamic API usage (headers(), cookies(), etc.) at build time.
+    Automatic classification will be improved in a future release.
+
+  Build complete. Run `vinext start` to start the production server.
+
+✔ server-renders / (111.670951ms)
+✔ server-renders /overview (14.812442ms)
+✔ server-renders /getting-started (11.780487ms)
+✔ server-renders /concepts (7.711727ms)
+✔ server-renders /user-guide (11.017091ms)
+✔ server-renders /architecture (10.240831ms)
+✔ server-renders /training-flow (9.264536ms)
+✔ server-renders /training-flow/normal (9.444921ms)
+✔ server-renders /training-flow/fault-tolerance (10.408863ms)
+✔ server-renders /training-flow/termination (8.735445ms)
+✔ server-renders /reference (22.502025ms)
+✔ server-renders /experiments (6.464295ms)
+✔ exposes every required documentation section from the landing page (5.870019ms)
+✔ renders internal navigation as native anchors (7.028394ms)
+✔ indexes every Python source file as a unique API module page (0.868485ms)
+✔ generates detailed descriptions for every module, class, function, and method (0.70698ms)
+✔ documents the complete fs_diloco.tools lifecycle and safety boundaries (28.667758ms)
+✔ renders the lifecycle tree only on the fs_diloco.tools package page (19.824729ms)
+✔ pins generated source links to the latest fs_diloco commit (11.335429ms)
+✔ links training prose to Reference and opens terms without a glossary route (31.897763ms)
+✔ resolves every training-flow code link to a generated Reference anchor (212.533357ms)
+✔ server-renders every generated Python API module page (524.482357ms)
+✔ renders complete member details for the hf_data API example (7.574286ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1152.517312
+test_status=0
++ git diff --name-only -- website (after)
+website/app/reference-data/api-index.ts
+website/app/reference-data/api-manifest.json
+website/app/site.ts
+SUMMARY reference_generate=0 lint=0 npm_test=0
++ qstat -f 3269379.opbs (state/walltime)
+    resources_used.walltime = 00:26:25
+    job_state = R
+    Resource_List.walltime = 01:00:00
