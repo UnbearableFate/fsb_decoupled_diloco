@@ -16,3 +16,12 @@
 - Passed `PLAN-P0-W01`–`PLAN-P0-W05` and `PLAN-P0-G01`–`PLAN-P0-G03` using static evidence. Runtime behavior and Experiment 05 remain unchanged.
 - Next action: begin `PLAN-P1-W01` with the configuration surface and digest-free data resolver, then proceed through phase 1 in work-item order.
 - Phase 0 implementation/evidence commit: `7404d70` (`7404d7057c1672904ea8318921e9beecf15b91c3`).
+
+## 2026-08-30T20:23:42+09:00 — Phase 1 complete (`92230b41`, worktree-only implementation)
+
+- Replaced the old config surface, digest-addressed data cache/binding, 32-table schema, legacy run paths, descriptor/marker initializer, and login-side initialization flow with the current phase 1 design.
+- Added compute-side genesis creation, exact four-table initial state, immutable `created_at`, full final-root reread, concurrent rename recovery, and a blocking initializer PBS entry.
+- Moved bootstrap submission facts into `learner_slots`; Launcher keeps only in-process traversal state and intentionally has no restart/resume protocol.
+- Passed the phase 1 schema, data, config, initializer, parameter-index, Launcher, Ruff, PBS syntax, obsolete-path/hash search, and static repository checks described in `execution.md`.
+- No authoritative-input adjustment was needed. No phase 2 role transaction or Experiment 05 path was started early.
+- Next action: implement `PLAN-P2-W01` role-specific SQLite connection and retry foundations, then proceed through the phase 2 transaction gates.

@@ -1,143 +1,350 @@
-"""Verify atomic run publication and the single completion-marker identity."""
+"""Verify all-or-nothing digest-free run initialization and recovery."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
-from fs_diloco.core.config import resolve_config
-from fs_diloco.core.run_descriptor import load_run_descriptor
+from fs_diloco.core import config as config_module
+from fs_diloco.core.config import ResolvedConfig, resolve_config
 from fs_diloco.storage.paths import RunPaths
-from fs_diloco.storage.run_initializer import validate_completed_run
+from fs_diloco.storage.run_initializer import validate_run_root
 from fs_diloco.tools.init_run import initialize_run
-
-MODEL_COMMIT = "a" * 40
-TOKENIZER_COMMIT = "b" * 40
-DATASET_COMMIT = "c" * 40
-ROOT = Path(__file__).resolve().parents[2]
 
 
 class InjectedCrash(RuntimeError):
-    """Represent one intentional run-publication crash boundary."""
+    """Represent one intentional initialization crash boundary."""
 
 
-def _config(tmp_path: Path, name: str = "run"):
-    """Resolve one current config into a fresh temporary run root."""
+def _resolved(tmp_path: Path, name: str = "run") -> ResolvedConfig:
+    """Resolve one tiny synthetic config into a fresh canonical run root."""
 
-    shared = resolve_config(
-        ROOT / "configs/full_protocol.yaml",
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    config_path = tmp_path / f"{name}.yaml"
+    config_path.write_text(
+        "model:\n"
+        "  name_or_path: synthetic-tiny\n"
+        "  synthetic_vocab_size: 16\n"
+        "  synthetic_hidden_size: 8\n"
+        "data:\n"
+        "  dataset_name: synthetic\n"
+        "membership:\n"
+        "  stream_pool_size: 4\n"
+        "  bootstrap_instances: 2\n"
+        "sync:\n"
+        "  quorum_min: 2\n"
+        "  quorum_max: 4\n",
+        encoding="utf-8",
+    )
+    return resolve_config(
+        config_path,
         project_root=tmp_path,
         run_id=name,
         shared_root=str(tmp_path / name),
     )
-    shared.model.revision = MODEL_COMMIT
-    shared.model.tokenizer_revision = TOKENIZER_COMMIT
-    shared.data.revision = DATASET_COMMIT
-    return shared
 
 
-def test_fresh_run_uses_one_completion_marker_identity(tmp_path: Path) -> None:
-    """A published run binds descriptor and config digests only in ``.complete``."""
+def _initial_rows(paths: RunPaths) -> tuple[tuple[object, ...], tuple[object, ...], int]:
+    """Read the global, run, and slot-count facts needed by initializer assertions."""
 
-    config = _config(tmp_path, "single-identity")
-    result = initialize_run(config)
-    run_root = Path(config.run.shared_root)
-    marker = json.loads((run_root / ".complete").read_text(encoding="utf-8"))
-    descriptor = json.loads(
-        (run_root / "control/run_descriptor.json").read_text(encoding="utf-8")
+    connection = sqlite3.connect(paths.sqlite_db)
+    try:
+        global_row = connection.execute("SELECT * FROM global_model").fetchone()
+        run_row = connection.execute(
+            "SELECT run_id, phase, created_at, leader_epoch, terminal_generation FROM run_state"
+        ).fetchone()
+        slot_count = connection.execute("SELECT COUNT(*) FROM learner_slots").fetchone()[0]
+    finally:
+        connection.close()
+    assert global_row is not None
+    assert run_row is not None
+    return global_row, run_row, int(slot_count)
+
+
+def test_fresh_run_contains_only_current_initialization_authorities(tmp_path: Path) -> None:
+    """A visible root must already contain config, run record, four rows, and genesis."""
+
+    resolved = _resolved(tmp_path, "fresh")
+    result = initialize_run(
+        resolved,
+        command_line_arguments=["--config", "input.yaml", "--run-id", "fresh"],
+        wall_time=lambda: 123.5,
     )
+    paths = RunPaths(Path(str(resolved.config.run.shared_root)))
+    validated = validate_run_root(paths.shared_root, expected=resolved)
+    run_record = json.loads(paths.run_json.read_text(encoding="utf-8"))
+    global_row, run_row, slot_count = _initial_rows(paths)
 
     assert result["recovered"] is False
-    assert set(marker) == {
-        "logical_root",
-        "run_id",
-        "descriptor_sha256",
+    assert validated.created_at == 123.5
+    assert run_record == {
+        "run_id": "fresh",
+        "authority_relative_path": "control/authority.sqlite3",
+        "command_line_arguments": ["--config", "input.yaml", "--run-id", "fresh"],
+        "inferred_parameters": resolved.inferred_parameters,
     }
-    assert set(descriptor) == {
-        "bootstrap_slots",
-        "created_at",
-        "dataset_identity",
-        "resolved_config_path",
-        "resolved_config_sha256",
-        "run_id",
-        "shared_root",
-        "stream_pool_size",
-    }
-    assert validate_completed_run(run_root) == marker
+    assert global_row[:2] == (1, 0)
+    assert run_row == ("fresh", "open", 123.5, 0, 0)
+    assert slot_count == 4
+    weight_path = paths.resolve_relative(str(global_row[2]))
+    assert weight_path.is_file()
+    assert RunPaths.outer_path(weight_path).is_file()
+    assert paths.config_yaml.stat().st_mode & 0o222 == 0
+    assert paths.run_json.stat().st_mode & 0o222 == 0
+    assert not any(
+        (paths.shared_root / relative).exists()
+        for relative in (
+            ".complete",
+            "control/run_descriptor.json",
+            "control/run_config.resolved.yaml",
+            "control/artifact_policy.json",
+            "control/bootstrap_complete.json",
+            "control/data_artifact.json",
+            "control/param_index.json",
+        )
+    )
 
 
-def test_completed_replay_binds_the_resolved_config(tmp_path: Path) -> None:
-    """Reopening an existing run accepts only the same complete config identity."""
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "after_directories",
+        "after_config",
+        "after_run_json",
+        "after_schema",
+        "after_created_at_sample",
+        "after_global_row",
+        "after_run_state_row",
+        "after_learner_slots_rows",
+        "after_initial_transaction",
+        "after_genesis_weights",
+        "after_genesis_outer",
+        "after_staging_fsync",
+        "before_publish",
+    ],
+)
+def test_every_prepublish_crash_keeps_partial_state_hidden(
+    boundary: str,
+    tmp_path: Path,
+) -> None:
+    """Every staged crash prefix must leave the final root entirely absent."""
 
-    config = _config(tmp_path, "completed-config")
-    initialize_run(config)
-
-    assert initialize_run(config)["recovered"] is True
-    config.training.inner_steps += 1
-    with pytest.raises(FileExistsError, match="full config identity"):
-        initialize_run(config)
-
-
-def test_prepublish_failure_never_exposes_a_partial_run(tmp_path: Path) -> None:
-    """A failure before the directory rename leaves the final run root absent."""
-
-    config = _config(tmp_path, "prepublish")
+    resolved = _resolved(tmp_path / boundary, "crash")
 
     def crash(point: str) -> None:
-        """Interrupt immediately before the staging directory is published."""
+        """Interrupt exactly one requested initialization boundary."""
 
-        if point == "before_publish":
+        if point == boundary:
             raise InjectedCrash(point)
 
-    with pytest.raises(InjectedCrash, match="before_publish"):
-        initialize_run(config, fault_hook=crash)
-    assert not Path(config.run.shared_root).exists()
+    with pytest.raises(InjectedCrash, match=boundary):
+        initialize_run(resolved, fault_hook=crash, wall_time=lambda: 10.0)
 
-    initialize_run(config)
-    assert load_run_descriptor(config.run.shared_root).descriptor["run_id"] == config.run.run_id
+    assert not Path(str(resolved.config.run.shared_root)).exists()
 
 
-def test_postpublish_failure_is_recoverable_as_a_completed_run(tmp_path: Path) -> None:
-    """A failure after rename leaves a valid run that a replay can reopen."""
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "after_created_at_sample",
+        "after_global_row",
+        "after_run_state_row",
+        "after_learner_slots_rows",
+    ],
+)
+def test_initial_row_transaction_faults_roll_back_every_table(
+    boundary: str,
+    tmp_path: Path,
+) -> None:
+    """No sampled created_at or partial initial row may survive a failed transaction."""
 
-    config = _config(tmp_path, "postpublish")
+    resolved = _resolved(tmp_path / boundary, "atomic")
 
     def crash(point: str) -> None:
-        """Interrupt immediately after the final directory rename is durable."""
+        """Interrupt one prefix inside the initial BEGIN IMMEDIATE transaction."""
+
+        if point == boundary:
+            raise InjectedCrash(point)
+
+    with pytest.raises(InjectedCrash, match=boundary):
+        initialize_run(resolved, fault_hook=crash, wall_time=lambda: 10.0)
+
+    final_root = Path(str(resolved.config.run.shared_root))
+    staging_roots = tuple(final_root.parent.glob(f".{final_root.name}.staging.*"))
+    assert len(staging_roots) == 1
+    connection = sqlite3.connect(RunPaths(staging_roots[0]).sqlite_db)
+    try:
+        counts = tuple(
+            connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("global_model", "run_state", "learner_slots")
+        )
+    finally:
+        connection.close()
+
+    assert counts == (0, 0, 0)
+
+
+def test_result_loss_after_rename_recovers_existing_created_at(tmp_path: Path) -> None:
+    """A retry after rename must reread the existing time and never sample a new one."""
+
+    resolved = _resolved(tmp_path, "result-loss")
+    calls = 0
+
+    def first_clock() -> float:
+        """Count the sole permitted created_at sample."""
+
+        nonlocal calls
+        calls += 1
+        return 77.0
+
+    def crash(point: str) -> None:
+        """Simulate loss of the successful rename result."""
 
         if point == "after_publish":
             raise InjectedCrash(point)
 
     with pytest.raises(InjectedCrash, match="after_publish"):
-        initialize_run(config, fault_hook=crash)
-    load_run_descriptor(config.run.shared_root)
-    assert initialize_run(config)["recovered"] is True
+        initialize_run(resolved, fault_hook=crash, wall_time=first_clock)
+
+    def forbidden_clock() -> float:
+        """Fail if recovery attempts to resample the immutable origin."""
+
+        raise AssertionError("recovery resampled created_at")
+
+    recovered = initialize_run(resolved, wall_time=forbidden_clock)
+
+    assert calls == 1
+    assert recovered["recovered"] is True
+    assert recovered["created_at"] == 77.0
 
 
-def test_actor_loader_reads_completion_marker_descriptor_digest(tmp_path: Path) -> None:
-    """Actors derive descriptor identity from the run-local completion marker."""
+def test_retry_preserves_an_existing_automatically_generated_run_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A new inferred ID on retry must yield to the published run.json identity."""
 
-    config = _config(tmp_path, "actor-digest")
-    initialize_run(config)
-    paths = RunPaths(Path(config.run.shared_root))
-    marker = json.loads(paths.run_complete_file.read_text(encoding="utf-8"))
+    config_path = tmp_path / "automatic.yaml"
+    final_root = tmp_path / "fixed-root"
+    config_path.write_text(
+        "run:\n"
+        f"  shared_root: {final_root}\n"
+        "model:\n"
+        "  name_or_path: synthetic-tiny\n"
+        "data:\n"
+        "  dataset_name: synthetic\n",
+        encoding="utf-8",
+    )
+    generated = iter(("first-generated", "second-generated"))
+    monkeypatch.setattr(config_module, "_default_run_id", lambda _name: next(generated))
+    first = resolve_config(config_path, project_root=tmp_path)
+    initialize_run(first, wall_time=lambda: 2.0)
+    second = resolve_config(config_path, project_root=tmp_path)
 
-    loaded = load_run_descriptor(paths.shared_root)
-    assert loaded.descriptor["descriptor_sha256"] == marker["descriptor_sha256"]
+    recovered = initialize_run(second)
+
+    assert recovered["recovered"] is True
+    assert recovered["run_id"] == "first-generated"
+    assert second.config.run.run_id == "second-generated"
 
 
-def test_descriptor_tampering_is_rejected_by_the_completion_marker(tmp_path: Path) -> None:
-    """Changing the descriptor after publication invalidates the sole marker binding."""
+def test_concurrent_initializers_publish_one_root_and_validate_the_winner(
+    tmp_path: Path,
+) -> None:
+    """Only one sibling rename wins while the loser accepts the complete winner."""
 
-    config = _config(tmp_path, "tampered-descriptor")
-    initialize_run(config)
-    paths = RunPaths(Path(config.run.shared_root))
-    paths.run_descriptor_json.chmod(0o644)
-    descriptor = json.loads(paths.run_descriptor_json.read_text(encoding="utf-8"))
-    descriptor["run_id"] = "different-run"
-    paths.run_descriptor_json.write_text(json.dumps(descriptor), encoding="utf-8")
+    resolved = _resolved(tmp_path, "concurrent")
+    both_ready = threading.Barrier(2)
 
-    with pytest.raises(RuntimeError, match="complete marker"):
-        load_run_descriptor(paths.shared_root)
+    def synchronize(point: str) -> None:
+        """Hold both complete staging roots immediately before rename."""
+
+        if point == "before_publish":
+            both_ready.wait(timeout=10.0)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [
+            pool.submit(
+                initialize_run,
+                resolved,
+                fault_hook=synchronize,
+                wall_time=lambda: 42.0,
+            )
+            for _index in range(2)
+        ]
+        results = [future.result(timeout=30.0) for future in futures]
+
+    assert sorted(result["recovered"] for result in results) == [False, True]
+    assert {result["created_at"] for result in results} == {42.0}
+    validate_run_root(str(resolved.config.run.shared_root), expected=resolved)
+
+
+def test_existing_incomplete_or_semantically_different_root_is_never_overwritten(
+    tmp_path: Path,
+) -> None:
+    """Existing names fail closed unless every current initialization fact agrees."""
+
+    incomplete = _resolved(tmp_path / "incomplete", "run")
+    incomplete_root = Path(str(incomplete.config.run.shared_root))
+    incomplete_root.mkdir(parents=True)
+    with pytest.raises((FileNotFoundError, RuntimeError)):
+        initialize_run(incomplete)
+
+    complete = _resolved(tmp_path / "different", "run")
+    initialize_run(complete, wall_time=lambda: 1.0)
+    complete.config.training.inner_steps += 1
+    with pytest.raises(FileExistsError, match="different explicit config semantics"):
+        initialize_run(complete)
+
+
+def test_existing_final_root_symlink_is_rejected(tmp_path: Path) -> None:
+    """Initialization must never follow a substituted final-root directory entry."""
+
+    resolved = _resolved(tmp_path, "symlink-root")
+    target = tmp_path / "unexpected-target"
+    target.mkdir()
+    Path(str(resolved.config.run.shared_root)).symlink_to(target, target_is_directory=True)
+
+    with pytest.raises((ValueError, RuntimeError)):
+        initialize_run(resolved)
+
+
+def test_existing_root_with_extra_authority_object_is_rejected(tmp_path: Path) -> None:
+    """A fifth table cannot be accepted merely because the four initial rows remain readable."""
+
+    resolved = _resolved(tmp_path, "schema-drift")
+    initialize_run(resolved, wall_time=lambda: 3.0)
+    paths = RunPaths(Path(str(resolved.config.run.shared_root)))
+    connection = sqlite3.connect(paths.sqlite_db)
+    try:
+        connection.execute("CREATE TABLE forbidden_extra(value INTEGER)")
+    finally:
+        connection.close()
+
+    with pytest.raises(RuntimeError, match="DDL does not match"):
+        initialize_run(resolved)
+
+
+def test_initialization_does_not_invoke_sha256(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run identity and genesis publication must remain independent of content hashes."""
+
+    resolved = _resolved(tmp_path, "no-hash")
+
+    def forbidden_sha256(*_args: object, **_kwargs: object) -> object:
+        """Fail if any initialization path tries to establish digest identity."""
+
+        raise AssertionError("SHA-256 is outside the current protocol")
+
+    monkeypatch.setattr(hashlib, "sha256", forbidden_sha256)
+
+    result = initialize_run(resolved, wall_time=lambda: 5.0)
+
+    assert result["created_at"] == 5.0

@@ -24,6 +24,14 @@ class ImmutablePublication:
     created: bool
 
 
+@dataclass(frozen=True)
+class CreateOnlyPublication:
+    """Describe a digest-free create-no-replace publication."""
+
+    path: Path  # Published pathname.
+    size_bytes: int  # Exact serialized byte count.
+
+
 def _immutable_publication_boundary(_name: str) -> None:
     """No-op seam used for deterministic crash-prefix tests."""
 
@@ -76,6 +84,35 @@ def atomic_write_text(path: str | Path, text: str, mode: int = 0o644) -> Path:
 def atomic_write_json(path: str | Path, payload: dict[str, Any], mode: int = 0o644) -> Path:
     text = json.dumps(payload, sort_keys=True, indent=2) + "\n"
     return atomic_write_text(path, text, mode=mode)
+
+
+def publish_create_only_bytes(
+    path: str | Path,
+    data: bytes,
+    *,
+    mode: int = 0o444,
+) -> CreateOnlyPublication:
+    """Publish bytes at a unique pathname without replacement or content digests."""
+
+    if mode & 0o222:
+        raise ValueError("create-only publication mode must not contain write bits")
+    target = Path(path)
+    ensure_dir(target.parent)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".create-only", dir=target.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fchmod(handle.fileno(), mode)
+            os.fsync(handle.fileno())
+        os.link(temporary, target, follow_symlinks=False)
+        _fsync_directory(target.parent)
+        return CreateOnlyPublication(target, len(data))
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def publish_immutable_bytes(

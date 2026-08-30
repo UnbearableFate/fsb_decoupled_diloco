@@ -1,201 +1,298 @@
-"""Exercise independent Full Protocol initialization and PBS submission commands."""
+"""Verify compute initialization precedes every actor submission."""
 
 from __future__ import annotations
 
-import json
+import sqlite3
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from fs_diloco.core.config import Config
 from fs_diloco.tools import launch_independent_run
+from fs_diloco.core.config import resolve_config
+from fs_diloco.storage.paths import RunPaths
+from fs_diloco.tools.init_run import initialize_run
 
 
-def _config() -> Config:
-    """Return one four-stream config with two scalar bootstrap learners."""
+def _config_path(tmp_path: Path) -> Path:
+    """Write one two-slot synthetic launcher config."""
 
-    config = Config()
-    config.model.name_or_path = "synthetic-tiny"
-    config.data.dataset_name = "synthetic"
-    config.run.run_id = "run"
-    config.run.shared_root = "/runs/run"
-    config.sync.quorum_min = 2
-    config.sync.quorum_max = 4
-    config.membership.stream_pool_size = 4
-    config.membership.bootstrap_instances = 2
-    return config
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "model:\n"
+        "  name_or_path: synthetic-tiny\n"
+        "data:\n"
+        "  dataset_name: synthetic\n"
+        "sync:\n"
+        "  quorum_min: 2\n"
+        "  quorum_max: 4\n"
+        "membership:\n"
+        "  stream_pool_size: 4\n"
+        "  bootstrap_instances: 2\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _launch_kwargs(tmp_path: Path) -> dict[str, Any]:
+    """Return complete explicit launcher inputs for one submission test."""
+
+    return {
+        "config_path": _config_path(tmp_path),
+        "run_id": "run",
+        "shared_root": str(tmp_path / "run"),
+        "project_root": tmp_path,
+        "submit": True,
+        "initializer_walltime": "00:10:00",
+        "syncer_walltime": "00:10:00",
+        "learner_walltime": "00:10:00",
+        "log_root": tmp_path / "logs",
+        "actor_queue": "debug-g",
+    }
 
 
 @pytest.mark.parametrize("value", [None, "00:09:59", "invalid", "00:00:00"])
 def test_submission_walltime_is_explicit_and_at_least_ten_minutes(value: str | None) -> None:
-    """Actor submission rejects missing, malformed, and sub-ten-minute walltimes."""
+    """Every submitted role rejects absent, malformed, or undersized walltime."""
 
     with pytest.raises(ValueError):
         launch_independent_run._walltime_resource(value, required=True)
 
 
-@pytest.mark.parametrize("value", [None, "", "bad queue", "-debug-g"])
-def test_submission_queue_is_explicit_and_safe(value: str | None) -> None:
-    """Actor submission requires a nonempty shell-safe queue name."""
-
-    with pytest.raises(ValueError):
-        launch_independent_run._queue_resource(value, required=True)
-
-
-def test_launch_uses_one_syncer_and_scalar_learner_jobs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Launch construction emits one syncer and one scalar job per bootstrap slot."""
-
-    config = _config()
-    descriptor = {
-        "shared_root": config.run.shared_root,
-        "descriptor_sha256": "d" * 64,
-    }
-    monkeypatch.setattr(launch_independent_run, "resolve_config", lambda *args, **kwargs: config)
-    monkeypatch.setattr(
-        launch_independent_run,
-        "initialize_run",
-        lambda *args, **kwargs: {"descriptor": descriptor, "bootstrap": {}},
-    )
+def test_dry_run_builds_initializer_before_scalar_actor_commands(tmp_path: Path) -> None:
+    """Command construction must expose one blocking initializer and scalar Learners."""
 
     result = launch_independent_run.launch(
-        config_path=tmp_path / "config.yaml",
+        config_path=_config_path(tmp_path),
         run_id="run",
-        shared_root=config.run.shared_root,
+        shared_root=str(tmp_path / "run"),
         project_root=tmp_path,
         submit=False,
         actor_queue="debug-g",
     )
 
+    assert Path(result["initializer_qsub"][-1]).name == "run_initializer.pbs"
+    assert result["initializer_qsub"][1:3] == ["-W", "block=true"]
     assert Path(result["syncer_qsub"][-1]).name == "run_syncer.pbs"
-    assert result["syncer_qsub"][result["syncer_qsub"].index("-q") + 1] == "debug-g"
-    assert all(command[command.index("-q") + 1] == "debug-g" for command in result["learner_qsubs"])
+    assert len(result["learner_qsubs"]) == 2
     assert {Path(command[-1]).name for command in result["learner_qsubs"]} == {"run_learner.pbs"}
-    assert len(result["learner_qsubs"]) == config.membership.bootstrap_instances
-    variables = [command[command.index("-v") + 1] for command in result["learner_qsubs"]]
-    assert {item.rsplit("BOOTSTRAP_SLOT=", 1)[1] for item in variables} == {
-        str(index) for index in range(config.membership.bootstrap_instances)
-    }
-    assert all("-J" not in command and "-r" not in command for command in result["learner_qsubs"])
+    assert all("BOOTSTRAP_SLOT" not in " ".join(command) for command in result["learner_qsubs"])
 
 
-def test_submit_returns_every_scalar_actor_job_id(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("initializer_receipt", "expected_status"),
+    [
+        ({"status": "uncertain", "stderr": "missing id"}, "initializer_uncertain"),
+        ({"status": "rejected", "stderr": "failed"}, "initializer_failed"),
+    ],
+)
+def test_initializer_without_unambiguous_success_submits_zero_actors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    initializer_receipt: dict[str, str],
+    expected_status: str,
 ) -> None:
-    """A submitted run returns every independently accepted scalar actor job ID."""
+    """Missing IDs, failures, and uncertainty terminate before any actor qsub."""
 
-    config = _config()
-    descriptor = {
-        "shared_root": config.run.shared_root,
-        "descriptor_sha256": "d" * 64,
-    }
-    monkeypatch.setattr(launch_independent_run, "resolve_config", lambda *args, **kwargs: config)
-    monkeypatch.setattr(
-        launch_independent_run,
-        "initialize_run",
-        lambda *args, **kwargs: {"descriptor": descriptor, "bootstrap": {}},
-    )
-    submitted: list[list[str]] = []
+    calls: list[str] = []
 
-    def fake_qsub(command: list[str]) -> dict[str, object]:
-        """Record one qsub command and assign a deterministic job ID."""
+    def qsub(command: list[str]) -> dict[str, str]:
+        """Return one injected initializer outcome and reject a second call."""
 
-        submitted.append(command)
-        return {"status": "submitted", "job_id": f"job-{len(submitted)}"}
+        calls.append(Path(command[-1]).name)
+        return initializer_receipt
 
-    monkeypatch.setattr(launch_independent_run, "_qsub", fake_qsub)
+    monkeypatch.setattr(launch_independent_run, "_qsub", qsub)
 
-    result = launch_independent_run.launch(
-        config_path=tmp_path / "config.yaml",
-        run_id="run",
-        shared_root=config.run.shared_root,
-        project_root=tmp_path,
-        submit=True,
-        syncer_walltime="00:10:00",
-        learner_walltime="00:10:00",
-        log_root=tmp_path / "logs",
-        actor_queue="debug-g",
-    )
+    result = launch_independent_run.launch(**_launch_kwargs(tmp_path))
 
-    assert len(submitted) == 1 + config.membership.bootstrap_instances
-    assert result["syncer_job_id"] == "job-1"
-    assert result["actor_queue"] == "debug-g"
-    assert all(command[command.index("-q") + 1] == "debug-g" for command in submitted)
-    assert result["learner_job_ids"] == [
-        f"job-{index}" for index in range(2, config.membership.bootstrap_instances + 2)
+    assert calls == ["run_initializer.pbs"]
+    assert result["submission_status"] == expected_status
+
+
+def test_invalid_final_root_after_initializer_success_submits_zero_actors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A successful PBS status cannot substitute for a complete final-root reread."""
+
+    calls: list[str] = []
+
+    def qsub(command: list[str]) -> dict[str, str]:
+        """Accept only the initializer submission."""
+
+        calls.append(Path(command[-1]).name)
+        return {"status": "submitted", "job_id": "init-1"}
+
+    def invalid_root(*_args: object, **_kwargs: object) -> object:
+        """Represent a missing or inconsistent final initialization result."""
+
+        raise RuntimeError("incomplete final root")
+
+    monkeypatch.setattr(launch_independent_run, "_qsub", qsub)
+    monkeypatch.setattr(launch_independent_run, "validate_run_root", invalid_root)
+
+    result = launch_independent_run.launch(**_launch_kwargs(tmp_path))
+
+    assert calls == ["run_initializer.pbs"]
+    assert result["submission_status"] == "invalid_final_root"
+
+
+def test_syncer_uncertainty_stops_before_bootstrap_submission(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The initial Syncer has no launch history, so ambiguous qsub stops Learners."""
+
+    calls: list[str] = []
+
+    def qsub(command: list[str]) -> dict[str, str]:
+        """Accept initialization and make the Syncer result ambiguous."""
+
+        script = Path(command[-1]).name
+        calls.append(script)
+        if script == "run_initializer.pbs":
+            return {"status": "submitted", "job_id": "init-1"}
+        return {"status": "uncertain", "stderr": "scheduler unavailable"}
+
+    monkeypatch.setattr(launch_independent_run, "_qsub", qsub)
+    monkeypatch.setattr(launch_independent_run, "validate_run_root", lambda *_a, **_k: None)
+
+    result = launch_independent_run.launch(**_launch_kwargs(tmp_path))
+
+    assert calls == ["run_initializer.pbs", "run_syncer.pbs"]
+    assert result["submission_status"] == "syncer_uncertain"
+
+
+def test_successful_launch_persists_each_bootstrap_submission_outcome(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each slot enters planned/submitting and records its known qsub outcome."""
+
+    qsub_order: list[str] = []
+    transitions: list[tuple[int, str, str, str | None]] = []
+
+    def qsub(command: list[str]) -> dict[str, object]:
+        """Accept initializer and Syncer, accept one Learner, reject the other."""
+
+        script = Path(command[-1]).name
+        qsub_order.append(script)
+        if script == "run_initializer.pbs":
+            return {"status": "submitted", "job_id": "init-1"}
+        if script == "run_syncer.pbs":
+            return {"status": "submitted", "job_id": "syncer-1"}
+        learner_index = qsub_order.count("run_learner.pbs")
+        if learner_index == 1:
+            return {"status": "submitted", "job_id": "learner-1"}
+        return {"status": "rejected", "stderr": "fixture rejection"}
+
+    def create_pending(
+        _paths: object,
+        *,
+        stream_id: int,
+        deadline: float,
+        busy_timeout_ms: int,
+    ) -> dict[str, object]:
+        """Return one deterministic planned request per tested slot."""
+
+        assert deadline > 0.0
+        assert busy_timeout_ms > 0
+        return {"request_id": f"request-{stream_id}", "revision": 0}
+
+    def advance_pending(
+        _paths: object,
+        *,
+        stream_id: int,
+        request_id: str,
+        revision: int,
+        expected_state: str,
+        target_state: str,
+        pbs_job_id: str | None,
+        busy_timeout_ms: int,
+    ) -> None:
+        """Record each durable state transition around qsub."""
+
+        assert request_id == f"request-{stream_id}"
+        assert revision in {0, 1}
+        assert busy_timeout_ms > 0
+        transitions.append((stream_id, expected_state, target_state, pbs_job_id))
+
+    monkeypatch.setattr(launch_independent_run, "_qsub", qsub)
+    monkeypatch.setattr(launch_independent_run, "validate_run_root", lambda *_a, **_k: None)
+    monkeypatch.setattr(launch_independent_run, "_create_bootstrap_pending", create_pending)
+    monkeypatch.setattr(launch_independent_run, "_advance_bootstrap_pending", advance_pending)
+
+    result = launch_independent_run.launch(**_launch_kwargs(tmp_path))
+
+    assert qsub_order == [
+        "run_initializer.pbs",
+        "run_syncer.pbs",
+        "run_learner.pbs",
+        "run_learner.pbs",
     ]
-    receipt = json.loads((tmp_path / "logs/submission_receipt.json").read_text(encoding="utf-8"))
-    assert receipt["submission_status"] == "submitted"
-    assert len(tuple((tmp_path / "logs/submission_receipts").glob("*.json"))) == (
-        1 + config.membership.bootstrap_instances
-    )
-
-
-def test_submission_receipts_are_create_only_and_preserve_partial_acceptance(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Create-once staged receipts preserve partial scheduler acceptance."""
-
-    config = _config()
-    descriptor = {
-        "shared_root": config.run.shared_root,
-        "descriptor_sha256": "d" * 64,
-    }
-    monkeypatch.setattr(launch_independent_run, "resolve_config", lambda *args, **kwargs: config)
-    monkeypatch.setattr(
-        launch_independent_run,
-        "initialize_run",
-        lambda *args, **kwargs: {"descriptor": descriptor, "bootstrap": {}},
-    )
-    call_count = 0
-
-    def fake_qsub(command: list[str]) -> dict[str, object]:
-        """Reject the second learner while assigning deterministic accepted IDs."""
-
-        nonlocal call_count
-        call_count += 1
-        if call_count == 3:
-            return {"status": "failed", "returncode": 1, "stderr": "fixture rejection"}
-        return {"status": "submitted", "job_id": f"job-{call_count}"}
-
-    monkeypatch.setattr(launch_independent_run, "_qsub", fake_qsub)
-
-    result = launch_independent_run.launch(
-        config_path=tmp_path / "config.yaml",
-        run_id="run",
-        shared_root=config.run.shared_root,
-        project_root=tmp_path,
-        submit=True,
-        syncer_walltime="00:10:00",
-        learner_walltime="00:10:00",
-        log_root=tmp_path / "logs",
-        actor_queue="debug-g",
-    )
-
+    assert transitions == [
+        (0, "planned", "submitting", None),
+        (0, "submitting", "submitted", "learner-1"),
+        (1, "planned", "submitting", None),
+        (1, "submitting", "planned", None),
+    ]
     assert result["submission_status"] == "partial"
-    assert result["accepted_learner_job_ids"] == ["job-2"]
-    stages = sorted((tmp_path / "logs/submission_receipts").glob("*.json"))
-    assert [path.name for path in stages] == [
-        "000-syncer.json",
-        "001-learner_000.json",
-        "002-learner_001.json",
+    assert result["accepted_learner_job_ids"] == ["learner-1"]
+    assert not (tmp_path / "logs/submission_receipt.json").exists()
+
+
+def test_successful_launcher_writes_submitted_state_to_each_real_slot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The production Launcher SQL path must persist one request and PBS ID per slot."""
+
+    config_path = _config_path(tmp_path)
+    run_root = tmp_path / "run"
+    resolved = resolve_config(
+        config_path,
+        run_id="run",
+        shared_root=str(run_root),
+        project_root=tmp_path,
+    )
+    initialize_run(resolved, wall_time=lambda: 1.0)
+    submitted = 0
+
+    def qsub(_command: list[str]) -> dict[str, object]:
+        """Return a distinct accepted job ID for every production submission step."""
+
+        nonlocal submitted
+        submitted += 1
+        return {"status": "submitted", "job_id": f"job-{submitted}"}
+
+    monkeypatch.setattr(launch_independent_run, "_qsub", qsub)
+
+    result = launch_independent_run.launch(
+        config_path=config_path,
+        run_id="run",
+        shared_root=str(run_root),
+        project_root=tmp_path,
+        submit=True,
+        initializer_walltime="00:10:00",
+        syncer_walltime="00:10:00",
+        learner_walltime="00:10:00",
+        log_root=tmp_path / "logs-real",
+        actor_queue="debug-g",
+    )
+    connection = sqlite3.connect(RunPaths(run_root).sqlite_db)
+    try:
+        slots = connection.execute(
+            "SELECT stream_id, pending_launch_source, pending_launch_state, "
+            "pending_launch_revision, pending_pbs_job_id "
+            "FROM learner_slots WHERE pending_launch_request_id IS NOT NULL "
+            "ORDER BY stream_id"
+        ).fetchall()
+    finally:
+        connection.close()
+
+    assert result["submission_status"] == "submitted"
+    assert slots == [
+        (0, "bootstrap", "submitted", 2, "job-3"),
+        (1, "bootstrap", "submitted", 2, "job-4"),
     ]
-    final_path = tmp_path / "logs/submission_receipt.json"
-    final = json.loads(final_path.read_text(encoding="utf-8"))
-    assert final["submission_status"] == "partial"
-    assert final["accepted_learner_job_ids"] == ["job-2"]
-    with pytest.raises(FileExistsError):
-        launch_independent_run._publish_submission_receipt(final_path, final)
-    with pytest.raises(FileExistsError):
-        launch_independent_run.launch(
-            config_path=tmp_path / "config.yaml",
-            run_id="run",
-            shared_root=config.run.shared_root,
-            project_root=tmp_path,
-            submit=True,
-            syncer_walltime="00:10:00",
-            learner_walltime="00:10:00",
-            log_root=tmp_path / "logs",
-            actor_queue="debug-g",
-        )

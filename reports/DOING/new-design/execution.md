@@ -5,8 +5,8 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 0 complete; next work item `PLAN-P1-W01`
-- Environment: Miyabi control-plane host `miyabi-c2`; no PBS allocation (`PBS_JOBID` and `PBS_NODEFILE` unset)
+- Current phase: phase 1 complete; next work item `PLAN-P2-W01`
+- Environment: Miyabi control-plane host `miyabi-c2`; phase 1 checks ran through one-node `debug-g` PBS jobs on confirmed `mg0012`/`mg0014` compute nodes
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
 
@@ -89,3 +89,23 @@ Recorded at `2026-08-30T19:48:39+09:00` against starting commit `b6681c4` and wo
 No pytest, Ruff, project import, model construction, or runtime experiment was run during phase 0. This is intentional: phase 0 changed only design/evidence records, and the repository requires project-environment checks to run in a confirmed PBS compute allocation.
 
 Phase 0 implementation/evidence commit: `7404d70` (`7404d7057c1672904ea8318921e9beecf15b91c3`). This records-only line intentionally lands one commit later and does not change the phase 0 evidence.
+
+## Phase 1 gate audit
+
+Recorded at `2026-08-30T20:23:42+09:00` against commit `92230b41` and worktree-only phase 1 implementation.
+
+- `PLAN-P1-W01` passed: `Config` now has one current spelling for every phase 0 matrix item, `resolve_config` returns the complete config plus inference provenance, real data resolves to one canonical external safetensors path, and `data_artifact.py` uses an unabridged header recipe, sibling lock, same-directory temporary file, create-no-replace publication, and no run-local binding or digest identity.
+- `PLAN-P1-W02` passed: `storage/schema.sql` is byte-for-byte identical to the sole SQL fence in 03-3. Initialization and Launcher connections set `journal_mode=DELETE`, `synchronous=FULL`, and bounded `busy_timeout`.
+- `PLAN-P1-W03` passed: `RunPaths` exposes only root `config.yaml`, `control/run.json`, `control/authority.sqlite3`, fixed UUID update/global/genesis layouts, and log/metric/diagnostic roots. No old protocol pathname is exposed.
+- `PLAN-P1-W04` passed: the compute initializer resolves or validates real data before staging, constructs the model and in-memory parameter index, samples `run_state.created_at` exactly once inside the initial transaction, inserts all four-table initial rows, publishes genesis weights and `.outer`, validates headers and DDL, persists the tree, and atomically renames the UUID sibling.
+- `PLAN-P1-W05` passed: final-root replay rereads the stored config, run record, exact SQLite catalog, existing `created_at`, slots, genesis headers, and real-data header. Concurrent rename has one winner; the loser validates it. Existing incomplete, schema-drifted, symlinked, or explicitly different roots are rejected without overwrite. Shared inferred values, including an automatically generated run ID, defer to the published run.
+- `PLAN-P1-W06` passed: production launch builds a blocking compute-initializer PBS job, requires an explicit job ID and success, rereads the final root before any actor, stops on initializer/final-root/Syncer ambiguity, and persists every bootstrap Learner through `planned -> submitting -> submitted|planned|uncertain` in its own slot. No Launcher journal, traversal cursor, submission history, or restart path was added.
+- `PLAN-P1-G01` passed: `tests/storage/test_schema.py` executes the authoritative SQL in an empty database, compares the production file to 03-3, verifies exactly four tables and one named partial index, and exercises the principal row checks. The final-root validator also compares the live SQLite catalog SQL against a fresh database built from `schema.sql`.
+- `PLAN-P1-G02` passed: `tests/storage/test_run_initializer.py` covers every exposed staging boundary, four failures inside the initial transaction with all-row rollback, result loss after rename, preservation of `created_at`, automatically inferred run-ID replay, concurrent publication, incomplete/different/symlinked/schema-drifted roots, and digest-call rejection.
+- `PLAN-P1-G03` passed: `tests/test_config.py`, `tests/storage/test_data_artifact.py`, and `tests/tools/test_launch_independent_run.py` cover the unique snapshot, inference sources, by-run/default and explicit data paths, recipe/structure collision rejection, compute-init ordering, missing initializer ID, uncertain or failed initialization, invalid final root, initial Syncer ambiguity, and real slot persistence.
+- `PLAN-P1-G04` passed: an initialized root contains no old protocol metadata, `load_param_index` is removed, the initializer's SHA-256 monkeypatch guard passes, and task-scoped production search finds no hash call or old metadata path in initializer, validator, path, data, or Launcher code.
+- `PLAN-P1-G05` passed: config tests assert horizon defaults `25`/`100`, positive-integer validation, independent `2.0` publication/final waits, finite nonnegative versus finite positive constraints, and rejection of the old polling name.
+
+Validation was impact-scoped and ran only on confirmed PBS compute nodes. The combined first pass reached 82 passing tests with one test-expectation failure; after correcting that expectation, the single config test passed. Subsequent changes affected only initializer/final-root and Launcher behavior: 35 focused tests passed, followed by 25 initializer tests after exact live-DDL comparison was added. Ruff lint passed on all phase 1 paths; Ruff formatting was applied and rechecked; `bash -n scripts/miyabi/agent/*.pbs`, exact SQL-fence comparison, repository-scoped obsolete-path/hash searches, and `git diff --check` passed. Raw compute evidence is in `p1-validation-3.log`, `p1-validation-4.log`, `p1-format-apply.log`, `p1-validation-final.log`, and `p1-ddl-validation.log`.
+
+No formal candidate or Experiment 05 run was established. The actor state machines remain intentionally pending for phases 2–6; phase 1 validates only their new initialization and launch boundary.

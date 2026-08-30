@@ -43,3 +43,25 @@ def test_synthetic_model_respects_configured_dtype() -> None:
     model = load_causal_lm(config)
 
     assert {param.dtype for param in model.parameters()} == {torch.bfloat16}
+
+
+def test_same_model_config_rebuilds_the_same_in_memory_parameter_index() -> None:
+    """Every process must derive one deterministic index without a persisted file."""
+
+    config = ModelSection(
+        name_or_path="synthetic-tiny",
+        dtype="float32",
+        synthetic_vocab_size=16,
+        synthetic_hidden_size=8,
+    )
+
+    first = build_param_index(
+        load_causal_lm(config),
+        model_name_or_path=config.name_or_path,
+    )
+    second = build_param_index(
+        load_causal_lm(config),
+        model_name_or_path=config.name_or_path,
+    )
+
+    assert first == second

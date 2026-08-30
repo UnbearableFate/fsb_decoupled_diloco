@@ -1,296 +1,167 @@
-"""Run-directory path helpers."""
+"""Canonical paths for the four-table run protocol."""
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .atomic_io import ensure_dir
 
 
 @dataclass(frozen=True)
 class RunPaths:
-    """Construct canonical paths beneath one immutable logical run root."""
+    """Construct only current protocol, artifact, and diagnostic paths."""
 
-    shared_root: Path
+    shared_root: Path  # Absolute logical run root, including while staged.
+
+    @property
+    def config_yaml(self) -> Path:
+        """Return the sole resolved runtime configuration snapshot."""
+
+        return self.shared_root / "config.yaml"
 
     @property
     def control(self) -> Path:
+        """Return the fixed directory for immutable run identity and SQLite."""
+
         return self.shared_root / "control"
 
     @property
-    def weights(self) -> Path:
-        return self.shared_root / "weights"
+    def run_json(self) -> Path:
+        """Return the immutable initialization-provenance record."""
+
+        return self.control / "run.json"
 
     @property
-    def weight_epochs(self) -> Path:
-        return self.weights / "epochs"
+    def sqlite_db(self) -> Path:
+        """Return the sole four-table authority database."""
+
+        return self.control / "authority.sqlite3"
 
     @property
-    def optim(self) -> Path:
-        return self.shared_root / "optim"
+    def updates(self) -> Path:
+        """Return the root of Learner update attempts."""
+
+        return self.shared_root / "updates"
 
     @property
-    def optim_epochs(self) -> Path:
-        return self.optim / "epochs"
+    def globals(self) -> Path:
+        """Return the root of genesis and leader-epoch global attempts."""
 
-    @property
-    def updates_latest(self) -> Path:
-        return self.shared_root / "updates" / "latest"
-
-    @property
-    def updates_payloads(self) -> Path:
-        return self.shared_root / "updates" / "payloads"
-
-    @property
-    def heartbeats(self) -> Path:
-        return self.shared_root / "heartbeats"
+        return self.shared_root / "globals"
 
     @property
     def logs(self) -> Path:
+        """Return the non-authoritative actor log root."""
+
         return self.shared_root / "logs"
 
     @property
     def metrics(self) -> Path:
+        """Return the non-authoritative metrics root."""
+
         return self.shared_root / "metrics"
 
     @property
-    def syncer_epochs(self) -> Path:
-        return self.control / "syncer_epochs"
+    def diagnostics(self) -> Path:
+        """Return the non-authoritative diagnostic root."""
 
-    @property
-    def registration_requests(self) -> Path:
-        return self.control / "registration_requests"
+        return self.shared_root / "diagnostics"
 
-    @property
-    def registration_history(self) -> Path:
-        return self.control / "registration_history"
+    def update_path(self, base_version: int, learner_id: str, attempt_uuid: str) -> Path:
+        """Return one UUID-namespaced local update path."""
 
-    @property
-    def registration_dispositions(self) -> Path:
-        return self.control / "registration_dispositions"
+        _validate_nonnegative(base_version, "base_version")
+        _validate_component(learner_id, "learner_id")
+        _validate_component(attempt_uuid, "attempt_uuid")
+        return self.updates / f"g{base_version}" / learner_id / f"{attempt_uuid}.safetensors"
 
-    @property
-    def scheduler_operator_requests(self) -> Path:
-        return self.control / "scheduler_operator_requests"
+    def global_path(
+        self,
+        leader_epoch: int,
+        leader_owner_id: str,
+        target_version: int,
+        attempt_uuid: str,
+    ) -> Path:
+        """Return one leader-epoch UUID-namespaced global weights path."""
 
-    @property
-    def allocation_local_sigkill_receipts(self) -> Path:
-        """Return the dedicated opt-in Learner termination receipt directory."""
+        _validate_nonnegative(leader_epoch, "leader_epoch")
+        _validate_nonnegative(target_version, "target_version")
+        _validate_component(leader_owner_id, "leader_owner_id")
+        _validate_component(attempt_uuid, "attempt_uuid")
+        return (
+            self.globals
+            / f"e{leader_epoch}"
+            / leader_owner_id
+            / f"g{target_version}"
+            / f"{attempt_uuid}.safetensors"
+        )
 
-        return self.control / "allocation_local_sigkill_receipts"
+    def genesis_path(self, attempt_uuid: str) -> Path:
+        """Return one UUID-namespaced version-zero global weights path."""
 
-    @property
-    def allocation_local_wrapper_manifest_json(self) -> Path:
-        """Return the pre-actor wrapper capability commitment manifest path."""
-
-        return self.control / "allocation_local_wrapper_manifest.json"
-
-    @property
-    def terminal_close_request_json(self) -> Path:
-        return self.control / "terminal_close_request.json"
-
-    @property
-    def bootstrap_complete_json(self) -> Path:
-        return self.control / "bootstrap_complete.json"
-
-    @property
-    def run_complete_file(self) -> Path:
-        return self.shared_root / ".complete"
-
-    @property
-    def artifact_policy_json(self) -> Path:
-        return self.control / "artifact_policy.json"
-
-    @property
-    def run_descriptor_json(self) -> Path:
-        return self.control / "run_descriptor.json"
-
-    @property
-    def data_artifact_json(self) -> Path:
-        """Return the immutable run-local global data-artifact binding."""
-
-        return self.control / "data_artifact.json"
-
-    @property
-    def latest_json(self) -> Path:
-        return self.control / "latest.json"
-
-    @property
-    def stop_json(self) -> Path:
-        return self.control / "stop.json"
-
-    @property
-    def summary_json(self) -> Path:
-        return self.control / "summary.json"
-
-    @property
-    def param_index_json(self) -> Path:
-        return self.control / "param_index.json"
-
-    @property
-    def resolved_config_yaml(self) -> Path:
-        return self.control / "run_config.resolved.yaml"
-
-    @property
-    def sqlite_db(self) -> Path:
-        return self.control / "syncer_metadata.sqlite3"
-
-    def update_pointer_path(self, learner_id: str) -> Path:
-        return self.updates_latest / f"{learner_id}.json"
-
-    def update_payload_dir(self, learner_id: str) -> Path:
-        return self.updates_payloads / learner_id
-
-    def actor_metrics_path(self, actor_kind: str, actor_id: str, attempt_id: str) -> Path:
-        return self.metrics / actor_kind / actor_id / f"{attempt_id}.jsonl"
+        _validate_component(attempt_uuid, "attempt_uuid")
+        return self.globals / "genesis" / "g0" / f"{attempt_uuid}.safetensors"
 
     @staticmethod
-    def owner_short(owner_id: str) -> str:
-        return hashlib.sha256(owner_id.encode("utf-8")).hexdigest()[:12]
+    def outer_path(weight_path: str | Path) -> Path:
+        """Derive the optimizer sidecar path from its weights pathname."""
 
-    def syncer_epoch_dir(self, epoch: int, owner_id: str) -> Path:
-        return self.syncer_epochs / f"e{int(epoch):06d}_{self.owner_short(owner_id)}"
-
-    def syncer_heartbeat_path(self, epoch: int, owner_id: str) -> Path:
-        return self.syncer_epoch_dir(epoch, owner_id) / "heartbeat.json"
-
-    def epoch_latest_dir(self, epoch: int, owner_id: str) -> Path:
-        return self.syncer_epoch_dir(epoch, owner_id) / "latest"
-
-    def epoch_head_path(self, epoch: int, owner_id: str) -> Path:
-        return self.epoch_latest_dir(epoch, owner_id) / "head.json"
-
-    def epoch_version_pointer_path(self, epoch: int, owner_id: str, version: int) -> Path:
-        return self.epoch_latest_dir(epoch, owner_id) / f"v{int(version):06d}.json"
-
-    def epoch_terminal_dir(self, epoch: int, owner_id: str) -> Path:
-        return self.syncer_epoch_dir(epoch, owner_id) / "terminal"
-
-    def epoch_membership_dir(self, epoch: int, owner_id: str) -> Path:
-        return self.syncer_epoch_dir(epoch, owner_id) / "membership"
-
-    def epoch_admission_response_path(
-        self,
-        epoch: int,
-        owner_id: str,
-        actor_id: str,
-        attempt_id: str,
-        fence_namespace: str,
-    ) -> Path:
-        return (
-            self.epoch_membership_dir(epoch, owner_id)
-            / "admissions"
-            / "responses"
-            / actor_id
-            / attempt_id
-            / f"{fence_namespace}.json"
-        )
-
-    def epoch_current_admission_path(
-        self, epoch: int, owner_id: str, stable_contributor_key: str
-    ) -> Path:
-        return (
-            self.epoch_membership_dir(epoch, owner_id)
-            / "admissions"
-            / "current"
-            / f"{stable_contributor_key}.json"
-        )
-
-    def epoch_admission_rejection_path(
-        self,
-        epoch: int,
-        owner_id: str,
-        actor_id: str,
-        attempt_id: str,
-        request_sha256: str,
-    ) -> Path:
-        return (
-            self.epoch_membership_dir(epoch, owner_id)
-            / "admissions"
-            / "rejections"
-            / actor_id
-            / attempt_id
-            / f"{request_sha256}.json"
-        )
-
-    def registration_disposition_path(self, request_sha256: str) -> Path:
-        return self.registration_dispositions / f"{request_sha256}.json"
-
-    def registration_history_path(self, request_sha256: str) -> Path:
-        return self.registration_history / f"{request_sha256}.json"
-
-    def epoch_receipt_ack_path(
-        self,
-        epoch: int,
-        owner_id: str,
-        stable_contributor_key: str,
-        cycle_seq: int,
-    ) -> Path:
-        return (
-            self.syncer_epoch_dir(epoch, owner_id)
-            / "receipt_acks"
-            / stable_contributor_key
-            / f"c{int(cycle_seq):09d}.json"
-        )
-
-    def epoch_stop_path(self, epoch: int, owner_id: str, generation: int) -> Path:
-        return self.epoch_terminal_dir(epoch, owner_id) / f"stop_g{int(generation):06d}.json"
-
-    def epoch_weight_path(
-        self, epoch: int, owner_id: str, version: int, publication_id: str
-    ) -> Path:
-        publication_short = publication_id.replace("-", "")[:12]
-        return (
-            self.weight_epochs
-            / f"e{int(epoch):06d}"
-            / self.owner_short(owner_id)
-            / f"global_v{int(version):06d}_p{publication_short}.safetensors"
-        )
-
-    def epoch_outer_optim_path(
-        self, epoch: int, owner_id: str, version: int, publication_id: str
-    ) -> Path:
-        publication_short = publication_id.replace("-", "")[:12]
-        return (
-            self.optim_epochs
-            / f"e{int(epoch):06d}"
-            / self.owner_short(owner_id)
-            / f"outer_v{int(version):06d}_p{publication_short}.safetensors"
-        )
+        return Path(f"{weight_path}.outer")
 
     def relative(self, path: str | Path) -> str:
-        return str(Path(path).resolve().relative_to(self.shared_root.resolve()))
+        """Return a canonical run-relative POSIX path without traversal."""
+
+        root = self.shared_root.resolve(strict=False)
+        candidate = Path(path).resolve(strict=False)
+        relative = candidate.relative_to(root).as_posix()
+        _validate_relative(relative)
+        return relative
+
+    def resolve_relative(self, relative_path: str) -> Path:
+        """Resolve a validated canonical relative path beneath this run root."""
+
+        _validate_relative(relative_path)
+        return self.shared_root.joinpath(*PurePosixPath(relative_path).parts)
 
 
-def prepare_authority_dirs(paths: RunPaths) -> None:
-    """Create the fixed run authority directories during explicit initialization."""
+def prepare_run_dirs(paths: RunPaths) -> None:
+    """Create only fixed current run directories inside unpublished staging."""
+
     for directory in (
         paths.control,
-        paths.weights,
-        paths.weight_epochs,
-        paths.optim,
-        paths.optim_epochs,
-        paths.updates_latest,
-        paths.updates_payloads,
-        paths.heartbeats,
+        paths.updates,
+        paths.globals,
         paths.logs,
         paths.metrics,
-        paths.syncer_epochs,
-        paths.registration_requests,
-        paths.registration_history,
-        paths.registration_dispositions,
-        paths.scheduler_operator_requests,
-        paths.allocation_local_sigkill_receipts,
+        paths.diagnostics,
     ):
         ensure_dir(directory)
 
 
-def prepare_learner_instance_dir(paths: RunPaths, learner_id: str) -> Path:
-    """Create only a learner-owned payload directory under an initialized run."""
-    required_parents = (paths.control, paths.updates_latest, paths.updates_payloads)
-    missing = [str(path) for path in required_parents if not path.is_dir()]
-    if missing:
-        raise RuntimeError(f"run authority directories are missing: {missing}")
-    return ensure_dir(paths.update_payload_dir(learner_id))
+def _validate_component(value: str, name: str) -> None:
+    """Reject empty or path-like namespace components."""
+
+    if not value or value in {".", ".."} or "/" in value or "\\" in value:
+        raise ValueError(f"{name} must be one non-empty path component")
+
+
+def _validate_nonnegative(value: int, name: str) -> None:
+    """Reject non-integer and negative version components."""
+
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+
+
+def _validate_relative(value: str) -> None:
+    """Reject absolute, platform-specific, or traversing protocol paths."""
+
+    pure = PurePosixPath(value)
+    if (
+        not value
+        or pure.is_absolute()
+        or str(pure) != value
+        or "\\" in value
+        or any(part in {"", ".", ".."} for part in pure.parts)
+    ):
+        raise ValueError("protocol path must be canonical and run-relative")

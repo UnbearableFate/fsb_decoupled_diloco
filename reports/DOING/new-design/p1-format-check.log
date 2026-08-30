@@ -1,0 +1,12 @@
+Would reformat: fs_diloco/modeling/param_index.py
+Would reformat: fs_diloco/storage/data_artifact.py
+Would reformat: fs_diloco/storage/paths.py
+Would reformat: fs_diloco/storage/run_initializer.py
+Would reformat: fs_diloco/tools/init_run.py
+Would reformat: fs_diloco/tools/launch_independent_run.py
+Would reformat: tests/storage/test_data_artifact.py
+Would reformat: tests/storage/test_run_initializer.py
+Would reformat: tests/storage/test_schema.py
+Would reformat: tests/test_config.py
+Would reformat: tests/tools/test_launch_independent_run.py
+11 files would be reformatted, 4 files already formatted

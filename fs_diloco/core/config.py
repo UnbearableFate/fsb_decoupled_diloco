@@ -103,6 +103,8 @@ class RunSection(ConfigSection):
 
 @dataclass
 class ModelSection(ConfigSection):
+    """Configure model construction and its publication dtype."""
+
     name_or_path: str = "synthetic-tiny"
     revision: str | None = None
     tokenizer_revision: str | None = None
@@ -115,7 +117,7 @@ class ModelSection(ConfigSection):
 
 @dataclass
 class DataSection(ConfigSection):
-    """Identify training text and its shared preprocessing cache."""
+    """Identify training text and its resolved external preprocessing artifact."""
 
     dataset_name: str = "synthetic"
     dataset_config_name: str | None = None
@@ -123,19 +125,18 @@ class DataSection(ConfigSection):
     train_split: str = "train"
     block_size: int = 16
     cache_dir: str | None = None
+    preprocessed_artifact_path: str | None = None  # Resolved real-data safetensors input.
 
 
 @dataclass
 class SyncSection(ConfigSection):
-    """Configure merge quorum, cadence, staleness, and global stop conditions."""
+    """Configure merge quorum, cadence, and the sole global version horizon."""
 
     quorum_min: int = 4
     quorum_max: int = 8
     quorum_collection_grace_seconds: float = 2.0  # Bounded wait after reaching quorum_min.
-    staleness_lambda: float = 0.25
     scan_interval_seconds: float = 2.0
-    stop_after_outer_steps: int | None = 20
-    stop_after_direct_weight_tokens_applied: int | None = None
+    stop_after_outer_steps: int = 25
 
 
 @dataclass
@@ -145,7 +146,6 @@ class SyncerSection(ConfigSection):
     device: str = "auto"
     compute_dtype: str = "float32"
     publish_dtype: str = "float32"
-    quarantine_records_per_contributor: int = 64  # Retained rejected proposals per stream.
 
 
 @dataclass
@@ -163,6 +163,8 @@ class MembershipSection(ConfigSection):
 
 @dataclass
 class ScalingSection(ConfigSection):
+    """Configure automated capacity decisions and PBS submission limits."""
+
     enabled: bool = False
     desired_contributors: int = 8
     low_contributor_threshold: int = 6
@@ -173,10 +175,8 @@ class ScalingSection(ConfigSection):
     productive_upload_grace_min_seconds: float = 60.0
     productive_upload_grace_max_seconds: float = 600.0
     cooldown_seconds: float = 300.0
-    max_pending_launch_requests: int = 2
     max_total_launch_requests: int = 16
     launch_request_ttl_seconds: float = 900.0
-    capacity_observation_retention_count: int = 64
     scheduler_reconcile_interval_seconds: float = 30.0
     scheduler_uncertainty_timeout_seconds: float = 300.0
     starvation_observation_seconds: float = 120.0
@@ -187,13 +187,10 @@ class ScalingSection(ConfigSection):
 
 @dataclass
 class TerminalSection(ConfigSection):
-    admission_close_policy: str = "global_target_or_launch_budget"
-    deadline_seconds: float | None = None
+    """Configure the two bounded windows after the version horizon is reached."""
+
     drain_ack_timeout_seconds: float = 300.0
     registration_visibility_grace_seconds: float = 10.0
-    proposal_visibility_grace_seconds: float = 20.0
-    max_terminal_merges: int = 1
-    allow_preclose_admission_during_drain: bool = False
 
 
 @dataclass
@@ -234,23 +231,20 @@ class IOSection(ConfigSection):
 
 
 @dataclass
-class PredictionSection(ConfigSection):
-    reconcile_timeout_seconds: float = 60.0
-
-
-@dataclass
 class LearnerSection(ConfigSection):
-    poll_latest_during_inner_steps: bool = False
-    inner_poll_interval_steps: int = 3  # Completed optimizer steps between latest checks.
-    adopt_global_after_upload: bool = True
+    """Configure the fixed three-state Learner query and adoption behavior."""
+
+    inner_cycle_poll_interval_steps: int = 100  # State-1 optimizer-step query cadence.
+    local_continue_poll_interval: int = 3  # Strategy-dependent state-2/3 interval.
     global_adoption_strategy: str = "replace"
-    post_publish_latest_wait_seconds: float = 0.0
-    post_publish_latest_poll_seconds: float = 0.2
-    prediction: PredictionSection = field(default_factory=PredictionSection)
+    post_publish_latest_wait_seconds: float = 2.0  # One fixed wait after publication.
+    final_wait_poll_seconds: float = 2.0  # Query cadence used only by FINAL_WAIT.
 
 
 @dataclass
 class LeaderSection(ConfigSection):
+    """Configure leader leases and bounded SQLite/control-plane waits."""
+
     lease_duration_seconds: float = 90.0
     renew_interval_seconds: float = 10.0
     max_clock_skew_seconds: float = 2.0
@@ -294,6 +288,14 @@ class Config(ConfigSection):
             _validate_config_value(value, annotation, field_info.name)
             if isinstance(value, ConfigSection):
                 value.validate(path=field_info.name)
+
+
+@dataclass(frozen=True)
+class ResolvedConfig:
+    """Carry one validated config and only its environment-derived provenance."""
+
+    config: Config  # Complete canonical runtime configuration.
+    inferred_parameters: dict[str, dict[str, Any]]  # Final values and inference sources.
 
 
 def _coerce_scalar(value: Any, target_type: Any) -> Any:
@@ -378,30 +380,156 @@ def _canonical_cache_root(path: str | Path, *, project_root: Path) -> Path:
     return canonical_path
 
 
+def _record_inference(
+    inferred: dict[str, dict[str, Any]],
+    field_path: str,
+    value: Any,
+    source: str,
+) -> None:
+    """Record one non-schema-default value derived during runtime resolution."""
+
+    inferred[field_path] = {"value": value, "source": source}
+
+
+def _canonical_runtime_path(
+    path: str | Path,
+    *,
+    project_root: Path,
+    field_path: str,
+) -> Path:
+    """Resolve an absolute path and reject every existing symbolic-link component."""
+
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = project_root / candidate
+    lexical_path = Path(os.path.abspath(candidate))
+    canonical_path = lexical_path.resolve(strict=False)
+    if lexical_path != canonical_path:
+        raise ValueError(f"{field_path} must not contain symbolic-link path components")
+    return canonical_path
+
+
 def resolve_config(
     path: str | Path,
     *,
     run_id: str | None = None,
     shared_root: str | None = None,
     project_root: str | Path | None = None,
-) -> Config:
-    """Resolve runtime identity and canonical shared paths."""
+) -> ResolvedConfig:
+    """Resolve runtime identity and paths while retaining inference provenance."""
 
     config = _parse_config(path)
     root = Path(project_root or os.getcwd()).resolve()
+    inferred: dict[str, dict[str, Any]] = {}
     if run_id is not None:
         config.run.run_id = run_id
     if config.run.run_id is None:
-        config.run.run_id = os.environ.get("RUN_ID") or _default_run_id(config.run.name)
+        environment_run_id = os.environ.get("RUN_ID")
+        if environment_run_id is not None:
+            config.run.run_id = environment_run_id
+            _record_inference(
+                inferred,
+                "run.run_id",
+                config.run.run_id,
+                "environment:RUN_ID",
+            )
+        else:
+            config.run.run_id = _default_run_id(config.run.name)
+            _record_inference(
+                inferred,
+                "run.run_id",
+                config.run.run_id,
+                "generated:timestamp-and-run.name",
+            )
+    assert config.run.run_id is not None
     if shared_root is not None:
         config.run.shared_root = shared_root
     if config.run.shared_root is None:
-        config.run.shared_root = str(root / DEFAULT_RUNS_DIR / config.run.run_id)
+        resolved_shared_root = root / DEFAULT_RUNS_DIR / config.run.run_id
+        config.run.shared_root = str(resolved_shared_root)
+        _record_inference(
+            inferred,
+            "run.shared_root",
+            config.run.shared_root,
+            "default:project_root/runs/fs_diloco/run.run_id",
+        )
     else:
-        config.run.shared_root = config.run.shared_root.replace("{run_id}", config.run.run_id)
-    cache_root = config.data.cache_dir or root / ".cache" / "fs_diloco" / "data"
+        configured_shared_root = config.run.shared_root
+        expanded_shared_root = configured_shared_root.replace("{run_id}", config.run.run_id)
+        canonical_shared_root = _canonical_runtime_path(
+            expanded_shared_root,
+            project_root=root,
+            field_path="run.shared_root",
+        )
+        config.run.shared_root = str(canonical_shared_root)
+        if expanded_shared_root != configured_shared_root:
+            _record_inference(
+                inferred,
+                "run.shared_root",
+                config.run.shared_root,
+                "template:run.run_id",
+            )
+        elif str(canonical_shared_root) != configured_shared_root:
+            _record_inference(
+                inferred,
+                "run.shared_root",
+                config.run.shared_root,
+                "path-normalization:project_root",
+            )
+    configured_cache_root = config.data.cache_dir
+    cache_root = configured_cache_root or root / ".cache" / "fs_diloco" / "data"
     config.data.cache_dir = str(_canonical_cache_root(cache_root, project_root=root))
-    return _normalize_and_validate(config)
+    if configured_cache_root is None:
+        _record_inference(
+            inferred,
+            "data.cache_dir",
+            config.data.cache_dir,
+            "default:project_root/.cache/fs_diloco/data",
+        )
+    elif config.data.cache_dir != configured_cache_root:
+        _record_inference(
+            inferred,
+            "data.cache_dir",
+            config.data.cache_dir,
+            "path-normalization:project_root",
+        )
+    configured_artifact = config.data.preprocessed_artifact_path
+    if config.data.dataset_name == "synthetic":
+        if configured_artifact is not None:
+            raise ValueError("data.preprocessed_artifact_path must be null for synthetic data")
+    elif configured_artifact is None:
+        artifact_path = (
+            Path(config.data.cache_dir)
+            / "preprocessed_blocks"
+            / "by-run"
+            / config.run.run_id
+            / "input_ids.safetensors"
+        )
+        config.data.preprocessed_artifact_path = str(artifact_path)
+        _record_inference(
+            inferred,
+            "data.preprocessed_artifact_path",
+            config.data.preprocessed_artifact_path,
+            "default:data.cache_dir/preprocessed_blocks/by-run/run.run_id/input_ids.safetensors",
+        )
+    else:
+        artifact_path = _canonical_runtime_path(
+            configured_artifact,
+            project_root=root,
+            field_path="data.preprocessed_artifact_path",
+        )
+        config.data.preprocessed_artifact_path = str(artifact_path)
+        if str(artifact_path) != configured_artifact:
+            _record_inference(
+                inferred,
+                "data.preprocessed_artifact_path",
+                config.data.preprocessed_artifact_path,
+                "path-normalization:project_root",
+            )
+    return ResolvedConfig(
+        config=_normalize_and_validate(config),
+        inferred_parameters=inferred,
+    )
 
 
 def _normalize_and_validate(config: Config) -> Config:
@@ -425,6 +553,7 @@ def _normalize_and_validate(config: Config) -> Config:
     for name, value in (
         ("data.dataset_config_name", config.data.dataset_config_name),
         ("data.cache_dir", config.data.cache_dir),
+        ("data.preprocessed_artifact_path", config.data.preprocessed_artifact_path),
     ):
         if value is not None and not value:
             raise ValueError(f"{name} must not be empty when set")
@@ -444,16 +573,12 @@ def _normalize_and_validate(config: Config) -> Config:
         raise ValueError("sync.scan_interval_seconds must be > 0")
     if config.sync.quorum_collection_grace_seconds <= 0.0:
         raise ValueError("sync.quorum_collection_grace_seconds must be > 0")
-    if config.sync.staleness_lambda < 0.0:
-        raise ValueError("sync.staleness_lambda must be >= 0")
     if config.syncer.device not in {"auto", "cpu", "cuda"}:
         raise ValueError(f"unsupported syncer.device: {config.syncer.device}")
     for field_name in ("compute_dtype", "publish_dtype"):
         configured = getattr(config.syncer, field_name)
         if configured not in allowed_dtypes:
             raise ValueError(f"unsupported syncer.{field_name}: {configured}")
-    if config.syncer.quarantine_records_per_contributor <= 0:
-        raise ValueError("syncer.quarantine_records_per_contributor must be > 0")
     if config.training.grad_clip is not None and config.training.grad_clip <= 0.0:
         raise ValueError("training.grad_clip must be > 0 when set")
     if config.inner_optimizer.name != "adamw":
@@ -517,10 +642,8 @@ def _normalize_and_validate(config: Config) -> Config:
     if scaling.enabled:
         if not 1 <= scaling.desired_contributors <= membership.stream_pool_size:
             raise ValueError("scaling.desired_contributors must be between 1 and stream_pool_size")
-        if scaling.max_pending_launch_requests > scaling.max_total_launch_requests:
-            raise ValueError("scaling max_pending_launch_requests must not exceed max_total")
-        if scaling.max_pending_launch_requests < 0 or scaling.max_total_launch_requests < 0:
-            raise ValueError("scaling launch request budgets must be non-negative")
+        if scaling.max_total_launch_requests < 0:
+            raise ValueError("scaling.max_total_launch_requests must be non-negative")
         if scaling.launch_request_ttl_seconds < 2.0 * scaling.scheduler_reconcile_interval_seconds:
             raise ValueError("scaling launch_request_ttl_seconds must cover two reconciliations")
         if (
@@ -536,11 +659,6 @@ def _normalize_and_validate(config: Config) -> Config:
             raise ValueError("scaling contributor thresholds are invalid")
         if scaling.consecutive_low_windows < 2:
             raise ValueError("scaling.consecutive_low_windows must be >= 2")
-        if (
-            scaling.capacity_observation_retention_count
-            < scaling.consecutive_low_windows + scaling.productive_window_count
-        ):
-            raise ValueError("scaling capacity observation retention is too small")
         if scaling.productive_window_count < 1:
             raise ValueError("scaling.productive_window_count must be >= 1")
         if (
@@ -603,51 +721,21 @@ def _normalize_and_validate(config: Config) -> Config:
     ):
         if value <= 0:
             raise ValueError(f"{name} must be > 0")
-    direct_token_target = config.sync.stop_after_direct_weight_tokens_applied
-    if direct_token_target is not None and direct_token_target <= 0:
-        raise ValueError("sync.stop_after_direct_weight_tokens_applied must be > 0")
-    if config.sync.stop_after_outer_steps is not None and config.sync.stop_after_outer_steps <= 0:
-        raise ValueError("sync.stop_after_outer_steps must be > 0 when set")
-    if config.sync.stop_after_outer_steps is None and direct_token_target is None:
-        raise ValueError("Full Protocol training requires a global stop target")
-    if terminal.admission_close_policy not in {
-        "global_target_or_launch_budget",
-        "global_target",
-        "manual",
-        "deadline",
-    }:
-        raise ValueError("unsupported terminal.admission_close_policy")
-    if terminal.deadline_seconds is not None and terminal.deadline_seconds <= 0.0:
-        raise ValueError("terminal.deadline_seconds must be > 0 when set")
-    if terminal.admission_close_policy == "deadline" and terminal.deadline_seconds is None:
-        raise ValueError("terminal.deadline_seconds is required for deadline close policy")
-    has_global_target = (
-        config.sync.stop_after_outer_steps is not None or direct_token_target is not None
-    )
-    if terminal.admission_close_policy == "global_target" and not has_global_target:
-        raise ValueError("global_target close policy requires a configured global target")
-    if terminal.admission_close_policy == "global_target_or_launch_budget" and not (
-        has_global_target or (scaling.enabled and scaling.max_total_launch_requests > 0)
-    ):
-        raise ValueError(
-            "global_target_or_launch_budget requires a global target or finite scale budget"
-        )
-    if terminal.max_terminal_merges < 0:
-        raise ValueError("terminal.max_terminal_merges must be >= 0")
-    for field_name in (
-        "drain_ack_timeout_seconds",
-        "registration_visibility_grace_seconds",
-        "proposal_visibility_grace_seconds",
-    ):
-        if float(getattr(terminal, field_name)) <= 0.0:
-            raise ValueError(f"terminal.{field_name} must be > 0")
+    if config.sync.stop_after_outer_steps <= 0:
+        raise ValueError("sync.stop_after_outer_steps must be > 0")
+    if terminal.drain_ack_timeout_seconds <= 0.0:
+        raise ValueError("terminal.drain_ack_timeout_seconds must be > 0")
+    if terminal.registration_visibility_grace_seconds < 0.0:
+        raise ValueError("terminal.registration_visibility_grace_seconds must be >= 0")
     validate_global_adoption_config(config)
     if config.learner.post_publish_latest_wait_seconds < 0.0:
         raise ValueError("learner.post_publish_latest_wait_seconds must be >= 0")
-    if config.learner.post_publish_latest_poll_seconds <= 0.0:
-        raise ValueError("learner.post_publish_latest_poll_seconds must be > 0")
-    if config.learner.inner_poll_interval_steps <= 0:
-        raise ValueError("learner.inner_poll_interval_steps must be > 0")
+    if config.learner.final_wait_poll_seconds <= 0.0:
+        raise ValueError("learner.final_wait_poll_seconds must be > 0")
+    if config.learner.inner_cycle_poll_interval_steps <= 0:
+        raise ValueError("learner.inner_cycle_poll_interval_steps must be > 0")
+    if config.learner.local_continue_poll_interval <= 0:
+        raise ValueError("learner.local_continue_poll_interval must be > 0")
     outer = config.outer_optimizer
     if outer.name not in {"sgd", "momentum", "nesterov", "adamw"}:
         raise ValueError(f"unsupported outer_optimizer.name: {outer.name}")
@@ -711,6 +799,12 @@ def _validate_input_sources(config: Config) -> None:
     for name, revision in optional_revisions.items():
         if revision == "":
             raise ValueError(f"{name} must be null or a non-empty revision")
+    artifact_path = config.data.preprocessed_artifact_path
+    if config.data.dataset_name == "synthetic":
+        if artifact_path is not None:
+            raise ValueError("data.preprocessed_artifact_path must be null for synthetic data")
+    elif artifact_path is not None and not artifact_path.endswith(".safetensors"):
+        raise ValueError("data.preprocessed_artifact_path must name a safetensors file")
 
 
 def resolved_config_bytes(config: Config) -> bytes:

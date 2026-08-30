@@ -1,27 +1,24 @@
-"""Immutable global preprocessing artifacts and run-local data bindings."""
+"""Digest-free external safetensors preprocessing artifacts."""
 
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import json
 import os
-import shutil
 import stat
 import tempfile
-import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .atomic_io import fsync_directory, publish_immutable_bytes
+from .atomic_io import fsync_directory
 
 if TYPE_CHECKING:
     import torch
 
     from ..core.config import Config
-    from ..core.run_descriptor import LoadedRunDescriptor
+
 
 PREPROCESSING_CONTRACT = {
     "empty_text": "ignore",
@@ -37,48 +34,26 @@ PAYLOAD_CONTRACT = {
     "dtype": "int32",
     "rank": 2,
 }
-_MANIFEST_FIELDS = {
-    "recipe",
-    "recipe_sha256",
-    "payload_relative_path",
-    "payload_size_bytes",
-    "payload_sha256",
-    "tensor_name",
-    "tensor_dtype",
-    "tensor_shape",
-    "block_count",
-    "block_size",
+_METADATA_FIELDS = {
+    "data_recipe",
     "tokenizer_eos_token_id",
     "tokenizer_vocab_size",
     "token_min",
     "token_max",
-    "preprocessing_contract",
-}
-_BINDING_FIELDS = {
-    "run_id",
-    "descriptor_sha256",
-    "cache_root",
-    "recipe_sha256",
-    "manifest_relative_path",
-    "payload_relative_path",
-    "payload_sha256",
-    "payload_size_bytes",
-    "block_count",
-    "block_size",
 }
 
 
 class DataArtifactError(RuntimeError):
-    """Base failure for the global preprocessing artifact contract."""
+    """Report an invalid data recipe, builder result, or external artifact."""
 
 
 class DataArtifactCorruptionError(DataArtifactError):
-    """Report a completed artifact that failed strict validation."""
+    """Report an existing artifact that violates its declared recipe or structure."""
 
 
 @dataclass(frozen=True)
 class BlockBuildResult:
-    """Carry one deterministic preprocessing result into atomic publication."""
+    """Carry one deterministic preprocessing result into create-only publication."""
 
     input_ids: "torch.Tensor"  # Contiguous two-dimensional CPU int32 tensor.
     tokenizer_eos_token_id: int  # EOS appended after every retained text row.
@@ -87,50 +62,41 @@ class BlockBuildResult:
 
 @dataclass(frozen=True)
 class PreparedDataArtifact:
-    """Describe one strictly validated completed cache entry."""
+    """Describe one external safetensors artifact validated against its full recipe."""
 
-    cache_root: Path  # Canonical shared cache root from the resolved config.
-    recipe: dict[str, Any]  # Canonical logical preprocessing recipe.
-    recipe_sha256: str  # Content address of ``recipe``.
-    manifest_path: Path  # Immutable completion marker.
-    payload_path: Path  # Immutable safetensors payload.
-    payload_sha256: str  # Exact serialized payload identity.
-    payload_size_bytes: int  # Exact serialized payload size.
+    payload_path: Path  # Canonical external artifact pathname.
+    recipe: dict[str, Any]  # Unabridged recipe stored in the safetensors header.
     block_count: int  # Number of random-access token blocks.
     block_size: int  # Tokens in each block.
-    cache_status: str  # ``hit``, ``built``, or ``rebuilt`` for telemetry.
-
-
-@dataclass(frozen=True)
-class DataArtifactBinding:
-    """Bind one immutable run descriptor to one global cache artifact."""
-
-    payload: dict[str, Any]  # Exact strict binding JSON object.
-    artifact: PreparedDataArtifact  # Artifact validated against the binding.
+    tokenizer_eos_token_id: int  # Validated EOS identity recorded by preprocessing.
+    tokenizer_vocab_size: int  # Exclusive validated token range upper bound.
+    cache_status: str  # ``hit`` or ``built`` for diagnostics only.
 
 
 class DataArtifactReader:
-    """Keep a read-only safetensors mapping alive for indexed batch reads."""
+    """Keep one validated read-only safetensors mapping alive for indexed reads."""
 
     def __init__(self, artifact: PreparedDataArtifact) -> None:
-        """Open and retain the exact payload already validated by its manifest."""
+        """Open the exact external path and recheck its mapped tensor structure."""
 
         from safetensors import safe_open
 
-        self.artifact = artifact
-        self._context = safe_open(
-            str(artifact.payload_path),
-            framework="pt",
-            device="cpu",
-        )
+        self.artifact = artifact  # Validated path and block metadata used by bounds checks.
+        self._context = safe_open(str(artifact.payload_path), framework="pt", device="cpu")
         self._handle = self._context.__enter__()
         try:
+            if set(self._handle.keys()) != {"input_ids"}:
+                raise DataArtifactCorruptionError("data artifact tensor set is invalid")
             self._tensor = self._handle.get_tensor("input_ids")
-            _validate_open_tensor(self._tensor, _read_manifest(artifact.manifest_path))
+            if self._tensor.dtype != _torch().int32 or tuple(self._tensor.shape) != (
+                artifact.block_count,
+                artifact.block_size,
+            ):
+                raise DataArtifactCorruptionError("data artifact tensor structure changed")
         except BaseException:
             self._context.__exit__(None, None, None)
             raise
-        self._closed = False
+        self._closed = False  # Prevent reads after releasing the mapped file.
 
     @property
     def block_count(self) -> int:
@@ -139,7 +105,7 @@ class DataArtifactReader:
         return self.artifact.block_count
 
     def read_blocks(self, indices: Sequence[int]) -> "torch.Tensor":
-        """Copy only the requested block rows into a CPU ``torch.long`` tensor."""
+        """Copy requested rows into a CPU ``torch.long`` tensor."""
 
         if self._closed:
             raise RuntimeError("data artifact reader is closed")
@@ -148,7 +114,7 @@ class DataArtifactReader:
             if isinstance(index, bool) or not isinstance(index, int):
                 raise TypeError("block indices must be integers")
             if not 0 <= index < self.block_count:
-                raise IndexError("block index is outside the immutable artifact")
+                raise IndexError("block index is outside the data artifact")
             normalized.append(index)
         if not normalized:
             raise ValueError("at least one block index is required")
@@ -173,52 +139,27 @@ class DataArtifactReader:
         self.close()
 
 
-def dataset_recipe_identity(config: "Config") -> dict[str, Any]:
-    """Return the shared descriptor, recipe, and cursor data identity fields."""
-
-    local_input_run_id = (
-        config.run.run_id
-        if _is_local_input(config.data.dataset_name)
-        or _is_local_input(config.model.name_or_path)
-        else None
-    )
-    if local_input_run_id == "":
-        raise ValueError("local data recipes require a resolved run ID")
-    return {
-        "dataset_name": config.data.dataset_name,
-        "dataset_config_name": config.data.dataset_config_name,
-        "dataset_revision": config.data.revision,
-        "split": config.data.train_split,
-        "tokenizer_name_or_path": config.model.name_or_path,
-        "tokenizer_revision": config.model.tokenizer_revision or config.model.revision,
-        "trust_remote_code": config.model.trust_remote_code,
-        "block_size": config.data.block_size,
-        "local_input_run_id": local_input_run_id,
-    }
-
-
-def _is_local_input(reference: str) -> bool:
-    """Return whether one provider reference names mutable local content."""
-
-    return reference.startswith(("/", "./", "../", "file://")) or Path(reference).exists()
-
-
 def build_data_recipe(config: "Config") -> dict[str, Any]:
-    """Build the sole logical recipe for one real dataset payload."""
+    """Build the complete canonical recipe stored without a digest in the header."""
 
     if config.data.dataset_name == "synthetic":
-        raise ValueError("synthetic data has no finite preprocessing recipe")
+        raise ValueError("synthetic data has no preprocessing artifact recipe")
     return {
-        **dataset_recipe_identity(config),
+        "dataset": {
+            "name": config.data.dataset_name,
+            "config_name": config.data.dataset_config_name,
+            "revision": config.data.revision,
+            "split": config.data.train_split,
+        },
+        "tokenizer": {
+            "name_or_path": config.model.name_or_path,
+            "revision": config.model.tokenizer_revision or config.model.revision,
+            "trust_remote_code": config.model.trust_remote_code,
+        },
+        "block_size": config.data.block_size,
         "preprocessing_contract": dict(PREPROCESSING_CONTRACT),
         "payload_contract": dict(PAYLOAD_CONTRACT),
     }
-
-
-def recipe_sha256(recipe: dict[str, Any]) -> str:
-    """Hash canonical JSON bytes for one exact recipe."""
-
-    return hashlib.sha256(_canonical(recipe)).hexdigest()
 
 
 def prepare_data_artifact(
@@ -226,27 +167,18 @@ def prepare_data_artifact(
     *,
     block_builder: Callable[["Config", Path], BlockBuildResult] | None = None,
     fault_hook: Callable[[str], None] | None = None,
-    progress_hook: Callable[[str], None] | None = None,
 ) -> PreparedDataArtifact:
-    """Return a valid cache hit or build one artifact under a per-recipe flock.
+    """Reuse or create the resolved external artifact under a sibling file lock."""
 
-    The caller must be the current leader Syncer. The filesystem lock only
-    serializes builders; leader authority still fences run-local publication.
-    """
-
+    path = _artifact_path(config)
     recipe = build_data_recipe(config)
-    digest = recipe_sha256(recipe)
-    cache_root = _validated_cache_root(config, writable=True)
     try:
-        return _lookup_artifact(cache_root, recipe, cache_status="hit")
+        return _validate_artifact(path, recipe, cache_status="hit")
     except FileNotFoundError:
         pass
-    except DataArtifactCorruptionError:
-        pass
-
-    lock_path = cache_root / "preprocessed_blocks" / "locks" / digest[:2] / f"{digest}.lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    _reject_symlink_path(lock_path.parent)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _reject_symlinks(path.parent)
+    lock_path = path.with_name(f".{path.name}.lock")
     lock_descriptor = os.open(
         lock_path,
         os.O_RDWR | os.O_CREAT | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
@@ -255,337 +187,174 @@ def prepare_data_artifact(
     try:
         fcntl.flock(lock_descriptor, fcntl.LOCK_EX)
         try:
-            return _lookup_artifact(cache_root, recipe, cache_status="hit")
+            return _validate_artifact(path, recipe, cache_status="hit")
         except FileNotFoundError:
-            replacing_corruption = False
-        except DataArtifactCorruptionError:
-            replacing_corruption = True
-            _quarantine_recipe(cache_root, digest)
-        _cleanup_recipe_temporaries(cache_root, digest)
-        final_dir = _recipe_dir(cache_root, digest)
-        if final_dir.exists() or final_dir.is_symlink():
-            replacing_corruption = True
-            _quarantine_recipe(cache_root, digest)
-        _call_fault(progress_hook, "build_started")
+            pass
         built = (block_builder or _build_huggingface_blocks)(
             config,
-            cache_root / "huggingface",
+            Path(str(config.data.cache_dir)) / "huggingface",
         )
-        artifact = _publish_built_artifact(
-            cache_root,
-            recipe,
-            built,
-            cache_status="rebuilt" if replacing_corruption else "built",
-            fault_hook=fault_hook,
-        )
-        return artifact
+        return _publish_artifact(path, recipe, built, fault_hook=fault_hook)
     finally:
         os.close(lock_descriptor)
 
 
 def load_data_artifact(config: "Config") -> PreparedDataArtifact:
-    """Read one completed artifact without creating, repairing, or quarantining it."""
+    """Validate the configured external artifact without creating or repairing it."""
 
-    cache_root = _validated_cache_root(config, writable=False)
-    recipe = build_data_recipe(config)
-    return _lookup_artifact(cache_root, recipe, cache_status="hit")
-
-
-def publish_data_artifact_binding(
-    loaded: "LoadedRunDescriptor",
-    artifact: PreparedDataArtifact,
-) -> DataArtifactBinding:
-    """Create or exactly replay the immutable run-local data binding."""
-
-    expected_recipe = build_data_recipe(loaded.config)
-    if artifact.recipe != expected_recipe or artifact.recipe_sha256 != recipe_sha256(
-        expected_recipe
-    ):
-        raise DataArtifactError("artifact recipe does not match the run descriptor")
-    cache_root = _validated_cache_root(loaded.config, writable=False)
-    if artifact.cache_root != cache_root:
-        raise DataArtifactError("artifact cache root does not match resolved config")
-    payload: dict[str, Any] = {
-        "run_id": str(loaded.descriptor["run_id"]),
-        "descriptor_sha256": str(loaded.descriptor["descriptor_sha256"]),
-        "cache_root": str(cache_root),
-        "recipe_sha256": artifact.recipe_sha256,
-        "manifest_relative_path": artifact.manifest_path.relative_to(cache_root).as_posix(),
-        "payload_relative_path": artifact.payload_path.relative_to(cache_root).as_posix(),
-        "payload_sha256": artifact.payload_sha256,
-        "payload_size_bytes": artifact.payload_size_bytes,
-        "block_count": artifact.block_count,
-        "block_size": artifact.block_size,
-    }
-    _validate_binding_payload(payload)
-    publish_immutable_bytes(
-        loaded.paths.data_artifact_json,
-        _canonical(payload) + b"\n",
+    return _validate_artifact(
+        _artifact_path(config),
+        build_data_recipe(config),
+        cache_status="hit",
     )
-    return DataArtifactBinding(payload=payload, artifact=artifact)
 
 
-def read_data_artifact_binding_payload(loaded: "LoadedRunDescriptor") -> dict[str, Any]:
-    """Validate binding identity without requiring its cache target to be healthy."""
+def _artifact_path(config: "Config") -> Path:
+    """Return the mandatory absolute canonical real-data artifact path."""
 
-    payload = _read_immutable_json(loaded.paths.data_artifact_json)
-    _validate_binding_payload(payload)
-    expected = {
-        "run_id": str(loaded.descriptor["run_id"]),
-        "descriptor_sha256": str(loaded.descriptor["descriptor_sha256"]),
-    }
-    for name, value in expected.items():
-        if payload[name] != value:
-            raise DataArtifactError(f"data binding {name} does not match descriptor")
-    cache_root = _validated_cache_root(loaded.config, writable=False)
-    if payload["cache_root"] != str(cache_root):
-        raise DataArtifactError("data binding cache root does not match resolved config")
-    recipe = build_data_recipe(loaded.config)
-    if payload["recipe_sha256"] != recipe_sha256(recipe):
-        raise DataArtifactError("data binding recipe does not match descriptor")
-    return payload
+    configured = config.data.preprocessed_artifact_path
+    if configured is None:
+        raise DataArtifactError("resolved data.preprocessed_artifact_path is required")
+    path = Path(configured)
+    if not path.is_absolute() or path != path.resolve(strict=False):
+        raise DataArtifactError("data.preprocessed_artifact_path must be absolute and canonical")
+    if path.suffix != ".safetensors":
+        raise DataArtifactError("data.preprocessed_artifact_path must name a safetensors file")
+    _reject_symlinks(path.parent)
+    if path.is_symlink():
+        raise DataArtifactCorruptionError("data artifact must not be a symlink")
+    return path
 
 
-def load_data_artifact_binding(loaded: "LoadedRunDescriptor") -> DataArtifactBinding:
-    """Strictly validate the run-local binding and its global cache target."""
-
-    payload = read_data_artifact_binding_payload(loaded)
-    cache_root = _validated_cache_root(loaded.config, writable=False)
-    recipe = build_data_recipe(loaded.config)
-    artifact = _lookup_artifact(cache_root, recipe, cache_status="hit")
-    checks = {
-        "manifest_relative_path": artifact.manifest_path.relative_to(cache_root).as_posix(),
-        "payload_relative_path": artifact.payload_path.relative_to(cache_root).as_posix(),
-        "payload_sha256": artifact.payload_sha256,
-        "payload_size_bytes": artifact.payload_size_bytes,
-        "block_count": artifact.block_count,
-        "block_size": artifact.block_size,
-    }
-    mismatches = {
-        name: (payload[name], value) for name, value in checks.items() if payload[name] != value
-    }
-    if mismatches:
-        raise DataArtifactCorruptionError(f"data binding target mismatch: {mismatches}")
-    return DataArtifactBinding(payload=payload, artifact=artifact)
-
-
-def _validated_cache_root(config: "Config", *, writable: bool) -> Path:
-    """Validate the configured canonical shared cache root and fixed subtrees."""
-
-    if config.data.cache_dir is None:
-        raise DataArtifactError("resolved data.cache_dir is required")
-    root = Path(config.data.cache_dir)
-    if not root.is_absolute() or root != root.resolve(strict=False):
-        raise DataArtifactError("data.cache_dir must be an absolute canonical path")
-    if writable:
-        root.mkdir(parents=True, exist_ok=True)
-    if not root.is_dir():
-        raise DataArtifactError("data.cache_dir is not a directory")
-    _reject_symlink_path(root)
-    for relative in ("huggingface", "preprocessed_blocks", "preprocessed_blocks/quarantine"):
-        directory = root / relative
-        if writable:
-            directory.mkdir(parents=True, exist_ok=True)
-        if not directory.is_dir() or directory.is_symlink():
-            raise DataArtifactError(f"cache subtree is invalid: {relative}")
-    if writable and not os.access(root, os.W_OK | os.X_OK):
-        raise PermissionError("data.cache_dir is not writable by the Syncer")
-    return root
-
-
-def _reject_symlink_path(path: Path) -> None:
-    """Reject every existing symlink component in one canonical path."""
-
-    current = Path(path.anchor)
-    for part in path.parts[1:]:
-        current /= part
-        if current.exists() and current.is_symlink():
-            raise DataArtifactError(f"cache path contains a symlink: {current}")
-
-
-def _recipe_dir(cache_root: Path, digest: str) -> Path:
-    """Return the unique final directory for one recipe digest."""
-
-    return cache_root / "preprocessed_blocks" / digest[:2] / digest
-
-
-def _lookup_artifact(
-    cache_root: Path,
+def _validate_artifact(
+    path: Path,
     recipe: dict[str, Any],
     *,
     cache_status: str,
 ) -> PreparedDataArtifact:
-    """Open and validate one completed manifest without mutating cache state."""
+    """Compare header recipe and scan the exact required tensor structure and range."""
 
-    digest = recipe_sha256(recipe)
-    directory = _recipe_dir(cache_root, digest)
-    manifest_path = directory / "manifest.json"
-    if not manifest_path.exists():
-        raise FileNotFoundError(manifest_path)
-    if not directory.is_dir() or directory.is_symlink():
-        raise DataArtifactCorruptionError("cache recipe entry is not a plain directory")
-    _reject_symlink_path(directory)
-    manifest = _read_manifest(manifest_path)
-    if manifest["recipe"] != recipe or manifest["recipe_sha256"] != digest:
-        raise DataArtifactCorruptionError("cache manifest recipe identity mismatch")
-    payload_relative = _safe_relative_path(manifest["payload_relative_path"])
-    if payload_relative != PurePosixPath("blocks.safetensors"):
-        raise DataArtifactCorruptionError("cache payload path is not the fixed current path")
-    payload_path = directory / payload_relative.as_posix()
-    _validate_payload(payload_path, manifest)
+    from safetensors import safe_open
+
+    descriptor = os.open(
+        path,
+        os.O_RDONLY
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0),
+    )
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or opened.st_mode & 0o222:
+            raise DataArtifactCorruptionError("data artifact must be a non-writable regular file")
+        named = path.lstat()
+        if (named.st_dev, named.st_ino) != (opened.st_dev, opened.st_ino):
+            raise DataArtifactCorruptionError("data artifact path changed during open")
+    finally:
+        os.close(descriptor)
+    try:
+        with safe_open(str(path), framework="pt", device="cpu") as handle:
+            if set(handle.keys()) != {"input_ids"}:
+                raise DataArtifactCorruptionError("data artifact tensor set is invalid")
+            metadata = handle.metadata() or {}
+            if set(metadata) != _METADATA_FIELDS:
+                raise DataArtifactCorruptionError("data artifact metadata fields are invalid")
+            try:
+                stored_recipe = json.loads(metadata["data_recipe"])
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise DataArtifactCorruptionError("data artifact recipe is malformed") from exc
+            if stored_recipe != recipe:
+                raise DataArtifactCorruptionError("data artifact recipe does not match config")
+            eos_token_id = _metadata_int(metadata, "tokenizer_eos_token_id", minimum=0)
+            vocab_size = _metadata_int(metadata, "tokenizer_vocab_size", minimum=1)
+            recorded_min = _metadata_int(metadata, "token_min", minimum=0)
+            recorded_max = _metadata_int(metadata, "token_max", minimum=0)
+            tensor = handle.get_tensor("input_ids")
+    except DataArtifactCorruptionError:
+        raise
+    except Exception as exc:
+        raise DataArtifactCorruptionError("data artifact is not readable safetensors") from exc
+    if tensor.dtype != _torch().int32 or tensor.ndim != 2:
+        raise DataArtifactCorruptionError("data artifact must contain one rank-2 int32 tensor")
+    if tensor.shape[0] < 1 or tensor.shape[1] != int(recipe["block_size"]):
+        raise DataArtifactCorruptionError("data artifact tensor shape does not match config")
+    token_min = int(tensor.min().item())
+    token_max = int(tensor.max().item())
+    if (token_min, token_max) != (recorded_min, recorded_max):
+        raise DataArtifactCorruptionError("data artifact token range metadata is inconsistent")
+    if not 0 <= token_min <= token_max < vocab_size or not 0 <= eos_token_id < vocab_size:
+        raise DataArtifactCorruptionError("data artifact tokens are outside the vocabulary")
     return PreparedDataArtifact(
-        cache_root=cache_root,
+        payload_path=path,
         recipe=recipe,
-        recipe_sha256=digest,
-        manifest_path=manifest_path,
-        payload_path=payload_path,
-        payload_sha256=str(manifest["payload_sha256"]),
-        payload_size_bytes=int(manifest["payload_size_bytes"]),
-        block_count=int(manifest["block_count"]),
-        block_size=int(manifest["block_size"]),
+        block_count=int(tensor.shape[0]),
+        block_size=int(tensor.shape[1]),
+        tokenizer_eos_token_id=eos_token_id,
+        tokenizer_vocab_size=vocab_size,
         cache_status=cache_status,
     )
 
 
-def _read_manifest(path: Path) -> dict[str, Any]:
-    """Read and validate the exact immutable manifest schema."""
+def _publish_artifact(
+    path: Path,
+    recipe: dict[str, Any],
+    built: BlockBuildResult,
+    *,
+    fault_hook: Callable[[str], None] | None,
+) -> PreparedDataArtifact:
+    """Write, validate, fsync, and create-no-replace one same-directory artifact."""
 
-    try:
-        manifest = _read_immutable_json(path)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        raise DataArtifactCorruptionError("cache manifest is unreadable") from exc
-    if set(manifest) != _MANIFEST_FIELDS:
-        raise DataArtifactCorruptionError("cache manifest fields are invalid")
-    _validate_sha(manifest.get("recipe_sha256"), "recipe_sha256")
-    _validate_sha(manifest.get("payload_sha256"), "payload_sha256")
-    if manifest["preprocessing_contract"] != PREPROCESSING_CONTRACT:
-        raise DataArtifactCorruptionError("cache preprocessing contract mismatch")
-    if manifest["tensor_name"] != "input_ids" or manifest["tensor_dtype"] != "int32":
-        raise DataArtifactCorruptionError("cache tensor name or dtype mismatch")
-    for name in (
-        "payload_size_bytes",
-        "block_count",
-        "block_size",
-        "tokenizer_eos_token_id",
-        "tokenizer_vocab_size",
-        "token_min",
-        "token_max",
+    from safetensors.torch import save
+
+    tensor = built.input_ids.detach().cpu().contiguous()
+    if tensor.dtype != _torch().int32 or tensor.ndim != 2:
+        raise DataArtifactError("builder must return a rank-2 int32 tensor")
+    if tensor.shape[0] < 1 or tensor.shape[1] != int(recipe["block_size"]):
+        raise DataArtifactError("builder tensor shape does not match the recipe")
+    if (
+        isinstance(built.tokenizer_eos_token_id, bool)
+        or not isinstance(built.tokenizer_eos_token_id, int)
+        or isinstance(built.tokenizer_vocab_size, bool)
+        or not isinstance(built.tokenizer_vocab_size, int)
+        or built.tokenizer_vocab_size < 1
     ):
-        _strict_int(manifest.get(name), name, minimum=0)
-    if manifest["payload_size_bytes"] < 1 or manifest["block_count"] < 1:
-        raise DataArtifactCorruptionError("cache payload and block count must be non-empty")
-    if manifest["block_size"] < 2:
-        raise DataArtifactCorruptionError("cache block size is invalid")
-    if manifest["tensor_shape"] != [manifest["block_count"], manifest["block_size"]]:
-        raise DataArtifactCorruptionError("cache tensor shape does not match block metadata")
-    if manifest["tokenizer_vocab_size"] < 1:
-        raise DataArtifactCorruptionError("cache tokenizer vocabulary is invalid")
-    if not (0 <= manifest["token_min"] <= manifest["token_max"] < manifest["tokenizer_vocab_size"]):
-        raise DataArtifactCorruptionError("cache token range is invalid")
-    if not 0 <= manifest["tokenizer_eos_token_id"] < manifest["tokenizer_vocab_size"]:
-        raise DataArtifactCorruptionError("cache tokenizer EOS is invalid")
-    return manifest
-
-
-def _read_immutable_json(path: Path) -> dict[str, Any]:
-    """Read one bounded, non-writable, no-follow regular JSON file."""
-
-    descriptor = os.open(
-        path,
-        os.O_RDONLY
-        | getattr(os, "O_CLOEXEC", 0)
-        | getattr(os, "O_NOFOLLOW", 0)
-        | getattr(os, "O_NONBLOCK", 0),
+        raise DataArtifactError("builder tokenizer metadata is invalid")
+    token_min = int(tensor.min().item())
+    token_max = int(tensor.max().item())
+    if not 0 <= token_min <= token_max < built.tokenizer_vocab_size:
+        raise DataArtifactError("builder token range is outside the tokenizer vocabulary")
+    if not 0 <= built.tokenizer_eos_token_id < built.tokenizer_vocab_size:
+        raise DataArtifactError("builder EOS is outside the tokenizer vocabulary")
+    metadata = {
+        "data_recipe": json.dumps(recipe, sort_keys=True, separators=(",", ":")),
+        "tokenizer_eos_token_id": str(built.tokenizer_eos_token_id),
+        "tokenizer_vocab_size": str(built.tokenizer_vocab_size),
+        "token_min": str(token_min),
+        "token_max": str(token_max),
+    }
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
     )
+    temporary = Path(temporary_name)
     try:
-        metadata = os.fstat(descriptor)
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o222:
-            raise ValueError("immutable JSON must be a non-writable regular file")
-        if metadata.st_size > 1024 * 1024:
-            raise ValueError("immutable JSON exceeds the bounded manifest size")
-        content = bytearray()
-        offset = 0
-        while offset < metadata.st_size:
-            chunk = os.pread(descriptor, metadata.st_size - offset, offset)
-            if not chunk:
-                raise OSError("immutable JSON ended before its recorded size")
-            content.extend(chunk)
-            offset += len(chunk)
-        named = path.lstat()
-        final = os.fstat(descriptor)
-        if (named.st_dev, named.st_ino) != (final.st_dev, final.st_ino):
-            raise ValueError("immutable JSON path changed during read")
-    finally:
-        os.close(descriptor)
-    parsed = json.loads(content)
-    if not isinstance(parsed, dict):
-        raise ValueError("immutable JSON must contain an object")
-    return parsed
-
-
-def _validate_payload(path: Path, manifest: dict[str, Any]) -> None:
-    """Validate an immutable payload's file identity and bounded tensor header."""
-
-    descriptor = os.open(
-        path,
-        os.O_RDONLY
-        | getattr(os, "O_CLOEXEC", 0)
-        | getattr(os, "O_NOFOLLOW", 0)
-        | getattr(os, "O_NONBLOCK", 0),
-    )
-    try:
-        metadata = os.fstat(descriptor)
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o222:
-            raise DataArtifactCorruptionError("cache payload must be a non-writable regular file")
-        if metadata.st_size != manifest["payload_size_bytes"]:
-            raise DataArtifactCorruptionError("cache payload size mismatch")
-        header_size_bytes = os.pread(descriptor, 8, 0)
-        if len(header_size_bytes) != 8:
-            raise DataArtifactCorruptionError("cache payload lacks a safetensors header")
-        header_size = int.from_bytes(header_size_bytes, byteorder="little", signed=False)
-        if header_size < 2 or header_size > min(metadata.st_size - 8, 1024 * 1024):
-            raise DataArtifactCorruptionError("cache payload safetensors header size is invalid")
-        header_bytes = os.pread(descriptor, header_size, 8)
-        if len(header_bytes) != header_size:
-            raise DataArtifactCorruptionError("cache payload header is truncated")
+        payload = save({"input_ids": tensor}, metadata=metadata)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fchmod(handle.fileno(), 0o444)
+            os.fsync(handle.fileno())
+        _validate_artifact(temporary, recipe, cache_status="built")
+        _call_fault(fault_hook, "after_temporary_fsync")
         try:
-            header = json.loads(header_bytes)
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise DataArtifactCorruptionError("cache payload header is malformed") from exc
-        expected_header = {
-            "dtype": "I32",
-            "shape": manifest["tensor_shape"],
-            "data_offsets": [
-                0,
-                manifest["block_count"] * manifest["block_size"] * 4,
-            ],
-        }
-        tensor_header = header.get("input_ids") if isinstance(header, dict) else None
-        if not isinstance(tensor_header, dict) or {
-            key: tensor_header.get(key) for key in expected_header
-        } != expected_header:
-            raise DataArtifactCorruptionError("cache tensor header does not match manifest")
-        tensor_keys = set(header) - {"__metadata__"}
-        if tensor_keys != {"input_ids"}:
-            raise DataArtifactCorruptionError("cache payload tensor set is invalid")
-        if 8 + header_size + expected_header["data_offsets"][1] != metadata.st_size:
-            raise DataArtifactCorruptionError("cache payload data extent does not match its size")
-        named = path.lstat()
-        final = os.fstat(descriptor)
-        if (named.st_dev, named.st_ino) != (final.st_dev, final.st_ino):
-            raise DataArtifactCorruptionError("cache payload path changed during validation")
-    except OSError as exc:
-        raise DataArtifactCorruptionError("cache payload is unreadable") from exc
+            os.link(temporary, path, follow_symlinks=False)
+        except FileExistsError:
+            return _validate_artifact(path, recipe, cache_status="hit")
+        _call_fault(fault_hook, "after_create")
+        fsync_directory(path.parent)
+        _call_fault(fault_hook, "after_directory_fsync")
+        return _validate_artifact(path, recipe, cache_status="built")
     finally:
-        os.close(descriptor)
-
-
-def _validate_open_tensor(tensor: "torch.Tensor", manifest: dict[str, Any]) -> None:
-    """Validate the mapped tensor schema without scanning payload values."""
-
-    torch = _torch()
-    if tensor.dtype != torch.int32 or list(tensor.shape) != manifest["tensor_shape"]:
-        raise DataArtifactCorruptionError("cache tensor schema mismatch")
+        temporary.unlink(missing_ok=True)
 
 
 def _build_huggingface_blocks(config: "Config", hf_cache_dir: Path) -> BlockBuildResult:
@@ -600,8 +369,8 @@ def _build_huggingface_blocks(config: "Config", hf_cache_dir: Path) -> BlockBuil
     eos_token_id = getattr(tokenizer, "eos_token_id", None)
     if isinstance(eos_token_id, bool) or not isinstance(eos_token_id, int) or eos_token_id < 0:
         raise DataArtifactError("tokenizer must define a nonnegative integer EOS token ID")
-    vocab_size_value = len(tokenizer)
-    if isinstance(vocab_size_value, bool) or not isinstance(vocab_size_value, int):
+    vocab_size = len(tokenizer)
+    if isinstance(vocab_size, bool) or not isinstance(vocab_size, int) or vocab_size < 1:
         raise DataArtifactError("tokenizer vocabulary size is invalid")
     dataset = load_dataset(
         config.data.dataset_name,
@@ -623,7 +392,7 @@ def _build_huggingface_blocks(config: "Config", hf_cache_dir: Path) -> BlockBuil
         for token in row_tokens:
             if isinstance(token, bool) or not isinstance(token, int):
                 raise DataArtifactError("tokenizer returned a non-integer token ID")
-            if not 0 <= token < vocab_size_value:
+            if not 0 <= token < vocab_size:
                 raise DataArtifactError("tokenizer returned a token outside its vocabulary")
             tokens.append(token)
         tokens.append(eos_token_id)
@@ -635,186 +404,41 @@ def _build_huggingface_blocks(config: "Config", hf_cache_dir: Path) -> BlockBuil
     return BlockBuildResult(
         input_ids=tensor,
         tokenizer_eos_token_id=eos_token_id,
-        tokenizer_vocab_size=vocab_size_value,
+        tokenizer_vocab_size=vocab_size,
     )
 
 
-def _publish_built_artifact(
-    cache_root: Path,
-    recipe: dict[str, Any],
-    built: BlockBuildResult,
-    *,
-    cache_status: str,
-    fault_hook: Callable[[str], None] | None,
-) -> PreparedDataArtifact:
-    """Publish payload first and immutable manifest last in the final directory."""
+def _reject_symlinks(path: Path) -> None:
+    """Reject every existing symlink component beneath an absolute path."""
 
-    from safetensors.torch import save_file
-
-    tensor = built.input_ids.detach().cpu().contiguous()
-    if tensor.dtype != _torch().int32 or tensor.ndim != 2:
-        raise DataArtifactError("builder must return a two-dimensional int32 tensor")
-    if tensor.shape[0] < 1 or tensor.shape[1] != int(recipe["block_size"]):
-        raise DataArtifactError("builder tensor shape does not match recipe")
-    token_min = int(tensor.min().item())
-    token_max = int(tensor.max().item())
-    if not 0 <= token_min <= token_max < built.tokenizer_vocab_size:
-        raise DataArtifactError("builder token range is outside the tokenizer vocabulary")
-    digest = recipe_sha256(recipe)
-    prefix = _recipe_dir(cache_root, digest).parent
-    prefix.mkdir(parents=True, exist_ok=True)
-    _reject_symlink_path(prefix)
-    staging = Path(tempfile.mkdtemp(prefix=f".{digest}.tmp.", dir=prefix))
-    payload = staging / "blocks.safetensors"
-    save_file({"input_ids": tensor}, str(payload))
-    with payload.open("rb") as handle:
-        os.fsync(handle.fileno())
-    os.chmod(payload, 0o444)
-    payload_size = payload.stat().st_size
-    payload_sha = _sha256_path(payload)
-    _call_fault(fault_hook, "after_payload_written")
-    final_dir = _recipe_dir(cache_root, digest)
-    os.rename(staging, final_dir)
-    fsync_directory(prefix)
-    _call_fault(fault_hook, "after_payload_published")
-    manifest: dict[str, Any] = {
-        "recipe": recipe,
-        "recipe_sha256": digest,
-        "payload_relative_path": "blocks.safetensors",
-        "payload_size_bytes": payload_size,
-        "payload_sha256": payload_sha,
-        "tensor_name": "input_ids",
-        "tensor_dtype": "int32",
-        "tensor_shape": [int(tensor.shape[0]), int(tensor.shape[1])],
-        "block_count": int(tensor.shape[0]),
-        "block_size": int(tensor.shape[1]),
-        "tokenizer_eos_token_id": built.tokenizer_eos_token_id,
-        "tokenizer_vocab_size": built.tokenizer_vocab_size,
-        "token_min": token_min,
-        "token_max": token_max,
-        "preprocessing_contract": dict(PREPROCESSING_CONTRACT),
-    }
-    _call_fault(fault_hook, "before_manifest")
-    publish_immutable_bytes(final_dir / "manifest.json", _canonical(manifest) + b"\n")
-    fsync_directory(final_dir)
-    _call_fault(fault_hook, "after_manifest")
-    return PreparedDataArtifact(
-        cache_root=cache_root,
-        recipe=recipe,
-        recipe_sha256=digest,
-        manifest_path=final_dir / "manifest.json",
-        payload_path=final_dir / "blocks.safetensors",
-        payload_sha256=payload_sha,
-        payload_size_bytes=payload_size,
-        block_count=int(tensor.shape[0]),
-        block_size=int(tensor.shape[1]),
-        cache_status=cache_status,
-    )
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        current /= part
+        if current.is_symlink():
+            raise DataArtifactError(f"data artifact path contains a symlink: {current}")
 
 
-def _cleanup_recipe_temporaries(cache_root: Path, digest: str) -> None:
-    """Remove incomplete same-recipe staging directories while holding its flock."""
+def _metadata_int(metadata: dict[str, str], name: str, *, minimum: int) -> int:
+    """Decode one canonical decimal metadata integer with a lower bound."""
 
-    prefix = _recipe_dir(cache_root, digest).parent
-    if not prefix.exists():
-        return
-    for path in prefix.glob(f".{digest}.tmp.*"):
-        if path.is_symlink() or path.is_file():
-            path.unlink(missing_ok=True)
-        elif path.is_dir():
-            shutil.rmtree(path)
-    fsync_directory(prefix)
-
-
-def _quarantine_recipe(cache_root: Path, digest: str) -> None:
-    """Move one invalid final recipe entry aside without deleting evidence."""
-
-    final = _recipe_dir(cache_root, digest)
-    if not final.exists() and not final.is_symlink():
-        return
-    quarantine = cache_root / "preprocessed_blocks" / "quarantine"
-    quarantine.mkdir(parents=True, exist_ok=True)
-    target = quarantine / f"{digest}.{uuid.uuid4()}"
-    os.replace(final, target)
-    fsync_directory(final.parent)
-    fsync_directory(quarantine)
-
-
-def _validate_binding_payload(payload: dict[str, Any]) -> None:
-    """Reject every binding outside the sole current immutable schema."""
-
-    if set(payload) != _BINDING_FIELDS:
-        raise DataArtifactError("data binding fields are invalid")
-    for name in ("recipe_sha256", "payload_sha256"):
-        _validate_sha(payload.get(name), name)
-    for name in ("run_id", "descriptor_sha256", "cache_root"):
-        if not isinstance(payload.get(name), str) or not payload[name]:
-            raise DataArtifactError(f"data binding {name} is invalid")
-    _validate_sha(payload["descriptor_sha256"], "descriptor_sha256")
-    cache_root = Path(payload["cache_root"])
-    if not cache_root.is_absolute() or cache_root != cache_root.resolve(strict=False):
-        raise DataArtifactError("data binding cache root is not canonical")
-    for name in ("manifest_relative_path", "payload_relative_path"):
-        _safe_relative_path(payload.get(name))
-    for name in ("payload_size_bytes", "block_count", "block_size"):
-        _strict_int(payload.get(name), name, minimum=1)
-
-
-def _safe_relative_path(value: Any) -> PurePosixPath:
-    """Parse one canonical cache-relative POSIX path without traversal."""
-
-    if not isinstance(value, str) or not value or value.startswith("/") or "\\" in value:
-        raise DataArtifactCorruptionError("cache artifact path must be relative POSIX")
-    path = PurePosixPath(value)
-    if any(part in {"", ".", ".."} for part in path.parts):
-        raise DataArtifactCorruptionError("cache artifact path is not canonical")
-    return path
-
-
-def _validate_sha(value: Any, name: str) -> None:
-    """Validate one lowercase SHA-256 string."""
-
-    if (
-        not isinstance(value, str)
-        or len(value) != 64
-        or any(character not in "0123456789abcdef" for character in value)
-    ):
-        raise DataArtifactCorruptionError(f"{name} must be a lowercase SHA-256 digest")
-
-
-def _strict_int(value: Any, name: str, *, minimum: int) -> int:
-    """Validate one non-boolean integer lower bound."""
-
-    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
-        raise DataArtifactCorruptionError(f"{name} must be an integer >= {minimum}")
-    return value
-
-
-def _sha256_path(path: Path) -> str:
-    """Hash one locally built immutable payload."""
-
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _canonical(value: Any) -> bytes:
-    """Serialize one identity object using the repository canonical JSON form."""
-
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    value = metadata.get(name)
+    if not isinstance(value, str) or not value.isdigit() or str(int(value)) != value:
+        raise DataArtifactCorruptionError(f"data artifact metadata {name} is invalid")
+    parsed = int(value)
+    if parsed < minimum:
+        raise DataArtifactCorruptionError(f"data artifact metadata {name} is invalid")
+    return parsed
 
 
 def _call_fault(fault_hook: Callable[[str], None] | None, boundary: str) -> None:
-    """Invoke a deterministic crash-test seam when configured."""
+    """Invoke deterministic crash instrumentation at one publication boundary."""
 
     if fault_hook is not None:
         fault_hook(boundary)
 
 
 def _torch() -> Any:
-    """Import Torch only inside the runtime data-artifact path."""
+    """Import Torch only inside the compute-side data path."""
 
     import torch
 

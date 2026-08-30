@@ -1,0 +1,29 @@
+All checks passed!
+..................................F..................................... [ 86%]
+...........                                                              [100%]
+=================================== FAILURES ===================================
+_____________ test_resolution_records_only_derived_runtime_values ______________
+
+tmp_path = PosixPath('/tmp/3267154.5696/pytest-of-x10041/pytest-0/test_resolution_records_only_d0')
+
+    def test_resolution_records_only_derived_runtime_values(tmp_path: Path) -> None:
+        """Ordinary schema defaults stay in config.yaml and out of run provenance."""
+
+        path = tmp_path / "input.yaml"
+        path.write_text("run:\n  name: provenance\n", encoding="utf-8")
+
+        resolved = resolve_config(path, project_root=tmp_path, run_id="explicit-id")
+
+        assert set(resolved.inferred_parameters) == {"run.shared_root", "data.cache_dir"}
+>       assert resolved.config.run.shared_root == str(tmp_path / "runs/explicit-id")
+E       AssertionError: assert '/tmp/3267154...o/explicit-id' == '/tmp/3267154...s/explicit-id'
+E
+E         Skipping 71 identical leading characters in diff, use -v to show
+E         - y_d0/runs/explicit-id
+E         + y_d0/runs/fs_diloco/explicit-id
+E         ?          ++++++++++
+
+tests/test_config.py:217: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_config.py::test_resolution_records_only_derived_runtime_values
+1 failed, 82 passed in 4.98s

@@ -13,14 +13,12 @@ sync:
   quorum_min: 3
   quorum_max: 4
   quorum_collection_grace_seconds: 2.0
-  staleness_lambda: 0.0
   scan_interval_seconds: 0.2
   stop_after_outer_steps: 4
 syncer:
   device: cpu
   compute_dtype: float32
   publish_dtype: float32
-  quarantine_records_per_contributor: 64
 membership:
   stream_pool_size: 4
   bootstrap_instances: 4
@@ -40,10 +38,8 @@ scaling:
   productive_upload_grace_min_seconds: 5.0
   productive_upload_grace_max_seconds: 30.0
   cooldown_seconds: 10.0
-  max_pending_launch_requests: 1
   max_total_launch_requests: 1
   launch_request_ttl_seconds: 60.0
-  capacity_observation_retention_count: 16
   scheduler_reconcile_interval_seconds: 2.0
   scheduler_uncertainty_timeout_seconds: 10.0
   starvation_observation_seconds: 5.0
@@ -51,11 +47,8 @@ scaling:
   learner_walltime: "00:10:00"
   learner_queue: regular-g
 terminal:
-  admission_close_policy: global_target_or_launch_budget
   drain_ack_timeout_seconds: 30.0
   registration_visibility_grace_seconds: 1.0
-  proposal_visibility_grace_seconds: 2.0
-  max_terminal_merges: 0
 training:
   inner_steps: 20
   micro_batch_size: 1
@@ -76,9 +69,11 @@ outer_optimizer:
 io:
   tensor_dtype: float32
 learner:
-  poll_latest_during_inner_steps: false
-  adopt_global_after_upload: true
+  inner_cycle_poll_interval_steps: 100
+  local_continue_poll_interval: 3
   global_adoption_strategy: replace
+  post_publish_latest_wait_seconds: 2.0
+  final_wait_poll_seconds: 2.0
 leader:
   lease_duration_seconds: 15.0
   renew_interval_seconds: 2.0

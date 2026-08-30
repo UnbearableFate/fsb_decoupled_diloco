@@ -12,7 +12,7 @@ trap 'echo "[ERROR] syncer failed at line $LINENO" >&2' ERR
 : "${FS_DILOCO_SHARED_ROOT:?FS_DILOCO_SHARED_ROOT is required}"
 PROJECT_ROOT="${PROJECT_ROOT:-${PBS_O_WORKDIR:-$PWD}}"
 PYTHON_BIN="${PYTHON_BIN:-$PROJECT_ROOT/.venv/bin/python}"
-FS_DILOCO_RESOLVED_CONFIG="$FS_DILOCO_SHARED_ROOT/control/run_config.resolved.yaml"
+FS_DILOCO_RESOLVED_CONFIG="$FS_DILOCO_SHARED_ROOT/config.yaml"
 CACHE_ROOT="${FS_DILOCO_CACHE_ROOT:-$PROJECT_ROOT/.cache/fs_diloco}"
 export HF_HOME="${HF_HOME:-$CACHE_ROOT/huggingface}"
 export HF_DATASETS_CACHE="${HF_DATASETS_CACHE:-$HF_HOME/datasets}"

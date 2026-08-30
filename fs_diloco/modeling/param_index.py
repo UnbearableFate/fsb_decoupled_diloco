@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import torch
-
-from ..storage.atomic_io import read_json
 
 
 def dtype_name(dtype: torch.dtype) -> str:
@@ -39,15 +36,6 @@ def build_param_index(
         "total_numel": offset,
         "params": params,
     }
-
-
-def load_param_index(path: str | Path) -> dict[str, Any]:
-    """Load the sole current parameter-index representation."""
-
-    payload = read_json(path)
-    if not isinstance(payload, dict):
-        raise ValueError("parameter index must be a mapping")
-    return payload
 
 
 def _named_param_map(model: torch.nn.Module) -> dict[str, torch.nn.Parameter]:

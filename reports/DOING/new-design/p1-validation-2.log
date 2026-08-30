@@ -1,0 +1,13 @@
+F841 Local variable `artifact` is assigned to but never used
+   --> tests/storage/test_data_artifact.py:253:5
+    |
+252 |     config = _config(tmp_path)
+253 |     artifact = prepare_data_artifact(config, block_builder=_builder)
+    |     ^^^^^^^^
+254 |
+255 |     with DataArtifactReader(load_data_artifact(config)) as reader:
+    |
+help: Remove assignment to unused variable `artifact`
+
+Found 1 error.
+No fixes available (1 hidden fix can be enabled with the `--unsafe-fixes` option).
