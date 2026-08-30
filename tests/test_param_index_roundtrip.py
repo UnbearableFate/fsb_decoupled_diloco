@@ -8,7 +8,6 @@ from fs_diloco.modeling.param_index import (
     build_param_index,
     flatten_trainable_params,
     load_flat_into_model,
-    trainable_params_l2_norm,
 )
 
 
@@ -24,15 +23,14 @@ def test_flatten_load_roundtrip_preserves_values() -> None:
     assert torch.allclose(roundtrip, modified)
 
 
-def test_flatten_dtype_and_norm_without_flattening() -> None:
-    """Parameter helpers must preserve publication dtype and the exact L2 norm."""
+def test_flatten_preserves_requested_publication_dtype() -> None:
+    """Flattening must honor the publication dtype requested by the caller."""
 
     model = TinyCausalLM(vocab_size=16, hidden_size=8).to(dtype=torch.bfloat16)
     index = build_param_index(model, model_name_or_path="synthetic-tiny")
     flat = flatten_trainable_params(model, index, dtype=torch.bfloat16)
-    expected = torch.linalg.vector_norm(flat, ord=2, dtype=torch.float32)
+
     assert flat.dtype == torch.bfloat16
-    assert torch.allclose(trainable_params_l2_norm(model), expected)
 
 
 def test_synthetic_model_respects_configured_dtype() -> None:

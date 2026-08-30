@@ -77,12 +77,14 @@ Learner 故障场景调用 `AllocationLocalReplacement`。执行顺序固定为�
 - candidate worktree：clean、detached，并固定到 candidate commit `C`。7 个正式场景只从这个 worktree 运行代码。
 - control worktree：在首次正式提交前记录控制 revision `R`，并保存 run、log 和 evidence。正式运行不得修改 candidate worktree。
 
-`submit.sh` 要求同时传入场景名和 control worktree 根目录。输出写入 control worktree：
+`submit.sh` 要求传入场景名、control worktree 根目录和当前任务的活动报告根目录。输出写入 control worktree：
 
 ```text
 runs/full_protocol/experiment05/<candidate>/<run_id>/
 logs/experiment05/<candidate>/<run_id>/
-reports/checked/new-design/phase8/formal/<scenario-evidence>.json
+<active-report-root>/formal/<scenario-evidence>.json
 ```
+
+设置 `PREPARE_ONLY=1` 时，`submit.sh` 执行相同的候选身份、路径、配置和 PBS 参数检查，但不调用 `qsub`。预检路径位于 `<active-report-root>/preflight/`，并且不会创建 run、log 或正式 evidence。
 
 具体步骤见 [RUNBOOK.md](RUNBOOK.md)。配置迁移和设计决定见 [ADR.md](ADR.md)。术语定义见 [GLOSSARY.md](GLOSSARY.md)。

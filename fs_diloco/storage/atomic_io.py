@@ -108,14 +108,3 @@ def publish_create_only_bytes(
 def read_json(path: str | Path) -> dict[str, Any]:
     with Path(path).open("r", encoding="utf-8") as handle:
         return json.load(handle)
-
-
-def safe_read_json(path: str | Path) -> dict[str, Any] | None:
-    try:
-        return read_json(path)
-    except (OSError, json.JSONDecodeError):
-        return None
-
-
-def file_size(path: str | Path) -> int:
-    return Path(path).stat().st_size

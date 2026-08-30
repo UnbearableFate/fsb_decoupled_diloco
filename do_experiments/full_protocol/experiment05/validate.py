@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import argparse
 import ast
-import csv
 import json
+import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,7 @@ for import_root in (PROJECT_ROOT, SCRIPT_DIR):
     if str(import_root) not in sys.path:
         sys.path.insert(0, str(import_root))
 
-from allocation_runner import _materialize_scenario_config  # noqa: E402
+from allocation_runner import _materialize_scenario_config, _mpi_command  # noqa: E402
 from evidence import PRODUCT_GATE_KEYS, evaluate_product_gates, expected_actor_attempt_count  # noqa: E402
 from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
 from scenarios import (  # noqa: E402
@@ -153,9 +154,15 @@ ADDED_TARGET_FIELDS = {
 
 
 def _arguments() -> argparse.Namespace:
-    """Reject unknown validator arguments."""
+    """Parse optional detached-candidate preflight paths."""
 
-    return argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preflight-control-root", type=Path)
+    parser.add_argument("--preflight-report-root", type=Path)
+    arguments = parser.parse_args()
+    if bool(arguments.preflight_control_root) != bool(arguments.preflight_report_root):
+        parser.error("both preflight paths are required together")
+    return arguments
 
 
 def _flatten(payload: dict[str, Any], prefix: str = "") -> dict[str, Any]:
@@ -308,78 +315,43 @@ def _check_config_migration() -> None:
     load_config(SCRIPT_DIR / "experiment.yaml")
 
 
-def _check_config_execution_record() -> None:
-    """Verify the execution CSV classifies every source field with the same decision."""
-
-    record = PROJECT_ROOT / "reports/checked/new-design/phase8/config-migration.csv"
-    with record.open("r", encoding="utf-8", newline="") as handle:
-        rows = list(csv.DictReader(handle))
-    source_rows = {
-        str(row["source_field"]): row for row in rows if str(row.get("source_field", ""))
-    }
-    expected_source = (
-        RETAINED_SOURCE_FIELDS
-        | set(MAPPED_SOURCE_FIELDS)
-        | set(SCENARIO_OVERRIDE_FIELDS)
-        | DELETED_SOURCE_FIELDS
-    )
-    if set(source_rows) != expected_source:
-        raise RuntimeError("Phase 8 config execution record does not cover every source field")
-    expected_classes = {
-        **{path: "原值保留" for path in RETAINED_SOURCE_FIELDS},
-        **{path: "映射到新字段" for path in MAPPED_SOURCE_FIELDS},
-        **{path: "场景覆盖" for path in SCENARIO_OVERRIDE_FIELDS},
-        **{path: "按 new-design 删除" for path in DELETED_SOURCE_FIELDS},
-    }
-    for path, expected in expected_classes.items():
-        if source_rows[path]["classification"] != expected:
-            raise RuntimeError(f"Phase 8 config classification changed: {path}")
-    additions = {str(row["target_field"]) for row in rows if not str(row.get("source_field", ""))}
-    if additions != ADDED_TARGET_FIELDS:
-        raise RuntimeError("Phase 8 config execution record has incorrect target-only fields")
-
-
 def _check_product_formula() -> None:
-    """Exercise every gate and prove both documented boundaries are strict."""
+    """Exercise every gate at finite and non-finite threshold boundaries."""
 
-    gates = evaluate_product_gates(
-        final_syncer_exit_zero=True,
-        run_finalized=True,
-        global_version=25,
-        expected_global_version=25,
-        final_mean_loss=math_previous(LOSS_THRESHOLD),
-        training_time_seconds=math_previous(TRAINING_TIME_THRESHOLD_SECONDS),
-    )
+    passing = {
+        "final_syncer_exit_zero": True,
+        "run_finalized": True,
+        "global_version": 25,
+        "expected_global_version": 25,
+        "final_mean_loss": math.nextafter(LOSS_THRESHOLD, -math.inf),
+        "training_time_seconds": math.nextafter(
+            TRAINING_TIME_THRESHOLD_SECONDS,
+            -math.inf,
+        ),
+    }
+    gates = evaluate_product_gates(**passing)
     if tuple(gates) != PRODUCT_GATE_KEYS or not all(gates.values()):
         raise RuntimeError("strict product gate formula changed")
-    over_loss = evaluate_product_gates(
-        final_syncer_exit_zero=True,
-        run_finalized=True,
-        global_version=25,
-        expected_global_version=25,
-        final_mean_loss=LOSS_THRESHOLD,
-        training_time_seconds=math_previous(TRAINING_TIME_THRESHOLD_SECONDS),
+    boundaries = (
+        ("final_mean_loss", LOSS_THRESHOLD, "finite_final_mean_loss_below_3_15"),
+        (
+            "training_time_seconds",
+            TRAINING_TIME_THRESHOLD_SECONDS,
+            "finite_training_time_below_1200",
+        ),
     )
-    over_time = evaluate_product_gates(
-        final_syncer_exit_zero=True,
-        run_finalized=True,
-        global_version=25,
-        expected_global_version=25,
-        final_mean_loss=math_previous(LOSS_THRESHOLD),
-        training_time_seconds=TRAINING_TIME_THRESHOLD_SECONDS,
-    )
-    if over_loss["finite_final_mean_loss_below_3_15"]:
-        raise RuntimeError("loss gate accepted the excluded 3.15 boundary")
-    if over_time["finite_training_time_below_1200"]:
-        raise RuntimeError("training-time gate accepted the excluded 1200 boundary")
-
-
-def math_previous(value: float) -> float:
-    """Return the next representable value below one finite threshold."""
-
-    import math
-
-    return math.nextafter(value, -math.inf)
+    for field, threshold, gate in boundaries:
+        for value in (
+            threshold,
+            math.nextafter(threshold, math.inf),
+            math.nan,
+            math.inf,
+            -math.inf,
+        ):
+            values = dict(passing)
+            values[field] = value
+            if evaluate_product_gates(**values)[gate]:
+                raise RuntimeError(f"{gate} accepted excluded boundary {value!r}")
 
 
 def _check_immutable_publication() -> None:
@@ -393,8 +365,6 @@ def _check_immutable_publication() -> None:
         )
         if published["nested_integer_keys"] != {"10": "ten", "2": "two"}:
             raise RuntimeError("immutable JSON publication did not normalize encoded keys")
-        if "content_sha256" in published:
-            raise RuntimeError("harness JSON reintroduced an obsolete content digest")
         if read_immutable_json(path) != published or path.stat().st_mode & 0o222:
             raise RuntimeError("immutable JSON self-check failed")
         try:
@@ -412,14 +382,105 @@ def _check_immutable_publication() -> None:
             fixed,
             "learner_failure_simultaneous",
         )
-        normal_payload = yaml.safe_load(normal.read_text(encoding="utf-8"))
-        fixed_payload = yaml.safe_load(fixed.read_text(encoding="utf-8"))
-        if normal_payload["sync"]["quorum_max"] != 8:
+        from fs_diloco.core.config import load_config
+
+        normal_config = load_config(normal)
+        fixed_config = load_config(fixed)
+        if normal_config.sync.quorum_max != 8:
             raise RuntimeError("normal scenario changed the configured quorum maximum")
-        if fixed_payload["sync"]["quorum_max"] != 4:
+        if fixed_config.sync.quorum_max != 4:
             raise RuntimeError("fault scenario did not resolve fixed quorum")
         if normal.stat().st_mode & 0o222 or fixed.stat().st_mode & 0o222:
             raise RuntimeError("resolved scenario config is not immutable")
+
+
+def _check_runtime_entry_paths() -> None:
+    """Import formal runtime dependencies and build the actual MPI command."""
+
+    import datasets
+    import fs_diloco.learner as learner_entry
+    import fs_diloco.syncer as syncer_entry
+    import rank_wrapper
+    import safetensors
+    import torch
+    import transformers
+
+    if not all(
+        (
+            datasets,
+            safetensors,
+            torch,
+            transformers,
+            rank_wrapper,
+            learner_entry.main,
+            syncer_entry.main,
+        )
+    ):
+        raise RuntimeError("formal runtime dependency import failed")
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        nodefile = root / "nodes"
+        nodefile.write_text(
+            "\n".join(f"mg{index}" for index in range(WORLD_SIZE)),
+            encoding="utf-8",
+        )
+        arguments = argparse.Namespace(
+            project_root=PROJECT_ROOT,
+            python_bin=Path(sys.executable),
+            run_id="preflight",
+            run_root=root / "run",
+            log_root=root / "logs",
+            scenario="normal",
+            timeout_seconds=1.0,
+        )
+        previous = os.environ.get("PBS_JOBID")
+        os.environ["PBS_JOBID"] = "preflight.invalid"
+        try:
+            command = _mpi_command(arguments, nodefile=nodefile, harness_root=root / "harness")
+        finally:
+            if previous is None:
+                del os.environ["PBS_JOBID"]
+            else:
+                os.environ["PBS_JOBID"] = previous
+    expected_wrapper = str(
+        PROJECT_ROOT / "do_experiments/full_protocol/experiment05/rank_wrapper.py"
+    )
+    if command[0] != "mpirun" or expected_wrapper not in command or "-np" not in command:
+        raise RuntimeError("formal MPI command construction changed")
+
+
+def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
+    """Run the formal submit entry in prepare-only mode and verify its paths."""
+
+    environment = os.environ.copy()
+    environment["PREPARE_ONLY"] = "1"
+    completed = subprocess.run(
+        [str(SCRIPT_DIR / "submit.sh"), "normal", str(control_root), str(report_root)],
+        cwd=PROJECT_ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(f"prepare-only submission failed: {completed.stderr.strip()}")
+    values = dict(line.split("=", 1) for line in completed.stdout.splitlines() if "=" in line)
+    if values.get("mode") != "prepare-only" or values.get("allocation_job_id") != "NOT_SUBMITTED":
+        raise RuntimeError("prepare-only submission attempted a formal allocation")
+    evidence = Path(values["evidence_output"])
+    if evidence.parent != report_root.resolve() / "preflight":
+        raise RuntimeError("prepare-only evidence escaped the active report root")
+    if any(Path(values[name]).exists() for name in ("run_root", "log_root", "evidence_output")):
+        raise RuntimeError("prepare-only submission created formal outputs")
+    candidate = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    if values.get("candidate_commit") != candidate or values.get("scenario") != "normal":
+        raise RuntimeError("prepare-only candidate or scenario identity changed")
 
 
 def _check_obsolete_protocol_absent() -> None:
@@ -460,7 +521,7 @@ def _check_obsolete_protocol_absent() -> None:
         raise RuntimeError("obsolete baseline reference file still exists")
 
 
-def run_validation() -> dict[str, Any]:
+def run_validation(arguments: argparse.Namespace) -> dict[str, Any]:
     """Run every static check and return one bounded result."""
 
     checks = {
@@ -468,11 +529,16 @@ def run_validation() -> dict[str, Any]:
         "shell_syntax_and_groups": _check_shell_syntax,
         "scenarios_and_topology": _check_scenarios,
         "experiment04_config_migration": _check_config_migration,
-        "config_execution_record": _check_config_execution_record,
         "strict_product_formula": _check_product_formula,
         "immutable_publication": _check_immutable_publication,
+        "runtime_entry_paths": _check_runtime_entry_paths,
         "obsolete_protocol_absent": _check_obsolete_protocol_absent,
     }
+    if arguments.preflight_control_root is not None:
+        checks["formal_submission_preflight"] = lambda: _check_submission_preflight(
+            arguments.preflight_control_root,
+            arguments.preflight_report_root,
+        )
     results: dict[str, bool] = {}
     errors: list[str] = []
     for name, check in checks.items():
@@ -488,7 +554,11 @@ def run_validation() -> dict[str, Any]:
         "status": "PASS" if all(results.values()) else "FAIL",
         "checks": results,
         "errors": errors,
-        "scope": "definition_only",
+        "scope": (
+            "detached_candidate_preflight"
+            if arguments.preflight_control_root is not None
+            else "definition_and_runtime_wiring"
+        ),
         "runtime_claims": [],
     }
 
@@ -496,8 +566,8 @@ def run_validation() -> dict[str, Any]:
 def main() -> None:
     """Print the static result and fail the caller on any unmet definition."""
 
-    _arguments()
-    result = run_validation()
+    arguments = _arguments()
+    result = run_validation(arguments)
     print(json.dumps(result, indent=2, sort_keys=True))
     if result["status"] != "PASS":
         raise SystemExit(1)

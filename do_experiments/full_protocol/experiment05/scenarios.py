@@ -66,9 +66,3 @@ SCENARIOS: dict[str, Scenario] = {
     "syncer_failureous": Scenario((0.0,) * 8, None, "restart"),
     "dual_syncer": Scenario((0.0,) * 8, None, "dual"),
 }
-
-
-def scenario_names() -> tuple[str, ...]:
-    """Return the sole accepted scenario names in stable submission order."""
-
-    return tuple(SCENARIOS)

@@ -8,7 +8,7 @@
 - 当前 control worktree 包含已完成的实现和验证记录。
 - `.venv/bin/python` 可从计算节点读取。
 - candidate worktree 和 control worktree 使用不同目录。
-- candidate commit `C` 已完成受影响 pytest、Ruff、Experiment 05 static validator 和 PBS Bash syntax 验证。
+- candidate commit `C` 已完成受影响 pytest、Ruff、Experiment 05 validator、prepare-only 预检和 PBS Bash syntax 验证。
 - 首次正式提交前，control worktree 已提交控制 revision `R`。`R` 记录 `C`、验证命令和结果。
 
 如果任何条件不满足，停止正式提交。
@@ -56,7 +56,26 @@ git -C /work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate symbolic-ref -
 
 预期结果：第一条命令输出 `C`；第二条命令没有输出；第三条命令以非零状态退出，表示 HEAD 已 detached。
 
-## 3. 记录 control revision
+## 3. 执行 candidate 预检
+
+在保留的交互计算节点中，从 detached candidate 运行 validator。将预检输出写入当前任务的活动报告根目录：
+
+```bash
+CANDIDATE=/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate
+CONTROL=/work/xg24i002/x10041/fsb_decoupled_diloco
+REPORT_ROOT="$CONTROL/reports/DOING/<work-id>"
+mkdir -p "$REPORT_ROOT/preflight"
+
+"$CONTROL/.venv/bin/python" \
+  "$CANDIDATE/do_experiments/full_protocol/experiment05/validate.py" \
+  --preflight-control-root "$CONTROL" \
+  --preflight-report-root "$REPORT_ROOT" \
+  >"$REPORT_ROOT/preflight/candidate-validation.json"
+```
+
+只有 validator 返回 `PASS` 时，才继续记录 control revision。prepare-only 预检不得创建 run、log 或正式 evidence，也不得调用 `qsub`。
+
+## 4. 记录 control revision
 
 在 control worktree 的 Phase 8 执行记录中写入以下信息：
 
@@ -66,30 +85,32 @@ git -C /work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate symbolic-ref -
 - static validator 结果；
 - `bash -n scripts/miyabi/agent/*.pbs` 结果；
 - candidate worktree 路径；
+- prepare-only 预检证据；
 - 正式场景顺序。
 
 提交执行记录，并把生成的 commit ID 作为 control revision `R`。在 `R` 存在前，不要提交第一个正式场景。
 
-## 4. 按固定顺序提交正式场景
+## 5. 按固定顺序提交正式场景
 
-在 candidate worktree 中执行 `submit.sh`。第二个参数必须是 control worktree 根目录：
+在 candidate worktree 中执行 `submit.sh`。第二个参数是 control worktree 根目录，第三个参数是当前任务的活动报告根目录：
 
 ```bash
 CANDIDATE=/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate
 CONTROL=/work/xg24i002/x10041/fsb_decoupled_diloco
+REPORT_ROOT="$CONTROL/reports/DOING/<work-id>"
 
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" normal "$CONTROL"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_4_4 "$CONTROL"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_3_3_2 "$CONTROL"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" learner_failure_simultaneous "$CONTROL"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" learner_failure_staggered "$CONTROL"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" syncer_failureous "$CONTROL"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" dual_syncer "$CONTROL"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" normal "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_4_4 "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_3_3_2 "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" learner_failure_simultaneous "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" learner_failure_staggered "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" syncer_failureous "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" dual_syncer "$CONTROL" "$REPORT_ROOT"
 ```
 
 每次提交后保存输出中的 `allocation_job_id`、`run_root`、`log_root` 和 `evidence_output`。按顺序等待当前场景结束并检查 evidence，再提交下一个场景。不要并行提交正式场景。
 
-## 5. 检查单个场景
+## 6. 检查单个场景
 
 使用 `qstat` 观察作业。作业结束后，读取 `evidence_output`：
 
@@ -112,7 +133,7 @@ sed -n '1,260p' EVIDENCE_OUTPUT
 
 时间优化尝试按实施计划 11.3 的共享训练路径干预计数；不把未改代码的随机重跑算作新尝试。至少三次有测量证据且 loss 合格的尝试已经完成后，低于 1200 秒的场景可以进入下一项。若有效场景仍超时，继续优化到最多五次；五次后保留最短且 `final_mean_loss < 3.15` 的有效结果，明确记录用户接受的时间限制，再继续下一项。
 
-## 6. 完成正式审计
+## 7. 完成正式审计
 
 7 个场景全部通过后：
 

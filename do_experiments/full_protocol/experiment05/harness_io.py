@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import os
 import stat
-import tempfile
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, TypeVar
+
+from fs_diloco.storage.atomic_io import publish_create_only_bytes
 
 T = TypeVar("T")
 MAX_HARNESS_JSON_BYTES = 1024 * 1024
@@ -29,35 +30,13 @@ def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def publish_immutable_json(path: Path, payload: Mapping[str, Any]) -> dict[str, Any]:
     """Publish one fsync-backed JSON object without replacing an existing path."""
 
-    encoded = json.dumps(
-        dict(payload),
-        allow_nan=False,
-        separators=(",", ":"),
-        sort_keys=True,
+    encoded = (json.dumps(dict(payload), allow_nan=False, indent=2, sort_keys=True) + "\n").encode(
+        "utf-8"
     )
     result = json.loads(encoded, object_pairs_hook=_unique_json_object)
     if not isinstance(result, dict):
         raise ValueError("publish payload must encode as a JSON object")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            json.dump(result, handle, allow_nan=False, indent=2, sort_keys=True)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-            os.fchmod(handle.fileno(), 0o444)
-        os.link(temporary, path)
-        temporary.unlink()
-        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
+    publish_create_only_bytes(path, encoded)
     return result
 
 

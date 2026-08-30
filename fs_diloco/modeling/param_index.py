@@ -64,22 +64,6 @@ def flatten_trainable_params(
     return flat
 
 
-def trainable_params_l2_norm(
-    model: torch.nn.Module,
-    *,
-    dtype: torch.dtype = torch.float32,
-) -> torch.Tensor:
-    """Compute a stable global L2 norm without materializing a flat parameter vector."""
-    norms = [
-        torch.linalg.vector_norm(param.detach(), ord=2, dtype=dtype)
-        for param in model.parameters()
-        if param.requires_grad
-    ]
-    if not norms:
-        return torch.zeros((), dtype=dtype)
-    return torch.linalg.vector_norm(torch.stack(norms), ord=2, dtype=dtype)
-
-
 @torch.no_grad()
 def load_flat_into_model(
     model: torch.nn.Module,
@@ -125,14 +109,3 @@ def flat_to_named_tensors(
             flat[offset : offset + numel].reshape(tuple(entry["shape"])).detach().cpu()
         )
     return tensors
-
-
-def validate_matching_index(param_index: dict[str, Any], other: dict[str, Any]) -> None:
-    keys = ["model_name_or_path", "trainable_only", "total_numel"]
-    for key in keys:
-        if param_index.get(key) != other.get(key):
-            raise ValueError(
-                f"param index mismatch for {key}: {param_index.get(key)} != {other.get(key)}"
-            )
-    if param_index.get("params") != other.get("params"):
-        raise ValueError("parameter entries differ")
