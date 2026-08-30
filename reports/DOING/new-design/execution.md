@@ -5,7 +5,7 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 8 Experiment 05 adaptation gate complete; immutable candidate and formal scenarios pending
+- Current phase: phase 8 immutable Experiment 05 candidate prepared; formal scenarios pending
 - Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, phases 3–4 reused persistent allocation `3267352.opbs`, phases 5–6 reused persistent allocation `3268016.opbs`, phase 7 reused persistent allocation `3268435.opbs`, and the phase 8 adaptation gate reused persistent allocation `3268787.opbs` (`mg0021`, one `interact-g` node, `01:00:00` walltime)
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
@@ -248,3 +248,18 @@ Evidence: `reports/DOING/new-design/phase8/config-migration.csv`, `reports/DOING
 - Experiment 04 remains byte-for-byte unmodified in this worktree. Formal claims remain pending: no `EXP05-S01`–`EXP05-S07` result or `EXP05-A01`–`EXP05-A03` product result is claimed by this gate.
 
 Next action: commit the complete formal candidate `C`, create a clean detached candidate worktree, record control revision `R`, and execute the seven formal scenarios sequentially.
+
+## Phase 8 formal candidate record
+
+Recorded at `2026-08-31T01:26:51+09:00` before the first formal submission.
+
+- Candidate `C`: `84ea5617bd42bb5c2f9a5ab71453728bbd58f7b4` (`Adapt Experiment 05 to current four-table protocol`).
+- Immutable checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate`; its HEAD equals `C`, the worktree is clean, and HEAD is detached.
+- Independent control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`; its committed revision after this record is the formal control revision `R`. Run roots, logs, caches, and evidence remain outside the candidate checkout.
+- Resolved configuration source: the candidate's `do_experiments/full_protocol/experiment05/experiment.yaml`. The fixed workload is GPT-2/WikiText-2, 8 Learners, 200 inner steps, target global version 25, and normal quorum 4–8. Only the four fault scenarios resolve `sync.quorum_max` to 4.
+- Compute environment: Miyabi `regular-g`, one nine-node allocation per scenario, `select=9:mpiprocs=1`, one MPI rank per node, walltime `00:25:00`, actor timeout 1380 seconds, and the control worktree's `.venv/bin/python`.
+- External data artifact: `/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05/input_ids.safetensors`. The initializer creates or validates it on compute before publishing a run root.
+- Expected create-only outputs: `runs/full_protocol/experiment05/<C-short>/<run-id>/`, `logs/experiment05/<C-short>/<run-id>/`, one allocation log, and `reports/DOING/new-design/phase8/formal/<timestamp>_e<ID>_<scenario>.json` in the control worktree.
+- Submission order is fixed as `normal`, `stagger_4_4`, `stagger_3_3_2`, `learner_failure_simultaneous`, `learner_failure_staggered`, `syncer_failureous`, and `dual_syncer`. The next scenario is submitted only after the preceding task job has ended and its evidence is valid.
+
+`PLAN-P8-W03` is complete at the candidate-preparation boundary. `PLAN-P8-W04`, all seven scenario rows, and the formal product gates remain pending runtime evidence.

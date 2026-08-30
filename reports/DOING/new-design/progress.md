@@ -136,3 +136,9 @@
 - Added the public bootstrap request operation to `LaunchAuthority`, migrated the independent Launcher to that interface, and included `run_id` in the production finalized reader.
 - Reused only persistent interactive allocation `3268787.opbs` for pytest and Ruff. The accepted gate passed 8 static checks, Ruff format/lint on 12 files, 43 focused tests, and PBS/Bash syntax.
 - No formal scenario has run yet. Next action: commit candidate `C`, record control revision `R`, and run `EXP05-S01` through `EXP05-S07` sequentially from one detached checkout.
+
+## 2026-08-31T01:26:51+09:00 — Experiment 05 formal candidate prepared
+
+- Committed candidate `C` as `84ea5617bd42bb5c2f9a5ab71453728bbd58f7b4` and created the clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate`.
+- Recorded the exact configuration, nine-node `regular-g` environment, external data artifact, output roots, and seven-scenario order in `execution.md` before the first submission.
+- `PLAN-P8-W03` is complete. Formal scenario and product-gate rows remain pending; no formal job has been submitted yet.
