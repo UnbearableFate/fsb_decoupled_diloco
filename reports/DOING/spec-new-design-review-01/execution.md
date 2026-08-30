@@ -1,16 +1,16 @@
 # Execution: spec-new-design-review-01
 
-- Updated: 2026-08-31T07:01:18+09:00
+- Updated: 2026-08-31T07:08:55+09:00
 - Starting commit: `eed9f0ff`
 - Authoritative input: `plans/DOING/spec-new-design-review-01/spec.md` (worktree-only until the first task commit)
 - Supporting review: `plans/DOING/reviews/ponytail-audit.md` (not authoritative outside the items selected by the Spec)
 - Workflow: `plans/workflow-v2.md` v2.1, including the user's staged worktree revision
 - Branch: `spec-new-design-review-01`
-- Current phase: implementation and low-cost validation
+- Current phase: formal candidate preflight
 - Control environment: `miyabi-c2`, no PBS allocation
 - Report root: `reports/DOING/spec-new-design-review-01`
-- Candidate commit: pending
-- Candidate checkout: pending
+- Candidate commit: pending replacement; `793c64aa553e4112e4faa730ee3bd142444fd782` was rejected by executable preflight
+- Candidate checkout: pending replacement; rejected checkout retained at `/work/xg24i002/x10041/fsb_decoupled_diloco-review01-candidate`
 - Record commit: pending
 - Finalization commit: pending
 
@@ -45,6 +45,17 @@ Run Ruff only over changed Python paths and run these four pytest owners in one 
 ## Experiment plan
 
 Establish a clean candidate commit and detached checkout after affected tests pass. Run the Experiment 05 executable preflight for the `normal` configuration, then submit exactly one formal `normal` scenario. Read the published result back through the experiment's current reader and validator.
+
+## Acceptance contract
+
+- Required scenario: exactly one valid `normal` run; no other scenario or baseline may substitute.
+- Metric source: finalized `run_state` values read through `fs_diloco.tools.analysis.read_finalized_metrics` and copied into the Experiment 05 evidence object.
+- Training time: seconds, finite, and strictly less than `1200.0` per scenario.
+- Final mean loss: dimensionless mean loss, finite, and strictly less than `3.15` per scenario.
+- Version: finalized global version must equal configured `stop_after_outer_steps`, currently `25`.
+- Guardrails: final Syncer exit is zero, the run is finalized, candidate identity is exact, the checkout remains clean and detached, all nine allocated ranks and expected actor attempts are accounted for, harness ownership/exit evidence is complete, MPI exits successfully, and every recorded merge uses an allowed quorum.
+- Product result: every current product gate is true. A valid but product-failing run does not satisfy `SNR01-008`.
+- Validity precedes product judgment. Invalid evidence is retained and excluded from requirement satisfaction.
 
 ## Active design adjustments
 

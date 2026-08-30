@@ -34,16 +34,30 @@ case "$PREPARE_ONLY" in
     ;;
 esac
 
-case "$(hostname)" in
-  miyabi-g*|miyabi-c*) ;;
-  *)
-    echo "Run this script on a Miyabi login host." >&2
+if [[ "$PREPARE_ONLY" == 1 ]]; then
+  case "$(hostname)" in
+    mg[0-9]*) ;;
+    *)
+      echo "Run prepare-only validation in a Miyabi compute allocation." >&2
+      exit 2
+      ;;
+  esac
+  if [[ -z "${PBS_JOBID:-}" ]]; then
+    echo "Prepare-only validation requires PBS_JOBID." >&2
     exit 2
-    ;;
-esac
-if [[ -n "${PBS_JOBID:-}" ]]; then
-  echo "Run this submission command outside a PBS allocation." >&2
-  exit 2
+  fi
+else
+  case "$(hostname)" in
+    miyabi-g*|miyabi-c*) ;;
+    *)
+      echo "Run formal submission on a Miyabi login host." >&2
+      exit 2
+      ;;
+  esac
+  if [[ -n "${PBS_JOBID:-}" ]]; then
+    echo "Run formal submission outside a PBS allocation." >&2
+    exit 2
+  fi
 fi
 if [[ -z "$CONTROL_ROOT" ]]; then
   echo "A separate control worktree is required." >&2

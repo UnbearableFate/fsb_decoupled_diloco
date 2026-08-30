@@ -40,3 +40,21 @@
 - Experiment 05 worktree validator result: `PASS`, including configuration migration, immutable publication, product boundaries, runtime entry paths, shell gates, and obsolete-protocol checks.
 - Evidence: `preflight/interactive-validation.log`, `preflight/experiment05-validator-worktree.json`, and `preflight/active-symbol-check.txt`.
 - Next gate: create candidate commit `C`, detached checkout, and run the same validator with prepare-only submission arguments.
+
+## 2026-08-31T07:07:39+09:00 — `793c64aa` — candidate established
+
+- Candidate `C`: `793c64aa553e4112e4faa730ee3bd142444fd782`.
+- Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-review01-candidate`.
+- Checkout verification: clean, detached, and pinned exactly to `C`.
+- The candidate commit excludes the pre-existing staged `plans/workflow-v2.md` change.
+- Acceptance contract is recorded in `execution.md`; the validator exercises both immediately adjacent floating-point values and all non-finite values required by workflow v2.1.
+- Next gate: candidate validator with `--preflight-control-root` and `--preflight-report-root` from allocation `3270089.opbs`.
+
+## 2026-08-31T07:08:55+09:00 — `793c64aa` — candidate rejected by preflight
+
+- The detached preflight exercised the actual `submit.sh` entry from compute node `mg0006`.
+- All definition, config, publication, boundary, import, and MPI-command checks passed. The submission preflight failed before path validation because `submit.sh` permitted only login hosts.
+- Classification: harness preflight failure. No formal job was submitted and no run, log, or formal evidence was created.
+- Correction: formal submission remains login-only and outside PBS; `PREPARE_ONLY=1` now requires a confirmed `mg<number>` PBS allocation. This keeps `qsub` off compute nodes while allowing workflow-required executable preflight beside dependency checks.
+- Rejected evidence is retained at `preflight/candidate-793c64aa-validation.json`. Candidate `793c64aa` will not be used for a formal run.
+- Next gate: Bash syntax, replacement candidate commit and checkout, then repeat only the detached preflight in the still-live allocation.
