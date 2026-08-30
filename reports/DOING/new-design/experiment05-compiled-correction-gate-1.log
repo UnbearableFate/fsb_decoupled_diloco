@@ -1,0 +1,305 @@
+=== Experiment05 compiled correction minimal gate 1 ===
+2026-08-31T02:37:00+09:00
++ hostname
+mg0033
+PBS_JOBID=3269379.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3269379.opbs
++ command -v python
+/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
++ python --version
+Python 3.13.13
++ python -m ruff format --check fs_diloco/runtime/learner.py fs_diloco/modeling/hf_model.py tests/runtime/test_learner_control.py tests/test_hf_inputs.py tests/test_param_index_roundtrip.py do_experiments/full_protocol/experiment05/validate.py
+6 files already formatted
+format_status=0
++ python -m ruff check fs_diloco/runtime/learner.py fs_diloco/modeling/hf_model.py tests/runtime/test_learner_control.py tests/test_hf_inputs.py tests/test_param_index_roundtrip.py do_experiments/full_protocol/experiment05/validate.py
+All checks passed!
+lint_status=0
++ python -m pytest -q tests/runtime/test_learner_control.py tests/test_hf_inputs.py tests/test_param_index_roundtrip.py
+..............................                                           [100%]
+30 passed in 1.86s
+pytest_status=0
++ python do_experiments/full_protocol/experiment05/validate.py
+{
+  "checks": {
+    "config_execution_record": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "inclusive_product_formula": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_only",
+  "status": "PASS"
+}
+validator_status=0
+STATIC_SUMMARY format=0 lint=0 pytest=0 validator=0
++ sed -n '65,120p' fs_diloco/modeling/hf_model.py
+
+def model_dtype(dtype_name: str) -> torch.dtype:
+    """Map the current model dtype vocabulary to Torch dtypes."""
+
+    if dtype_name == "bfloat16":
+        return torch.bfloat16
+    if dtype_name == "float32":
+        return torch.float32
+    raise ValueError(f"unsupported model dtype: {dtype_name}")
+
+
+def load_causal_lm(config: Any) -> torch.nn.Module:
+    """Load only the configured model; data preprocessing owns tokenizer loading."""
+
+    name = config.name_or_path
+    if is_synthetic_model(name):
+        return TinyCausalLM(
+            vocab_size=int(getattr(config, "synthetic_vocab_size", 128)),
+            hidden_size=int(getattr(config, "synthetic_hidden_size", 32)),
+        ).to(dtype=model_dtype(getattr(config, "dtype", "float32")))
+
+    from transformers import AutoModelForCausalLM
+
+    model = AutoModelForCausalLM.from_pretrained(
+        name,
+        revision=getattr(config, "revision", None),
+        trust_remote_code=bool(getattr(config, "trust_remote_code", False)),
+        dtype=model_dtype(getattr(config, "dtype", "float32")),
+    )
+    if bool(getattr(config, "compile", False)):
+        model = torch.compile(model)
+    return model
+
+
+def load_tokenizer(config: Any) -> Any:
+    """Load the immutable real-data tokenizer for a cache-miss builder only."""
+
+    name = config.name_or_path
+    if is_synthetic_model(name):
+        raise ValueError("synthetic data generation does not use a tokenizer")
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(
+        name,
+        revision=getattr(config, "tokenizer_revision", None) or getattr(config, "revision", None),
+        trust_remote_code=bool(getattr(config, "trust_remote_code", False)),
+    )
+    if (
+        getattr(tokenizer, "pad_token", None) is None
+        and getattr(tokenizer, "eos_token", None) is not None
+    ):
+        tokenizer.pad_token = tokenizer.eos_token
+    return tokenizer
+
+
+def choose_device() -> torch.device:
++ sed -n '1,220p' fs_diloco/modeling/param_index.py
+"""Deterministic trainable-parameter indexing and flat-vector conversion."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import torch
+
+
+def dtype_name(dtype: torch.dtype) -> str:
+    return str(dtype)
+
+
+def build_param_index(
+    model: torch.nn.Module, *, model_name_or_path: str, trainable_only: bool = True
+) -> dict[str, Any]:
+    params: list[dict[str, Any]] = []
+    offset = 0
+    for name, param in model.named_parameters():
+        if trainable_only and not param.requires_grad:
+            continue
+        numel = int(param.numel())
+        params.append(
+            {
+                "name": name,
+                "shape": list(param.shape),
+                "dtype": dtype_name(param.dtype),
+                "numel": numel,
+                "offset": offset,
+            }
+        )
+        offset += numel
+    return {
+        "model_name_or_path": model_name_or_path,
+        "trainable_only": trainable_only,
+        "total_numel": offset,
+        "params": params,
+    }
+
+
+def _named_param_map(model: torch.nn.Module) -> dict[str, torch.nn.Parameter]:
+    return dict(model.named_parameters())
+
+
+def flatten_trainable_params(
+    model: torch.nn.Module,
+    param_index: dict[str, Any],
+    *,
+    dtype: torch.dtype = torch.float32,
+    device: torch.device | str = "cpu",
+) -> torch.Tensor:
+    """Copy indexed parameters directly into one contiguous destination tensor."""
+
+    named_params = _named_param_map(model)
+    flat = torch.empty(int(param_index["total_numel"]), dtype=dtype, device=device)
+    for entry in param_index["params"]:
+        param = named_params[entry["name"]]
+        offset = int(entry["offset"])
+        numel = int(entry["numel"])
+        flat[offset : offset + numel].copy_(
+            param.detach().reshape(-1),
+            non_blocking=False,
+        )
+    return flat
+
+
+def trainable_params_l2_norm(
+    model: torch.nn.Module,
+    *,
+    dtype: torch.dtype = torch.float32,
+) -> torch.Tensor:
+    """Compute a stable global L2 norm without materializing a flat parameter vector."""
+    norms = [
+        torch.linalg.vector_norm(param.detach(), ord=2, dtype=dtype)
+        for param in model.parameters()
+        if param.requires_grad
+    ]
+    if not norms:
+        return torch.zeros((), dtype=dtype)
+    return torch.linalg.vector_norm(torch.stack(norms), ord=2, dtype=dtype)
+
+
+@torch.no_grad()
+def load_flat_into_model(
+    model: torch.nn.Module,
+    flat: torch.Tensor,
+    param_index: dict[str, Any],
+    *,
+    strict_shape: bool = True,
+) -> None:
+    if int(flat.numel()) != int(param_index["total_numel"]):
+        raise ValueError(
+            f"flat tensor has {flat.numel()} values, expected {param_index['total_numel']}"
+        )
+    named_params = _named_param_map(model)
+    for entry in param_index["params"]:
+        param = named_params[entry["name"]]
+        offset = int(entry["offset"])
+        numel = int(entry["numel"])
+        shape = tuple(entry["shape"])
+        if strict_shape and tuple(param.shape) != shape:
+            raise ValueError(f"shape mismatch for {entry['name']}: {tuple(param.shape)} != {shape}")
+        view = (
+            flat[offset : offset + numel]
+            .to(device=param.device, dtype=param.dtype)
+            .reshape(param.shape)
+        )
+        param.copy_(view)
+
+
+def flat_to_named_tensors(
+    flat: torch.Tensor, param_index: dict[str, Any]
+) -> dict[str, torch.Tensor]:
+    """Split one validated flat tensor according to the sole parameter index."""
+
+    if int(flat.numel()) != int(param_index["total_numel"]):
+        raise ValueError(
+            f"flat tensor has {flat.numel()} values, expected {param_index['total_numel']}"
+        )
+    tensors: dict[str, torch.Tensor] = {}
+    for entry in param_index["params"]:
+        offset = int(entry["offset"])
+        numel = int(entry["numel"])
+        tensors[entry["name"]] = (
+            flat[offset : offset + numel].reshape(tuple(entry["shape"])).detach().cpu()
+        )
+    return tensors
+
+
+def validate_matching_index(param_index: dict[str, Any], other: dict[str, Any]) -> None:
+    keys = ["model_name_or_path", "trainable_only", "total_numel"]
+    for key in keys:
+        if param_index.get(key) != other.get(key):
+            raise ValueError(
+                f"param index mismatch for {key}: {param_index.get(key)} != {other.get(key)}"
+            )
+    if param_index.get("params") != other.get("params"):
+        raise ValueError("parameter entries differ")
++ rg -n 'compile|build_param_index|load_flat_into_model|flatten_trainable_params' fs_diloco/runtime/learner.py fs_diloco/modeling/hf_model.py fs_diloco/modeling/param_index.py tests/test_param_index_roundtrip.py
+fs_diloco/modeling/param_index.py:14:def build_param_index(
+fs_diloco/modeling/param_index.py:45:def flatten_trainable_params(
+fs_diloco/modeling/param_index.py:84:def load_flat_into_model(
+fs_diloco/modeling/hf_model.py:94:    if bool(getattr(config, "compile", False)):
+fs_diloco/modeling/hf_model.py:95:        model = torch.compile(model)
+fs_diloco/runtime/learner.py:15:    build_param_index,
+fs_diloco/runtime/learner.py:16:    flatten_trainable_params,
+fs_diloco/runtime/learner.py:17:    load_flat_into_model,
+fs_diloco/runtime/learner.py:75:        self.param_index = build_param_index(  # Deterministic in-memory tensor structure.
+fs_diloco/runtime/learner.py:216:        snapshot = flatten_trainable_params(
+fs_diloco/runtime/learner.py:483:        current_local = flatten_trainable_params(
+fs_diloco/runtime/learner.py:504:        load_flat_into_model(self._model(), predicted, self.param_index)
+fs_diloco/runtime/learner.py:521:        current_local = flatten_trainable_params(
+fs_diloco/runtime/learner.py:550:        load_flat_into_model(self._model(), outcome.parameters, self.param_index)
+tests/test_param_index_roundtrip.py:8:    build_param_index,
+tests/test_param_index_roundtrip.py:9:    flatten_trainable_params,
+tests/test_param_index_roundtrip.py:10:    load_flat_into_model,
+tests/test_param_index_roundtrip.py:19:    index = build_param_index(model, model_name_or_path="synthetic-tiny")
+tests/test_param_index_roundtrip.py:20:    flat = flatten_trainable_params(model, index)
+tests/test_param_index_roundtrip.py:22:    load_flat_into_model(model, modified, index)
+tests/test_param_index_roundtrip.py:23:    roundtrip = flatten_trainable_params(model, index)
+tests/test_param_index_roundtrip.py:31:    index = build_param_index(model, model_name_or_path="synthetic-tiny")
+tests/test_param_index_roundtrip.py:32:    flat = flatten_trainable_params(model, index, dtype=torch.bfloat16)
+tests/test_param_index_roundtrip.py:58:    first = build_param_index(
+tests/test_param_index_roundtrip.py:62:    second = build_param_index(
+tests/test_param_index_roundtrip.py:70:def test_compiled_model_rebuilds_one_parameter_schema_and_roundtrips_values() -> None:
+tests/test_param_index_roundtrip.py:71:    """Every compiled role must derive the same usable in-memory artifact schema."""
+tests/test_param_index_roundtrip.py:76:        compile=True,
+tests/test_param_index_roundtrip.py:82:    first_index = build_param_index(first_model, model_name_or_path=config.name_or_path)
+tests/test_param_index_roundtrip.py:83:    second_index = build_param_index(second_model, model_name_or_path=config.name_or_path)
+tests/test_param_index_roundtrip.py:84:    flat = flatten_trainable_params(first_model, first_index)
+tests/test_param_index_roundtrip.py:87:    load_flat_into_model(first_model, modified, first_index)
+tests/test_param_index_roundtrip.py:90:    assert torch.allclose(flatten_trainable_params(first_model, first_index), modified)
++ python -  # exact GPT-2 compile=true GPU ownership/roundtrip/runtime boundary
+BOUNDARY: build_param_index -> flatten/load/flatten; fixed [2,1024] forward(use_cache=False)+backward; release; second-loader schema equality
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights:  89%|████████▉ | 132/148 [00:00<00:00, 1274.99it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 1006.52it/s]
+[transformers] `loss_type=None` was set in the config but it is unrecognized. Using the default loss: `ForCausalLMLoss`.
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 4359.95it/s]
+COMPILED_GPU_BOUNDARY={
+  "compile": true,
+  "compile_cold_forward_backward_seconds": 17.452985715004615,
+  "config": "do_experiments/full_protocol/experiment05/experiment.yaml",
+  "device": "NVIDIA GH200 120GB",
+  "first_load_seconds": 9.982327203993918,
+  "flatten_load_roundtrip_exact": true,
+  "input_shape": [
+    2,
+    1024
+  ],
+  "loss": 4.08329439163208,
+  "schema": {
+    "first_name": "_orig_mod.transformer.wte.weight",
+    "last_name": "_orig_mod.transformer.ln_f.bias",
+    "parameter_entries": 148,
+    "total_numel": 124439808
+  },
+  "schema_equal_after_release_and_reload": true,
+  "second_load_seconds": 0.09196808497654274,
+  "status": "PASS",
+  "steady_forward_backward_seconds": 0.01458798800013028,
+  "use_cache": false
+}
+boundary_status=0
++ qstat -f 3269379.opbs (state/walltime)
+    resources_used.walltime = 00:18:25
+    job_state = R
+    Resource_List.walltime = 01:00:00
+FINAL_SUMMARY boundary=0

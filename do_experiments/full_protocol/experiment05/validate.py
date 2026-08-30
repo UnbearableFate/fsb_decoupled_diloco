@@ -148,6 +148,7 @@ ADDED_TARGET_FIELDS = {
     "data.preprocessed_artifact_path",
     "learner.local_continue_poll_interval",
     "learner.final_wait_poll_seconds",
+    "model.compile",
 }
 
 
@@ -293,6 +294,8 @@ def _check_config_migration() -> None:
         raise RuntimeError("Experiment 05 run identity changed")
     if target["scaling.enabled"] is not False:
         raise RuntimeError("Experiment 05 must disable scheduler-driven scaling")
+    if target["model.compile"] is not True:
+        raise RuntimeError("Experiment 05 must use the profiled compiled model path")
     expected_cache = (
         "/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05"
     )

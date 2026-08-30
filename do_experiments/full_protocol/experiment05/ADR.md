@@ -50,6 +50,7 @@
 - `data.preprocessed_artifact_path`：7 个场景共用的显式外部 safetensors 路径。
 - `learner.local_continue_poll_interval`：当前三状态 Learner 的本地继续查询间隔。
 - `learner.final_wait_poll_seconds`：当前 `FINAL_WAIT` 查询间隔。
+- `model.compile`：固定为 `true`；正式性能证据要求所有 model-loading 角色使用同一 pre-index compiled execution path，语义 workload 字段保持不变。
 
 ## 决定 2：正式 authority 只有四张表
 

@@ -108,7 +108,7 @@ cycle_example_count += step_example_count
 cycle_mean_loss = cycle_weighted_loss_sum / cycle_example_count
 ```
 
-`step_example_count` 是该 optimizer step 的 `A` 个 micro-batch 实际 example 数之和。只有 `optimizer.step()` 成功后，该 step 才进入 loss 分子和分母；未完成的 accumulation、失败的 optimizer step、非有限 loss 或零 example 不得进入统计。`cycle_mean_loss` 必须为有限非负数。同一步的 `A` 个标量 loss 必须先在训练 device 上收集，再通过至多一次 device-to-host transfer 物化并验证；不得为每个 micro-batch 单独执行 host scalar conversion 或同步。发现任一非有限或负 loss 时，Learner 可以已经完成该 step 的 forward/backward，但必须在 gradient clipping、`optimizer.step()`、scheduler、计数器和持久化操作之前失败，因此该 step 仍不进入任何可观察训练结果。
+`step_example_count` 是该 optimizer step 的 `A` 个 micro-batch 实际 example 数之和。只有 `optimizer.step()` 成功后，该 step 才进入 loss 分子和分母；未完成的 accumulation、失败的 optimizer step、非有限 loss 或零 example 不得进入统计。`cycle_mean_loss` 必须为有限非负数。同一步的 `A` 个标量 loss 必须先在训练 device 上收集，再通过至多一次 device-to-host transfer 物化并验证；不得为每个 micro-batch 单独执行 host scalar conversion 或同步。发现任一非有限或负 loss 时，Learner 可以已经完成该 step 的 forward/backward，但必须在 gradient clipping、`optimizer.step()`、scheduler、计数器和持久化操作之前失败，因此该 step 仍不进入任何可观察训练结果。训练 forward 必须显式禁用 generation key/value cache；该 cache 不参与 loss、gradient、optimizer、恢复或正式指标，不能在每个 micro-batch 构造后立即丢弃。
 
 Learner 维护以下本地计数：
 
@@ -126,7 +126,7 @@ Learner 维护以下本地计数：
 
 Update commit 时写入的 `cycle_mean_loss` 覆盖该 payload 表示、且尚未写入更早 contribution 的全部有效 local work。Commit 成功后，Learner 把 loss 分子和分母重置为 `0`，后续 post-publish speculative work 开始下一 publication cycle。Rebase 成功时，这部分 speculative loss 与 carried step/token 一起保留到新 base；predict preparation 从 predicted anchor 开始重新累计；direct replace 丢弃旧参数谱系对应的 loss 累计。Inner-cycle declaration、inner-cycle 边界和单纯的 base 直接后继 adoption 不得重复计入已经发布的 loss。
 
-Inner optimizer 遵循以下规则：
+Inner optimizer 遵循以下规则。Resolved `model.compile=true` 时，初始化器、Learner 和 Syncer 必须通过同一个 model loader 在 parameter index 构造前建立 compiled wrapper，使全局与本地 artifact 的参数命名保持唯一；Learner 不得在 parameter index 构造后单独包装模型：
 
 - optimizer 类型和超参数来自 resolved `inner_optimizer` 配置；本设计沿用 AdamW；
 - 一阶、二阶矩等状态在连续 local training 期间保留；
@@ -238,7 +238,7 @@ Post-publish 等待不是轮询窗口。Learner 在等待期间不查询 authori
 
 `replace` 的秒数语义只适用于状态 3。状态 2 中继续训练产生的参数仍可能进入尚未发布的 update，因此无论采用哪种 global adoption strategy，状态 2 都按 optimizer step 解释该参数。
 
-`predict_post_publish_global` 沿用当前 prediction 算法，因此保留 outer Nesterov 和零 weight decay 约束。状态 3 的 prediction 路径已固定按 `local_continue_poll_interval` 个 optimizer step 查询，不再使用 `poll_latest_during_inner_steps` 开关。本文也不沿用当前 strategy 在 cycle 结束时阻塞等待 reconciliation 的行为，因此不定义 `prediction.reconcile_timeout_seconds`。
+`predict_post_publish_global` 沿用当前 prediction 算法，因此保留 outer Nesterov 和零 weight decay 约束。状态 3 的 prediction 路径已固定按 `local_continue_poll_interval` 个 optimizer step 查询，不再使用 `poll_latest_during_inner_steps` 开关。本文也不沿用当前 strategy 在 cycle 结束时阻塞等待 reconciliation 的行为，因此不定义 `prediction.reconcile_timeout_seconds`。`model.compile` 是显式布尔执行配置，默认 `false`；启用时不改变模型、数据、micro-batch、gradient accumulation、loss 或 optimizer 语义，只选择当前 model loader 的 compiled execution path。
 
 ## 5. 三个稳定训练状态
 
@@ -958,6 +958,7 @@ Learner 至少记录：
 
 - **LRN-063** — 每个成功 optimizer step 的 `step_mean_loss` 是全部 gradient-accumulation micro-batch 的未缩放有限 `output.loss` 算术平均；这些标量先在训练 device 收集，再通过至多一次 device-to-host transfer 物化和验证。`cycle_mean_loss` 是这些 step mean 按对应实际 example 数加权后的平均；失败 step、未完成 accumulation、非有限 loss 和零 example 在 gradient clipping、optimizer、scheduler 与计数推进前被拒绝，不进入统计。训练热路径不写入或 `fsync` 逐 optimizer-step JSONL。
 - **LRN-064** — Declaration 不重置 cycle loss；状态 2 在 publication snapshot 前的额外训练继续累计。Publication commit 原子保存 `cycle_mean_loss` 并开始下一 publication cycle；rebase/predict 只 carry 与成功保留 local work 对应的 loss，direct replace 丢弃旧谱系 loss。
+- **LRN-065** — 每次训练 forward 显式使用 `use_cache=False`。Resolved `model.compile=true` 时，初始化器、Learner 和 Syncer 在 parameter index 构造前使用同一 compiled model loader 路径；不得只包装 Learner 的 post-index model，也不得改变 micro-batch、gradient accumulation、loss、gradient、optimizer 或 artifact schema 的跨角色一致性。
 
 ## 14. 与 Syncer 设计的接口
 

@@ -173,3 +173,16 @@
 
 - Committed candidate `fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0` and created clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate3`.
 - `PLAN-P8-W03` is complete for the corrected production candidate. Formal execution restarts from `normal` with unchanged configuration, workload, thresholds, environment, and seven-scenario order.
+- Second replacement control revision before the restart is `ad7e3e455944f1f15867693fe8cf14e7ed9a37bb`.
+
+## 2026-08-31T02:29:20+09:00 — Candidate 3 isolated the remaining compute bottleneck
+
+- Candidate `fe3ad0d04747` completed another fully valid `normal` run, but persisted `training_time_seconds=959.431883096695`; the run is FAIL and no later scenario was submitted.
+- Persistent interactive allocation `3269379.opbs` measured forward/backward as approximately 96% of optimizer-step time. Batched loss handling improved formal time by about 9.85%, but the remaining data, transfer, clipping, optimizer, and scheduler costs cannot close the gate.
+- Updated the owner contract and plan before the next code change: training forward explicitly disables the unused generation cache, and Experiment 05 selects the existing consistent pre-index compiled model path. The only new target-only execution field is `model.compile=true`; semantic workload and thresholds remain fixed.
+
+## 2026-08-31T02:44:35+09:00 — Compiled Learner correction gate passed
+
+- Implemented `LRN-065`: every training forward disables generation cache, and every model kind reaches the same configured pre-index compile boundary.
+- Reused only persistent interactive allocation `3269379.opbs`. The accepted gate passed Ruff, all 30 directly affected tests, all eight Experiment 05 validator checks, and an exact GPT-2 compiled GPU schema/roundtrip/forward-backward/reload boundary.
+- `LRN-065`, the directly affected Phase 3 gate, `PLAN-P7-G04`, and `EXP05-CFG01` are re-satisfied. The formal rerun remains pending a committed implementation revision, regenerated source provenance, a passing rendered website gate, and a clean immutable candidate checkout.

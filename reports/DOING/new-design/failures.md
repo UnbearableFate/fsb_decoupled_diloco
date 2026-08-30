@@ -92,3 +92,15 @@ No failed check was converted into a product claim. No assertion, timeout, retry
 - Every validity condition passed, all 9 final actors exited zero, final mean loss was `3.0483722063273335`, and the finalized report count was 8. Persisted training time was `1064.3412990570068` seconds, so the inclusive `<=800.0` gate failed. Classification: reproducible production performance failure; the result does not satisfy `EXP05-S01` for a final same-candidate set.
 - Learner telemetry contains one fsynced JSONL event per optimizer step, and `_train_one_step` synchronously copies and validates each of 8 micro-batch losses separately. The owner document and implementation plan now require one batched loss materialization and no per-step shared-filesystem telemetry before a new candidate is created.
 - No later scenario was submitted from this candidate. The complete FAIL evidence is retained at `phase8/formal/20260831_013652_e1_normal.json`.
+
+## 2026-08-31T02:29:20+09:00 — Optimized candidate still missed the formal time gate
+
+- Candidate `fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0`, scenario `normal`, job `3269289.opbs`, run `experiment05_e1_normal_20260831_021059` completed all 25 global versions and all validity conditions.
+- All 9 actors exited zero, final mean loss was `3.0477758527079164`, and report count was 8. Persisted training time improved to `959.431883096695` seconds but still failed the inclusive `<=800.0` gate. Classification: reproducible residual production performance failure; no later scenario was submitted and the FAIL evidence is retained at `phase8/formal/20260831_021059_e1_normal.json`.
+- Exact interactive-node profiling found forward/backward at approximately 96% of step time. Disabling unused generation cache saved about 6.75%; combining it with the existing compiled model path saved about 47.75%. Fused AdamW had no material benefit and is not part of the correction.
+
+## 2026-08-31T02:44:35+09:00 — Compiled correction validation and reference provenance
+
+- The first focused correction gate passed, but review found that the synthetic model returned before the common compile decision. Classification: direct test-coverage defect; the compiled-schema test did not yet exercise the wrapper named by the test. The loader now constructs either model kind before one compile boundary, and the superseding gate passed 30 tests plus the exact real GPT-2 compiled GPU boundary.
+- Website reference generation and lint passed. The first rendered HTML run passed 22 of 23 tests; the sole failure expected the latest generated source revision `fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0`, while `website/app/site.ts` still named `288de8d3e4f5fb9e4551f230e033972a0d059e39`. Classification: expected pre-commit generated-provenance mismatch. The new implementation revision does not exist until commit, so no inaccurate prospective hash was written. A post-implementation reference regeneration and rendered website rerun are required before the candidate is frozen.
+- Both gates and the website attempt reused persistent interactive allocation `3269379.opbs`; no per-check non-interactive PBS job was submitted.

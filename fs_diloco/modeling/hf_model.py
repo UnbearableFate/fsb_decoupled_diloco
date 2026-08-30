@@ -36,10 +36,14 @@ class TinyCausalLM(torch.nn.Module):
         )()
 
     def forward(
-        self, input_ids: torch.Tensor, labels: torch.Tensor | None = None
+        self,
+        input_ids: torch.Tensor,
+        labels: torch.Tensor | None = None,
+        use_cache: bool | None = None,
     ) -> CausalLMOutput:
         """Return logits and an optional next-token cross-entropy loss."""
 
+        del use_cache
         hidden = self.embed(input_ids)
         logits = self.lm_head(hidden)
         loss = None
@@ -74,19 +78,19 @@ def load_causal_lm(config: Any) -> torch.nn.Module:
 
     name = config.name_or_path
     if is_synthetic_model(name):
-        return TinyCausalLM(
+        model = TinyCausalLM(
             vocab_size=int(getattr(config, "synthetic_vocab_size", 128)),
             hidden_size=int(getattr(config, "synthetic_hidden_size", 32)),
         ).to(dtype=model_dtype(getattr(config, "dtype", "float32")))
+    else:
+        from transformers import AutoModelForCausalLM
 
-    from transformers import AutoModelForCausalLM
-
-    model = AutoModelForCausalLM.from_pretrained(
-        name,
-        revision=getattr(config, "revision", None),
-        trust_remote_code=bool(getattr(config, "trust_remote_code", False)),
-        dtype=model_dtype(getattr(config, "dtype", "float32")),
-    )
+        model = AutoModelForCausalLM.from_pretrained(
+            name,
+            revision=getattr(config, "revision", None),
+            trust_remote_code=bool(getattr(config, "trust_remote_code", False)),
+            dtype=model_dtype(getattr(config, "dtype", "float32")),
+        )
     if bool(getattr(config, "compile", False)):
         model = torch.compile(model)
     return model

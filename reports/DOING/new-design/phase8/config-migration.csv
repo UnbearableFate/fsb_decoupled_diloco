@@ -87,3 +87,4 @@ leader.learner_recovery_wait_seconds,原值保留,leader.learner_recovery_wait_s
 ,映射到新字段,data.preprocessed_artifact_path,current-design required explicit external input
 ,映射到新字段,learner.local_continue_poll_interval,current-design state-2 and state-3 polling
 ,映射到新字段,learner.final_wait_poll_seconds,current-design FINAL_WAIT polling
+,映射到新字段,model.compile,current-design compiled execution required by formal performance evidence

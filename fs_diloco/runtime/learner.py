@@ -321,7 +321,11 @@ class LearnerLoop:
         model.train()
         for _micro_batch in range(accumulation):
             batch = next(self._batches()).to(self.device)
-            output = model(input_ids=batch.input_ids, labels=batch.labels)
+            output = model(
+                input_ids=batch.input_ids,
+                labels=batch.labels,
+                use_cache=False,
+            )
             if output.loss is None:
                 raise RuntimeError("model did not return a training loss")
             if output.loss.numel() != 1:

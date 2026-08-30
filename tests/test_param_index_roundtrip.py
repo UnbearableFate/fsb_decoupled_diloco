@@ -65,3 +65,26 @@ def test_same_model_config_rebuilds_the_same_in_memory_parameter_index() -> None
     )
 
     assert first == second
+
+
+def test_compiled_model_rebuilds_one_parameter_schema_and_roundtrips_values() -> None:
+    """Every compiled role must derive the same usable in-memory artifact schema."""
+
+    config = ModelSection(
+        name_or_path="synthetic-tiny",
+        dtype="float32",
+        compile=True,
+        synthetic_vocab_size=16,
+        synthetic_hidden_size=8,
+    )
+    first_model = load_causal_lm(config)
+    second_model = load_causal_lm(config)
+    first_index = build_param_index(first_model, model_name_or_path=config.name_or_path)
+    second_index = build_param_index(second_model, model_name_or_path=config.name_or_path)
+    flat = flatten_trainable_params(first_model, first_index)
+    modified = flat + torch.arange(flat.numel(), dtype=torch.float32) * 1e-4
+
+    load_flat_into_model(first_model, modified, first_index)
+
+    assert first_index == second_index
+    assert torch.allclose(flatten_trainable_params(first_model, first_index), modified)

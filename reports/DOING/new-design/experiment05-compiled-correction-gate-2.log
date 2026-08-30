@@ -1,0 +1,77 @@
+=== Experiment05 compiled correction minimal gate 2 ===
+2026-08-31T02:42:52+09:00
++ hostname
+mg0033
+PBS_JOBID=3269379.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3269379.opbs
++ python -m ruff format --check fs_diloco/runtime/learner.py fs_diloco/modeling/hf_model.py tests/runtime/test_learner_control.py tests/test_hf_inputs.py tests/test_param_index_roundtrip.py do_experiments/full_protocol/experiment05/validate.py
+6 files already formatted
+format_status=0
++ python -m ruff check fs_diloco/runtime/learner.py fs_diloco/modeling/hf_model.py tests/runtime/test_learner_control.py tests/test_hf_inputs.py tests/test_param_index_roundtrip.py do_experiments/full_protocol/experiment05/validate.py
+All checks passed!
+lint_status=0
++ python -m pytest -q tests/runtime/test_learner_control.py tests/test_hf_inputs.py tests/test_param_index_roundtrip.py
+..............................                                           [100%]
+=============================== warnings summary ===============================
+tests/test_param_index_roundtrip.py: 14 warnings
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+30 passed, 14 warnings in 3.77s
+pytest_status=0
++ python do_experiments/full_protocol/experiment05/validate.py
+{
+  "checks": {
+    "config_execution_record": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "inclusive_product_formula": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_only",
+  "status": "PASS"
+}
+validator_status=0
+STATIC_SUMMARY format=0 lint=0 pytest=0 validator=0
++ python -  # exact GPT-2 compile=true GPU parameter/roundtrip/runtime/reload boundary
+BOUNDARY: build index; flatten/load/flatten; [2,1024] forward(use_cache=False)+backward; release; second loader schema equality
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 5410.40it/s]
+[transformers] `loss_type=None` was set in the config but it is unrecognized. Using the default loss: `ForCausalLMLoss`.
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 4822.35it/s]
+COMPILED_GPU_BOUNDARY={
+  "compile": true,
+  "compile_cold_forward_backward_seconds": 6.341543001995888,
+  "config": "do_experiments/full_protocol/experiment05/experiment.yaml",
+  "device": "NVIDIA GH200 120GB",
+  "first_load_seconds": 6.64039668100304,
+  "flatten_load_roundtrip_exact": true,
+  "input_shape": [
+    2,
+    1024
+  ],
+  "loss": 4.0641188621521,
+  "schema": {
+    "entries": 148,
+    "first_name": "_orig_mod.transformer.wte.weight",
+    "last_name": "_orig_mod.transformer.ln_f.bias",
+    "total_numel": 124439808
+  },
+  "schema_equal_after_release_and_reload": true,
+  "second_load_seconds": 0.08697514099185355,
+  "status": "PASS",
+  "steady_forward_backward_seconds": 0.012860108021413907,
+  "use_cache": false
+}
+boundary_status=0
++ qstat -f 3269379.opbs (state/walltime)
+    resources_used.walltime = 00:24:25
+    job_state = R
+    Resource_List.walltime = 01:00:00
+FINAL_SUMMARY boundary=0

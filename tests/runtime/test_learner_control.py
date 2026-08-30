@@ -39,10 +39,12 @@ def _optimizer_step_loop(
             *,
             input_ids: torch.Tensor,
             labels: torch.Tensor,
+            use_cache: bool | None = None,
         ) -> SimpleNamespace:
-            """Return the next scalar without making the test depend on LM internals."""
+            """Return the next scalar and require cache-free training semantics."""
 
             del input_ids, labels
+            assert use_cache is False
             return SimpleNamespace(loss=self.weight * 0.0 + next(self.values))
 
     actions: list[str] = []

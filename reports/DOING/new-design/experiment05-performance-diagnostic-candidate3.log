@@ -1,0 +1,979 @@
+=== Experiment05 candidate3 read-only performance diagnostic ===
+2026-08-31T02:19:24+09:00
++ hostname
+mg0033
+PBS_JOBID=3269379.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3269379.opbs
++ module -t list
+Currently Loaded Modulefiles:
+nvidia/25.9
+nv-hpcx/25.9
++ command -v python
+/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
++ python --version
+Python 3.13.13
++ nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
+NVIDIA GH200 120GB, 595.58.03, 97871 MiB
++ python -c torch/transformers versions
+torch 2.13.0+cu132
+cuda 13.2
+cudnn 92000
+transformers 5.14.0
+device NVIDIA GH200 120GB
+capability (9, 0)
++ test -d .codegraph
+yes
++ codegraph explore "Learner._train_one_step and Experiment05 GPT-2 WikiText-2 configuration, data/model/optimizer construction"
+/home/x10041/.local/bin/codegraph: line 21: /home/x10041/.codegraph/versions/v1.5.0/node: cannot execute binary file: Exec format error
+/home/x10041/.local/bin/codegraph: line 21: /home/x10041/.codegraph/versions/v1.5.0/node: Success
++ rg -n 'micro_batch|gradient_accum|gpt2|wikitext|optimizer' do_experiments/full_protocol/experiment05 configs fs_diloco/runtime/learner.py fs_diloco
+fs_diloco/runtime/learner.py:19:from ..modeling.training import build_inner_optimizer_and_scheduler
+fs_diloco/runtime/learner.py:82:            registration.slot.completed_local_optimizer_steps
+fs_diloco/runtime/learner.py:84:        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+fs_diloco/runtime/learner.py:166:                completed_local_optimizer_steps=self.completed_local_steps,
+fs_diloco/runtime/learner.py:181:            completed_local_optimizer_steps=self.completed_local_steps,
+fs_diloco/runtime/learner.py:248:                completed_local_optimizer_steps=self.completed_local_steps,
+fs_diloco/runtime/learner.py:312:        """Commit counters only after one complete optimizer and scheduler step."""
+fs_diloco/runtime/learner.py:315:        optimizer = self._optimizer()
+fs_diloco/runtime/learner.py:316:        optimizer.zero_grad(set_to_none=True)
+fs_diloco/runtime/learner.py:320:        accumulation = self.config.training.gradient_accumulation_steps
+fs_diloco/runtime/learner.py:322:        for _micro_batch in range(accumulation):
+fs_diloco/runtime/learner.py:344:        optimizer.step()
+fs_diloco/runtime/learner.py:451:        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+fs_diloco/runtime/learner.py:474:        """Install a predicted successor and reset optimizer moments at its anchor."""
+fs_diloco/runtime/learner.py:497:            self.config.outer_optimizer,
+fs_diloco/runtime/learner.py:503:        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+fs_diloco/runtime/learner.py:659:    def _optimizer(self) -> torch.optim.Optimizer:
+fs_diloco/runtime/learner.py:660:        """Return the live optimizer or reject use after resource release."""
+fs_diloco/runtime/learner.py:662:        if self.optimizer is None:
+fs_diloco/runtime/learner.py:663:            raise RuntimeError("inner optimizer has already been released")
+fs_diloco/runtime/learner.py:664:        return self.optimizer
+fs_diloco/runtime/learner.py:674:        """Release mapped data, model, optimizer, and anchors exactly once."""
+fs_diloco/runtime/learner.py:684:        self.optimizer = None
+fs_diloco/runtime/learner.py:737:                completed_local_optimizer_steps=completed_local_steps,
+fs_diloco/runtime/learner.py:743:                completed_local_optimizer_steps=completed_local_steps,
+fs_diloco/runtime/learner.py:792:            completed_local_steps=registration.slot.completed_local_optimizer_steps,
+do_experiments/full_protocol/experiment05/ADR.md:18:- 当前 schema 仍支持的 `syncer.*`、`membership.*`、`scaling.*`、`terminal.*`、`training.*`、`inner_optimizer.*`、`outer_optimizer.*`、`io.*` 和 `leader.*` 字段。
+configs/full_protocol.yaml:33:  micro_batch_size: 1
+configs/full_protocol.yaml:34:  gradient_accumulation_steps: 1
+configs/full_protocol.yaml:36:inner_optimizer:
+configs/full_protocol.yaml:43:outer_optimizer:
+configs/full_protocol_functional.yaml:43:  micro_batch_size: 1
+configs/full_protocol_functional.yaml:44:  gradient_accumulation_steps: 1
+configs/full_protocol_functional.yaml:46:inner_optimizer:
+configs/full_protocol_functional.yaml:53:outer_optimizer:
+do_experiments/full_protocol/experiment05/validate.py:89:    "training.micro_batch_size",
+do_experiments/full_protocol/experiment05/validate.py:90:    "training.gradient_accumulation_steps",
+do_experiments/full_protocol/experiment05/validate.py:93:    "inner_optimizer.name",
+do_experiments/full_protocol/experiment05/validate.py:94:    "inner_optimizer.lr",
+do_experiments/full_protocol/experiment05/validate.py:95:    "inner_optimizer.betas",
+do_experiments/full_protocol/experiment05/validate.py:96:    "inner_optimizer.eps",
+do_experiments/full_protocol/experiment05/validate.py:97:    "inner_optimizer.weight_decay",
+do_experiments/full_protocol/experiment05/validate.py:98:    "inner_optimizer.scheduler",
+do_experiments/full_protocol/experiment05/validate.py:99:    "inner_optimizer.warmup_steps",
+do_experiments/full_protocol/experiment05/validate.py:100:    "inner_optimizer.scheduler_total_steps",
+do_experiments/full_protocol/experiment05/validate.py:101:    "inner_optimizer.min_lr_ratio",
+do_experiments/full_protocol/experiment05/validate.py:102:    "outer_optimizer.name",
+do_experiments/full_protocol/experiment05/validate.py:103:    "outer_optimizer.lr",
+do_experiments/full_protocol/experiment05/validate.py:104:    "outer_optimizer.momentum",
+do_experiments/full_protocol/experiment05/validate.py:105:    "outer_optimizer.weight_decay",
+do_experiments/full_protocol/experiment05/experiment.yaml:4:  name_or_path: gpt2
+do_experiments/full_protocol/experiment05/experiment.yaml:9:  dataset_name: Salesforce/wikitext
+do_experiments/full_protocol/experiment05/experiment.yaml:10:  dataset_config_name: wikitext-2-raw-v1
+do_experiments/full_protocol/experiment05/experiment.yaml:47:  micro_batch_size: 2
+do_experiments/full_protocol/experiment05/experiment.yaml:48:  gradient_accumulation_steps: 8
+do_experiments/full_protocol/experiment05/experiment.yaml:51:inner_optimizer:
+do_experiments/full_protocol/experiment05/experiment.yaml:61:outer_optimizer:
+fs_diloco/runtime/adoption.py:10:from ..modeling.outer_optim import outer_optimizer_step
+fs_diloco/runtime/adoption.py:60:    predicted, _unused_state = outer_optimizer_step(
+fs_diloco/modeling/training.py:12:def build_inner_optimizer_and_scheduler(
+fs_diloco/modeling/training.py:18:    name = config.inner_optimizer.name
+fs_diloco/modeling/training.py:20:        raise ValueError(f"unsupported inner optimizer: {config.inner_optimizer.name}")
+fs_diloco/modeling/training.py:21:    optimizer = torch.optim.AdamW(
+fs_diloco/modeling/training.py:23:        lr=config.inner_optimizer.lr,
+fs_diloco/modeling/training.py:24:        betas=tuple(config.inner_optimizer.betas),
+fs_diloco/modeling/training.py:25:        eps=config.inner_optimizer.eps,
+fs_diloco/modeling/training.py:26:        weight_decay=config.inner_optimizer.weight_decay,
+fs_diloco/modeling/training.py:28:    if config.inner_optimizer.scheduler == "none":
+fs_diloco/modeling/training.py:29:        return optimizer, None
+fs_diloco/modeling/training.py:33:    for group in optimizer.param_groups:
+fs_diloco/modeling/training.py:34:        group["initial_lr"] = config.inner_optimizer.lr
+fs_diloco/modeling/training.py:36:        optimizer,
+fs_diloco/modeling/training.py:39:        # N-1 therefore leaves it at the phase for N completed optimizer steps.
+fs_diloco/modeling/training.py:42:    return optimizer, scheduler
+fs_diloco/modeling/training.py:46:    """Return the LR multiplier for the next cumulative local optimizer step."""
+fs_diloco/modeling/training.py:51:    if config.inner_optimizer.scheduler == "none":
+fs_diloco/modeling/training.py:53:    if config.inner_optimizer.scheduler != "cosine":
+fs_diloco/modeling/training.py:55:            f"unsupported inner optimizer scheduler: {config.inner_optimizer.scheduler}"
+fs_diloco/modeling/training.py:57:    warmup_steps = int(config.inner_optimizer.warmup_steps)
+fs_diloco/modeling/training.py:60:    total_steps = config.inner_optimizer.scheduler_total_steps
+fs_diloco/modeling/training.py:73:    return max(float(config.inner_optimizer.min_lr_ratio), cosine)
+fs_diloco/modeling/training.py:76:def current_inner_learning_rate(optimizer: torch.optim.Optimizer) -> float:
+fs_diloco/modeling/training.py:77:    """Return the first param-group LR used by the next optimizer step."""
+fs_diloco/modeling/training.py:79:    return float(optimizer.param_groups[0]["lr"])
+fs_diloco/runtime/learner.py:19:from ..modeling.training import build_inner_optimizer_and_scheduler
+fs_diloco/runtime/learner.py:82:            registration.slot.completed_local_optimizer_steps
+fs_diloco/runtime/learner.py:84:        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+fs_diloco/runtime/learner.py:166:                completed_local_optimizer_steps=self.completed_local_steps,
+fs_diloco/runtime/learner.py:181:            completed_local_optimizer_steps=self.completed_local_steps,
+fs_diloco/runtime/learner.py:248:                completed_local_optimizer_steps=self.completed_local_steps,
+fs_diloco/runtime/learner.py:312:        """Commit counters only after one complete optimizer and scheduler step."""
+fs_diloco/runtime/learner.py:315:        optimizer = self._optimizer()
+fs_diloco/runtime/learner.py:316:        optimizer.zero_grad(set_to_none=True)
+fs_diloco/runtime/learner.py:320:        accumulation = self.config.training.gradient_accumulation_steps
+fs_diloco/runtime/learner.py:322:        for _micro_batch in range(accumulation):
+fs_diloco/runtime/learner.py:344:        optimizer.step()
+fs_diloco/runtime/learner.py:451:        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+fs_diloco/runtime/learner.py:474:        """Install a predicted successor and reset optimizer moments at its anchor."""
+fs_diloco/runtime/learner.py:497:            self.config.outer_optimizer,
+fs_diloco/runtime/learner.py:503:        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+fs_diloco/runtime/learner.py:659:    def _optimizer(self) -> torch.optim.Optimizer:
+fs_diloco/runtime/learner.py:660:        """Return the live optimizer or reject use after resource release."""
+fs_diloco/runtime/learner.py:662:        if self.optimizer is None:
+fs_diloco/runtime/learner.py:663:            raise RuntimeError("inner optimizer has already been released")
+fs_diloco/runtime/learner.py:664:        return self.optimizer
+fs_diloco/runtime/learner.py:674:        """Release mapped data, model, optimizer, and anchors exactly once."""
+fs_diloco/runtime/learner.py:684:        self.optimizer = None
+fs_diloco/runtime/learner.py:737:                completed_local_optimizer_steps=completed_local_steps,
+fs_diloco/runtime/learner.py:743:                completed_local_optimizer_steps=completed_local_steps,
+fs_diloco/runtime/learner.py:792:            completed_local_steps=registration.slot.completed_local_optimizer_steps,
+fs_diloco/runtime/learner_control.py:54:    """Count successful optimizer steps since the most recent authority query."""
+fs_diloco/runtime/learner_control.py:56:    interval: int  # State-specific positive optimizer-step query interval.
+fs_diloco/runtime/learner_control.py:68:        """Advance after one successful optimizer step and report whether polling is due."""
+fs_diloco/runtime/learner_control.py:87:        """Add one fully successful optimizer step or reject invalid statistics."""
+fs_diloco/storage/tensor_codec.py:46:    """Serialize optimizer-only state without weight identity metadata."""
+fs_diloco/storage/tensor_codec.py:138:    """Load the optimizer sidecar deterministically derived from a global path."""
+fs_diloco/storage/authority.py:130:    completed_local_optimizer_steps: int  # Stable scheduler progress.
+fs_diloco/storage/authority.py:410:        int(row["completed_local_optimizer_steps"]),
+fs_diloco/storage/authority.py:1994:                slots.completed_local_optimizer_steps AS slot_completed_steps,
+fs_diloco/storage/authority.py:2079:        completed_local_optimizer_steps: int,
+fs_diloco/storage/authority.py:2086:        step_value = _progress(completed_local_optimizer_steps, "completed steps")
+fs_diloco/storage/authority.py:2100:                and slot.completed_local_optimizer_steps >= step_value
+fs_diloco/storage/authority.py:2119:                  AND slots.completed_local_optimizer_steps <= ?
+fs_diloco/storage/authority.py:2134:                SET resume_cursor=?, completed_local_optimizer_steps=?
+fs_diloco/storage/authority.py:2136:                  AND resume_cursor <= ? AND completed_local_optimizer_steps <= ?
+fs_diloco/storage/authority.py:2167:        completed_local_optimizer_steps: int,
+fs_diloco/storage/authority.py:2180:        step_value = _progress(completed_local_optimizer_steps, "completed steps")
+fs_diloco/storage/authority.py:2204:                and slot.completed_local_optimizer_steps >= step_value
+fs_diloco/storage/authority.py:2224:                  AND slots.completed_local_optimizer_steps <= ?
+fs_diloco/storage/authority.py:2268:                SET resume_cursor=?, completed_local_optimizer_steps=?
+fs_diloco/storage/authority.py:2270:                  AND resume_cursor <= ? AND completed_local_optimizer_steps <= ?
+fs_diloco/storage/authority.py:2305:        completed_local_optimizer_steps: int,
+fs_diloco/storage/authority.py:2312:        steps = _progress(completed_local_optimizer_steps, "completed steps")
+fs_diloco/storage/authority.py:2324:                and slot.completed_local_optimizer_steps >= steps
+fs_diloco/storage/authority.py:2335:                resume_cursor=?, completed_local_optimizer_steps=?
+fs_diloco/storage/authority.py:2339:              AND completed_local_optimizer_steps <= ?
+fs_diloco/core/adoption_rules.py:17:        if config.outer_optimizer.name != "nesterov":
+fs_diloco/core/adoption_rules.py:19:        if config.outer_optimizer.weight_decay != 0.0:
+fs_diloco/storage/schema.sql:215:    completed_local_optimizer_steps INTEGER NOT NULL DEFAULT 0 CHECK (
+fs_diloco/storage/schema.sql:216:        completed_local_optimizer_steps >= 0
+fs_diloco/tools/init_run.py:76:    outer_state = init_outer_state(theta, config.outer_optimizer)
+fs_diloco/core/config.py:188:    micro_batch_size: int = 2
+fs_diloco/core/config.py:189:    gradient_accumulation_steps: int = 8
+fs_diloco/core/config.py:226:    inner_cycle_poll_interval_steps: int = 100  # State-1 optimizer-step query cadence.
+fs_diloco/core/config.py:259:    inner_optimizer: InnerOptimizerSection = field(default_factory=InnerOptimizerSection)
+fs_diloco/core/config.py:260:    outer_optimizer: OuterOptimizerSection = field(default_factory=OuterOptimizerSection)
+fs_diloco/core/config.py:573:    if config.inner_optimizer.name != "adamw":
+fs_diloco/core/config.py:574:        raise ValueError(f"unsupported inner_optimizer.name: {config.inner_optimizer.name}")
+fs_diloco/core/config.py:575:    if config.inner_optimizer.lr <= 0.0:
+fs_diloco/core/config.py:576:        raise ValueError("inner_optimizer.lr must be > 0")
+fs_diloco/core/config.py:577:    if config.inner_optimizer.eps <= 0.0:
+fs_diloco/core/config.py:578:        raise ValueError("inner_optimizer.eps must be > 0")
+fs_diloco/core/config.py:579:    if config.inner_optimizer.weight_decay < 0.0:
+fs_diloco/core/config.py:580:        raise ValueError("inner_optimizer.weight_decay must be >= 0")
+fs_diloco/core/config.py:581:    if len(config.inner_optimizer.betas) != 2 or not all(
+fs_diloco/core/config.py:582:        0.0 <= beta < 1.0 for beta in config.inner_optimizer.betas
+fs_diloco/core/config.py:584:        raise ValueError("inner_optimizer.betas must contain two values in [0, 1)")
+fs_diloco/core/config.py:585:    if config.inner_optimizer.scheduler not in {"none", "cosine"}:
+fs_diloco/core/config.py:587:            f"unsupported inner_optimizer.scheduler: {config.inner_optimizer.scheduler}"
+fs_diloco/core/config.py:589:    if config.inner_optimizer.warmup_steps < 0:
+fs_diloco/core/config.py:590:        raise ValueError("inner_optimizer.warmup_steps must be >= 0")
+fs_diloco/core/config.py:591:    if not 0.0 < float(config.inner_optimizer.min_lr_ratio) <= 1.0:
+fs_diloco/core/config.py:592:        raise ValueError("inner_optimizer.min_lr_ratio must be > 0 and <= 1")
+fs_diloco/core/config.py:593:    scheduler_total_steps = config.inner_optimizer.scheduler_total_steps
+fs_diloco/core/config.py:594:    if config.inner_optimizer.scheduler == "cosine":
+fs_diloco/core/config.py:596:            raise ValueError("inner_optimizer.scheduler_total_steps is required for cosine")
+fs_diloco/core/config.py:597:        if int(scheduler_total_steps) <= config.inner_optimizer.warmup_steps:
+fs_diloco/core/config.py:599:                "inner_optimizer.scheduler_total_steps must be greater than "
+fs_diloco/core/config.py:600:                "inner_optimizer.warmup_steps for cosine"
+fs_diloco/core/config.py:603:        raise ValueError("inner_optimizer.scheduler_total_steps must be > 0 when set")
+fs_diloco/core/config.py:671:        ("training.micro_batch_size", config.training.micro_batch_size),
+fs_diloco/core/config.py:673:            "training.gradient_accumulation_steps",
+fs_diloco/core/config.py:674:            config.training.gradient_accumulation_steps,
+fs_diloco/core/config.py:694:    outer = config.outer_optimizer
+fs_diloco/core/config.py:696:        raise ValueError(f"unsupported outer_optimizer.name: {outer.name}")
+fs_diloco/core/config.py:698:        raise ValueError("outer_optimizer.lr must be > 0")
+fs_diloco/core/config.py:700:        raise ValueError("outer_optimizer.momentum must be in [0, 1)")
+fs_diloco/core/config.py:702:        raise ValueError("outer_optimizer.weight_decay must be >= 0")
+fs_diloco/core/config.py:704:        raise ValueError("outer_optimizer.betas must contain two values in [0, 1)")
+fs_diloco/core/config.py:706:        raise ValueError("outer_optimizer.eps must be > 0")
+fs_diloco/storage/paths.py:108:        """Derive the optimizer sidecar path from its weights pathname."""
+fs_diloco/storage/run_initializer.py:269:            if slot.pop("resume_cursor") != 0 or slot.pop("completed_local_optimizer_steps") != 0:
+fs_diloco/storage/run_initializer.py:307:        if config.outer_optimizer.name == "adamw"
+fs_diloco/runtime/services/merge.py:12:from ...modeling.outer_optim import outer_optimizer_step
+fs_diloco/runtime/services/merge.py:70:        self.device = device  # Reduction and optimizer device.
+fs_diloco/runtime/services/merge.py:104:            next_theta, next_outer = outer_optimizer_step(
+fs_diloco/runtime/services/merge.py:108:                self.runtime_run.config.outer_optimizer,
+fs_diloco/modeling/outer_optim.py:1:"""Explicit flat-vector outer optimizers."""
+fs_diloco/modeling/outer_optim.py:19:        raise ValueError(f"unsupported outer optimizer: {config.name}")
+fs_diloco/modeling/outer_optim.py:23:def outer_optimizer_step(
+fs_diloco/modeling/outer_optim.py:29:    """Advance one flat optimizer step without mutating caller-owned inputs."""
+fs_diloco/modeling/outer_optim.py:81:    raise ValueError(f"unsupported outer optimizer: {config.name}")
+fs_diloco/modeling/outer_optim.py:89:    """Prepare only optimizer tensors for immutable checkpoint serialization."""
+fs_diloco/modeling/outer_optim.py:92:        raise ValueError("outer optimizer state must not duplicate theta")
+fs_diloco/modeling/outer_optim.py:95:        """Move one optimizer tensor to its canonical publication representation."""
+fs_diloco/modeling/outer_optim.py:111:    """Restore optimizer-only tensors while rejecting obsolete theta copies."""
+fs_diloco/modeling/outer_optim.py:114:        raise ValueError("outer optimizer checkpoint must not contain theta")
+fs_diloco/modeling/outer_optim.py:116:        raise ValueError("outer optimizer checkpoint must contain step")
+fs_diloco/modeling/hf_data.py:50:    The authority cursor counts optimizer micro-batches. Each batch expands
+fs_diloco/modeling/hf_data.py:51:    into ``micro_batch_size`` adjacent logical block positions before the
+fs_diloco/modeling/hf_data.py:56:    micro_batch_size = int(config.training.micro_batch_size)
+fs_diloco/modeling/hf_data.py:73:        for micro_index in range(micro_batch_size):
+fs_diloco/modeling/hf_data.py:76:                block_index=next_cursor.block_index * micro_batch_size + micro_index,
+fs_diloco/modeling/hf_data.py:104:            num_examples=micro_batch_size,
++ sed -n '1,90p' do_experiments/full_protocol/experiment05/experiment.yaml
+run:
+  name: experiment05_full_protocol
+model:
+  name_or_path: gpt2
+  revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  tokenizer_revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  dtype: bfloat16
+data:
+  dataset_name: Salesforce/wikitext
+  dataset_config_name: wikitext-2-raw-v1
+  revision: b08601e04326c79dfdd32d625aee71d232d685c3
+  train_split: train
+  block_size: 1024
+  cache_dir: /work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05
+  preprocessed_artifact_path: /work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05/input_ids.safetensors
+sync:
+  quorum_min: 4
+  quorum_max: 8
+  quorum_collection_grace_seconds: 0.5
+  scan_interval_seconds: 0.5
+  stop_after_outer_steps: 25
+syncer:
+  device: cpu
+  compute_dtype: float32
+  publish_dtype: float32
+membership:
+  stream_pool_size: 8
+  bootstrap_instances: 8
+  heartbeat_dead_after_seconds: 10.0
+scaling:
+  enabled: false
+  desired_contributors: 8
+  low_contributor_threshold: 7
+  consecutive_low_windows: 2
+  cooldown_seconds: 5.0
+  max_total_launch_requests: 1
+  launch_request_ttl_seconds: 60.0
+  scheduler_reconcile_interval_seconds: 2.0
+  learner_pbs_script: scripts/miyabi/agent/run_learner.pbs
+  learner_walltime: "00:20:00"
+  learner_queue: regular-g
+terminal:
+  drain_ack_timeout_seconds: 60.0
+  registration_visibility_grace_seconds: 2.0
+training:
+  inner_steps: 200
+  micro_batch_size: 2
+  gradient_accumulation_steps: 8
+  seed: 1337
+  grad_clip: 1.0
+inner_optimizer:
+  name: adamw
+  lr: 0.00005
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.1
+  scheduler: cosine
+  warmup_steps: 100
+  scheduler_total_steps: 5000
+  min_lr_ratio: 0.1
+outer_optimizer:
+  name: nesterov
+  lr: 0.7
+  momentum: 0.9
+  weight_decay: 0.0
+io:
+  tensor_dtype: bfloat16
+learner:
+  inner_cycle_poll_interval_steps: 2
+  local_continue_poll_interval: 3
+  global_adoption_strategy: rebase_post_publish_delta
+  post_publish_latest_wait_seconds: 2.0
+  final_wait_poll_seconds: 2.0
+leader:
+  lease_duration_seconds: 15.0
+  renew_interval_seconds: 2.0
+  max_clock_skew_seconds: 1.0
+  business_busy_timeout_ms: 5000
+  candidate_acquire_poll_seconds: 0.5
+  candidate_wait_seconds: 180.0
+  learner_recovery_wait_seconds: 180.0
++ sed -n '300,355p' fs_diloco/runtime/learner.py
+                        "published-state polling interval did not complete exactly"
+                    )
+            observation, action = self._observe_classified()
+            self.poll_counter.reset_after_poll()
+            if action is GlobalAction.CURRENT:
+                continue
+            if action is GlobalAction.DIRECT_SUCCESSOR and strategy != "replace":
+                self._adopt_successor(observation)
+                return False
+            return self._handle_noncurrent(observation, action)
+
+    def _train_one_step(self) -> None:
+        """Commit counters only after one complete optimizer and scheduler step."""
+
+        model = self._model()
+        optimizer = self._optimizer()
+        optimizer.zero_grad(set_to_none=True)
+        device_losses: list[torch.Tensor] = []
+        tokens = 0
+        examples = 0
+        accumulation = self.config.training.gradient_accumulation_steps
+        model.train()
+        for _micro_batch in range(accumulation):
+            batch = next(self._batches()).to(self.device)
+            output = model(input_ids=batch.input_ids, labels=batch.labels)
+            if output.loss is None:
+                raise RuntimeError("model did not return a training loss")
+            if output.loss.numel() != 1:
+                raise RuntimeError("model training loss must be scalar")
+            (output.loss / accumulation).backward()
+            device_losses.append(output.loss.detach())
+            tokens += batch.num_tokens
+            examples += batch.num_examples
+        materialized_losses = torch.stack(device_losses).to(device="cpu", dtype=torch.float64)
+        if not bool(torch.isfinite(materialized_losses).all()) or bool(
+            (materialized_losses < 0.0).any()
+        ):
+            raise RuntimeError("model returned a non-finite or negative training loss")
+        losses = materialized_losses.tolist()
+        if self.config.training.grad_clip is not None:
+            torch.nn.utils.clip_grad_norm_(
+                model.parameters(),
+                self.config.training.grad_clip,
+            )
+        optimizer.step()
+        if self.scheduler is not None:
+            self.scheduler.step()
+        self.cycle_loss.add_successful_step(losses, examples=examples)
+        self.completed_local_steps += 1
+        self.steps_since_base += 1
+        self.tokens_since_base += tokens
+        self.cursor += accumulation
+        try:
+            self._maybe_record_liveness()
+        except AuthorityFenceError:
+            self.force_poll = True
++ sed -n '1,130p' fs_diloco/modeling/hf_data.py
+"""Deterministic synthetic and read-only indexed batch iterators."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterator
+
+import torch
+
+from ..protocol.data_cursor import IndexedBlockCursor
+
+
+@dataclass
+class Batch:
+    """Carry one causal-LM micro-batch and accounting metadata."""
+
+    input_ids: torch.Tensor  # Model input token IDs.
+    labels: torch.Tensor  # Independent label tensor for shifted-token loss.
+    num_tokens: int  # Number of input token positions.
+    num_examples: int  # Number of block rows.
+
+    def to(self, device: torch.device) -> "Batch":
+        """Copy tensor members to one model device while preserving accounting."""
+
+        return Batch(
+            input_ids=self.input_ids.to(device),
+            labels=self.labels.to(device),
+            num_tokens=self.num_tokens,
+            num_examples=self.num_examples,
+        )
+
+
+def _splitmix64(value: int) -> int:
+    """Mix one logical sample identity into a deterministic Torch seed."""
+
+    value = (value + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
+    value = ((value ^ (value >> 30)) * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
+    value = ((value ^ (value >> 27)) * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF
+    return value ^ (value >> 31)
+
+
+def build_indexed_batch_iterator(
+    config: Any,
+    *,
+    cursor: IndexedBlockCursor,
+    block_reader: Any | None = None,
+) -> Iterator[Batch]:
+    """Yield resumable micro-batches from synthetic data or one read-only artifact.
+
+    The authority cursor counts optimizer micro-batches. Each batch expands
+    into ``micro_batch_size`` adjacent logical block positions before the
+    shared keyed permutation is applied, so shards cannot overlap before the
+    finite block set wraps.
+    """
+
+    micro_batch_size = int(config.training.micro_batch_size)
+    block_size = int(config.data.block_size)
+    synthetic = config.data.dataset_name == "synthetic"
+    if synthetic:
+        if block_reader is not None:
+            raise ValueError("synthetic data must not open a finite cache artifact")
+        dataset_blocks = 2**31 - 1
+    else:
+        if block_reader is None:
+            raise ValueError("real data requires the bound read-only block artifact")
+        dataset_blocks = int(block_reader.block_count)
+        if dataset_blocks < cursor.stream_count:
+            raise ValueError("tokenized dataset has fewer blocks than configured data shards")
+
+    next_cursor = cursor
+    while True:
+        sample_indices: list[int] = []
+        for micro_index in range(micro_batch_size):
+            block_cursor = IndexedBlockCursor(
+                seed=next_cursor.seed,
+                block_index=next_cursor.block_index * micro_batch_size + micro_index,
+                stream_id=next_cursor.stream_id,
+                stream_count=next_cursor.stream_count,
+            )
+            sample_indices.append(
+                block_cursor.deterministic_sample_index(dataset_blocks=dataset_blocks)
+            )
+        if synthetic:
+            rows: list[torch.Tensor] = []
+            for sample_index in sample_indices:
+                generator = torch.Generator()
+                generator.manual_seed(_splitmix64(int(config.training.seed) ^ sample_index))
+                rows.append(
+                    torch.randint(
+                        low=0,
+                        high=int(config.model.synthetic_vocab_size),
+                        size=(block_size,),
+                        generator=generator,
+                        dtype=torch.long,
+                    )
+                )
+            input_ids = torch.stack(rows)
+        else:
+            input_ids = block_reader.read_blocks(sample_indices)
+        yield Batch(
+            input_ids=input_ids,
+            labels=input_ids.clone(),
+            num_tokens=int(input_ids.numel()),
+            num_examples=micro_batch_size,
+        )
+        next_cursor = next_cursor.advance()
++ sed -n '1,75p' fs_diloco/modeling/training.py
+"""Optimizer and scheduler helpers for Full Protocol learners."""
+
+from __future__ import annotations
+
+import math
+
+import torch
+
+from ..core.config import Config
+
+
+def build_inner_optimizer_and_scheduler(
+    model: torch.nn.Module,
+    config: Config,
+    *,
+    completed_local_steps: int,
+) -> tuple[torch.optim.Optimizer, torch.optim.lr_scheduler.LRScheduler | None]:
+    name = config.inner_optimizer.name
+    if name != "adamw":
+        raise ValueError(f"unsupported inner optimizer: {config.inner_optimizer.name}")
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=config.inner_optimizer.lr,
+        betas=tuple(config.inner_optimizer.betas),
+        eps=config.inner_optimizer.eps,
+        weight_decay=config.inner_optimizer.weight_decay,
+    )
+    if config.inner_optimizer.scheduler == "none":
+        return optimizer, None
+    completed_local_steps = int(completed_local_steps)
+    if completed_local_steps < 0:
+        raise ValueError("completed_local_steps must be >= 0")
+    for group in optimizer.param_groups:
+        group["initial_lr"] = config.inner_optimizer.lr
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer,
+        lr_lambda=lambda step: inner_lr_multiplier(config, step),
+        # LambdaLR performs its initial step during construction. Starting from
+        # N-1 therefore leaves it at the phase for N completed optimizer steps.
+        last_epoch=completed_local_steps - 1,
+    )
+    return optimizer, scheduler
+
+
+def inner_lr_multiplier(config: Config, completed_local_steps: int) -> float:
+    """Return the LR multiplier for the next cumulative local optimizer step."""
+
+    completed_local_steps = int(completed_local_steps)
+    if completed_local_steps < 0:
+        raise ValueError("completed_local_steps must be >= 0")
+    if config.inner_optimizer.scheduler == "none":
+        return 1.0
+    if config.inner_optimizer.scheduler != "cosine":
+        raise ValueError(
+            f"unsupported inner optimizer scheduler: {config.inner_optimizer.scheduler}"
+        )
+    warmup_steps = int(config.inner_optimizer.warmup_steps)
+    if warmup_steps > 0 and completed_local_steps < warmup_steps:
+        return float(completed_local_steps + 1) / float(warmup_steps)
+    total_steps = config.inner_optimizer.scheduler_total_steps
+    if total_steps is None or int(total_steps) <= warmup_steps:
+        raise ValueError(
+            "cosine scheduler requires scheduler_total_steps greater than warmup_steps"
+        )
+    progress = min(
+        1.0,
+        max(
+            0.0,
+            float(completed_local_steps - warmup_steps) / float(int(total_steps) - warmup_steps),
+        ),
+    )
+    cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
+    return max(float(config.inner_optimizer.min_lr_ratio), cosine)
+
+
++ sed -n '1,125p' fs_diloco/runtime/learner.py
+"""Three-state training runtime backed only by the four-table authority."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any
+
+import torch
+
+from ..modeling.hf_data import Batch, build_indexed_batch_iterator
+from ..modeling.hf_model import choose_device, load_causal_lm
+from ..modeling.param_index import (
+    build_param_index,
+    flatten_trainable_params,
+    load_flat_into_model,
+)
+from ..modeling.training import build_inner_optimizer_and_scheduler
+from ..observability.logging_utils import ActorTelemetryWriter
+from ..protocol.data_cursor import IndexedBlockCursor
+from ..storage.authority import (
+    AuthorityFenceError,
+    LearnerAuthority,
+    LearnerObservation,
+)
+from ..storage.data_artifact import DataArtifactReader, load_data_artifact
+from ..storage.run_initializer import RuntimeRun
+from ..storage.tensor_codec import (
+    dtype_from_name,
+    load_global_weights_flat,
+    load_global_weights_into_model,
+    load_outer_state,
+    publish_local_update,
+)
+from .adoption import (
+    prepare_predicted_successor,
+    rebase_post_publish_delta,
+    reconcile_predicted_successor,
+)
+from .learner_control import (
+    CycleLoss,
+    GlobalAction,
+    LearnerState,
+    SuccessfulStepPollCounter,
+    classify_global,
+)
+
+if TYPE_CHECKING:
+    from .learner_entrypoint import RegisteredLearner
+
+
+class LearnerLoop:
+    """Own one registered Learner's process-local training state."""
+
+    def __init__(
+        self,
+        runtime_run: RuntimeRun,
+        authority: LearnerAuthority,
+        registration: "RegisteredLearner",
+        initial_observation: LearnerObservation,
+        telemetry: ActorTelemetryWriter,
+    ) -> None:
+        """Construct model and data state from only current global and stable progress."""
+
+        self.runtime_run = runtime_run  # Immutable config, run record, and paths.
+        self.config = runtime_run.config  # Sole resolved runtime configuration.
+        self.paths = runtime_run.paths  # Canonical final-root paths.
+        self.authority = authority  # Process-owned Learner authority connection.
+        self.registration = registration  # Fresh identity and registered slot.
+        self.telemetry = telemetry  # Non-authoritative process diagnostics.
+        self.device = choose_device()  # Model and adapter compute device.
+        self.model = load_causal_lm(self.config.model)  # Sole trainable model instance.
+        self.model.to(self.device)
+        self.param_index = build_param_index(  # Deterministic in-memory tensor structure.
+            self.model,
+            model_name_or_path=self.config.model.name_or_path,
+        )
+        self.base_version = initial_observation.global_model.version  # Current parameter base.
+        self._load_global_into_model(initial_observation.global_model.weight_relative_path)
+        self.completed_local_steps = (  # Stable cumulative scheduler coordinate.
+            registration.slot.completed_local_optimizer_steps
+        )
+        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+            self.model,
+            self.config,
+            completed_local_steps=self.completed_local_steps,
+        )
+        self.cursor = registration.slot.resume_cursor  # Next stable data batch coordinate.
+        indexed_cursor = IndexedBlockCursor(
+            seed=self.config.training.seed,
+            block_index=self.cursor,
+            stream_id=registration.stream_id,
+            stream_count=self.config.membership.stream_pool_size,
+        )
+        self.data_reader: DataArtifactReader | None = None  # Real-data mapped artifact owner.
+        if self.config.data.dataset_name != "synthetic":
+            self.data_reader = DataArtifactReader(load_data_artifact(self.config))
+        self.batch_iterator: Iterator[Batch] | None = build_indexed_batch_iterator(
+            self.config,
+            cursor=indexed_cursor,
+            block_reader=self.data_reader,
+        )
+        self.state = LearnerState.INNER_TRAINING  # Current stable training state.
+        self.inner_cycle_progress = 0  # Successful steps in the required base cycle.
+        self.steps_since_base = 0  # Effective local steps represented by current lineage.
+        self.tokens_since_base = 0  # Effective tokens represented by current lineage.
+        self.cycle_loss = CycleLoss()  # Loss not yet committed in a contribution.
+        self.poll_counter = SuccessfulStepPollCounter(
+            self.config.learner.inner_cycle_poll_interval_steps
+        )
+        self.published_anchor: torch.Tensor | None = None  # Exact committed update snapshot.
+        self.predicted_anchor: torch.Tensor | None = None  # Exact prediction-start snapshot.
+        self.training_released = False  # Guards cleanup before non-training waits.
+        self.liveness_interval_seconds = min(  # Low-frequency owner evidence cadence.
+            60.0,
+            self.config.membership.heartbeat_dead_after_seconds / 3.0,
+        )
+        self.next_liveness_at = (  # Monotonic boundary; never persisted as protocol state.
+            time.monotonic() + self.liveness_interval_seconds
+        )
+        self.force_poll = False  # Converts a lost liveness fence into a fresh full query.
+
+    def run(self) -> None:
+        """Execute stable states until version ``K`` is observed and acknowledged."""
++ rg -n 'AutoModel|from_pretrained|load_config|BlockReader|Prepared|Safetensor|read_blocks|build_indexed' fs_diloco tests do_experiments/full_protocol/experiment05 | head -n 260
+fs_diloco/storage/run_initializer.py:18:from ..core.config import Config, ResolvedConfig, config_to_dict, load_config
+fs_diloco/storage/run_initializer.py:65:    config = load_config(paths.config_yaml)
+fs_diloco/storage/run_initializer.py:122:    config = load_config(paths.config_yaml)
+fs_diloco/runtime/learner.py:12:from ..modeling.hf_data import Batch, build_indexed_batch_iterator
+fs_diloco/runtime/learner.py:99:        self.batch_iterator: Iterator[Batch] | None = build_indexed_batch_iterator(
+fs_diloco/storage/data_artifact.py:64:class PreparedDataArtifact:
+fs_diloco/storage/data_artifact.py:79:    def __init__(self, artifact: PreparedDataArtifact) -> None:
+fs_diloco/storage/data_artifact.py:107:    def read_blocks(self, indices: Sequence[int]) -> "torch.Tensor":
+fs_diloco/storage/data_artifact.py:170:) -> PreparedDataArtifact:
+fs_diloco/storage/data_artifact.py:202:def load_data_artifact(config: "Config") -> PreparedDataArtifact:
+fs_diloco/storage/data_artifact.py:234:) -> PreparedDataArtifact:
+fs_diloco/storage/data_artifact.py:287:    return PreparedDataArtifact(
+fs_diloco/storage/data_artifact.py:304:) -> PreparedDataArtifact:
+fs_diloco/core/config.py:349:def load_config(path: str | Path) -> Config:
+fs_diloco/modeling/hf_model.py:82:    from transformers import AutoModelForCausalLM
+fs_diloco/modeling/hf_model.py:84:    model = AutoModelForCausalLM.from_pretrained(
+fs_diloco/modeling/hf_model.py:103:    tokenizer = AutoTokenizer.from_pretrained(
+do_experiments/full_protocol/experiment05/evidence.py:132:    from fs_diloco.core.config import config_to_dict, load_config
+do_experiments/full_protocol/experiment05/evidence.py:150:    expected = load_config(scenario_config)
+fs_diloco/modeling/hf_data.py:42:def build_indexed_batch_iterator(
+fs_diloco/modeling/hf_data.py:99:            input_ids = block_reader.read_blocks(sample_indices)
+tests/test_config.py:12:from fs_diloco.core.config import Config, config_to_dict, load_config, resolve_config
+tests/test_config.py:32:    config = load_config(path)
+tests/test_config.py:99:    config = load_config(path)
+tests/test_config.py:115:        load_config(path)
+do_experiments/full_protocol/experiment05/validate.py:303:    from fs_diloco.core.config import load_config
+do_experiments/full_protocol/experiment05/validate.py:305:    load_config(SCRIPT_DIR / "experiment.yaml")
+tests/test_hf_inputs.py:40:        def from_pretrained(name: str, **kwargs: object) -> Tokenizer:
+tests/test_hf_inputs.py:46:    class AutoModelForCausalLM:
+tests/test_hf_inputs.py:50:        def from_pretrained(name: str, **kwargs: object) -> object:
+tests/test_hf_inputs.py:60:            AutoModelForCausalLM=AutoModelForCausalLM,
+tests/test_hf_inputs.py:98:        def from_pretrained(name: str, **kwargs: object) -> object:
+tests/test_hf_inputs.py:108:            AutoModelForCausalLM=Model,
+tests/storage/test_data_artifact.py:254:        assert reader.read_blocks([2, 0]).tolist() == [[7, 8, 1, 9], [1, 2, 3, 9]]
+tests/storage/test_data_artifact.py:256:            reader.read_blocks([reader.block_count])
+tests/test_data_shuffle.py:10:from fs_diloco.modeling.hf_data import build_indexed_batch_iterator
+tests/test_data_shuffle.py:39:    iterator = build_indexed_batch_iterator(
++ sed -n '65,115p' fs_diloco/modeling/hf_model.py
+    if dtype_name == "bfloat16":
+        return torch.bfloat16
+    if dtype_name == "float32":
+        return torch.float32
+    raise ValueError(f"unsupported model dtype: {dtype_name}")
+
+
+def load_causal_lm(config: Any) -> torch.nn.Module:
+    """Load only the configured model; data preprocessing owns tokenizer loading."""
+
+    name = config.name_or_path
+    if is_synthetic_model(name):
+        return TinyCausalLM(
+            vocab_size=int(getattr(config, "synthetic_vocab_size", 128)),
+            hidden_size=int(getattr(config, "synthetic_hidden_size", 32)),
+        ).to(dtype=model_dtype(getattr(config, "dtype", "float32")))
+
+    from transformers import AutoModelForCausalLM
+
+    model = AutoModelForCausalLM.from_pretrained(
+        name,
+        revision=getattr(config, "revision", None),
+        trust_remote_code=bool(getattr(config, "trust_remote_code", False)),
+        dtype=model_dtype(getattr(config, "dtype", "float32")),
+    )
+    if bool(getattr(config, "compile", False)):
+        model = torch.compile(model)
+    return model
+
+
+def load_tokenizer(config: Any) -> Any:
+    """Load the immutable real-data tokenizer for a cache-miss builder only."""
+
+    name = config.name_or_path
+    if is_synthetic_model(name):
+        raise ValueError("synthetic data generation does not use a tokenizer")
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(
+        name,
+        revision=getattr(config, "tokenizer_revision", None) or getattr(config, "revision", None),
+        trust_remote_code=bool(getattr(config, "trust_remote_code", False)),
+    )
+    if (
+        getattr(tokenizer, "pad_token", None) is None
+        and getattr(tokenizer, "eos_token", None) is not None
+    ):
+        tokenizer.pad_token = tokenizer.eos_token
+    return tokenizer
+
+
++ sed -n '60,125p' fs_diloco/storage/data_artifact.py
+    tokenizer_vocab_size: int  # Exclusive upper bound for every token ID.
+
+
+@dataclass(frozen=True)
+class PreparedDataArtifact:
+    """Describe one external safetensors artifact validated against its full recipe."""
+
+    payload_path: Path  # Canonical external artifact pathname.
+    recipe: dict[str, Any]  # Unabridged recipe stored in the safetensors header.
+    block_count: int  # Number of random-access token blocks.
+    block_size: int  # Tokens in each block.
+    tokenizer_eos_token_id: int  # Validated EOS identity recorded by preprocessing.
+    tokenizer_vocab_size: int  # Exclusive validated token range upper bound.
+    cache_status: str  # ``hit`` or ``built`` for diagnostics only.
+
+
+class DataArtifactReader:
+    """Keep one validated read-only safetensors mapping alive for indexed reads."""
+
+    def __init__(self, artifact: PreparedDataArtifact) -> None:
+        """Open the exact external path and recheck its mapped tensor structure."""
+
+        from safetensors import safe_open
+
+        self.artifact = artifact  # Validated path and block metadata used by bounds checks.
+        self._context = safe_open(str(artifact.payload_path), framework="pt", device="cpu")
+        self._handle = self._context.__enter__()
+        try:
+            if set(self._handle.keys()) != {"input_ids"}:
+                raise DataArtifactCorruptionError("data artifact tensor set is invalid")
+            self._tensor = self._handle.get_tensor("input_ids")
+            if self._tensor.dtype != _torch().int32 or tuple(self._tensor.shape) != (
+                artifact.block_count,
+                artifact.block_size,
+            ):
+                raise DataArtifactCorruptionError("data artifact tensor structure changed")
+        except BaseException:
+            self._context.__exit__(None, None, None)
+            raise
+        self._closed = False  # Prevent reads after releasing the mapped file.
+
+    @property
+    def block_count(self) -> int:
+        """Return the finite number of indexed blocks."""
+
+        return self.artifact.block_count
+
+    def read_blocks(self, indices: Sequence[int]) -> "torch.Tensor":
+        """Copy requested rows into a CPU ``torch.long`` tensor."""
+
+        if self._closed:
+            raise RuntimeError("data artifact reader is closed")
+        normalized: list[int] = []
+        for index in indices:
+            if isinstance(index, bool) or not isinstance(index, int):
+                raise TypeError("block indices must be integers")
+            if not 0 <= index < self.block_count:
+                raise IndexError("block index is outside the data artifact")
+            normalized.append(index)
+        if not normalized:
+            raise ValueError("at least one block index is required")
+        return self._tensor[normalized].to(dtype=_torch().long)
+
+    def close(self) -> None:
+        """Release the retained safetensors mapping exactly once."""
+
++ ls -lh .cache/fs_diloco/data/new-design/experiment05
+total 9.3M
+drwxr-s--- 3 x10041 xg24i002 4.0K Aug 31 01:40 huggingface
+-r--r--r-- 1 x10041 xg24i002 9.3M Aug 31 01:41 input_ids.safetensors
++ du -sh .cache/huggingface 2>/dev/null
++ python -  # exact-config short profiler: warmup=2, measured=4 per variant, baseline component breakdown
+PROFILE_MATRIX use_cache={default,false} x AdamW={default,fused=True}; batch=2; accumulation=8; no batch fusion; repository read-only
+{
+  "artifact": "/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05/input_ids.safetensors",
+  "artifact_blocks": 2359,
+  "block_size": 1024,
+  "config": "do_experiments/full_protocol/experiment05/experiment.yaml",
+  "dataset": "Salesforce/wikitext",
+  "dataset_config": "wikitext-2-raw-v1",
+  "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "dtype": "bfloat16",
+  "grad_clip": 1.0,
+  "gradient_accumulation_steps": 8,
+  "measured_steps_per_variant": 4,
+  "micro_batch_size": 2,
+  "model": "gpt2",
+  "model_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+  "warmup_steps_per_variant": 2
+}
+loading exact configured model
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights:  89%|████████▉ | 132/148 [00:00<00:00, 1257.22it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 1038.77it/s]
+[transformers] `loss_type=None` was set in the config but it is unrecognized. Using the default loss: `ForCausalLMLoss`.
+model_load_seconds=6.793511
+model_config_use_cache=True
+trainable_parameters=124439808
+BASELINE_COMPONENT_BREAKDOWN={"adamw_step_device_ms": 2.0746240615844727, "data_read_host_ms": 0.7019249896984547, "forward_backward_device_ms": 173.88015747070312, "grad_clip_device_ms": 1.2736320495605469, "h2d_device_ms": 0.5443200059235096, "loss_host_materialization_ms": 0.15014500240795314, "losses": [4.149528503417969, 3.7801411151885986, 3.8725976943969727, 4.033817291259766, 3.7585952281951904, 3.919656276702881, 3.79794979095459, 3.745615005493164], "micro_batches": [{"data_read_host_ms": 0.09036800474859774, "forward_backward_device_ms": 21.48054313659668, "h2d_device_ms": 0.09913600236177444, "micro": 0}, {"data_read_host_ms": 0.09024000610224903, "forward_backward_device_ms": 21.700159072875977, "h2d_device_ms": 0.06560000032186508, "micro": 1}, {"data_read_host_ms": 0.08844898547977209, "forward_backward_device_ms": 21.876415252685547, "h2d_device_ms": 0.062463998794555664, "micro": 2}, {"data_read_host_ms": 0.08617600542493165, "forward_backward_device_ms": 21.72127914428711, "h2d_device_ms": 0.059487998485565186, "micro": 3}, {"data_read_host_ms": 0.09324899292550981, "forward_backward_device_ms": 21.79430389404297, "h2d_device_ms": 0.058079998940229416, "micro": 4}, {"data_read_host_ms": 0.09430499630980194, "forward_backward_device_ms": 21.745216369628906, "h2d_device_ms": 0.07673600316047668, "micro": 5}, {"data_read_host_ms": 0.08070500916801393, "forward_backward_device_ms": 21.775136947631836, "h2d_device_ms": 0.05878400057554245, "micro": 6}, {"data_read_host_ms": 0.07843298953957856, "forward_backward_device_ms": 21.7871036529541, "h2d_device_ms": 0.06403200328350067, "micro": 7}], "scheduler_host_ms": 0.011776020983234048, "total_wall_ms": 180.36527300137095, "zero_grad_host_ms": 0.19753800006583333}
+VARIANT_RESULT={"adamw_fused": false, "max_ms": 177.7113679854665, "mean_ms": 176.87457149440888, "median_ms": 176.7124670004705, "min_ms": 176.36198399122804, "name": "default_cache_default_adamw", "peak_allocated_mib": 3505.75732421875, "samples_ms": [177.7113679854665, 176.46400100784376, 176.36198399122804, 176.96093299309723], "use_cache_argument": "omitted(default)"}
+VARIANT_RESULT={"adamw_fused": true, "max_ms": 180.9524430136662, "mean_ms": 177.8628332540393, "median_ms": 177.25419800262898, "min_ms": 175.990493997233, "name": "default_cache_fused_adamw", "peak_allocated_mib": 3505.65283203125, "samples_ms": [180.9524430136662, 177.41117501282133, 177.09722099243663, 175.990493997233], "use_cache_argument": "omitted(default)"}
+VARIANT_RESULT={"adamw_fused": false, "max_ms": 167.4147630110383, "mean_ms": 165.2778220086475, "median_ms": 164.7789550042944, "min_ms": 164.13861501496285, "name": "use_cache_false_default_adamw", "peak_allocated_mib": 3435.2119140625, "samples_ms": [167.4147630110383, 165.13884600135498, 164.41906400723383, 164.13861501496285], "use_cache_argument": false}
+VARIANT_RESULT={"adamw_fused": true, "max_ms": 168.55803297949024, "mean_ms": 165.44122274353867, "median_ms": 164.72493849869352, "min_ms": 163.75698099727742, "name": "use_cache_false_fused_adamw", "peak_allocated_mib": 3435.2841796875, "samples_ms": [168.55803297949024, 165.3022700047586, 163.75698099727742, 164.14760699262843], "use_cache_argument": false}
+PROFILE_SUMMARY={
+  "default_cache_default_adamw": {
+    "adamw_fused": false,
+    "max_ms": 177.7113679854665,
+    "mean_ms": 176.87457149440888,
+    "median_ms": 176.7124670004705,
+    "median_speedup_vs_baseline": 1.0,
+    "min_ms": 176.36198399122804,
+    "peak_allocated_mib": 3505.75732421875,
+    "samples_ms": [
+      177.7113679854665,
+      176.46400100784376,
+      176.36198399122804,
+      176.96093299309723
+    ],
+    "use_cache_argument": "omitted(default)"
+  },
+  "default_cache_fused_adamw": {
+    "adamw_fused": true,
+    "max_ms": 180.9524430136662,
+    "mean_ms": 177.8628332540393,
+    "median_ms": 177.25419800262898,
+    "median_speedup_vs_baseline": 0.9969437620758046,
+    "min_ms": 175.990493997233,
+    "peak_allocated_mib": 3505.65283203125,
+    "samples_ms": [
+      180.9524430136662,
+      177.41117501282133,
+      177.09722099243663,
+      175.990493997233
+    ],
+    "use_cache_argument": "omitted(default)"
+  },
+  "use_cache_false_default_adamw": {
+    "adamw_fused": false,
+    "max_ms": 167.4147630110383,
+    "mean_ms": 165.2778220086475,
+    "median_ms": 164.7789550042944,
+    "median_speedup_vs_baseline": 1.0724213355756813,
+    "min_ms": 164.13861501496285,
+    "peak_allocated_mib": 3435.2119140625,
+    "samples_ms": [
+      167.4147630110383,
+      165.13884600135498,
+      164.41906400723383,
+      164.13861501496285
+    ],
+    "use_cache_argument": false
+  },
+  "use_cache_false_fused_adamw": {
+    "adamw_fused": true,
+    "max_ms": 168.55803297949024,
+    "mean_ms": 165.44122274353867,
+    "median_ms": 164.72493849869352,
+    "median_speedup_vs_baseline": 1.0727730033535392,
+    "min_ms": 163.75698099727742,
+    "peak_allocated_mib": 3435.2841796875,
+    "samples_ms": [
+      168.55803297949024,
+      165.3022700047586,
+      163.75698099727742,
+      164.14760699262843
+    ],
+    "use_cache_argument": false
+  }
+}
+profile_status=0
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 4053.13it/s]
+ATTENTION_IMPLEMENTATION
+config._attn_implementation= sdpa
+config._attn_implementation_internal= sdpa
+config.use_cache= True
+attention_info_status=0
++ python -  # torch.compile execution-only comparison, exact batch=2 x accumulation=8, use_cache=False
+COMPILE_PROFILE warmup=3 measured=5; optimizer=default AdamW; workload/config unchanged; repository read-only
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 5186.33it/s]
+[transformers] `loss_type=None` was set in the config but it is unrecognized. Using the default loss: `ForCausalLMLoss`.
+TORCH_COMPILE_RESULT={"max_ms": 102.08231100114062, "mean_ms": 101.72920159529895, "median_ms": 101.57965199323371, "min_ms": 101.41302697593346, "samples_ms": [102.08231100114062, 101.41302697593346, 102.00256601092406, 101.57965199323371, 101.56845199526288], "warmup_ms": [19743.770314002177, 108.4332290047314, 103.39812599704601]}
+compile_status=0
++ python -  # torch.compile + use_cache=False + fused AdamW, exact batch=2 x accumulation=8
+COMPILE_FUSED_PROFILE warmup=2 measured=4; workload/config unchanged; repository read-only
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 5043.89it/s]
+[transformers] `loss_type=None` was set in the config but it is unrecognized. Using the default loss: `ForCausalLMLoss`.
+TORCH_COMPILE_FUSED_RESULT={"max_ms": 89.76095900288783, "mean_ms": 88.92043450032361, "median_ms": 88.91290650353767, "min_ms": 88.09496599133126, "samples_ms": [89.76095900288783, 89.44335801061243, 88.38245499646291, 88.09496599133126], "warmup_ms": [5872.251811000751, 93.1980999885127]}
+compile_fused_status=0
++ python -  # same-process compiled A/B/A AdamW comparison, exact use_cache=False
+COMPILE_ADAMW_ABA default/fused/default; 2 warmup + 6 measured each; batch=2 x accumulation=8
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 5862.56it/s]
+[transformers] `loss_type=None` was set in the config but it is unrecognized. Using the default loss: `ForCausalLMLoss`.
+COMPILE_ADAMW_ABA_RESULT={"fused": false, "label": "default_A", "max_ms": 93.12763600610197, "mean_ms": 91.8963333388092, "median_ms": 91.6951334947953, "min_ms": 91.04067902080715, "samples_ms": [93.12763600610197, 92.21400000387803, 91.60541801247746, 91.04067902080715, 91.74714700202458, 91.64311998756602], "warmup_ms": [5853.398099978222, 96.78650597925298]}
+COMPILE_ADAMW_ABA_RESULT={"fused": true, "label": "fused_B", "max_ms": 91.49527898989618, "mean_ms": 90.59279882543099, "median_ms": 90.49658499134239, "min_ms": 89.833092992194, "samples_ms": [91.49527898989618, 90.09805400273763, 89.833092992194, 90.25011898484081, 90.74305099784397, 91.13719698507339], "warmup_ms": [97.99451800063252, 91.43959800712764]}
+COMPILE_ADAMW_ABA_RESULT={"fused": false, "label": "default_A2", "max_ms": 93.84345301077701, "mean_ms": 93.15851533513826, "median_ms": 92.95679150091019, "min_ms": 92.89400701527484, "samples_ms": [93.84345301077701, 93.3684739866294, 92.93157499632798, 92.95087200007401, 92.89400701527484, 92.96271100174636], "warmup_ms": [95.92109799268655, 92.56786201149225]}
+COMPILE_ADAMW_ABA_SUMMARY=[{"fused": false, "label": "default_A", "max_ms": 93.12763600610197, "mean_ms": 91.8963333388092, "median_ms": 91.6951334947953, "min_ms": 91.04067902080715, "samples_ms": [93.12763600610197, 92.21400000387803, 91.60541801247746, 91.04067902080715, 91.74714700202458, 91.64311998756602], "warmup_ms": [5853.398099978222, 96.78650597925298]}, {"fused": true, "label": "fused_B", "max_ms": 91.49527898989618, "mean_ms": 90.59279882543099, "median_ms": 90.49658499134239, "min_ms": 89.833092992194, "samples_ms": [91.49527898989618, 90.09805400273763, 89.833092992194, 90.25011898484081, 90.74305099784397, 91.13719698507339], "warmup_ms": [97.99451800063252, 91.43959800712764]}, {"fused": false, "label": "default_A2", "max_ms": 93.84345301077701, "mean_ms": 93.15851533513826, "median_ms": 92.95679150091019, "min_ms": 92.89400701527484, "samples_ms": [93.84345301077701, 93.3684739866294, 92.93157499632798, 92.95087200007401, 92.89400701527484, 92.96271100174636], "warmup_ms": [95.92109799268655, 92.56786201149225]}]
+compile_aba_status=0
++ python -c 'derived timing comparisons from measured medians'
+eager_baseline_ms=176.712
+eager_use_cache_false_ms=164.779 speedup=1.0724 reduction_pct=6.75
+eager_use_cache_false_fused_ms=164.725 speedup=1.0728 reduction_pct=6.78
+compiled_use_cache_false_default_aba_midpoint_ms=92.326 speedup_vs_eager_baseline=1.9140 reduction_pct=47.75
+compiled_use_cache_false_fused_ms=90.497 speedup_vs_eager_baseline=1.9527 reduction_pct=48.79
+raw_compute_per_200_steps_seconds baseline=35.342 no_cache=32.956 compiled_fused=18.099
++ qstat -f 3269379.opbs (state/walltime)
+    resources_used.walltime = 00:10:02
+    job_state = R
+    Resource_List.walltime = 01:00:00
+DIAGNOSTIC_STATUS=PASS

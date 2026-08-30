@@ -136,7 +136,7 @@ Coordinator 必须从权威文档逐项复制这些 ID，并在 notes 中记录�
 
 ### 6.3 最小验证与门槛
 
-- **PLAN-P3-G01** — `LRN-001`–`LRN-064` 均有测试或明确的后续集成证据位置。
+- **PLAN-P3-G01** — `LRN-001`–`LRN-065` 均有测试或明确的后续集成证据位置。
 - **PLAN-P3-G02** — `tests/runtime/test_learner_entrypoint.py`、`test_learner_control.py`、`tests/test_adoption_strategy.py` 和 `test_inner_scheduler.py` 覆盖新入口、三状态、`FINAL_WAIT` 独立轮询与恢复。
 - **PLAN-P3-G03** — 03-4 Learner 场景 `L01`–`L41` 中不依赖 Syncer 集成的切点通过；旧 owner late write、SQL response loss 和 orphan payload 有直接证据。
 - **PLAN-P3-G04** — Learner 生产调用图不再到达 admission、proposal、cycle receipt、dynamic control JSON、`load_param_index` 或 SHA-256。
@@ -243,13 +243,13 @@ Coordinator 必须从权威文档逐项复制这些 ID，并在 notes 中记录�
 
 阶段 8 只有在 `PLAN-P7-G04` 已有证据时才能开始。它优先适配和执行 Experiment 05，同时必须把适配、故障注入和性能测量当作检查 `fs_diloco` 设计、实现与性能边界的证据来源。修改范围不限于 `do_experiments/full_protocol/experiment05/`。
 
-若实验证据暴露生产缺陷、未定义行为或可定位的性能瓶颈，执行者按 workflow 第 6 节记录触发证据，先修改拥有该契约的 01–03 文档和本实施计划，再修正直接受影响的 `fs_diloco/`、配置、脚本和现有测试所有者。修正后运行最小受影响验证，重新满足对应阶段门槛和 `PLAN-P7-G04`，再建立新的 formal candidate。不得只改 harness 来遮蔽生产问题，也不得让实验产物单独定义运行时契约。Candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` 的首个 `normal` 正式运行完整有效，但 persisted `training_time_seconds=1064.3412990570068`，超过 `800.0`。运行 telemetry 显示 Learner 热路径为每个 gradient-accumulation micro-batch 单独执行 device-to-host loss conversion，并为每个 optimizer step 写入、刷新和 `fsync` 共享 JSONL；这两项不属于训练、恢复或正式 evidence 契约。恢复正式执行前，按 01 的 `LRN-063` 将同一步 loss 合并为一次 device-to-host transfer，删除逐 optimizer-step shared-filesystem telemetry，覆盖成功与非有限/负 loss 边界，并在新的 immutable candidate 上从 `normal` 重启七组场景。不得改变 Experiment 04 workload、七组 resolved 配置或 `800.0` 门槛。
+若实验证据暴露生产缺陷、未定义行为或可定位的性能瓶颈，执行者按 workflow 第 6 节记录触发证据，先修改拥有该契约的 01–03 文档和本实施计划，再修正直接受影响的 `fs_diloco/`、配置、脚本和现有测试所有者。修正后运行最小受影响验证，重新满足对应阶段门槛和 `PLAN-P7-G04`，再建立新的 formal candidate。不得只改 harness 来遮蔽生产问题，也不得让实验产物单独定义运行时契约。Candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` 的首个 `normal` 正式运行完整有效，但 persisted `training_time_seconds=1064.3412990570068`，超过 `800.0`；按 01 的 `LRN-063` 批量物化 loss 并删除逐 optimizer-step telemetry 后，candidate `fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0` 仍以 `959.431883096695` 秒失败。交互节点分项测量确认约 96% step 时间位于 8 次 forward/backward；`use_cache=False` 单独改善约 6.75%，而 `use_cache=False` 与既有 `model.compile` 路径组合改善约 47.75%，fused AdamW 没有实质收益。下一 candidate 必须按 01 的 `LRN-065` 显式禁用训练 cache，并把 `model.compile=true` 作为唯一新增的 Experiment 05 target-only 执行字段；不得改变 Experiment 04 文件、模型/revision、数据、batch、gradient accumulation、optimizer、训练步数、七组场景值或 `800.0` 门槛。
 
 `do_experiments/full_protocol/experiment04/experiment.yaml` 仍是只读配置来源；不得修改或提交 Experiment 04 文件，也不要求执行 Experiment 04 场景。
 
 ### 11.2 配置与 harness 适配
 
-- **EXP05-CFG01** — 以 `do_experiments/full_protocol/experiment04/experiment.yaml` 的当前完整内容为唯一基准，重建 `do_experiments/full_protocol/experiment05/experiment.yaml`。保留其模型、tokenizer、数据集 revision、训练步数、batch、优化器、`sync.stop_after_outer_steps=25`、quorum 4–8 和其余场景公共 workload 值；把已删除字段按阶段 0 的配置矩阵删除或映射到 new-design 唯一字段，并加入 new-design 必需的 resolved data artifact、四表、Launcher 和 actor 配置。每个源字段必须在 execution records 中标为“原值保留”“映射到新字段”“按 new-design 删除”或“场景覆盖”，不得从旧 Experiment 05 配置反向恢复已删除字段。
+- **EXP05-CFG01** — 以 `do_experiments/full_protocol/experiment04/experiment.yaml` 的当前完整内容为唯一基准，重建 `do_experiments/full_protocol/experiment05/experiment.yaml`。保留其模型、tokenizer、数据集 revision、训练步数、batch、优化器、`sync.stop_after_outer_steps=25`、quorum 4–8 和其余场景公共 workload 值；把已删除字段按阶段 0 的配置矩阵删除或映射到 new-design 唯一字段，并加入 new-design 必需的 resolved data artifact、四表、Launcher、actor 配置和由正式性能证据要求的 `model.compile=true` 执行字段。每个源字段必须在 execution records 中标为“原值保留”“映射到新字段”“按 new-design 删除”或“场景覆盖”，不得从旧 Experiment 05 配置反向恢复已删除字段。
 - **PLAN-P8-W01** — 适配 Experiment 05 的 `allocation_runner.py`、`rank_wrapper.py`、`evidence.py`、`scenarios.py`、`submit.sh`、validator 和文档，使 initializer、actor release、replacement、Syncer takeover/dual-Syncer、finalization、正式指标读取和 cleanup 全部调用 new-design 的生产接口。
 - **PLAN-P8-W02** — 删除 Experiment 05 对 descriptor、动态 control JSON、旧 Authority 表、摘要校验、旧 admission/proposal/receipt、旧 terminal 路径和旧 allocation-local 协议 JSON 的依赖。Experiment harness 可以写只供实验审计的时间戳和进程 evidence，但这些文件不能参与生产状态恢复。
 - **PLAN-P8-W03** — 更新 Experiment 05 的静态、语法、配置、场景、evidence 和 boundary tests。这些适配测试全部通过后，按 workflow 第 4 节提交一个完整正式实验 candidate，在专用的 immutable candidate checkout 中执行实验，并在独立 control worktree 的 execution records 中记录该 full commit、`EXP05-CFG01` 的 resolved 配置、环境和预期 artifact。
@@ -298,7 +298,7 @@ Loss 和 training time 已由正式 candidate 中的 Syncer finalization 计算�
 - **EXP05-A01** — `EXP05-S01`–`EXP05-S07` 各有一个有效运行；每个运行的 production reader 均确认 `global_model.version=K=25`、`run_state.phase='finalized'`、目标进程退出和 evidence 归属一致。
 - **EXP05-A02** — 七个有效运行各自满足 `isfinite(training_time_seconds)` 且 `training_time_seconds <= 800.0`；该值必须直接取自第 11.4 节查询到的 finalized `run_state` 行。等于 `800.0` 秒通过；任一场景超限或缺值均不通过，不得以均值、中位数或其他场景抵消。
 - **EXP05-A03** — 七个有效运行各自满足 `isfinite(final_mean_loss)` 且 `final_mean_loss <= 3.3`。等于 `3.3` 通过；任一场景超限或缺值均不通过，不得以七组平均 loss 或部分通过替代。
-- **PLAN-P8-G01** — `requirements.csv` 已审计。全部 `LRN-001`–`LRN-064`、`SYN-001`–`SYN-051`、`AUTH-001`–`AUTH-020`、`DDL-001`–`DDL-007`、`MIG-001`–`MIG-009`、本文列出的 `PLAN-*`、03-4 场景和 `EXP05-*` 行均有可追溯证据，状态为 PASS 或用户明确接受的限制。
+- **PLAN-P8-G01** — `requirements.csv` 已审计。全部 `LRN-001`–`LRN-065`、`SYN-001`–`SYN-051`、`AUTH-001`–`AUTH-020`、`DDL-001`–`DDL-007`、`MIG-001`–`MIG-009`、本文列出的 `PLAN-*`、03-4 场景和 `EXP05-*` 行均有可追溯证据，状态为 PASS 或用户明确接受的限制。
 - **PLAN-P8-G02** — 目标代码、测试、配置、脚本、Experiment 05 evidence 和文档只使用一套当前契约；实验中发现的生产缺陷和性能调整已按 workflow 第 6 节闭环，Experiment 04 保持未修改。
 - **PLAN-P8-G03** — 没有仍在运行或排队的任务内 PBS job；所有正式和无效运行的清理状态、保留 evidence 与未清理资源均已记录。
 - **PLAN-P8-G04** — Final handoff 报告 candidate commit、验证、七组实验逐项指标、风险、兼容性破坏和任何剩余动作。

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from fs_diloco.modeling import hf_model
 from fs_diloco.modeling.hf_model import load_causal_lm, load_tokenizer
 
 MODEL_REVISION = "607a30d783dfa663caf39e06633721c8d4cfcd7e"
@@ -121,3 +122,48 @@ def test_model_loader_forwards_local_references(
 
     assert calls[0][0] == str(local_model)
     assert calls[0][1]["revision"] == revision
+
+
+def test_model_loader_compiles_before_returning_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Enabled compilation must wrap the sole loader result before any role indexes it."""
+
+    loaded_model = object()
+    compiled_model = object()
+    compiled_inputs: list[object] = []
+
+    class AutoModelForCausalLM:
+        """Return one stable object from the Transformers producer boundary."""
+
+        @staticmethod
+        def from_pretrained(_name: str, **_kwargs: object) -> object:
+            """Return the object whose compilation order is under test."""
+
+            return loaded_model
+
+    def compile_model(model: object) -> object:
+        """Record the loader result and return its compiled representation."""
+
+        compiled_inputs.append(model)
+        return compiled_model
+
+    monkeypatch.setitem(
+        sys.modules,
+        "transformers",
+        SimpleNamespace(AutoModelForCausalLM=AutoModelForCausalLM),
+    )
+    monkeypatch.setattr(hf_model.torch, "compile", compile_model)
+    config = SimpleNamespace(
+        name_or_path="gpt2",
+        revision=MODEL_REVISION,
+        tokenizer_revision=TOKENIZER_REVISION,
+        trust_remote_code=False,
+        dtype="float32",
+        compile=True,
+    )
+
+    result = load_causal_lm(config)
+
+    assert result is compiled_model
+    assert compiled_inputs == [loaded_model]
