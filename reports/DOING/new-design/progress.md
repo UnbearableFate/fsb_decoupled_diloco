@@ -25,3 +25,9 @@
 - Passed the phase 1 schema, data, config, initializer, parameter-index, Launcher, Ruff, PBS syntax, obsolete-path/hash search, and static repository checks described in `execution.md`.
 - No authoritative-input adjustment was needed. No phase 2 role transaction or Experiment 05 path was started early.
 - Next action: implement `PLAN-P2-W01` role-specific SQLite connection and retry foundations, then proceed through the phase 2 transaction gates.
+
+## 2026-08-30T20:26:40+09:00 — Phase 1 evidence committed (`f1644c8`)
+
+- Recorded the phase 1 implementation and evidence in commit `f1644c8`.
+- This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
+- Next action: implement `PLAN-P2-W01` role-specific SQLite connection and retry foundations, then proceed through the phase 2 transaction gates.
