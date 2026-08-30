@@ -61,3 +61,5 @@ This repository adopts the global simplicity and current-design-only default. Un
 When the authoritative contract deliberately changes, remove the superseded production code, interfaces, configuration, tests, fixtures, documentation, examples, and dependencies that exist only for the old design. Keep one canonical representation for each concept; do not add aliases, shims, fallback paths, or parallel old and new forms.
 
 Use repository-wide search to verify that references affected by the changed contract are consistent across code, tests, configuration, scripts, documentation, and examples. This verification does not authorize unrelated cleanup outside the task scope.
+
+DO NOT COMPUTE OR DESIGN TO COMPUTE SHA-256

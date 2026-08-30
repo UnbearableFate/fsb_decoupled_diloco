@@ -31,3 +31,6 @@ logs/
 # macOS Finder metadata
 .DS_Store
 wandb
+
+.agents
+skills-lock.json
