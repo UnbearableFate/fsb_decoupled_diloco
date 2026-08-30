@@ -40,3 +40,9 @@
 - Passed Ruff and 39 focused tests on a confirmed PBS compute node, plus the phase 2 static residual and transaction-boundary checks recorded in `execution.md`.
 - No phase 3 actor call path or Experiment 05 file was modified early.
 - Next action: implement `PLAN-P3-W01` by replacing Learner admission/descriptor startup with final-root loading and direct fresh-identity slot registration.
+
+## 2026-08-30T21:02:17+09:00 — Phase 2 evidence committed (`282f373`)
+
+- Recorded the phase 2 implementation and evidence in commit `282f373`.
+- This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
+- Next action: implement `PLAN-P3-W01` by replacing Learner admission/descriptor startup with final-root loading and direct fresh-identity slot registration.

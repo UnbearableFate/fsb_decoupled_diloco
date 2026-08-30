@@ -131,3 +131,5 @@ Recorded at `2026-08-30T20:58:52+09:00` against commit `52a9cbf` and worktree-on
 Impact-scoped validation ran on confirmed PBS compute nodes. Ruff format and lint passed for the Authority and its test owners. The final focused run passed 39 tests covering exact DDL, role connections, Learner operations, retry/fault boundaries, launch/capacity, file-before-SQL publication, leadership, closing, error, and finalization. `bash -n scripts/miyabi/agent/*.pbs`, obsolete-Authority searches, transaction-body boundary inspection, requirement/matrix parsing, and `git diff --check` passed on the control plane. Raw attempts and final evidence are in `p2-validation-1.log` through `p2-validation-7.log`, `p2-format.log`, `p2-validation-final.log`, and `p2-gate-final.log`.
 
 The old runtime actors still import the deleted Authority interface and remain intentionally pending for phases 3–6. No full-suite result is claimed, and no formal candidate or Experiment 05 work has begun.
+
+Phase 2 implementation/evidence commit: `282f373` (`282f3736c4efe27c68d3840c3bb1de4cfb486989`). This records-only line intentionally lands one commit later and does not change the phase 2 evidence.
