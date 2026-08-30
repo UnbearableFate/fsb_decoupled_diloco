@@ -186,3 +186,8 @@
 - Implemented `LRN-065`: every training forward disables generation cache, and every model kind reaches the same configured pre-index compile boundary.
 - Reused only persistent interactive allocation `3269379.opbs`. The accepted gate passed Ruff, all 30 directly affected tests, all eight Experiment 05 validator checks, and an exact GPT-2 compiled GPU schema/roundtrip/forward-backward/reload boundary.
 - `LRN-065`, the directly affected Phase 3 gate, `PLAN-P7-G04`, and `EXP05-CFG01` are re-satisfied. Implementation commit `bc6804272a47087a7bb4f775180c858d5e93b4d9` supplied truthful reference provenance; regeneration, lint, build, and all 23 rendered HTML tests then passed in the same allocation. The formal rerun remains pending the generated-record commit and a clean immutable candidate checkout.
+
+## 2026-08-31T02:49:23+09:00 — Compiled replacement candidate prepared
+
+- Committed complete candidate `09cea6bad20e6b644f20e232ab34f37d49e96285` and created clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate4`.
+- `PLAN-P8-W03` is complete. Formal execution restarts from `normal` with `model.compile=true`, cache-free training forward, and otherwise unchanged workload, thresholds, environment, and seven-scenario order.
