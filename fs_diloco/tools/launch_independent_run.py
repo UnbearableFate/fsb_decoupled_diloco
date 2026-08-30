@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.config import ResolvedConfig, resolve_config
+from ..runtime.pbs_scheduler import normalize_job_id
 from ..storage.paths import RunPaths
 from ..storage.run_initializer import validate_run_root
 
@@ -74,7 +75,7 @@ def _qsub(command: list[str]) -> dict[str, Any]:
     }
     if completed.returncode == 0 and stdout:
         receipt["status"] = "submitted"
-        receipt["job_id"] = stdout.splitlines()[-1]
+        receipt["job_id"] = normalize_job_id(stdout.splitlines()[-1])
     elif completed.returncode == 0:
         receipt["status"] = "uncertain"
         receipt["stderr"] = "qsub returned success without an explicit job ID"

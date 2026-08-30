@@ -1587,6 +1587,34 @@ class CapacityAuthority(_AuthorityRole):
             next_dynamic_launch_at=next_dynamic_launch_at,
             max_total_launch_requests=max_total_launch_requests,
             stale_before=None,
+            already_fenced=False,
+        )
+
+    def create_fenced_replacement(
+        self,
+        *,
+        stream_id: int,
+        learner_id: str,
+        request_id: str,
+        deadline: float,
+        observed_at: float,
+        next_dynamic_launch_at: float,
+        max_total_launch_requests: int,
+    ) -> LearnerSlot:
+        """Create a new budgeted request for an owner already durably fenced."""
+
+        return self._create_dynamic_launch(
+            stream_id=stream_id,
+            request_id=request_id,
+            source="pbs_scheduler",
+            expected_learner_id=_nonempty(learner_id, "learner_id"),
+            pending_pbs_job_id=None,
+            deadline=deadline,
+            observed_at=observed_at,
+            next_dynamic_launch_at=next_dynamic_launch_at,
+            max_total_launch_requests=max_total_launch_requests,
+            stale_before=None,
+            already_fenced=True,
         )
 
     def _create_dynamic_launch(
@@ -1602,8 +1630,9 @@ class CapacityAuthority(_AuthorityRole):
         next_dynamic_launch_at: float,
         max_total_launch_requests: int,
         stale_before: float | None,
+        already_fenced: bool = False,
     ) -> LearnerSlot:
-        """Commit request, replacement fence, budget, and throttle together."""
+        """Commit request, fence, budget, and throttle; optionally require a prior fence."""
 
         request = _nonempty(request_id, "request_id")
         request_deadline = _time(deadline, "deadline")
@@ -1648,7 +1677,8 @@ class CapacityAuthority(_AuthorityRole):
                 extra: tuple[Any, ...] = ()
                 owner_state = "vacant"
             else:
-                condition = "owner_state='active' AND current_learner_id=?"
+                expected_owner_state = "fenced" if already_fenced else "active"
+                condition = f"owner_state='{expected_owner_state}' AND current_learner_id=?"
                 extra = (expected_learner_id,)
                 owner_state = "fenced"
                 if source == "allocation_local":
@@ -1731,11 +1761,19 @@ class LaunchAuthority(_AuthorityRole):
             """Recognize the next request revision after response loss."""
 
             slot = self.read_slot(stream_id)
+            if clear_job:
+                job_matches = (
+                    slot.pending_pbs_job_id is not None
+                    if slot.pending_launch_source == "allocation_local"
+                    else slot.pending_pbs_job_id is None
+                )
+            else:
+                job_matches = pbs_job_id is None or slot.pending_pbs_job_id == pbs_job_id
             if (
                 slot.pending_launch_request_id == request
                 and slot.pending_launch_revision == revision + 1
                 and slot.pending_launch_state == target_state
-                and (pbs_job_id is None or slot.pending_pbs_job_id == pbs_job_id)
+                and job_matches
             ):
                 return slot
             if (
@@ -1751,7 +1789,7 @@ class LaunchAuthority(_AuthorityRole):
             UPDATE learner_slots
             SET pending_launch_state=?, pending_launch_revision=pending_launch_revision+1,
                 pending_pbs_job_id=CASE
-                    WHEN ? THEN NULL
+                    WHEN ? AND pending_launch_source <> 'allocation_local' THEN NULL
                     WHEN ? IS NOT NULL THEN ?
                     ELSE pending_pbs_job_id
                 END

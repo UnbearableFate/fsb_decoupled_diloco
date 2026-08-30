@@ -38,8 +38,10 @@ def _runtime_run(tmp_path: Path) -> SimpleNamespace:
         paths=SimpleNamespace(
             sqlite_db=tmp_path / "control/authority.sqlite3",
             metrics=tmp_path / "metrics",
+            shared_root=tmp_path,
         ),
         config=SimpleNamespace(
+            scaling=SimpleNamespace(enabled=False),
             leader=SimpleNamespace(
                 business_busy_timeout_ms=123,
                 candidate_wait_seconds=10.0,
@@ -47,7 +49,7 @@ def _runtime_run(tmp_path: Path) -> SimpleNamespace:
                 lease_duration_seconds=20.0,
                 max_clock_skew_seconds=1.0,
                 renew_interval_seconds=5.0,
-            )
+            ),
         ),
     )
 
@@ -132,6 +134,148 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     syncer_entrypoint.main(["--shared-root", str(tmp_path)])
 
     assert events == ["acquired", "renewing", "runtime", "stopped"]
+
+
+def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The elected Syncer must own the live capacity service and its role connections."""
+
+    runtime_run = _runtime_run(tmp_path)
+    runtime_run.config.scaling.enabled = True
+    runtime_run.config.membership = SimpleNamespace()
+    events: list[str] = []
+    scheduler = object()
+    service = object()
+    runtime_module = ModuleType("fs_diloco.runtime.syncer")
+
+    def run_normal_syncer(*args: object) -> None:
+        """Require the constructed capacity service at the runtime boundary."""
+
+        assert args[5] is service
+        events.append("runtime")
+
+    runtime_module.run_normal_syncer = run_normal_syncer  # type: ignore[attr-defined]
+
+    class FakeAuthority:
+        """Provide the main leadership connection for service wiring."""
+
+        def __init__(self, _database: Path, *, busy_timeout_ms: int) -> None:
+            """Require the resolved Authority timeout."""
+
+            assert busy_timeout_ms == 123
+
+        def __enter__(self) -> "FakeAuthority":
+            """Open the main role context."""
+
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            """Close the main role context."""
+
+        def read_run_state(self) -> SimpleNamespace:
+            """Report one open run."""
+
+            return SimpleNamespace(phase="open", close_reason=None)
+
+        def acquire_leadership(self, **kwargs: object) -> SimpleNamespace:
+            """Return one deterministic fresh fence."""
+
+            events.append("acquired")
+            return SimpleNamespace(fence=LeaderFence(str(kwargs["owner_id"]), 1))
+
+    class FakeRenewer:
+        """Record the bounded renewal lifecycle."""
+
+        def __init__(self, *_args: object) -> None:
+            """Accept runtime and fence inputs."""
+
+        def start(self) -> None:
+            """Record renewal startup."""
+
+            events.append("renewing")
+
+        def stop(self) -> None:
+            """Record renewal shutdown after role cleanup."""
+
+            events.append("stopped")
+
+        def raise_if_failed(self) -> None:
+            """Report a healthy background role."""
+
+    class FakeRole:
+        """Record one capacity-side Authority connection."""
+
+        def __init__(self, name: str) -> None:
+            """Retain the role name used for reverse-order cleanup."""
+
+            self.name = name  # Identifies deterministic close ordering.
+            events.append(f"{name}_open")
+
+        def close(self) -> None:
+            """Record explicit role cleanup."""
+
+            events.append(f"{self.name}_closed")
+
+    def capacity_role(_database: Path, *, busy_timeout_ms: int) -> FakeRole:
+        """Construct the capacity-write role with the configured timeout."""
+
+        assert busy_timeout_ms == 123
+        return FakeRole("capacity")
+
+    def launch_role(_database: Path, *, busy_timeout_ms: int) -> FakeRole:
+        """Construct the pending-launch role with the configured timeout."""
+
+        assert busy_timeout_ms == 123
+        return FakeRole("launches")
+
+    def capacity_service(**kwargs: object) -> object:
+        """Return the sentinel service after checking every role boundary."""
+
+        assert isinstance(kwargs["capacity"], FakeRole)
+        assert isinstance(kwargs["launches"], FakeRole)
+        assert kwargs["scheduler"] is scheduler
+        assert kwargs["scaling"] is runtime_run.config.scaling
+        assert kwargs["membership"] is runtime_run.config.membership
+        assert kwargs["shared_root"] == tmp_path
+        assert kwargs["max_clock_skew_seconds"] == 1.0
+        events.append("service")
+        return service
+
+    monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
+    monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
+    monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)
+    monkeypatch.setattr(syncer_entrypoint, "CapacityAuthority", capacity_role)
+    monkeypatch.setattr(syncer_entrypoint, "LaunchAuthority", launch_role)
+    monkeypatch.setattr(syncer_entrypoint, "LeaseRenewer", FakeRenewer)
+    monkeypatch.setattr(
+        syncer_entrypoint,
+        "ActorTelemetryWriter",
+        lambda *_args, **_kwargs: SimpleNamespace(event=lambda *_a, **_k: None),
+    )
+    monkeypatch.setattr(
+        "fs_diloco.runtime.pbs_scheduler.PBSScheduler",
+        lambda: scheduler,
+    )
+    monkeypatch.setattr(
+        "fs_diloco.runtime.services.dynamic_capacity.DynamicCapacityService",
+        capacity_service,
+    )
+
+    syncer_entrypoint.main(["--shared-root", str(tmp_path)])
+
+    assert events == [
+        "acquired",
+        "renewing",
+        "capacity_open",
+        "launches_open",
+        "service",
+        "runtime",
+        "launches_closed",
+        "capacity_closed",
+        "stopped",
+    ]
 
 
 def test_candidate_retry_reuses_one_owner_until_the_bounded_deadline(

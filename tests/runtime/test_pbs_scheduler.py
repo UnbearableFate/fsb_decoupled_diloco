@@ -13,10 +13,16 @@ from fs_diloco.runtime.pbs_scheduler import PBSScheduler
 def test_historical_request_scan_uses_qstat_history_and_matches_exact_variable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Request recovery must combine live/history views and match the exact ID."""
+
     commands: list[list[str]] = []
 
     def run(command, **_kwargs):
+        """Return a complete live view and two historical request candidates."""
+
         commands.append(command)
+        if command == ["qstat-safe"]:
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
         if command == ["qstat-safe", "-H"]:
             return subprocess.CompletedProcess(
                 command,
@@ -24,28 +30,32 @@ def test_historical_request_scan_uses_qstat_history_and_matches_exact_variable(
                 stdout=("JOB_ID JOB_NAME STATUS\n122 other FINISH\n123 target FINISH\n"),
                 stderr="",
             )
-        assert command == ["qstat-safe", "-H", "-f", "123"]
+        job_id = command[-1]
+        assert command == ["qstat-safe", "-H", "-f", job_id]
+        request_id = "launch-exact" if job_id == "123" else "launch-exact-suffix"
         return subprocess.CompletedProcess(
             command,
             0,
             stdout=(
-                "Job Id: 123.opbs\n"
+                f"Job Id: {job_id}.opbs\n"
                 "    job_state = F\n"
-                "    Variable_List = FS_DILOCO_LAUNCH_REQUEST_ID=launch-exact,OTHER=value\n"
+                f"    Variable_List = FS_DILOCO_LAUNCH_REQUEST_ID={request_id},OTHER=value\n"
             ),
             stderr="",
         )
 
     monkeypatch.setattr(subprocess, "run", run)
-    observation = PBSScheduler(qstat_binary="qstat-safe").find_by_launch_request(
-        "launch-exact", historical=True
-    )
+    search = PBSScheduler(qstat_binary="qstat-safe").search_launch_request("launch-exact")
 
     assert commands == [
+        ["qstat-safe"],
         ["qstat-safe", "-H"],
         ["qstat-safe", "-H", "-f", "123"],
+        ["qstat-safe", "-H", "-f", "122"],
     ]
-    assert observation is not None
+    assert search.complete
+    assert len(search.matches) == 1
+    observation = search.matches[0]
     assert observation.job_id == "123"
     assert observation.classification == "finished"
 
@@ -53,11 +63,52 @@ def test_historical_request_scan_uses_qstat_history_and_matches_exact_variable(
 def test_request_scan_fails_closed_when_job_listing_is_not_supported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """An unavailable scheduler view must produce explicit incomplete evidence."""
+
     def run(command, **_kwargs):
+        """Reject every scheduler listing to model unavailable evidence."""
+
         return subprocess.CompletedProcess(command, 2, stdout="", stderr="job listing failed")
 
     monkeypatch.setattr(subprocess, "run", run)
-    assert PBSScheduler().find_by_launch_request("launch-exact") is None
+    search = PBSScheduler().search_launch_request("launch-exact")
+
+    assert not search.complete
+    assert not search.matches
+
+
+def test_request_scan_limit_marks_uninspected_jobs_as_incomplete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bounded scan must not claim absence or uniqueness when jobs were omitted."""
+
+    def run(command, **_kwargs):
+        """Return two live jobs, one inspected detail, and an empty history view."""
+
+        if command == ["qstat-safe"]:
+            return subprocess.CompletedProcess(command, 0, stdout="1 job Q\n2 job Q\n", stderr="")
+        if command == ["qstat-safe", "-f", "2"]:
+            return subprocess.CompletedProcess(
+                command,
+                0,
+                stdout=(
+                    "Job Id: 2.opbs\n"
+                    "    job_state = Q\n"
+                    "    Variable_List = FS_DILOCO_LAUNCH_REQUEST_ID=launch-exact\n"
+                ),
+                stderr="",
+            )
+        assert command == ["qstat-safe", "-H"]
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    search = PBSScheduler(
+        qstat_binary="qstat-safe",
+        request_scan_limit=1,
+    ).search_launch_request("launch-exact")
+
+    assert not search.complete
+    assert tuple(match.job_id for match in search.matches) == ("2",)
 
 
 def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_values(
@@ -69,6 +120,8 @@ def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_valu
     commands: list[list[str]] = []
 
     def run(command, **_kwargs):
+        """Capture one successful qsub invocation."""
+
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, stdout="456.opbs\n", stderr="")
 
@@ -78,7 +131,6 @@ def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_valu
         script="scripts/miyabi/agent/run_learner.pbs",
         launch_request_id="launch-exact",
         stream_id=3,
-        replace_instance_id="old-instance",
         shared_root=tmp_path,
         walltime="00:10:00",
         queue="debug-g",
@@ -91,7 +143,6 @@ def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_valu
         f"FS_DILOCO_SHARED_ROOT={tmp_path.resolve()}",
         "FS_DILOCO_LAUNCH_REQUEST_ID=launch-exact",
         "FS_DILOCO_STREAM_ID=3",
-        "FS_DILOCO_REPLACE_INSTANCE_ID=old-instance",
     ]
     assert result["job_id_normalized"] == "456"
 
@@ -100,7 +151,6 @@ def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_valu
             script="scripts/miyabi/agent/run_learner.pbs",
             launch_request_id="launch,unsafe",
             stream_id=3,
-            replace_instance_id=None,
             shared_root=tmp_path,
             walltime="00:10:00",
         )

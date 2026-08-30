@@ -10,13 +10,6 @@ from typing import Any
 
 
 TERMINAL_STATES = {"F", "X"}
-OUTSTANDING_CLASSIFICATIONS = {
-    "queued",
-    "prologue",
-    "running",
-    "suspended",
-    "submission_unknown",
-}
 
 
 def _pbs_variable_value(value: str | Path, *, name: str) -> str:
@@ -27,10 +20,15 @@ def _pbs_variable_value(value: str | Path, *, name: str) -> str:
 
 
 def normalize_job_id(value: str) -> str:
+    """Return the scheduler-stable job identity without a server suffix."""
+
     stripped = value.strip()
     if not stripped:
         raise ValueError("empty PBS job ID")
-    return stripped.split(".", 1)[0]
+    normalized = stripped.split(".", 1)[0]
+    if not normalized:
+        raise ValueError("PBS job ID has an empty scheduler identity")
+    return normalized
 
 
 def parse_qstat_full(output: str) -> dict[str, str]:
@@ -92,15 +90,21 @@ def classify_scheduler_state(fields: dict[str, str] | None) -> str:
 
 @dataclass(frozen=True)
 class PBSJobObservation:
+    """Describe one bounded PBS observation without interpreting protocol state."""
+
     job_id: str
     classification: str
     fields: dict[str, str] | None
     returncode: int
     stderr: str
 
-    @property
-    def outstanding(self) -> bool:
-        return self.classification in OUTSTANDING_CLASSIFICATIONS
+
+@dataclass(frozen=True)
+class SchedulerRequestSearch:
+    """Return complete live/history request matches or explicit query uncertainty."""
+
+    complete: bool  # Both listings were fully scanned and every job read succeeded.
+    matches: tuple[PBSJobObservation, ...]  # Unique normalized jobs across both views.
 
 
 class PBSScheduler:
@@ -163,7 +167,6 @@ class PBSScheduler:
         script: str | Path,
         launch_request_id: str,
         stream_id: int,
-        replace_instance_id: str | None,
         shared_root: str | Path,
         walltime: str,
         queue: str | None = None,
@@ -174,17 +177,11 @@ class PBSScheduler:
         if isinstance(stream_id, bool) or not isinstance(stream_id, int) or stream_id < 0:
             raise ValueError("stream_id must be a non-negative integer")
         resolved_root = _pbs_variable_value(Path(shared_root).resolve(), name="shared_root")
-        if replace_instance_id is not None:
-            replace_instance_id = _pbs_variable_value(
-                replace_instance_id, name="replace_instance_id"
-            )
         variable_items = [
             f"FS_DILOCO_SHARED_ROOT={resolved_root}",
             f"FS_DILOCO_LAUNCH_REQUEST_ID={launch_request_id}",
             f"FS_DILOCO_STREAM_ID={stream_id}",
         ]
-        if replace_instance_id is not None:
-            variable_items.append(f"FS_DILOCO_REPLACE_INSTANCE_ID={replace_instance_id}")
         variables = ",".join(variable_items)
         name = f"diloco_l_{launch_request_id[-10:]}"
         if queue is not None and (
@@ -237,9 +234,38 @@ class PBSScheduler:
             result["job_id_normalized"] = normalize_job_id(raw)
         return result
 
-    def find_by_launch_request(
-        self, launch_request_id: str, *, historical: bool = False
-    ) -> PBSJobObservation | None:
+    def search_launch_request(self, launch_request_id: str) -> SchedulerRequestSearch:
+        """Search both PBS views and retain every exact request-id match."""
+
+        launch_request_id = _pbs_variable_value(
+            launch_request_id,
+            name="launch_request_id",
+        )
+        complete = True
+        matches: dict[str, PBSJobObservation] = {}
+        for historical in (False, True):
+            available, observations = self._request_matches(
+                launch_request_id,
+                historical=historical,
+            )
+            complete = complete and available
+            for observation in observations:
+                existing = matches.get(observation.job_id)
+                if existing is None or historical is False:
+                    matches[observation.job_id] = observation
+        return SchedulerRequestSearch(
+            complete,
+            tuple(matches[job_id] for job_id in sorted(matches)),
+        )
+
+    def _request_matches(
+        self,
+        launch_request_id: str,
+        *,
+        historical: bool,
+    ) -> tuple[bool, tuple[PBSJobObservation, ...]]:
+        """Return one scheduler view's exact matches and whether the scan was complete."""
+
         listing_command = [self.qstat_binary]
         if historical:
             listing_command.append("-H")
@@ -252,15 +278,17 @@ class PBSScheduler:
                 timeout=self.timeout_seconds,
             )
         except (OSError, subprocess.TimeoutExpired):
-            return None
+            return False, ()
         if completed.returncode != 0:
-            return None
+            return False, ()
         job_ids = parse_qstat_job_ids(completed.stdout)
+        complete = len(job_ids) <= self.request_scan_limit
+        matches: list[PBSJobObservation] = []
         for job_id in reversed(job_ids[-self.request_scan_limit :]):
             observation = self.query(job_id, historical=historical)
             fields = observation.fields
             if fields is None:
-                continue
+                return False, tuple(matches)
             variables = {
                 key: value
                 for item in fields.get("Variable_List", "").split(",")
@@ -269,5 +297,5 @@ class PBSScheduler:
             }
             if variables.get("FS_DILOCO_LAUNCH_REQUEST_ID") != launch_request_id:
                 continue
-            return observation
-        return None
+            matches.append(observation)
+        return complete, tuple(matches)

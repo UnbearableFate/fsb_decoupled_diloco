@@ -32,17 +32,10 @@ scaling:
   desired_contributors: 4
   low_contributor_threshold: 3
   consecutive_low_windows: 2
-  productive_window_count: 2
-  startup_grace_seconds: 10.0
-  productive_upload_grace_factor: 2.0
-  productive_upload_grace_min_seconds: 5.0
-  productive_upload_grace_max_seconds: 30.0
   cooldown_seconds: 10.0
   max_total_launch_requests: 1
   launch_request_ttl_seconds: 60.0
   scheduler_reconcile_interval_seconds: 2.0
-  scheduler_uncertainty_timeout_seconds: 10.0
-  starvation_observation_seconds: 5.0
   learner_pbs_script: scripts/miyabi/agent/run_learner.pbs
   learner_walltime: "00:10:00"
   learner_queue: regular-g

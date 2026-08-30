@@ -169,17 +169,10 @@ class ScalingSection(ConfigSection):
     desired_contributors: int = 8
     low_contributor_threshold: int = 6
     consecutive_low_windows: int = 2
-    productive_window_count: int = 2
-    startup_grace_seconds: float = 180.0
-    productive_upload_grace_factor: float = 2.0
-    productive_upload_grace_min_seconds: float = 60.0
-    productive_upload_grace_max_seconds: float = 600.0
     cooldown_seconds: float = 300.0
     max_total_launch_requests: int = 16
     launch_request_ttl_seconds: float = 900.0
     scheduler_reconcile_interval_seconds: float = 30.0
-    scheduler_uncertainty_timeout_seconds: float = 300.0
-    starvation_observation_seconds: float = 120.0
     learner_pbs_script: str = "scripts/miyabi/agent/run_learner.pbs"
     learner_walltime: str | None = None
     learner_queue: str | None = None
@@ -646,34 +639,18 @@ def _normalize_and_validate(config: Config) -> Config:
             raise ValueError("scaling.max_total_launch_requests must be non-negative")
         if scaling.launch_request_ttl_seconds < 2.0 * scaling.scheduler_reconcile_interval_seconds:
             raise ValueError("scaling launch_request_ttl_seconds must cover two reconciliations")
-        if (
-            scaling.scheduler_uncertainty_timeout_seconds
-            < 3.0 * scaling.scheduler_reconcile_interval_seconds
-        ):
-            raise ValueError(
-                "scaling scheduler uncertainty timeout must cover three reconciliations"
-            )
         if scaling.low_contributor_threshold >= scaling.desired_contributors:
             raise ValueError("scaling low_contributor_threshold must be below desired_contributors")
         if scaling.low_contributor_threshold < 0:
             raise ValueError("scaling contributor thresholds are invalid")
         if scaling.consecutive_low_windows < 2:
             raise ValueError("scaling.consecutive_low_windows must be >= 2")
-        if scaling.productive_window_count < 1:
-            raise ValueError("scaling.productive_window_count must be >= 1")
         if (
             not scaling.learner_pbs_script
             or Path(scaling.learner_pbs_script).is_absolute()
             or any(part == ".." for part in Path(scaling.learner_pbs_script).parts)
         ):
             raise ValueError("scaling.learner_pbs_script must be a safe relative path")
-        if scaling.productive_upload_grace_min_seconds <= 0.0:
-            raise ValueError("scaling productive upload grace minimum must be > 0")
-        if (
-            scaling.productive_upload_grace_max_seconds
-            < scaling.productive_upload_grace_min_seconds
-        ):
-            raise ValueError("scaling productive upload grace maximum must cover minimum")
         learner_walltime = scaling.learner_walltime
         if learner_walltime is None:
             raise ValueError("scaling.learner_walltime is required when scaling is enabled")
@@ -701,13 +678,9 @@ def _normalize_and_validate(config: Config) -> Config:
         ):
             raise ValueError("scaling.learner_queue contains unsafe PBS characters")
         for field_name in (
-            "startup_grace_seconds",
-            "productive_upload_grace_factor",
             "cooldown_seconds",
             "launch_request_ttl_seconds",
             "scheduler_reconcile_interval_seconds",
-            "scheduler_uncertainty_timeout_seconds",
-            "starvation_observation_seconds",
         ):
             if float(getattr(scaling, field_name)) <= 0.0:
                 raise ValueError(f"scaling.{field_name} must be > 0")

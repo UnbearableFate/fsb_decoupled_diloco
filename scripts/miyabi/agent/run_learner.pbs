@@ -27,5 +27,4 @@ exec "$PYTHON_BIN" -m fs_diloco.learner \
   --shared-root "$FS_DILOCO_SHARED_ROOT" \
   --launch-request-id "$FS_DILOCO_LAUNCH_REQUEST_ID" \
   --stream-id "$FS_DILOCO_STREAM_ID" \
-  --placement-id "$PBS_JOBID" \
   --pbs-job-id "$PBS_JOBID"

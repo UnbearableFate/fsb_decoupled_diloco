@@ -1,0 +1,205 @@
+HOST=mg0013 PBS_JOBID=3267352.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ git diff --name-only --diff-filter=ACMRT -- *.py
+fs_diloco/core/config.py
+fs_diloco/runtime/pbs_scheduler.py
+fs_diloco/runtime/services/__init__.py
+fs_diloco/runtime/services/dynamic_capacity.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/allocation_local.py
+tests/runtime/test_dynamic_capacity_service.py
+tests/runtime/test_syncer_startup_admission.py
+tests/test_config.py
+PYTHON_FILE_COUNT=10
+
+$ ruff format [all existing git-diff Python files]
+3 files reformatted, 7 files left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ ruff format --check [all existing git-diff Python files]
+10 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check [all existing git-diff Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [five affected Phase 5 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 63 items
+
+tests/runtime/test_dynamic_capacity_service.py ......                    [  9%]
+tests/runtime/test_pbs_scheduler.py FFF                                  [ 14%]
+tests/storage/test_launch_authorization.py .......                       [ 25%]
+tests/runtime/test_syncer_startup_admission.py ....                      [ 31%]
+tests/test_config.py ...........................................         [100%]
+
+=================================== FAILURES ===================================
+__ test_historical_request_scan_uses_qstat_history_and_matches_exact_variable __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x400157c5ed70>
+
+    def test_historical_request_scan_uses_qstat_history_and_matches_exact_variable(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        commands: list[list[str]] = []
+
+        def run(command, **_kwargs):
+            commands.append(command)
+            if command == ["qstat-safe", "-H"]:
+                return subprocess.CompletedProcess(
+                    command,
+                    0,
+                    stdout=("JOB_ID JOB_NAME STATUS\n122 other FINISH\n123 target FINISH\n"),
+                    stderr="",
+                )
+            assert command == ["qstat-safe", "-H", "-f", "123"]
+            return subprocess.CompletedProcess(
+                command,
+                0,
+                stdout=(
+                    "Job Id: 123.opbs\n"
+                    "    job_state = F\n"
+                    "    Variable_List = FS_DILOCO_LAUNCH_REQUEST_ID=launch-exact,OTHER=value\n"
+                ),
+                stderr="",
+            )
+
+        monkeypatch.setattr(subprocess, "run", run)
+>       observation = PBSScheduler(qstat_binary="qstat-safe").find_by_launch_request(
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            "launch-exact", historical=True
+        )
+E       AttributeError: 'PBSScheduler' object has no attribute 'find_by_launch_request'. Did you mean: 'search_launch_request'?
+
+tests/runtime/test_pbs_scheduler.py:40: AttributeError
+_______ test_request_scan_fails_closed_when_job_listing_is_not_supported _______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x400157c5f5c0>
+
+    def test_request_scan_fails_closed_when_job_listing_is_not_supported(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def run(command, **_kwargs):
+            return subprocess.CompletedProcess(command, 2, stdout="", stderr="job listing failed")
+
+        monkeypatch.setattr(subprocess, "run", run)
+>       assert PBSScheduler().find_by_launch_request("launch-exact") is None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'PBSScheduler' object has no attribute 'find_by_launch_request'. Did you mean: 'search_launch_request'?
+
+tests/runtime/test_pbs_scheduler.py:60: AttributeError
+_ test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_values _
+
+tmp_path = PosixPath('/tmp/3267352.2993/pytest-of-x10041/pytest-11/test_submit_passes_exact_envir0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x400157ced910>
+
+    def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_values(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Learner submission must preserve exact variables and reject unsafe values."""
+
+        commands: list[list[str]] = []
+
+        def run(command, **_kwargs):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0, stdout="456.opbs\n", stderr="")
+
+        monkeypatch.setattr(subprocess, "run", run)
+        scheduler = PBSScheduler(qsub_binary="qsub-safe")
+>       result = scheduler.submit_learner(
+            script="scripts/miyabi/agent/run_learner.pbs",
+            launch_request_id="launch-exact",
+            stream_id=3,
+            replace_instance_id="old-instance",
+            shared_root=tmp_path,
+            walltime="00:10:00",
+            queue="debug-g",
+        )
+E       TypeError: PBSScheduler.submit_learner() got an unexpected keyword argument 'replace_instance_id'
+
+tests/runtime/test_pbs_scheduler.py:77: TypeError
+=========================== short test summary info ============================
+FAILED tests/runtime/test_pbs_scheduler.py::test_historical_request_scan_uses_qstat_history_and_matches_exact_variable
+FAILED tests/runtime/test_pbs_scheduler.py::test_request_scan_fails_closed_when_job_listing_is_not_supported
+FAILED tests/runtime/test_pbs_scheduler.py::test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_values
+========================= 3 failed, 60 passed in 4.15s =========================
+PYTEST_STATUS=1
+VALIDATION_SUMMARY format_apply=0 format_check=0 check=0 pytest=1
+
+$ qstat allocation status after Phase 5 focused pass
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:54:31
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+FOLLOW-UP HOST=mg0013 PBS_JOBID=3267352.opbs
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:56:32
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+$ ruff format tests/runtime/test_pbs_scheduler.py
+1 file left unchanged
+
+$ ruff format --check tests/runtime/test_pbs_scheduler.py
+1 file already formatted
+
+$ ruff check tests/runtime/test_pbs_scheduler.py
+All checks passed!
+
+$ pytest tests/runtime/test_pbs_scheduler.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 3 items
+
+tests/runtime/test_pbs_scheduler.py ...                                  [100%]
+
+============================== 3 passed in 0.18s ===============================
+FOLLOW_UP_SUMMARY format_apply=0 format_check=0 check=0 pytest=0
+
+SECOND FOLLOW-UP HOST=mg0013 PBS_JOBID=3267352.opbs
+Job Id: 3267352.opbs
+    resources_used.walltime = 00:58:33
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+$ ruff format tests/storage/test_launch_authorization.py
+1 file left unchanged
+
+$ ruff format --check tests/storage/test_launch_authorization.py
+1 file already formatted
+
+$ ruff check tests/storage/test_launch_authorization.py
+All checks passed!
+
+$ pytest tests/storage/test_launch_authorization.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 10 items
+
+tests/storage/test_launch_authorization.py ..........                    [100%]
+
+============================== 10 passed in 0.11s ==============================
+SECOND_FOLLOW_UP_SUMMARY format_apply=0 format_check=0 check=0 pytest=0

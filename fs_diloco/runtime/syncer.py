@@ -7,7 +7,7 @@ import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Protocol
 
 import torch
 
@@ -52,6 +52,13 @@ class CandidateFreeze:
 
 class GraceInterrupted(RuntimeError):
     """Report that phase, global, or leader authority changed during Grace."""
+
+
+class CapacityService(Protocol):
+    """Expose the capacity reconciliation boundary used by the normal Syncer."""
+
+    def tick(self) -> tuple[str, ...]:
+        """Advance one due capacity and pending-launch pass."""
 
 
 class ControlWaiter:
@@ -300,6 +307,7 @@ def run_normal_syncer(
     fence: LeaderFence,
     renewer: Any,
     telemetry: Any,
+    capacity_service: CapacityService | None = None,
 ) -> None:
     """Run normal merges from committed ``G`` through the configured version ``K``."""
 
@@ -388,6 +396,9 @@ def run_normal_syncer(
         )
         if removed:
             telemetry.event("stale_epoch_cleanup_completed", removed_paths=removed)
+        if capacity_service is not None:
+            for action in capacity_service.tick():
+                telemetry.event("dynamic_capacity_action", action=action)
         scan = _scan_authority(authority, base_version)
         telemetry.event(
             "pre_quorum_scan",

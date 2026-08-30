@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import sqlite3
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from fs_diloco.tools import launch_independent_run
 from fs_diloco.core.config import resolve_config
 from fs_diloco.storage.paths import RunPaths
+from fs_diloco.tools import launch_independent_run
 from fs_diloco.tools.init_run import initialize_run
 
 
@@ -49,6 +50,24 @@ def _launch_kwargs(tmp_path: Path) -> dict[str, Any]:
         "log_root": tmp_path / "logs",
         "actor_queue": "debug-g",
     }
+
+
+def test_qsub_normalizes_the_scheduler_suffix_for_pending_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Launcher receipts must use the same PBS identity as Learner registration."""
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Return one Miyabi-style full PBS job ID."""
+
+        return subprocess.CompletedProcess(command, 0, stdout="456.opbs\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    receipt = launch_independent_run._qsub(["qsub", "learner.pbs"])
+
+    assert receipt["status"] == "submitted"
+    assert receipt["job_id"] == "456"
 
 
 @pytest.mark.parametrize("value", [None, "00:09:59", "invalid", "00:00:00"])

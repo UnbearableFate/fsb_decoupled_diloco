@@ -11,7 +11,13 @@ from pathlib import Path
 from typing import Sequence
 
 from ..observability.logging_utils import ActorTelemetryWriter
-from ..storage.authority import AuthorityFenceError, LeaderFence, SyncerAuthority
+from ..storage.authority import (
+    AuthorityFenceError,
+    CapacityAuthority,
+    LaunchAuthority,
+    LeaderFence,
+    SyncerAuthority,
+)
 from ..storage.run_initializer import RuntimeRun, load_runtime_run
 
 
@@ -139,10 +145,44 @@ def main(argv: Sequence[str] | None = None) -> None:
         telemetry.event("leadership_acquired", epoch=fence.epoch)
         renewer = LeaseRenewer(runtime_run, fence)
         renewer.start()
+        capacity_roles: list[CapacityAuthority | LaunchAuthority] = []
         try:
             from .syncer import run_normal_syncer
 
-            run_normal_syncer(runtime_run, authority, fence, renewer, telemetry)
+            capacity_service = None
+            if config.scaling.enabled:
+                from .pbs_scheduler import PBSScheduler
+                from .services.dynamic_capacity import DynamicCapacityService
+
+                capacity = CapacityAuthority(
+                    runtime_run.paths.sqlite_db,
+                    busy_timeout_ms=config.leader.business_busy_timeout_ms,
+                )
+                capacity_roles.append(capacity)
+                launches = LaunchAuthority(
+                    runtime_run.paths.sqlite_db,
+                    busy_timeout_ms=config.leader.business_busy_timeout_ms,
+                )
+                capacity_roles.append(launches)
+                capacity_service = DynamicCapacityService(
+                    capacity=capacity,
+                    launches=launches,
+                    scheduler=PBSScheduler(),
+                    scaling=config.scaling,
+                    membership=config.membership,
+                    shared_root=runtime_run.paths.shared_root,
+                    max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
+                )
+            run_normal_syncer(
+                runtime_run,
+                authority,
+                fence,
+                renewer,
+                telemetry,
+                capacity_service,
+            )
             renewer.raise_if_failed()
         finally:
+            for role in reversed(capacity_roles):
+                role.close()
             renewer.stop()

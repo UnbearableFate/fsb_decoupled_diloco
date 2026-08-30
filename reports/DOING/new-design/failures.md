@@ -38,3 +38,17 @@ The final gate passed Ruff format, Ruff lint, and all 115 affected-owner tests. 
 - Review before the gate found uncovered current-design boundaries for `G>K`, stable current-sidecar failure, UUID collision, and deletion-failure retry. These were evidence-coverage corrections, not reproduced production failures. The implementation and direct tests were completed before the final gate.
 
 The final gate passed Ruff format, Ruff lint, and all 89 affected-owner tests in the same persistent allocation. No second PBS job was submitted, no assertion was weakened, and no timeout or retry bound was increased.
+
+## 2026-08-30T23:01:24+09:00 — Phase 5 partial validation and allocation boundary (`c4fa199d`, worktree-only)
+
+- The first Phase 5 pass in allocation `3267352.opbs` passed Ruff on the then-current ten changed Python files and passed 60 tests, but three PBS tests still called deliberately removed interfaces. Classification: stale test-source failures. The PBS owner was rewritten for the current combined request search and exact three-variable submission API; its three then-current tests passed in the same allocation.
+- The then-current launch-authorization owner subsequently passed ten tests. Further correctness review added the remaining replacement response-loss, allocation-local recovery, concurrent reconciliation, scheduler ambiguity, clock-skew, Syncer composition, and startup-wiring cases after these focused runs.
+- Allocation `3267352.opbs` then reached its requested one-hour walltime, reported `FINISH` with elapsed time `01:00:43`, and closed PTY session `43993`. Classification: expected resource boundary, not a product failure. The explicit no-repeat-`qsub` instruction prevents a fresh compute validation allocation, and project rules prevent login-host Ruff/pytest fallback.
+
+No Phase 5 gate result is claimed from the partial log. The latest source and 19 changed Python files remain unvalidated; no assertion, timeout, or scheduler retry rule was weakened to bypass this boundary.
+
+## 2026-08-30T23:21:42+09:00 — Phase 5 final validation correction (`c4fa199d`, worktree-only)
+
+- The requester clarified that the test subagent may acquire another persistent interactive node and renew it near walltime, while non-interactive per-check submissions remain prohibited. The subagent acquired only allocation `3268016.opbs` for this gate and retained one PTY throughout.
+- The first current-source pass reported two files requiring Ruff formatting. Classification: expected-red mechanical formatting. Ruff lint and all 131 focused tests passed in that same pass.
+- The main agent directed formatting of only those two files. The second pass in the same allocation passed Ruff format, Ruff lint, and all 131 affected-owner tests. No assertion, retry rule, timeout, or production behavior changed to obtain the passing gate.

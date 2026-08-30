@@ -154,7 +154,7 @@ def test_pbs_job_identity_is_the_default_unique_placement(
         ]
     )
 
-    assert captured == [("987.server", "987.server")]
+    assert captured == [("987", "987")]
 
 
 def test_direct_registration_rejects_nonrandom_or_out_of_pool_identity(

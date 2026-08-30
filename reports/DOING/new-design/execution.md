@@ -5,8 +5,8 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 4 complete; next work item `PLAN-P5-W01`
-- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, and phase 3 checks reused one user-requested persistent interactive `interact-g` allocation (`3267352.opbs`, `mg0013`, one node, `01:00:00` walltime)
+- Current phase: phase 5 complete; next work item `PLAN-P6-W01`
+- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, phases 3–4 reused persistent allocation `3267352.opbs`, and the phase 5 final gate reused persistent allocation `3268016.opbs` (`mg0005`, one `interact-g` node, `01:00:00` walltime)
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
 
@@ -176,3 +176,20 @@ All pytest and Ruff work reused the user-requested persistent allocation `326735
 No full-suite result is claimed because phases 5 and 6 still own replacement of the old capacity and terminal consumers. No formal candidate or Experiment 05 run has been established.
 
 Phase 4 implementation/evidence commit: `7bef261` (`7bef26172443c7acc38175ff797229503187c734`). This records-only line intentionally lands one commit later and does not change the phase 4 evidence.
+
+## Phase 5 gate audit
+
+Recorded at `2026-08-30T23:21:42+09:00` against commit `c4fa199d` and worktree-only phase 5 implementation.
+
+- `PLAN-P5-W01` passed: capacity decisions use only the singleton `run_state` low-capacity streak, observation throttle, desired learner count, cooldown, and cumulative launch budget. No observation-history or operator-file protocol participates in recovery.
+- `PLAN-P5-W02` passed: each stream has only the current pending-launch field group on its slot. Capacity and Launch Authority operations enforce request identity, revision, state, source, deadline, phase, budget, and job identity with conditional transactions and business-row recovery.
+- `PLAN-P5-W03` passed: scheduler replacement requires both stale owner progress and terminal scheduler evidence. One transaction fences the old owner, creates the request, consumes budget, and advances throttle; committed old contributions remain readable.
+- `PLAN-P5-W04` passed: reconciliation persists `submitting` before `qsub`, uses one exact request ID across bounded live and historical scheduler views, preserves incomplete-query uncertainty, normalizes one PBS job identity across Launcher/recovery/Learner registration, and enters `uncertain` or `manual_review` instead of blind resubmission when uniqueness is not proven.
+- `PLAN-P5-W05` passed: allocation-local replacement uses direct Authority and process-evidence calls, persists the fence before process control, confirms the old process is absent before one request-tagged spawn, and recovers running/absent/unknown results without any manifest, inbox, receipt, or protocol JSON. Experiment 05 remains unmodified.
+- `PLAN-P5-G01` passed: the dynamic-capacity, PBS scheduler, Syncer startup/composition, launch authorization, membership, Learner entry, Launcher, and config owners cover pending states, result loss, budget/cooldown atomicity, dual evidence, fence-first replacement, conflict-safe reconciliation, canonical job identity, and allocation-local recovery.
+- `PLAN-P5-G02` passed: `phase5/capacity-scenarios.csv` contains exactly ordered `P01`–`P34` outcomes. Automated cases have direct tests or exact current-source invariants; manual and unsupported cases remain explicit boundaries, and no unavailable or incomplete scheduler view is treated as success or absence.
+- `PLAN-P5-G03` passed: the production allocation-local module and owner tests contain no old wrapper protocol JSON, while `git diff --quiet -- do_experiments/full_protocol/experiment05` confirms that the phase 8 harness was not adapted early.
+
+The validation subagent acquired persistent interactive allocation `3268016.opbs` on `mg0005` after the requester clarified that renewal was permitted. The final gate reused the same PTY and passed Ruff format and lint for all 19 changed Python files plus all 131 tests from the nine directly affected owners in 1.97 seconds. Static PBS syntax, ordered CSV and symbol audits, removed-interface searches, Experiment 05 isolation, and `git diff --check` passed on the control plane. Exact environment, commands, the initial formatting-only red result, and the final results are in `p5-validation-2.log`; `p5-validation-1.log` remains partial historical evidence only.
+
+No full-suite result is claimed because phase 6 still owns replacement of the terminal service and operator interfaces. No formal candidate or Experiment 05 work has begun.

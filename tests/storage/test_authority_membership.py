@@ -8,10 +8,20 @@ from pathlib import Path
 
 import pytest
 
-from fs_diloco.storage.authority import AuthorityFenceError, LearnerAuthority
+from fs_diloco.storage.authority import (
+    AuthorityConflictError,
+    AuthorityFenceError,
+    LearnerAuthority,
+)
 
 
-def _pending_bootstrap(database: Path, *, stream_id: int = 0) -> None:
+def _pending_bootstrap(
+    database: Path,
+    *,
+    stream_id: int = 0,
+    request_id: str = "request-0",
+    job_id: str = "job-0",
+) -> None:
     """Arrange one submitted bootstrap request for direct registration tests."""
 
     connection = sqlite3.connect(database)
@@ -19,12 +29,12 @@ def _pending_bootstrap(database: Path, *, stream_id: int = 0) -> None:
         connection.execute(
             """
             UPDATE learner_slots
-            SET pending_launch_request_id='request-0', pending_launch_source='bootstrap',
+            SET pending_launch_request_id=?, pending_launch_source='bootstrap',
                 pending_launch_state='submitted', pending_launch_revision=2,
-                pending_pbs_job_id='job-0', pending_launch_deadline=1000.0
+                pending_pbs_job_id=?, pending_launch_deadline=1000.0
             WHERE stream_id=?
             """,
-            (stream_id,),
+            (request_id, job_id, stream_id),
         )
         connection.commit()
     finally:
@@ -75,6 +85,43 @@ def test_registration_consumes_pending_and_preserves_stable_progress(
     assert slot.resume_cursor == 11
     assert slot.completed_local_optimizer_steps == 7
     assert slot.admitted_at == slot.last_progress_at == 20.0
+
+
+def test_registration_rejects_a_placement_already_owned_by_another_stream(
+    authority_database: Callable[..., Path],
+) -> None:
+    """One scheduler placement must never install concurrent owners on two streams."""
+
+    database = authority_database()
+    _pending_bootstrap(database, stream_id=0)
+    _pending_bootstrap(
+        database,
+        stream_id=1,
+        request_id="request-1",
+        job_id="job-1",
+    )
+    with LearnerAuthority(database, wall_clock=lambda: 20.0) as learner:
+        learner.register(
+            stream_id=0,
+            request_id="request-0",
+            learner_id="learner-0",
+            placement_id="shared-placement",
+            pbs_job_id="job-0",
+        )
+
+        with pytest.raises(AuthorityConflictError, match="constraint rejected"):
+            learner.register(
+                stream_id=1,
+                request_id="request-1",
+                learner_id="learner-1",
+                placement_id="shared-placement",
+                pbs_job_id="job-1",
+            )
+
+        second = learner.read_slot(1)
+        assert second.owner_state == "vacant"
+        assert second.current_learner_id is None
+        assert second.pending_launch_request_id == "request-1"
 
 
 def test_declaration_and_publication_commit_progress_and_metrics_atomically(

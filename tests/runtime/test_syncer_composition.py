@@ -347,6 +347,102 @@ def test_version_k_returns_before_model_or_payload_loading(
     )
 
 
+def test_capacity_tick_precedes_each_prequorum_contribution_scan(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Capacity recovery must run before a below-quorum Syncer scan and wait."""
+
+    config = Config()
+    config.sync.stop_after_outer_steps = 1
+    config.leader.max_clock_skew_seconds = 0.0
+    runtime_run = SimpleNamespace(config=config, paths=RunPaths(tmp_path))
+    order: list[str] = []
+    observation = SimpleNamespace(
+        global_model=GlobalModel(0, "globals/genesis/g0/current.safetensors"),
+        run_state=SimpleNamespace(
+            phase="open",
+            close_reason=None,
+            leader_owner_id="owner",
+            leader_epoch=1,
+            leader_lease_expires_at=10_000_000_000.0,
+        ),
+    )
+
+    class Authority:
+        """Expose one stable open control state and an empty contribution scan."""
+
+        def observe_control(self) -> SimpleNamespace:
+            """Return the unchanged current leader and global version."""
+
+            return observation
+
+        def list_base_contributions(
+            self,
+            base_version: int,
+        ) -> tuple[SyncerContribution, ...]:
+            """Record the first exact-base scan after the capacity pass."""
+
+            assert base_version == 0
+            order.append("scan")
+            return ()
+
+    class Renewer:
+        """Interrupt the first prequorum wait after ordering is observable."""
+
+        def raise_if_failed(self) -> None:
+            """Report a healthy lease."""
+
+        def wait(self, _seconds: float) -> bool:
+            """Interrupt the bounded wait without another outer-loop pass."""
+
+            return True
+
+    class Capacity:
+        """Record one capacity pass and expose its diagnostic action."""
+
+        def tick(self) -> tuple[str, ...]:
+            """Record the capacity boundary before contribution collection."""
+
+            order.append("capacity")
+            return ("observed",)
+
+    class Model:
+        """Provide the unused model placement boundary before prequorum work."""
+
+        def to(self, _device: object) -> "Model":
+            """Accept deterministic device placement."""
+
+            return self
+
+    monkeypatch.setattr("fs_diloco.runtime.syncer._syncer_device", lambda _config: object())
+    monkeypatch.setattr("fs_diloco.runtime.syncer.load_causal_lm", lambda _config: Model())
+    monkeypatch.setattr(
+        "fs_diloco.runtime.syncer.build_param_index",
+        lambda _model, **_kwargs: {},
+    )
+    monkeypatch.setattr(
+        "fs_diloco.runtime.syncer._load_committed_state",
+        lambda *_args, **_kwargs: (object(), {}),
+    )
+    monkeypatch.setattr(
+        "fs_diloco.runtime.syncer.MergeService",
+        lambda **_kwargs: object(),
+    )
+    monkeypatch.setattr("fs_diloco.runtime.syncer.torch.cuda.is_available", lambda: False)
+
+    run_normal_syncer(
+        runtime_run,
+        Authority(),
+        LeaderFence("owner", 1),
+        Renewer(),
+        _Telemetry(),
+        Capacity(),
+    )
+
+    assert order == ["capacity", "scan"]
+
+
 def test_planned_wait_wakes_on_control_change_without_scanning_contributions() -> None:
     """Grace slices must notice a lost phase before the next planned contribution scan."""
 

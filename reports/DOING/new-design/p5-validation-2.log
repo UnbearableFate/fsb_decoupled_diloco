@@ -1,0 +1,137 @@
+HOST=mg0005 PBS_JOBID=3268016.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268016.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv PYTHON=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
+
+$ module list
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9
+
+Key:
+(symbolic-version)
+
+$ git diff --name-only --diff-filter=ACMRT -- *.py
+fs_diloco/core/config.py
+fs_diloco/runtime/learner_entrypoint.py
+fs_diloco/runtime/pbs_scheduler.py
+fs_diloco/runtime/services/__init__.py
+fs_diloco/runtime/services/dynamic_capacity.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/allocation_local.py
+fs_diloco/storage/authority.py
+fs_diloco/tools/launch_independent_run.py
+tests/runtime/test_dynamic_capacity_service.py
+tests/runtime/test_learner_entrypoint.py
+tests/runtime/test_pbs_scheduler.py
+tests/runtime/test_syncer_composition.py
+tests/runtime/test_syncer_startup_admission.py
+tests/storage/test_authority_membership.py
+tests/storage/test_launch_authorization.py
+tests/test_config.py
+tests/tools/test_launch_independent_run.py
+PYTHON_FILE_COUNT=19
+
+$ ruff format --check [all 19 existing changed Python files]
+Would reformat: fs_diloco/runtime/services/dynamic_capacity.py
+Would reformat: tests/runtime/test_dynamic_capacity_service.py
+2 files would be reformatted, 17 files already formatted
+RUFF_FORMAT_CHECK_STATUS=1
+
+$ ruff check [all 19 existing changed Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [nine focused Phase 5 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 131 items
+
+tests/test_config.py ............................................        [ 33%]
+tests/runtime/test_dynamic_capacity_service.py ....................      [ 48%]
+tests/runtime/test_pbs_scheduler.py ....                                 [ 51%]
+tests/runtime/test_syncer_composition.py ............                    [ 61%]
+tests/runtime/test_syncer_startup_admission.py .....                     [ 64%]
+tests/storage/test_launch_authorization.py ....................          [ 80%]
+tests/storage/test_authority_membership.py ...........                   [ 88%]
+tests/runtime/test_learner_entrypoint.py ...                             [ 90%]
+tests/tools/test_launch_independent_run.py ............                  [100%]
+
+============================= 131 passed in 4.33s ==============================
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_check=1 check=0 pytest=0
+
+$ qstat allocation status after first Phase 5 pass
+Job Id: 3268016.opbs
+    resources_used.walltime = 00:00:38
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+SECOND ATTEMPT HOST=mg0005 PBS_JOBID=3268016.opbs
+
+$ ruff format fs_diloco/runtime/services/dynamic_capacity.py tests/runtime/test_dynamic_capacity_service.py
+2 files reformatted
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ git diff --name-only --diff-filter=ACMRT -- *.py
+fs_diloco/core/config.py
+fs_diloco/runtime/learner_entrypoint.py
+fs_diloco/runtime/pbs_scheduler.py
+fs_diloco/runtime/services/__init__.py
+fs_diloco/runtime/services/dynamic_capacity.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/allocation_local.py
+fs_diloco/storage/authority.py
+fs_diloco/tools/launch_independent_run.py
+tests/runtime/test_dynamic_capacity_service.py
+tests/runtime/test_learner_entrypoint.py
+tests/runtime/test_pbs_scheduler.py
+tests/runtime/test_syncer_composition.py
+tests/runtime/test_syncer_startup_admission.py
+tests/storage/test_authority_membership.py
+tests/storage/test_launch_authorization.py
+tests/test_config.py
+tests/tools/test_launch_independent_run.py
+PYTHON_FILE_COUNT=19
+
+$ ruff format --check [all 19 existing changed Python files]
+19 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check [all 19 existing changed Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [same nine focused Phase 5 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 131 items
+
+tests/test_config.py ............................................        [ 33%]
+tests/runtime/test_dynamic_capacity_service.py ....................      [ 48%]
+tests/runtime/test_pbs_scheduler.py ....                                 [ 51%]
+tests/runtime/test_syncer_composition.py ............                    [ 61%]
+tests/runtime/test_syncer_startup_admission.py .....                     [ 64%]
+tests/storage/test_launch_authorization.py ....................          [ 80%]
+tests/storage/test_authority_membership.py ...........                   [ 88%]
+tests/runtime/test_learner_entrypoint.py ...                             [ 90%]
+tests/tools/test_launch_independent_run.py ............                  [100%]
+
+============================= 131 passed in 1.97s ==============================
+SECOND_ATTEMPT_SUMMARY format_apply=0 format_check=0 check=0 pytest=0
+
+$ qstat allocation status after second Phase 5 pass
+Job Id: 3268016.opbs
+    resources_used.walltime = 00:01:41
+    job_state = R
+    Resource_List.walltime = 01:00:00

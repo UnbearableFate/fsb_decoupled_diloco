@@ -79,3 +79,21 @@
 - Recorded the phase 4 implementation and evidence in commit `7bef261`.
 - This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
 - Next action: implement `PLAN-P5-W01` by replacing observation-history capacity recovery with the singleton `run_state` counters and throttles.
+
+## 2026-08-30T23:01:24+09:00 — Phase 5 implementation assembled; gate pending (`c4fa199d`, worktree-only)
+
+- Replaced observation/history/operator-file capacity recovery with singleton streak/throttle/budget state and one pending request per slot.
+- Reworked PBS recovery around exact request-ID searches across live and historical views, explicit scan completeness, `submitting` before `qsub`, one normalized job identity shared by Launcher/recovery/allocation/Learner registration, clock-skew deadline guards, conflict-safe reconciliation, and no blind duplicate submission.
+- Added atomic stale-plus-terminal replacement, already-fenced retry after an unregistered terminal job, direct allocation-local fence/stop/spawn recovery, and Syncer ownership of the due capacity pass.
+- Added ordered `P01`–`P34` evidence mapping and completed the discovered phase 5 config deletions as `CFG-028`–`CFG-034`. Experiment 05 remains untouched.
+- Current static checks pass and are recorded in `phase5/static-audit.md`. Earlier partial compute evidence does not cover the latest implementation.
+- Allocation `3267352.opbs` ended normally at its one-hour walltime and session `43993` is closed. In accordance with the instruction not to repeat `qsub` for testing, no second allocation or login-host Ruff/pytest run was attempted.
+- Next action: run the latest 19-file Ruff scope and affected Phase 5 pytest owners only if a suitable already-running compute session becomes available or the requester changes the allocation constraint; do not start phase 6 or mark Phase 5 requirements `PASS` before that gate.
+
+## 2026-08-30T23:21:42+09:00 — Phase 5 complete (`c4fa199d`, worktree-only implementation)
+
+- The requester clarified that the testing subagent may renew a persistent interactive allocation when its walltime is nearly exhausted, while continuing to prohibit per-check non-interactive PBS submissions.
+- Allocation `3268016.opbs` on `mg0005` retained one interactive shell for the complete gate. The first pass found only two Ruff formatting differences; lint and all 131 focused tests already passed.
+- After the main-agent-directed mechanical format, the same allocation passed Ruff format and lint for all 19 changed Python files and all 131 tests from the nine affected owners. Static PBS syntax, CSV coverage, residual searches, Experiment 05 isolation, and `git diff --check` also pass.
+- `P01`–`P34` now have deterministic implemented, manual, or explicit deployment-boundary outcomes in `phase5/capacity-scenarios.csv`; no scheduler uncertainty is converted into fabricated success.
+- No authoritative-input adjustment was needed, and Experiment 05 remains untouched. Next action: commit the coherent Phase 5 implementation and evidence, then begin `PLAN-P6-W01`.

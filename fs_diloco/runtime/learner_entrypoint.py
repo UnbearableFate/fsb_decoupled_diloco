@@ -11,6 +11,7 @@ from typing import Sequence
 
 from ..storage.authority import LearnerAuthority, LearnerSlot
 from ..storage.run_initializer import RuntimeRun, load_runtime_run
+from .pbs_scheduler import normalize_job_id
 
 
 @dataclass(frozen=True)
@@ -40,11 +41,12 @@ def _parser() -> argparse.ArgumentParser:
 def _resolve_placement(args: argparse.Namespace) -> tuple[str, str | None]:
     """Resolve exact process placement without inventing sidecar authorization files."""
 
-    pbs_job_id = args.pbs_job_id or os.environ.get("PBS_JOBID")
+    raw_pbs_job_id = args.pbs_job_id or os.environ.get("PBS_JOBID")
+    pbs_job_id = normalize_job_id(str(raw_pbs_job_id)) if raw_pbs_job_id else None
     placement_id = args.placement_id or pbs_job_id
     if not placement_id:
         raise ValueError("--placement-id is required outside PBS")
-    return str(placement_id), str(pbs_job_id) if pbs_job_id else None
+    return str(placement_id), pbs_job_id
 
 
 def register_learner(
