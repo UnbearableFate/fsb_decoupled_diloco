@@ -55,7 +55,7 @@ def _launch_kwargs(tmp_path: Path) -> dict[str, Any]:
 def test_qsub_normalizes_the_scheduler_suffix_for_pending_identity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Launcher receipts must use the same PBS identity as Learner registration."""
+    """Launcher submissions must use the same PBS identity as Learner registration."""
 
     def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         """Return one Miyabi-style full PBS job ID."""
@@ -64,10 +64,10 @@ def test_qsub_normalizes_the_scheduler_suffix_for_pending_identity(
 
     monkeypatch.setattr(subprocess, "run", run)
 
-    receipt = launch_independent_run._qsub(["qsub", "learner.pbs"])
+    submission = launch_independent_run._qsub(["qsub", "learner.pbs"])
 
-    assert receipt["status"] == "submitted"
-    assert receipt["job_id"] == "456"
+    assert submission["status"] == "submitted"
+    assert submission["job_id"] == "456"
 
 
 @pytest.mark.parametrize("value", [None, "00:09:59", "invalid", "00:00:00"])
@@ -99,7 +99,7 @@ def test_dry_run_builds_initializer_before_scalar_actor_commands(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ("initializer_receipt", "expected_status"),
+    ("initializer_submission", "expected_status"),
     [
         ({"status": "uncertain", "stderr": "missing id"}, "initializer_uncertain"),
         ({"status": "rejected", "stderr": "failed"}, "initializer_failed"),
@@ -108,7 +108,7 @@ def test_dry_run_builds_initializer_before_scalar_actor_commands(tmp_path: Path)
 def test_initializer_without_unambiguous_success_submits_zero_actors(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    initializer_receipt: dict[str, str],
+    initializer_submission: dict[str, str],
     expected_status: str,
 ) -> None:
     """Missing IDs, failures, and uncertainty terminate before any actor qsub."""
@@ -119,7 +119,7 @@ def test_initializer_without_unambiguous_success_submits_zero_actors(
         """Return one injected initializer outcome and reject a second call."""
 
         calls.append(Path(command[-1]).name)
-        return initializer_receipt
+        return initializer_submission
 
     monkeypatch.setattr(launch_independent_run, "_qsub", qsub)
 
@@ -258,7 +258,6 @@ def test_successful_launch_persists_each_bootstrap_submission_outcome(
     ]
     assert result["submission_status"] == "partial"
     assert result["accepted_learner_job_ids"] == ["learner-1"]
-    assert not (tmp_path / "logs/submission_receipt.json").exists()
 
 
 def test_successful_launcher_writes_submitted_state_to_each_real_slot(

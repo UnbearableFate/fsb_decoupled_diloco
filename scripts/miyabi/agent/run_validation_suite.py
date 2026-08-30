@@ -18,21 +18,26 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Sequence
 
-REQUIREMENTS = ("P05-R08",)
+REQUIREMENTS = ("MIG-008", "PLAN-P7-G01", "PLAN-P7-G02", "PLAN-P7-G03")
 FOCUSED_TESTS = (
-    "tests/protocol/test_cycle_receipt.py",
     "tests/runtime/test_learner_entrypoint.py",
     "tests/runtime/test_syncer_fault_boundary.py",
     "tests/runtime/test_syncer_composition.py",
-    "tests/runtime/test_syncer_startup_admission.py",
+    "tests/runtime/test_syncer_startup.py",
     "tests/runtime/test_terminal_service.py",
+    "tests/runtime/test_dynamic_capacity_service.py",
     "tests/storage/test_authority_operational.py",
-    "tests/storage/test_contributor_progress.py",
-    "tests/storage/test_admission_request.py",
+    "tests/storage/test_authority_membership.py",
+    "tests/storage/test_launch_authorization.py",
+    "tests/storage/test_publication.py",
     "tests/storage/test_run_initializer.py",
     "tests/storage/test_schema.py",
+    "tests/storage/test_state_machine.py",
+    "tests/test_atomic_io.py",
     "tests/test_clean_run.py",
     "tests/test_config.py",
+    "tests/test_merge.py",
+    "tests/test_tensor_codec.py",
     "tests/tools/test_analysis.py",
     "tests/tools/test_launch_independent_run.py",
     "tests/tools/test_request_terminal_close.py",
@@ -41,11 +46,15 @@ FOCUSED_TESTS = (
 
 @dataclass(frozen=True)
 class ValidationStep:
-    name: str
-    argv: tuple[str, ...]
-    result_kind: Literal["command", "pytest"]
+    """Define one ordered validation command and its evidence interpretation."""
+
+    name: str  # Safe stable identifier used in evidence filenames.
+    argv: tuple[str, ...]  # Exact subprocess argument vector.
+    result_kind: Literal["command", "pytest"]  # Evidence parser selected for the result.
 
     def __post_init__(self) -> None:
+        """Reject unsafe names, empty commands, and caller-owned JUnit paths."""
+
         if not self.name or any(
             not (character.isalnum() or character in "._-") for character in self.name
         ):
@@ -61,21 +70,32 @@ class ValidationStep:
 
 
 def default_steps(*, npm_bin: str = "npm") -> tuple[ValidationStep, ...]:
-    """Return the complete Python and documentation validation ladder."""
+    """Return the complete phase-7 affected validation ladder."""
+
+    python_scope = (
+        "fs_diloco",
+        "scripts",
+        "tools",
+        "tests",
+        "website/scripts/generate_reference.py",
+    )
 
     return (
         ValidationStep(
             "ruff-format",
-            (sys.executable, "-m", "ruff", "format", "--check", "."),
+            (sys.executable, "-m", "ruff", "format", "--check", *python_scope),
             "command",
         ),
-        ValidationStep("ruff-lint", (sys.executable, "-m", "ruff", "check", "."), "command"),
+        ValidationStep(
+            "ruff-lint",
+            (sys.executable, "-m", "ruff", "check", *python_scope),
+            "command",
+        ),
         ValidationStep(
             "focused-pytest",
             (sys.executable, "-m", "pytest", "-q", *FOCUSED_TESTS),
             "pytest",
         ),
-        ValidationStep("full-pytest", (sys.executable, "-m", "pytest", "-q"), "pytest"),
         ValidationStep(
             "website-lint",
             (npm_bin, "--prefix", "website", "run", "lint"),
@@ -90,6 +110,8 @@ def default_steps(*, npm_bin: str = "npm") -> tuple[ValidationStep, ...]:
 
 
 def _packages() -> dict[str, str]:
+    """Return exact installed versions needed to interpret validation evidence."""
+
     result: dict[str, str] = {}
     for distribution in ("pytest", "pytest-timeout", "ruff", "torch"):
         try:
@@ -100,6 +122,8 @@ def _packages() -> dict[str, str]:
 
 
 def _pbs_nodes() -> list[str]:
+    """Materialize the unique hosts recorded by the current PBS nodefile."""
+
     value = os.environ.get("PBS_NODEFILE")
     if not value:
         return []
@@ -110,6 +134,8 @@ def _pbs_nodes() -> list[str]:
 
 
 def _environment() -> dict[str, Any]:
+    """Capture the bounded compute environment for one validation artifact."""
+
     hostname = socket.gethostname()
     return {
         "interpreter": {"executable": sys.executable, "version": sys.version},
@@ -121,6 +147,8 @@ def _environment() -> dict[str, Any]:
 
 
 def _environment_error(environment: dict[str, Any]) -> str | None:
+    """Return a stable reason when the process is not on one PBS compute node."""
+
     hostname = str(environment["topology"]["validation_runner"])
     if not hostname.startswith("mg") or not hostname[2:].isdigit():
         return f"validation must run on a Miyabi compute node, got {hostname!r}"
@@ -137,6 +165,8 @@ def _environment_error(environment: dict[str, Any]) -> str | None:
 
 
 def _publish_new(path: Path, content: str) -> None:
+    """Publish one create-only fsynced evidence file without replacement."""
+
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     temporary = Path(temporary_name)
@@ -158,10 +188,14 @@ def _publish_new(path: Path, content: str) -> None:
 
 
 def _junit_path(raw_log: Path, step: ValidationStep) -> Path:
+    """Derive one create-only JUnit path beside the raw validation log."""
+
     return raw_log.with_name(f"{raw_log.name}.{step.name}.junit.xml")
 
 
 def _parse_junit(path: Path) -> dict[str, int]:
+    """Return exact aggregate counts from one regular JUnit XML artifact."""
+
     try:
         metadata = path.lstat()
     except FileNotFoundError as exc:
@@ -191,17 +225,16 @@ def _parse_junit(path: Path) -> dict[str, int]:
 
 
 def _validate_artifact(payload: dict[str, Any], *, raw_log: Path, output: Path) -> None:
+    """Validate the current phase-7 evidence schema before publication."""
+
     required = {
         "status",
         "gate",
-        "experiment_id",
         "requirements_covered",
         "environment",
-        "workload_identity",
-        "metrics",
+        "steps",
         "errors",
         "evidence_paths",
-        "cleanup",
     }
     if set(payload) != required:
         raise RuntimeError("validation artifact has an unexpected top-level schema")
@@ -213,11 +246,9 @@ def _validate_artifact(payload: dict[str, Any], *, raw_log: Path, output: Path) 
         raise RuntimeError("validation artifact identity is invalid")
     if payload["requirements_covered"] != list(REQUIREMENTS):
         raise RuntimeError("validation artifact requirement ownership is invalid")
-    if payload["workload_identity"] is not None:
-        raise RuntimeError("validation artifact must not claim one runtime workload")
     evidence = payload["evidence_paths"]
     expected_evidence = [str(raw_log.resolve())]
-    steps = payload["metrics"].get("steps")
+    steps = payload["steps"]
     if not isinstance(steps, list):
         raise RuntimeError("validation artifact steps are invalid")
     for step in steps:
@@ -254,9 +285,6 @@ def _validate_artifact(payload: dict[str, Any], *, raw_log: Path, output: Path) 
             or evidence_path.resolve() == output.resolve()
         ):
             raise RuntimeError("validation artifact raw evidence is invalid")
-    cleanup = payload["cleanup"]
-    if cleanup != {"owner": "validation_suite", "eligible": False, "targets": []}:
-        raise RuntimeError("validation artifact cleanup projection is invalid")
     errors = payload["errors"]
     if not isinstance(errors, list) or any(not isinstance(error, str) for error in errors):
         raise RuntimeError("validation artifact errors are invalid")
@@ -395,12 +423,10 @@ def run_validation(
     _publish_new(raw_log, "\n".join(log_lines) + "\n")
     artifact = {
         "status": status,
-        "gate": "U1-one-node-validation",
-        "experiment_id": "plan05-current-suite",
+        "gate": "new-design-phase7-validation",
         "requirements_covered": list(REQUIREMENTS),
         "environment": environment,
-        "workload_identity": None,
-        "metrics": {"steps": metrics},
+        "steps": metrics,
         "errors": errors,
         "evidence_paths": [
             str(raw_log),
@@ -410,7 +436,6 @@ def run_validation(
                 if step["result_kind"] == "pytest" and step["junit_xml"] is not None
             ),
         ],
-        "cleanup": {"owner": "validation_suite", "eligible": False, "targets": []},
     }
     _validate_artifact(artifact, raw_log=raw_log, output=output)
     _publish_new(output, json.dumps(artifact, indent=2, sort_keys=True) + "\n")

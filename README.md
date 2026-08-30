@@ -1,14 +1,20 @@
 # Filesystem Decoupled DiLoCo
 
-这是一个面向 Miyabi 共享文件系统的 Decoupled DiLoCo 原型。仓库只有一种可运行协议：**Full Protocol**。Learner 独立训练并发布不可变的完整参数 proposal；Syncer 通过 SQLite leader lease 获得唯一写权限，在事务内完成摄取、选择、合并、发布、token 记账和终态处理。
+这是一个面向 Miyabi 共享文件系统的 Decoupled DiLoCo 原型。当前设计只有一套运行协议：独立 Learner 训练完整 inner cycle，并把 current-base contribution 直接提交到四表 SQLite authority；持有有效 leader fence 的 Syncer 执行 staged grace、加权合并、G→G+1 提交、容量恢复和终态处理。
 
-成员协议使用固定 stream pool。每个 Learner 进程必须先绑定 bootstrap slot 或已授权的 launch request，再取得包含 instance、placement、stream 和 admission generation 的 `ContributorFence`。`scaling.enabled=false` 保持固定容量；`scaling.enabled=true` 启用同一成员协议上的自动 replacement 和 scale-out。两种容量策略不会改变身份、admission 或 proposal 格式。
+运行根目录只有三个权威入口：
 
-配置只有一个严格入口 `fs_diloco.core.config.Config`，并由 `load_config`、`resolve_config` 和 `write_resolved_config` 处理。启动前会严格验证配置结构、类型和跨字段约束。`resolve_config` 还把 `data.cache_dir` 解析为绝对、无符号链接的共享路径；默认值为 `<project_root>/.cache/fs_diloco/data`。
+- `config.yaml`：唯一 resolved runtime 配置；
+- `control/run.json`：不可变 run ID、authority 路径、命令行与推断参数；
+- `control/authority.sqlite3`：`global_model`、`run_state`、`learner_slots`、`learner_contributions` 四张表。
 
-真实数据只由 fresh run 的首个 leader Syncer 在 genesis 前预处理。相同 dataset、tokenizer、split、block size 和预处理合同跨 run 复用同一 `blocks.safetensors`；Learner 只读验证 `control/data_artifact.json` 后按 block index 读取，不加载 tokenizer，也不调用 `load_dataset`。全局 cache 不随 run terminal 或 generic cleanup 删除，当前设计不提供自动 GC。
+Weights、outer optimizer state 和 Learner updates 使用 UUID attempt 路径 create-only 发布。文件先于 SQLite 引用；没有表引用的 crash residue 不会被自动采纳。日志、metrics 与 diagnostics 不是 authority。
 
-初始化命令如下：
+配置通过 `fs_diloco.core.config.Config`、`load_config` 和 `resolve_config` 严格解析。真实数据使用 resolved 的外部 `data.preprocessed_artifact_path`；参数结构只在内存构建，run root 不保存数据绑定、参数索引副本或动态控制文件。
+
+## 启动
+
+先预览 compute initializer、Syncer 与 Learner 的 PBS 命令：
 
 ```bash
 python -m fs_diloco.tools.launch_independent_run \
@@ -18,22 +24,39 @@ python -m fs_diloco.tools.launch_independent_run \
   --project-root "$PWD"
 ```
 
-只有添加 `--submit --actor-queue QUEUE --syncer-walltime HH:MM:SS --learner-walltime HH:MM:SS --log-root /absolute/log/root` 才会提交独立 PBS actor。队列和两个 walltime 必须显式提供，walltime 不得少于 10 分钟。Launcher 为每个 bootstrap slot 提交一条 scalar PBS job，不使用 job array。`configs/full_protocol.yaml` 定义 8 个 Learner、每轮 50 个 local optimizer step 和 10 个 committed global step。
-
-## plan04 Full Protocol 实验
-
-`do_experiments/full_protocol/experiment04/` 是独立实验启动包。Baseline 和七个实验场景均使用 8 个 Learner、200 个 local step × 25 个 global step；无故障场景使用 4～8 proposal merge，故障场景固定使用 4 proposal merge。启动包提供对应的 PBS supervisor、配置和 durable authority oracle。
-
-在 Miyabi login host 上，通过一条命令提交指定场景：
+正式提交时显式提供队列、三类 walltime 和新的绝对日志目录：
 
 ```bash
-bash do_experiments/full_protocol/experiment04/submit.sh normal
+python -m fs_diloco.tools.launch_independent_run \
+  --config configs/full_protocol.yaml \
+  --run-id example \
+  --shared-root /path/to/runs/example \
+  --project-root "$PWD" \
+  --submit \
+  --actor-queue regular-g \
+  --initializer-walltime 00:10:00 \
+  --syncer-walltime 00:10:00 \
+  --learner-walltime 00:10:00 \
+  --log-root /absolute/path/to/logs/example
 ```
 
-可用场景为 `baseline`、`normal`、`stagger_4_4`、`stagger_3_3_2`、`learner_failure_simultaneous`、`learner_failure_staggered`、`syncer_failureous` 和 `dual_syncer`。启动脚本在提交前检查 clean source commit、全部 agent PBS 脚本的 shell 语法、literal group、存储 quota 和 cache 前置状态。实验统一使用固定版本的 GPT-2 和 WikiText-2，训练规模为 `local steps 200 × global steps 25`；Baseline DDP 对应 5,000 optimizer steps，periodic average 每 200 steps 同步一次。Full Protocol 的 Supervisor 和 actor job 均使用 `regular-g`，wall-time 为 `00:25:00`，后续可根据运行证据调整。
+Launcher 先用 blocking PBS job 在 compute node 完成初始化和 final-root 重读，再提交 Syncer，最后为每个 bootstrap slot 提交 scalar Learner job。任何不确定 qsub 结果都保留为显式状态，不会盲目再次提交或隐式取消已接受作业。
 
-每个完成的 run 由 `tools/summarize_runs.py` 追加到 `runs/summary.csv`。每项 Full Protocol 实验使用四个产品条件：最终接管训练的 Syncer 正常退出、训练达到 25 个 global step、最终平均 loss < 3.3、canonical training time < 1200 秒。场景有效性还要求完整 cold/warm cache、拓扑和故障证据；无效运行不计算产品 PASS/FAIL。Baseline 比较只用于诊断。
+## 分析与清理
 
-运行根目录中的权威状态位于 `control/syncer_metadata.sqlite3`。Resolved config、最小 descriptor、artifact policy 和 bootstrap marker 在初始化时不可变发布。Weights、outer optimizer state、receipt、proposal 和 control publication 通过 authority row 绑定。
+只读分析命令从 current config、run record、四张表和被表引用的文件生成摘要：
 
-网页文档源文件位于 [website](website/README.md)，包含 Overview、Getting Started、Concepts、User Guide、Architecture、Reference，并为 Experiments 保留独立章节。
+```bash
+python -m fs_diloco.tools.analysis /path/to/runs/example \
+  --expected-learners 8 \
+  --expected-global-steps 10 \
+  --require-terminal
+```
+
+正式指标只复制 finalized `run_state` 中的创建时间、完成时间、训练时长、最终 mean loss 和报告数，不从 contribution、日志或 metrics 重算。
+
+运行期 replacement 在旧 Learner 已 fence 且进程明确终止后，用完整 contribution 引用集保护已发布 update，并在提交新进程前清理该旧 identity 的无引用 attempt；leader failover 对失效 epoch 执行对应的 global 在线清理。
+
+`fs_diloco.tools.clean_run` 默认只生成 inventory。只有 run 处于 `finalized` 或 `error`、leader lease 为空、相关 PBS job 已明确结束、所有 SQLite 引用文件完整时，才可用 `--execute --manifest RUN/diagnostics/NAME.json` 删除 `globals/` 或 `updates/` 下无引用的 attempt/staging 文件。
+
+网页文档源文件位于 [website](website/README.md)，包含 Overview、Getting Started、Concepts、User Guide、Architecture、训练流程、Reference 和 Experiments。

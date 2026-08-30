@@ -51,6 +51,7 @@ class AllocationLocalReplacement:
         launch_request_ttl_seconds: float,
         cooldown_seconds: float,
         max_total_launch_requests: int,
+        cleanup_fenced_learner: Callable[[str], tuple[str, ...]],
         wall_clock: Callable[[], float] = time.time,
     ) -> None:
         """Bind role authorities and reject non-positive request policy values."""
@@ -73,6 +74,7 @@ class AllocationLocalReplacement:
         self.launch_request_ttl_seconds = ttl  # Fresh request evidence deadline.
         self.cooldown_seconds = cooldown  # Global launch throttle interval.
         self.max_total_launch_requests = max_total_launch_requests  # Shared request budget.
+        self.cleanup_fenced_learner = cleanup_fenced_learner  # Post-exit update reclamation.
         self.wall_clock = wall_clock  # Deterministic wall clock callable.
 
     def run_once(
@@ -111,6 +113,7 @@ class AllocationLocalReplacement:
             return slot
         if not self.processes.stop_and_confirm(learner_id):
             return slot
+        self.cleanup_fenced_learner(learner_id)
         if state == "planned":
             slot = self._advance(slot, "submitting", now=now)
             evidence = self.processes.start(

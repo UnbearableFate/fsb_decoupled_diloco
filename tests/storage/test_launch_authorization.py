@@ -62,6 +62,8 @@ def _allocation_replacement(
     capacity: CapacityAuthority,
     launches: LaunchAuthority,
     processes: _AllocationProcesses,
+    *,
+    cleanup_fenced_learner: Callable[[str], tuple[str, ...]] = lambda _learner_id: (),
 ) -> AllocationLocalReplacement:
     """Build a deterministic allocation-local replacement driver for tests."""
 
@@ -72,6 +74,7 @@ def _allocation_replacement(
         launch_request_ttl_seconds=60.0,
         cooldown_seconds=10.0,
         max_total_launch_requests=4,
+        cleanup_fenced_learner=cleanup_fenced_learner,
         wall_clock=lambda: 20.0,
     )
 
@@ -442,7 +445,19 @@ def test_allocation_local_starts_only_after_exit_and_records_started(
             max_total_launch_requests=4,
         )
         processes = _AllocationProcesses(capacity, stop_confirmed=True)
-        replacement = _allocation_replacement(capacity, launches, processes)
+
+        def cleanup_fenced_learner(learner_id: str) -> tuple[str, ...]:
+            """Record cleanup between confirmed exit and replacement start."""
+
+            processes.actions.append(f"cleanup:{learner_id}")
+            return ()
+
+        replacement = _allocation_replacement(
+            capacity,
+            launches,
+            processes,
+            cleanup_fenced_learner=cleanup_fenced_learner,
+        )
 
         slot = replacement.run_once(
             stream_id=0,
@@ -455,6 +470,7 @@ def test_allocation_local_starts_only_after_exit_and_records_started(
         assert slot.pending_launch_revision == 2
         assert processes.actions == [
             "stop:learner-0:fenced",
+            "cleanup:learner-0",
             "start:allocation-0:0",
         ]
 
@@ -670,6 +686,7 @@ def test_allocation_local_unknown_spawn_requires_review_at_deadline(
             launch_request_ttl_seconds=60.0,
             cooldown_seconds=10.0,
             max_total_launch_requests=4,
+            cleanup_fenced_learner=lambda _learner_id: (),
             wall_clock=lambda: 80.0,
         )
 

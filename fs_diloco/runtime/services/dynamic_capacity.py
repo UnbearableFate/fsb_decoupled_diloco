@@ -55,6 +55,7 @@ class DynamicCapacityService:
         membership: MembershipSection,
         shared_root: str | Path,
         max_clock_skew_seconds: float,
+        cleanup_fenced_learner: Callable[[str], tuple[str, ...]],
         wall_clock: Callable[[], float] = time.time,
     ) -> None:
         """Bind role-scoped authorities, scheduler input, and resolved policy."""
@@ -69,6 +70,7 @@ class DynamicCapacityService:
         self.membership = membership  # Stable stream pool and liveness threshold.
         self.shared_root = shared_root  # Final root forwarded to new Learner jobs.
         self.max_clock_skew_seconds = skew  # Absolute-deadline protection width.
+        self.cleanup_fenced_learner = cleanup_fenced_learner  # Fenced update reclamation.
         self.wall_clock = wall_clock  # Deterministic observation clock.
 
     def tick(self) -> tuple[str, ...]:
@@ -237,10 +239,18 @@ class DynamicCapacityService:
     def _safe_reconcile_slot(self, slot: LearnerSlot, *, now: float) -> tuple[str, ...]:
         """Treat a concurrent exact-request transition as recoverable reconciliation."""
 
+        cleanup_actions: tuple[str, ...] = ()
+        if slot.pending_replace_learner_id is not None:
+            try:
+                removed = self.cleanup_fenced_learner(slot.pending_replace_learner_id)
+            except (OSError, RuntimeError):
+                return ("replacement_cleanup_failed",)
+            if removed:
+                cleanup_actions = ("replacement_cleanup_completed",)
         try:
-            return self._reconcile_slot(slot, now=now)
+            return (*cleanup_actions, *self._reconcile_slot(slot, now=now))
         except (AuthorityConflictError, AuthorityFenceError):
-            return ("pending_conflict",)
+            return (*cleanup_actions, "pending_conflict")
 
     def _reconcile_slot(self, slot: LearnerSlot, *, now: float) -> tuple[str, ...]:
         """Advance one exact request from its current revision and scheduler evidence."""

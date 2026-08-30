@@ -1,8 +1,7 @@
-"""Verify all-or-nothing digest-free run initialization and recovery."""
+"""Verify all-or-nothing current run initialization and recovery."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
 import threading
@@ -97,18 +96,19 @@ def test_fresh_run_contains_only_current_initialization_authorities(tmp_path: Pa
     assert RunPaths.outer_path(weight_path).is_file()
     assert paths.config_yaml.stat().st_mode & 0o222 == 0
     assert paths.run_json.stat().st_mode & 0o222 == 0
-    assert not any(
-        (paths.shared_root / relative).exists()
-        for relative in (
-            ".complete",
-            "control/run_descriptor.json",
-            "control/run_config.resolved.yaml",
-            "control/artifact_policy.json",
-            "control/bootstrap_complete.json",
-            "control/data_artifact.json",
-            "control/param_index.json",
-        )
-    )
+    assert {path.name for path in paths.shared_root.iterdir()} == {
+        "config.yaml",
+        "control",
+        "diagnostics",
+        "globals",
+        "logs",
+        "metrics",
+        "updates",
+    }
+    assert {path.name for path in paths.control.iterdir()} == {
+        "authority.sqlite3",
+        "run.json",
+    }
 
 
 def test_runtime_loader_accepts_advanced_tables_without_requiring_initial_rows(
@@ -354,22 +354,3 @@ def test_existing_root_with_extra_authority_object_is_rejected(tmp_path: Path) -
 
     with pytest.raises(RuntimeError, match="DDL does not match"):
         initialize_run(resolved)
-
-
-def test_initialization_does_not_invoke_sha256(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Run identity and genesis publication must remain independent of content hashes."""
-
-    resolved = _resolved(tmp_path, "no-hash")
-
-    def forbidden_sha256(*_args: object, **_kwargs: object) -> object:
-        """Fail if any initialization path tries to establish digest identity."""
-
-        raise AssertionError("SHA-256 is outside the current protocol")
-
-    monkeypatch.setattr(hashlib, "sha256", forbidden_sha256)
-
-    result = initialize_run(resolved, wall_time=lambda: 5.0)
-
-    assert result["created_at"] == 5.0

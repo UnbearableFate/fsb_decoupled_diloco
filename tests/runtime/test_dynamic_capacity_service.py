@@ -98,6 +98,7 @@ def _service(
     scheduler: FakeScheduler,
     *,
     max_clock_skew_seconds: float = 0.0,
+    cleanup_fenced_learner: Callable[[str], tuple[str, ...]] = lambda _learner_id: (),
 ) -> tuple[CapacityAuthority, LaunchAuthority, DynamicCapacityService]:
     """Build current role connections and one small capacity policy."""
 
@@ -125,6 +126,7 @@ def _service(
         membership=membership,
         shared_root=database.parent,
         max_clock_skew_seconds=max_clock_skew_seconds,
+        cleanup_fenced_learner=cleanup_fenced_learner,
         wall_clock=clock,
     )
     return capacity, launches, service
@@ -151,6 +153,7 @@ def test_low_streak_survives_service_recreation_and_atomically_starts_one_launch
             membership=service.membership,
             shared_root=tmp_path,
             max_clock_skew_seconds=service.max_clock_skew_seconds,
+            cleanup_fenced_learner=service.cleanup_fenced_learner,
             wall_clock=clock,
         )
 
@@ -271,7 +274,7 @@ def test_unknown_qsub_result_never_resubmits_without_complete_absence_evidence(
 def test_ambiguous_qsub_result_does_not_trust_immediate_empty_scheduler_views(
     tmp_path: Path,
 ) -> None:
-    """A missing qsub receipt must survive one empty search before any retry is possible."""
+    """A missing qsub result must survive one empty search before any retry is possible."""
 
     database = _database(tmp_path, slots=1)
     clock = Clock()
@@ -306,7 +309,7 @@ def test_concurrent_reconcile_after_qsub_preserves_one_recoverable_request(
     service.scaling.low_contributor_threshold = 0
 
     def advance_concurrently() -> None:
-        """Move submitting to uncertain before the qsub caller can store its receipt."""
+        """Move submitting to uncertain before the qsub caller can store its result."""
 
         slot = launches.read_slot(0)
         launches.advance_pending_launch(
@@ -782,7 +785,20 @@ def test_replacement_requires_stale_progress_and_terminal_scheduler_evidence(
         connection.close()
     clock = Clock()
     scheduler = FakeScheduler()
-    capacity, launches, service = _service(database, clock, scheduler)
+    cleanup_events: list[str] = []
+
+    def cleanup_fenced_learner(learner_id: str) -> tuple[str, ...]:
+        """Record that cleanup observes the durable fence before qsub."""
+
+        cleanup_events.append(learner_id)
+        return ("updates/g0/old/orphan.safetensors",)
+
+    capacity, launches, service = _service(
+        database,
+        clock,
+        scheduler,
+        cleanup_fenced_learner=cleanup_fenced_learner,
+    )
     service.scaling.desired_contributors = 1
     service.scaling.low_contributor_threshold = 0
     scheduler.queries[("job-old", False)] = PBSJobObservation("job-old", "running", {}, 0, "")
@@ -798,13 +814,54 @@ def test_replacement_requires_stale_progress_and_terminal_scheduler_evidence(
             """Assert the SQL fence before the fake qsub receives control."""
 
             assert capacity.read_slot(0).owner_state == "fenced"
+            assert cleanup_events == ["old"]
 
         scheduler.before_submit = require_fenced
-        assert service.tick()[:2] == ("replacement_planned", "submitted")
+        assert service.tick()[:3] == (
+            "replacement_planned",
+            "replacement_cleanup_completed",
+            "submitted",
+        )
         slot = capacity.read_slot(0)
         assert slot.owner_state == "fenced"
         assert slot.pending_replace_learner_id == "old"
         assert slot.current_learner_id == "old"
+    finally:
+        capacity.close()
+        launches.close()
+
+
+def test_replacement_cleanup_failure_blocks_submission(tmp_path: Path) -> None:
+    """A failed old-identity cleanup must leave the fenced request planned for retry."""
+
+    database = _database(tmp_path, slots=1)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE learner_slots SET owner_state='active', "
+            "current_learner_id='old', placement_id='placement', pbs_job_id='job-old', "
+            "admitted_at=80.0, last_progress_at=90.0 WHERE stream_id=0"
+        )
+    clock = Clock()
+    scheduler = FakeScheduler()
+    scheduler.queries[("job-old", False)] = PBSJobObservation("job-old", "finished", {}, 0, "")
+
+    def fail_cleanup(_learner_id: str) -> tuple[str, ...]:
+        """Inject one retryable filesystem cleanup failure."""
+
+        raise RuntimeError("storage unavailable")
+
+    capacity, launches, service = _service(
+        database,
+        clock,
+        scheduler,
+        cleanup_fenced_learner=fail_cleanup,
+    )
+    service.scaling.desired_contributors = 1
+    service.scaling.low_contributor_threshold = 0
+    try:
+        assert service.tick()[:2] == ("replacement_planned", "replacement_cleanup_failed")
+        assert capacity.read_slot(0).pending_launch_state == "planned"
+        assert scheduler.submissions == []
     finally:
         capacity.close()
         launches.close()

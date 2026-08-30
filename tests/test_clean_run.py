@@ -1,333 +1,367 @@
-"""Exercise conservative cleanup for one identity-bound completed run."""
+"""Exercise offline cleanup for one current terminal quiescent run."""
 
 from __future__ import annotations
 
-import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import pytest
+import yaml
 
-from fs_diloco.storage.artifact_policy import build_artifact_policy
+from fs_diloco.core.config import Config, config_to_dict
+from fs_diloco.runtime.pbs_scheduler import PBSJobObservation, SchedulerRequestSearch
 from fs_diloco.storage.paths import RunPaths
+from fs_diloco.tools import clean_run
 from fs_diloco.tools.clean_run import (
     CleanupRefusedError,
     build_cleanup_plan,
     execute_cleanup,
-    main,
 )
 
 
-def _completed_run(project: Path, name: str = "completed-run") -> tuple[Path, Path]:
-    """Build one minimal finalized run and matching cleanup evidence fixture."""
+ROOT = Path(__file__).resolve().parents[1]
 
-    run = project / "runs" / "full_protocol" / name
-    reports = project / "reports" / "DOING" / "test"
-    (run / "control").mkdir(parents=True)
-    reports.mkdir(parents=True, exist_ok=True)
-    summary = {"run_id": name, "final_version": 4, "all_learners_stopped": True}
-    stop = {"run_id": name, "final_version": 4}
-    (run / "control" / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
-    (run / "control" / "stop.json").write_text(json.dumps(stop), encoding="utf-8")
-    descriptor = {"run_id": name}
-    descriptor_path = run / "control" / "run_descriptor.json"
-    descriptor_path.write_text(json.dumps(descriptor), encoding="utf-8")
-    descriptor_sha256 = hashlib.sha256(descriptor_path.read_bytes()).hexdigest()
-    complete = run / ".complete"
-    complete.write_text(
+
+class Scheduler:
+    """Return configurable live and historical actor evidence."""
+
+    def __init__(self, classification: str = "finished") -> None:
+        """Use one default classification and start with no recorded query."""
+
+        self.classification = classification  # Default scheduler result.
+        self.results: dict[tuple[str, bool], str] = {}  # Per-view overrides.
+        self.queries: list[tuple[str, bool]] = []  # Ordered query evidence.
+        self.search_complete = True  # Whether pending-request history is exhaustive.
+        self.search_matches: tuple[PBSJobObservation, ...] = ()  # Exact pending matches.
+        self.searches: list[str] = []  # Ordered pending-request searches.
+
+    def query(self, job_id: str, *, historical: bool = False) -> PBSJobObservation:
+        """Return one deterministic scheduler observation."""
+
+        self.queries.append((job_id, historical))
+        classification = self.results.get((job_id, historical), self.classification)
+        return PBSJobObservation(job_id, classification, {}, 0, "")
+
+    def search_launch_request(self, launch_request_id: str) -> SchedulerRequestSearch:
+        """Return configurable exact pending-request matches."""
+
+        self.searches.append(launch_request_id)
+        return SchedulerRequestSearch(self.search_complete, self.search_matches)
+
+
+def _terminal_run(tmp_path: Path, *, phase: str = "finalized") -> Path:
+    """Create one current terminal run with global and contribution references."""
+
+    run = tmp_path / f"run-{phase}"
+    paths = RunPaths(run)
+    for directory in (paths.control, paths.globals, paths.updates, paths.diagnostics):
+        directory.mkdir(parents=True, exist_ok=True)
+    config = Config()
+    config.run.run_id = run.name
+    config.run.shared_root = str(run.resolve())
+    config.sync.quorum_min = 1
+    config.sync.quorum_max = 1
+    config.membership.stream_pool_size = 1
+    config.membership.bootstrap_instances = 1
+    paths.config_yaml.write_text(
+        yaml.safe_dump(config_to_dict(config), sort_keys=False),
+        encoding="utf-8",
+    )
+    paths.config_yaml.chmod(0o444)
+    paths.run_json.write_text(
         json.dumps(
             {
-                "logical_root": str(run.resolve()),
-                "run_id": name,
-                "descriptor_sha256": descriptor_sha256,
+                "run_id": run.name,
+                "authority_relative_path": "control/authority.sqlite3",
+                "command_line_arguments": [],
+                "inferred_parameters": {},
             }
         ),
         encoding="utf-8",
     )
-    complete.chmod(0o444)
-    policy = run / "control" / "artifact_policy.json"
-    policy.write_text(json.dumps(build_artifact_policy()), encoding="utf-8")
-    policy.chmod(0o444)
-    database = run / "control" / "syncer_metadata.sqlite3"
-    with sqlite3.connect(database) as connection:
-        connection.executescript(
-            """
-            CREATE TABLE updates(payload_relative_path TEXT, status TEXT);
-            CREATE TABLE terminal_state(
-                singleton INTEGER, state TEXT, final_version INTEGER,
-                finalized_by_owner_id TEXT, finalized_by_epoch INTEGER, generation INTEGER
-            );
-            CREATE TABLE controller_state(singleton INTEGER, state TEXT);
-            CREATE TABLE run_identity(singleton INTEGER, run_id TEXT);
-            CREATE TABLE global_versions(version INTEGER);
-            INSERT INTO terminal_state VALUES (1, 'finalized', 4, 'syncer-owner', 1, 1);
-            INSERT INTO controller_state VALUES (1, 'finalized');
-            INSERT INTO run_identity VALUES (1, 'completed-run-placeholder');
-            INSERT INTO global_versions VALUES (4);
-            """
+    paths.run_json.chmod(0o444)
+
+    current = paths.global_path(2, "syncer-0", 1, "current")
+    current.parent.mkdir(parents=True)
+    current.write_bytes(b"current")
+    paths.outer_path(current).write_bytes(b"outer")
+    contribution = paths.update_path(0, "learner-0", "published")
+    contribution.parent.mkdir(parents=True)
+    contribution.write_bytes(b"published")
+    connection = sqlite3.connect(paths.sqlite_db)
+    try:
+        connection.executescript((ROOT / "fs_diloco/storage/schema.sql").read_text("utf-8"))
+        connection.execute(
+            "INSERT INTO global_model VALUES (1, 1, ?)",
+            (paths.relative(current),),
         )
-        connection.execute("UPDATE run_identity SET run_id=?", (name,))
-    immutable_stop = RunPaths(run).epoch_stop_path(1, "syncer-owner", 1)
-    immutable_stop.parent.mkdir(parents=True)
-    immutable_stop.write_text(json.dumps(stop), encoding="utf-8")
-    immutable_stop.chmod(0o444)
-    evidence = reports / f"{name}.json"
-    evidence.write_text(
-        json.dumps(
-            {
-                "status": "PASS",
-                "errors": [],
-                "run_root": str(run),
-                "identity": {
-                    "run_id": name,
-                    "descriptor_sha256": descriptor_sha256,
-                },
-                "authority": {"final_version": 4},
-                "terminal_summary": summary,
-                "cleanup": {
-                    "owner": "full_protocol_harness",
-                    "eligible": True,
-                    "targets": [str(run)],
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    return run, evidence
+        if phase == "finalized":
+            connection.execute(
+                """
+                INSERT INTO run_state(
+                    singleton, run_id, phase, created_at, leader_epoch, close_reason,
+                    terminal_generation, close_requested_at, registration_deadline,
+                    drain_deadline, finalized_at, training_time_seconds,
+                    final_mean_loss, final_report_count
+                ) VALUES (1, ?, 'finalized', 10.0, 2, 'target reached',
+                          1, 20.0, 21.0, 30.0, 40.0, 30.0, 2.0, 1)
+                """,
+                (run.name,),
+            )
+            owner_state = "draining"
+            terminal = (1, 0, "acked", 0)
+        elif phase == "error":
+            connection.execute(
+                "INSERT INTO run_state(singleton, run_id, phase, created_at, leader_epoch, "
+                "close_reason) VALUES (1, ?, 'error', 10.0, 2, 'stable failure')",
+                (run.name,),
+            )
+            owner_state = "active"
+            terminal = (None, None, None, None)
+        else:
+            connection.execute(
+                "INSERT INTO run_state(singleton, run_id, phase, created_at) "
+                "VALUES (1, ?, 'open', 10.0)",
+                (run.name,),
+            )
+            owner_state = "active"
+            terminal = (None, None, None, None)
+        connection.execute(
+            """
+            INSERT INTO learner_slots(
+                stream_id, owner_state, current_learner_id, placement_id, pbs_job_id,
+                admitted_at, last_progress_at, terminal_generation,
+                close_resume_cursor, terminal_resolution, terminal_ack_cursor
+            ) VALUES (0, ?, 'learner-0', 'placement-0', 'job-0',
+                      12.0, 12.0, ?, ?, ?, ?)
+            """,
+            (owner_state, *terminal),
+        )
+        connection.execute(
+            "INSERT INTO learner_contributions VALUES (0, 'learner-0', ?, 1, 10, 2.0, 13.0, 14.0)",
+            (paths.relative(contribution),),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return run
 
 
-def _write(path: Path, text: str = "generated") -> None:
+def _write(path: Path, content: bytes = b"orphan") -> None:
+    """Create one regular artifact fixture and all of its real parents."""
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(content)
 
 
-def test_dry_run_preserves_authority_and_selects_only_policy_owned_redundancy(
+def test_dry_run_retains_every_sql_reference_and_selects_only_attempts(
     tmp_path: Path,
 ) -> None:
-    run, evidence = _completed_run(tmp_path)
-    preserved = [
-        run / "control/syncer_metadata.sqlite3",
-        run / "weights/global.safetensors",
-        run / "optim/outer.safetensors",
-        run / "logs/learner_000.jsonl",
-    ]
-    selected = [
-        run / "logs/learner_001.jsonl",
-        run / "heartbeats/learner_000.json",
-        run / "updates/latest/learner_000.json",
-        run / "updates/payloads/learner_000/update.safetensors",
-        run / "weights/.tmp-checkpoint",
-    ]
-    for path in (*preserved[1:], *selected):
-        _write(path)
+    """The retain set must protect current global, sidecar, and published updates."""
 
-    plan = build_cleanup_plan(tmp_path, run, evidence)
+    run = _terminal_run(tmp_path)
+    orphan = run / "updates/g0/learner-old/orphan.safetensors"
+    temporary = run / "globals/e1/syncer-old/g1/.tmp-attempt"
+    diagnostic = run / "updates/README.txt"
+    _write(orphan)
+    _write(temporary)
+    _write(diagnostic, b"not an artifact attempt")
 
-    assert plan.retained_representative_learner_log == "logs/learner_000.jsonl"
-    assert {candidate.path for candidate in plan.candidates} == set(selected)
-    assert all(path.exists() for path in (*preserved, *selected))
+    plan = build_cleanup_plan(run, scheduler=Scheduler())
+
+    assert set(plan.retained_relative_paths) == {
+        "globals/e2/syncer-0/g1/current.safetensors",
+        "globals/e2/syncer-0/g1/current.safetensors.outer",
+        "updates/g0/learner-0/published.safetensors",
+    }
+    assert {candidate.path for candidate in plan.candidates} == {orphan, temporary}
+    assert diagnostic.exists()
 
 
-def test_execute_rechecks_plan_and_publishes_exact_manifest(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "execute")
-    _write(run / "logs/learner_000.jsonl")
-    candidate = run / "heartbeats/learner_000.json"
-    _write(candidate)
-    plan = build_cleanup_plan(tmp_path, run, evidence)
-    manifest = tmp_path / "reports/DOING/test/cleanup.json"
+@pytest.mark.parametrize("phase", ["open", "error"])
+def test_cleanup_requires_terminal_phase_and_terminal_actor_evidence(
+    tmp_path: Path,
+    phase: str,
+) -> None:
+    """Open work and an error run with a live actor must both be refused."""
 
-    result = execute_cleanup(plan, manifest)
+    run = _terminal_run(tmp_path, phase=phase)
+    scheduler = Scheduler("running" if phase == "error" else "finished")
+
+    with pytest.raises(CleanupRefusedError, match="phase finalized or error|not proven terminal"):
+        build_cleanup_plan(run, scheduler=scheduler)
+
+
+def test_historical_finished_evidence_allows_quiescent_error_cleanup(tmp_path: Path) -> None:
+    """A missing live record is sufficient only when history explicitly proves exit."""
+
+    run = _terminal_run(tmp_path, phase="error")
+    scheduler = Scheduler("query_failed")
+    scheduler.results[("job-0", False)] = "no_record"
+    scheduler.results[("job-0", True)] = "finished"
+
+    plan = build_cleanup_plan(run, scheduler=scheduler)
+
+    assert plan.phase == "error"
+    assert plan.observed_job_ids == ("job-0",)
+    assert scheduler.queries == [("job-0", False), ("job-0", True)]
+
+
+def test_pending_launch_requires_complete_terminal_scheduler_evidence(tmp_path: Path) -> None:
+    """An unresolved pending request must not hide a live or unobserved actor."""
+
+    run = _terminal_run(tmp_path, phase="error")
+    with sqlite3.connect(RunPaths(run).sqlite_db) as connection:
+        connection.execute(
+            """
+            UPDATE learner_slots
+            SET owner_state='vacant', current_learner_id=NULL, placement_id=NULL,
+                pbs_job_id=NULL, admitted_at=NULL, last_progress_at=NULL,
+                pending_launch_request_id='request-0', pending_launch_source='bootstrap',
+                pending_launch_state='uncertain', pending_launch_revision=1,
+                pending_launch_deadline=20.0
+            """
+        )
+    scheduler = Scheduler()
+    scheduler.search_complete = False
+    with pytest.raises(CleanupRefusedError, match="pending launch quiescence"):
+        build_cleanup_plan(run, scheduler=scheduler)
+
+    scheduler.search_complete = True
+    scheduler.search_matches = (PBSJobObservation("job-pending", "finished", {}, 0, ""),)
+    plan = build_cleanup_plan(run, scheduler=scheduler)
+
+    assert plan.observed_job_ids == ("job-pending",)
+
+
+def test_live_leader_or_missing_referenced_artifact_blocks_cleanup(tmp_path: Path) -> None:
+    """Mutable leadership and broken authoritative references must fail closed."""
+
+    run = _terminal_run(tmp_path, phase="error")
+    database = RunPaths(run).sqlite_db
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE run_state SET leader_owner_id='syncer-live', leader_lease_expires_at=100.0"
+        )
+    with pytest.raises(CleanupRefusedError, match="empty leader lease"):
+        build_cleanup_plan(run, scheduler=Scheduler())
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE run_state SET leader_owner_id=NULL, leader_lease_expires_at=NULL"
+        )
+    (run / "updates/g0/learner-0/published.safetensors").unlink()
+    with pytest.raises(CleanupRefusedError, match="referenced artifact"):
+        build_cleanup_plan(run, scheduler=Scheduler())
+
+
+def test_symbolic_link_in_artifact_tree_is_never_followed(tmp_path: Path) -> None:
+    """An unexpected link must refuse inventory and preserve its outside target."""
+
+    run = _terminal_run(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _write(outside / "orphan.safetensors", b"must survive")
+    link = run / "updates/g0/unsafe"
+    link.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(CleanupRefusedError, match="unsafe directory"):
+        build_cleanup_plan(run, scheduler=Scheduler())
+    assert (outside / "orphan.safetensors").read_bytes() == b"must survive"
+
+
+def test_special_file_in_artifact_tree_is_refused(tmp_path: Path) -> None:
+    """Cleanup must fail closed instead of silently ignoring a special file."""
+
+    run = _terminal_run(tmp_path)
+    fifo = run / "updates/g0/learner-old/orphan.safetensors"
+    fifo.parent.mkdir(parents=True)
+    os.mkfifo(fifo)
+
+    with pytest.raises(CleanupRefusedError, match="unsafe file"):
+        build_cleanup_plan(run, scheduler=Scheduler())
+
+
+def test_execute_rechecks_terminal_state_and_candidate_identity(tmp_path: Path) -> None:
+    """Any change between inventory and deletion must produce a failed manifest."""
+
+    run = _terminal_run(tmp_path)
+    orphan = run / "updates/g0/learner-old/orphan.safetensors"
+    _write(orphan)
+    scheduler = Scheduler()
+    plan = build_cleanup_plan(run, scheduler=scheduler)
+    _write(orphan, b"changed")
+    manifest = run / "diagnostics/cleanup.json"
+
+    with pytest.raises(CleanupRefusedError, match="inventory changed"):
+        execute_cleanup(plan, manifest, scheduler=scheduler)
+
+    assert orphan.exists()
+    assert json.loads(manifest.read_text(encoding="utf-8"))["status"] == "failed"
+
+
+def test_execute_never_follows_a_parent_replaced_by_a_symbolic_link(tmp_path: Path) -> None:
+    """Directory-handle deletion must not escape after a parent-directory swap."""
+
+    run = _terminal_run(tmp_path)
+    orphan = run / "updates/g0/learner-old/orphan.safetensors"
+    _write(orphan)
+    scheduler = Scheduler()
+    plan = build_cleanup_plan(run, scheduler=scheduler)
+    outside = tmp_path / "outside-swap"
+    _write(outside / "orphan.safetensors", b"must survive")
+    original = run / "updates/g0/learner-old-original"
+    orphan.parent.rename(original)
+    orphan.parent.symlink_to(outside, target_is_directory=True)
+    manifest = run / "diagnostics/parent-swap.json"
+
+    with pytest.raises(CleanupRefusedError, match="unsafe directory|inventory changed"):
+        execute_cleanup(plan, manifest, scheduler=scheduler)
+    assert (outside / "orphan.safetensors").read_bytes() == b"must survive"
+    assert (original / "orphan.safetensors").exists()
+
+
+def test_execute_deletes_the_exact_revalidated_inventory(tmp_path: Path) -> None:
+    """A stable terminal plan may delete only its captured unreferenced attempts."""
+
+    run = _terminal_run(tmp_path)
+    orphan = run / "updates/g0/learner-old/orphan.safetensors"
+    _write(orphan)
+    scheduler = Scheduler()
+    plan = build_cleanup_plan(run, scheduler=scheduler)
+    manifest = run / "diagnostics/cleanup.json"
+
+    result = execute_cleanup(plan, manifest, scheduler=scheduler)
 
     assert result["status"] == "complete"
     assert result["deleted_count"] == 1
-    assert not candidate.exists()
-    assert json.loads(manifest.read_text(encoding="utf-8"))["status"] == "complete"
+    assert not orphan.exists()
+    assert (run / "updates/g0/learner-0/published.safetensors").exists()
 
 
-def test_live_authority_reference_blocks_cleanup(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "live-reference")
-    candidate = run / "updates/payloads/learner_000/update.safetensors"
-    _write(candidate)
-    with sqlite3.connect(run / "control/syncer_metadata.sqlite3") as connection:
-        connection.execute(
-            "INSERT INTO updates(payload_relative_path, status) VALUES (?, 'pending')",
-            (candidate.relative_to(run).as_posix(),),
-        )
-
-    with pytest.raises(CleanupRefusedError, match="authority still references"):
-        build_cleanup_plan(tmp_path, run, evidence)
-
-
-def test_missing_policy_or_nonpass_evidence_fails_closed(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "fail-closed")
-    payload = json.loads(evidence.read_text(encoding="utf-8"))
-    payload["status"] = "BLOCKED"
-    evidence.write_text(json.dumps(payload), encoding="utf-8")
-    with pytest.raises(CleanupRefusedError, match="error-free PASS"):
-        build_cleanup_plan(tmp_path, run, evidence)
-    payload["status"] = "PASS"
-    evidence.write_text(json.dumps(payload), encoding="utf-8")
-    policy = run / "control/artifact_policy.json"
-    policy.chmod(0o644)
-    policy.unlink()
-    with pytest.raises(CleanupRefusedError, match="policy is required"):
-        build_cleanup_plan(tmp_path, run, evidence)
-
-
-def test_mismatched_evidence_and_broad_run_target_are_rejected(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "first")
-    other, _ = _completed_run(tmp_path, "second")
-    with pytest.raises(CleanupRefusedError, match="different run|identity"):
-        build_cleanup_plan(tmp_path, other, evidence)
-    with pytest.raises(CleanupRefusedError, match="one exact run"):
-        build_cleanup_plan(tmp_path, tmp_path / "runs", evidence)
-    assert run.exists()
-
-
-def test_symlinked_candidate_parent_is_never_followed(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "symlink-parent")
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    _write(outside / "update.safetensors", "must survive")
-    payloads = run / "updates/payloads"
-    payloads.parent.mkdir(parents=True)
-    payloads.symlink_to(outside, target_is_directory=True)
-
-    with pytest.raises(CleanupRefusedError, match="symlink|owned directory"):
-        build_cleanup_plan(tmp_path, run, evidence)
-    assert (outside / "update.safetensors").read_text(encoding="utf-8") == "must survive"
-
-
-def test_evidence_descriptor_and_terminal_identities_must_match(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "identity-mismatch")
-    payload = json.loads(evidence.read_text(encoding="utf-8"))
-    payload["identity"]["descriptor_sha256"] = "wrong"
-    evidence.write_text(json.dumps(payload), encoding="utf-8")
-    with pytest.raises(CleanupRefusedError, match="descriptor identity"):
-        build_cleanup_plan(tmp_path, run, evidence)
-
-    payload["identity"]["descriptor_sha256"] = "descriptor-identity-mismatch"
-    payload["authority"]["final_version"] = 3
-    evidence.write_text(json.dumps(payload), encoding="utf-8")
-    with pytest.raises(CleanupRefusedError, match="final version"):
-        build_cleanup_plan(tmp_path, run, evidence)
-
-
-def test_terminal_projection_and_cleanup_target_must_match_immutable_evidence(
+def test_cli_has_one_dry_run_and_explicit_execute_interface(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    run, evidence = _completed_run(tmp_path, "terminal-binding")
-    stop_path = run / "control/stop.json"
-    stop_path.write_text(
-        json.dumps({"run_id": run.name, "final_version": 4, "changed": True}),
-        encoding="utf-8",
-    )
-    with pytest.raises(CleanupRefusedError, match="immutable authority output"):
-        build_cleanup_plan(tmp_path, run, evidence)
+    """The command must use the same current plan for dry-run and execution modes."""
 
-    stop_path.write_text(
-        json.dumps({"run_id": run.name, "final_version": 4}),
-        encoding="utf-8",
-    )
-    payload = json.loads(evidence.read_text(encoding="utf-8"))
-    payload["cleanup"]["targets"] = [str(tmp_path / "runs")]
-    evidence.write_text(json.dumps(payload), encoding="utf-8")
-    with pytest.raises(CleanupRefusedError, match="authorize this cleanup target"):
-        build_cleanup_plan(tmp_path, run, evidence)
+    run = _terminal_run(tmp_path)
+    orphan = run / "updates/g0/learner-old/orphan.safetensors"
+    _write(orphan)
+    monkeypatch.setattr(clean_run, "PBSScheduler", Scheduler)
 
+    assert clean_run.main(["--run-root", str(run)]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "dry_run"
 
-def test_authority_sidecar_or_symlinked_database_blocks_cleanup(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "authority-files")
-    database = run / "control/syncer_metadata.sqlite3"
-    sidecar = database.with_name(database.name + "-wal")
-    _write(sidecar)
-    with pytest.raises(CleanupRefusedError, match="may still be active"):
-        build_cleanup_plan(tmp_path, run, evidence)
-
-    sidecar.unlink()
-    outside = tmp_path / "outside.sqlite3"
-    database.rename(outside)
-    database.symlink_to(outside)
-    with pytest.raises(CleanupRefusedError, match="regular non-symlink"):
-        build_cleanup_plan(tmp_path, run, evidence)
-
-
-def test_execute_revalidates_evidence_and_candidate_identity(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "revalidate")
-    candidate = run / "heartbeats/learner_000.json"
-    _write(candidate)
-    plan = build_cleanup_plan(tmp_path, run, evidence)
-    _write(candidate, "changed")
-    manifest = tmp_path / "reports/DOING/test/changed-candidate.json"
-    with pytest.raises(CleanupRefusedError, match="changed after inventory"):
-        execute_cleanup(plan, manifest)
-    assert candidate.exists()
-    assert json.loads(manifest.read_text(encoding="utf-8"))["status"] == "failed"
-
-    plan = build_cleanup_plan(tmp_path, run, evidence)
-    payload = json.loads(evidence.read_text(encoding="utf-8"))
-    payload["status"] = "BLOCKED"
-    evidence.write_text(json.dumps(payload), encoding="utf-8")
-    manifest = tmp_path / "reports/DOING/test/changed-evidence.json"
-    with pytest.raises(CleanupRefusedError, match="error-free PASS"):
-        execute_cleanup(plan, manifest)
-    assert candidate.exists()
-
-
-def test_execute_never_follows_a_parent_swapped_to_a_symlink(tmp_path: Path) -> None:
-    run, evidence = _completed_run(tmp_path, "parent-swap")
-    candidate = run / "updates/payloads/learner_000/update.safetensors"
-    _write(candidate)
-    plan = build_cleanup_plan(tmp_path, run, evidence)
-    outside = tmp_path / "outside-swap"
-    outside_candidate = outside / "learner_000/update.safetensors"
-    _write(outside_candidate, "must survive")
-    payloads = run / "updates/payloads"
-    original = run / "updates/payloads-original"
-    payloads.rename(original)
-    payloads.symlink_to(outside, target_is_directory=True)
-    manifest = tmp_path / "reports/DOING/test/parent-swap.json"
-
-    with pytest.raises(CleanupRefusedError, match="changed|parent|directory"):
-        execute_cleanup(plan, manifest)
-    assert outside_candidate.read_text(encoding="utf-8") == "must survive"
-    assert (original / "learner_000/update.safetensors").exists()
-
-
-def test_cli_has_one_explicit_dry_run_and_execute_interface(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    run, evidence = _completed_run(tmp_path, "cli")
-    _write(run / "heartbeats/learner_000.json")
-
+    manifest = run / "diagnostics/cli-cleanup.json"
     assert (
-        main(
+        clean_run.main(
             [
                 "--run-root",
                 str(run),
-                "--evidence",
-                str(evidence),
-                "--project-root",
-                str(tmp_path),
-            ]
-        )
-        == 0
-    )
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["status"] == "dry_run"
-    assert payload["candidate_count"] == 1
-
-    manifest = tmp_path / "reports/DOING/test/cli-cleanup.json"
-    assert (
-        main(
-            [
-                "--run-root",
-                str(run),
-                "--evidence",
-                str(evidence),
-                "--project-root",
-                str(tmp_path),
                 "--execute",
                 "--manifest",
                 str(manifest),

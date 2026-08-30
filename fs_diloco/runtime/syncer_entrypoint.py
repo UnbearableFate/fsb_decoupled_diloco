@@ -11,7 +11,9 @@ from pathlib import Path
 from typing import Sequence
 
 from ..observability.logging_utils import ActorTelemetryWriter
+from ..storage.artifact_cleanup import cleanup_fenced_learner_updates
 from ..storage.authority import (
+    AnalysisAuthority,
     AuthorityFenceError,
     CapacityAuthority,
     LaunchAuthority,
@@ -166,6 +168,21 @@ def main(argv: Sequence[str] | None = None) -> None:
                     busy_timeout_ms=config.leader.business_busy_timeout_ms,
                 )
                 capacity_roles.append(launches)
+
+                def cleanup_fenced_learner(learner_id: str) -> tuple[str, ...]:
+                    """Reclaim one scheduler-proven dead owner's unreferenced updates."""
+
+                    with AnalysisAuthority(
+                        runtime_run.paths.sqlite_db,
+                        busy_timeout_ms=config.leader.business_busy_timeout_ms,
+                    ) as analysis:
+                        snapshot = analysis.snapshot()
+                    return cleanup_fenced_learner_updates(
+                        runtime_run.paths,
+                        snapshot,
+                        learner_id,
+                    )
+
                 capacity_service = DynamicCapacityService(
                     capacity=capacity,
                     launches=launches,
@@ -174,6 +191,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     membership=config.membership,
                     shared_root=runtime_run.paths.shared_root,
                     max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
+                    cleanup_fenced_learner=cleanup_fenced_learner,
                 )
             reached_horizon = run_normal_syncer(
                 runtime_run,

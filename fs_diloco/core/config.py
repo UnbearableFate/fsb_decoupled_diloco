@@ -150,14 +150,10 @@ class SyncerSection(ConfigSection):
 
 @dataclass
 class MembershipSection(ConfigSection):
-    """Configure the fixed logical stream pool and distinct startup windows."""
+    """Configure the fixed logical stream pool and owner-liveness boundary."""
 
     stream_pool_size: int = 8  # Total logical contributors and dataset shards.
-    bootstrap_instances: int = 8  # Initial scalar learner jobs eligible for admission.
-    bootstrap_admission_timeout_seconds: float = 3600.0
-    syncer_initial_admission_overlap_seconds: float = 5.0
-    registration_scan_interval_seconds: float = 2.0
-    registration_request_ttl_seconds: float = 120.0
+    bootstrap_instances: int = 8  # Initial scalar learner jobs assigned pending slots.
     heartbeat_dead_after_seconds: float = 300.0
 
 
@@ -616,22 +612,8 @@ def _normalize_and_validate(config: Config) -> Config:
         raise ValueError("membership.stream_pool_size must be >= 1")
     if not 1 <= config.sync.quorum_min <= config.sync.quorum_max <= membership.stream_pool_size:
         raise ValueError("sync quorum must satisfy 1 <= min <= max <= stream_pool_size")
-    for field_name in (
-        "bootstrap_admission_timeout_seconds",
-        "syncer_initial_admission_overlap_seconds",
-        "registration_scan_interval_seconds",
-        "registration_request_ttl_seconds",
-        "heartbeat_dead_after_seconds",
-    ):
-        if float(getattr(membership, field_name)) <= 0.0:
-            raise ValueError(f"membership.{field_name} must be > 0")
-    if (
-        membership.syncer_initial_admission_overlap_seconds
-        > membership.bootstrap_admission_timeout_seconds
-    ):
-        raise ValueError(
-            "membership syncer initial admission overlap must not exceed bootstrap timeout"
-        )
+    if float(membership.heartbeat_dead_after_seconds) <= 0.0:
+        raise ValueError("membership.heartbeat_dead_after_seconds must be > 0")
     if scaling.enabled:
         if not 1 <= scaling.desired_contributors <= membership.stream_pool_size:
             raise ValueError("scaling.desired_contributors must be between 1 and stream_pool_size")

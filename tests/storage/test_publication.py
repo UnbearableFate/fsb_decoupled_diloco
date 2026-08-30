@@ -9,7 +9,14 @@ from pathlib import Path
 import pytest
 
 from fs_diloco.storage.atomic_io import publish_create_only_bytes
-from fs_diloco.storage.authority import AuthorityFenceError, LearnerAuthority, SyncerAuthority
+from fs_diloco.storage.artifact_cleanup import cleanup_fenced_learner_updates
+from fs_diloco.storage.authority import (
+    AnalysisAuthority,
+    AuthorityFenceError,
+    LearnerAuthority,
+    SyncerAuthority,
+)
+from fs_diloco.storage.paths import RunPaths
 
 
 def test_create_only_publication_never_replays_or_replaces_a_uuid_attempt(
@@ -123,3 +130,45 @@ def test_failed_global_cas_leaves_unreferenced_attempt_for_fenced_cleanup(
     assert attempt.read_bytes() == b"orphan"
     assert syncer.read_global_model().version == 0
     syncer.close()
+
+
+def test_fenced_learner_cleanup_preserves_every_published_update(
+    authority_database: Callable[..., Path],
+    tmp_path: Path,
+) -> None:
+    """Post-exit cleanup may delete only unreferenced files for the exact fenced owner."""
+
+    database = authority_database()
+    paths = RunPaths(tmp_path)
+    protected = paths.update_path(0, "learner-0", "published")
+    orphan = paths.update_path(1, "learner-0", "orphan")
+    other_owner = paths.update_path(1, "learner-1", "unrelated")
+    for path in (protected, orphan, other_owner):
+        publish_create_only_bytes(path, path.name.encode())
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            UPDATE learner_slots
+            SET owner_state='fenced', current_learner_id='learner-0',
+                placement_id='placement-0', pbs_job_id='job-0',
+                admitted_at=10.0, last_progress_at=12.0
+            WHERE stream_id=0
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO learner_contributions VALUES (
+                0, 'learner-0', ?, 1, 4, 2.0, 13.0, 14.0
+            )
+            """,
+            (paths.relative(protected),),
+        )
+    with AnalysisAuthority(database) as analysis:
+        snapshot = analysis.snapshot()
+
+    removed = cleanup_fenced_learner_updates(paths, snapshot, "learner-0")
+
+    assert removed == (paths.relative(orphan),)
+    assert protected.is_file()
+    assert not orphan.exists()
+    assert other_owner.is_file()

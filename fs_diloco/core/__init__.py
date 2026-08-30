@@ -1,1 +1,1 @@
-"""Configuration, source identity, descriptor, and artifact versions."""
+"""Current configuration and global-adoption contracts."""

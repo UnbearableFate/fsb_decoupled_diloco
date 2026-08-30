@@ -1,4 +1,4 @@
-"""Verify final-root Syncer startup and direct candidate lease acquisition."""
+"""Verify current-root Syncer startup and direct candidate lease acquisition."""
 
 from __future__ import annotations
 
@@ -364,10 +364,9 @@ def test_finalized_run_exits_without_attempting_a_new_lease(tmp_path: Path) -> N
     )
 
 
-def test_removed_descriptor_cli_is_rejected() -> None:
-    """The sole current Syncer command line must not accept an external config path."""
+def test_parser_accepts_the_sole_current_run_root(tmp_path: Path) -> None:
+    """The Syncer command line must resolve exactly one current run-root argument."""
 
-    with pytest.raises(SystemExit):
-        syncer_entrypoint._parser().parse_args(
-            ["--config", "obsolete.yaml", "--shared-root", "/run"]
-        )
+    args = syncer_entrypoint._parser().parse_args(["--shared-root", str(tmp_path)])
+
+    assert args.shared_root == tmp_path

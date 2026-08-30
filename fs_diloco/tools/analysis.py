@@ -1,80 +1,143 @@
-"""Inspect one current Full Protocol run through its durable authority."""
+"""Inspect one current four-table run without deriving formal metrics."""
 
 from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import asdict, is_dataclass
+import math
+import stat
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from ..core.run_descriptor import LoadedRunDescriptor, load_run_descriptor
-from ..protocol.contributor import MembershipScope
-from ..storage.authority import AuthorityIdentity, AuthorityReader
+from ..storage.authority import AnalysisAuthority, RunState
+from ..storage.run_initializer import RuntimeRun, load_runtime_run
 
 
-def _scope(loaded: LoadedRunDescriptor) -> MembershipScope:
-    """Construct the sole authority scope from the immutable descriptor."""
-
-    return MembershipScope(int(loaded.descriptor["stream_pool_size"]))
+class UnsupportedRunFormatError(RuntimeError):
+    """Report a non-current run root for which no compatibility reader exists."""
 
 
-def _json_value(value: Any) -> Any:
-    if is_dataclass(value):
-        return asdict(value)
-    if isinstance(value, tuple):
-        return [_json_value(item) for item in value]
-    if isinstance(value, dict):
-        return {str(key): _json_value(item) for key, item in value.items()}
-    return value
+def _load_current_run(shared_root: str | Path) -> RuntimeRun:
+    """Load one current root and reject every other layout explicitly."""
+
+    root = Path(shared_root)
+    required = (
+        root / "config.yaml",
+        root / "control" / "run.json",
+        root / "control" / "authority.sqlite3",
+    )
+    if not root.is_dir() or any(not path.is_file() or path.is_symlink() for path in required):
+        raise UnsupportedRunFormatError("non-current run roots are unsupported")
+    return load_runtime_run(root)
+
+
+def _formal_metrics(state: RunState) -> dict[str, float | int]:
+    """Copy and validate the sole persisted finalized metric tuple."""
+
+    values = (
+        state.created_at,
+        state.finalized_at,
+        state.training_time_seconds,
+        state.final_mean_loss,
+    )
+    if state.phase != "finalized":
+        raise RuntimeError("formal metrics require phase='finalized'")
+    if any(value is None or not math.isfinite(value) for value in values):
+        raise RuntimeError("finalized metric fields are incomplete or nonfinite")
+    if (
+        state.finalized_at is None
+        or state.training_time_seconds != state.finalized_at - state.created_at
+    ):
+        raise RuntimeError("finalized training time is inconsistent with run_state")
+    if (
+        state.training_time_seconds is None
+        or state.training_time_seconds < 0.0
+        or state.final_mean_loss is None
+        or state.final_mean_loss < 0.0
+        or state.final_report_count is None
+        or state.final_report_count <= 0
+    ):
+        raise RuntimeError("finalized metric values are invalid")
+    return {
+        "created_at": state.created_at,
+        "finalized_at": state.finalized_at,
+        "training_time_seconds": state.training_time_seconds,
+        "final_mean_loss": state.final_mean_loss,
+        "final_report_count": state.final_report_count,
+    }
+
+
+def read_finalized_metrics(shared_root: str | Path) -> dict[str, float | int]:
+    """Read formal metrics only from the finalized ``run_state`` row."""
+
+    runtime = _load_current_run(shared_root)
+    with AnalysisAuthority(
+        runtime.paths.sqlite_db,
+        busy_timeout_ms=runtime.config.leader.business_busy_timeout_ms,
+    ) as authority:
+        state = authority.read_run_state()
+    return _formal_metrics(state)
+
+
+def _referenced_artifacts(
+    runtime: RuntimeRun,
+    global_relative_path: str,
+    contribution_relative_paths: tuple[str, ...],
+) -> list[str]:
+    """Validate every artifact referenced by the four authoritative tables."""
+
+    paths = [runtime.paths.resolve_relative(global_relative_path)]
+    if not global_relative_path.startswith("globals/genesis/"):
+        paths.append(runtime.paths.outer_path(paths[0]))
+    paths.extend(
+        runtime.paths.resolve_relative(relative_path)
+        for relative_path in contribution_relative_paths
+    )
+    result: list[str] = []
+    for path in paths:
+        try:
+            metadata = path.lstat()
+        except FileNotFoundError as exc:
+            raise RuntimeError(f"referenced artifact is missing: {path}") from exc
+        if not stat.S_ISREG(metadata.st_mode):
+            raise RuntimeError(f"referenced artifact is not a regular file: {path}")
+        result.append(runtime.paths.relative(path))
+    return result
 
 
 def summarize_run(shared_root: str | Path) -> dict[str, Any]:
-    """Project one run's current durable authority into a neutral summary."""
+    """Materialize current control state and copy metrics only when finalized."""
 
-    loaded = load_run_descriptor(shared_root)
-    authority = AuthorityReader(
-        loaded.paths.sqlite_db,
-        AuthorityIdentity(**loaded.identity.as_dict()),
-        _scope(loaded),
-        marker_path=loaded.paths.bootstrap_complete_json,
-        busy_timeout_ms=loaded.config.leader.business_busy_timeout_ms,
-    )
-    try:
-        fences = authority.read.current_contributor_fences()
-        progress = {
-            fence.stable_contributor_key: _json_value(
-                authority.read.contributor_progress(fence.stable_contributor_key)
-            )
-            for fence in fences
-        }
-        summary = {
-            "run": {
-                "shared_root": str(loaded.paths.shared_root),
-                "run_id": loaded.identity.run_id,
-                "descriptor_sha256": loaded.descriptor["descriptor_sha256"],
-                "config_sha256": loaded.identity.config_sha256,
-            },
-            "authority": _json_value(authority.read.metadata()),
-            "integrity_check": list(authority.read.integrity_check()),
-            "controller": authority.read.controller_status(),
-            "latest_version": _json_value(authority.read.latest_committed_version()),
-            "current_contributor_fences": [_json_value(fence) for fence in fences],
-            "contributor_progress": progress,
-            "token_ledger": _json_value(authority.read.token_ledger_summary()),
-            "terminal": authority.read.terminal_record(),
-            "terminal_contributor_fences": list(authority.read.terminal_contributor_fences()),
-            "syncer_epochs": list(authority.read.syncer_epochs()),
-            "membership": {
-                "streams": list(authority.read.streams()),
-                "instances": list(authority.read.instances()),
-                "launch_requests": list(authority.read.launch_requests()),
-                "capacity_observations": list(authority.read.capacity_observations()),
-            },
-        }
-    finally:
-        authority.close()
-    return summary
+    runtime = _load_current_run(shared_root)
+    with AnalysisAuthority(
+        runtime.paths.sqlite_db,
+        busy_timeout_ms=runtime.config.leader.business_busy_timeout_ms,
+    ) as authority:
+        snapshot = authority.snapshot()
+    global_model = snapshot.global_model
+    state = snapshot.run_state
+    return {
+        "run": {
+            "shared_root": str(runtime.paths.shared_root),
+            "run_id": runtime.run_record["run_id"],
+            "authority_relative_path": runtime.run_record["authority_relative_path"],
+        },
+        "global_model": asdict(global_model),
+        "run_state": asdict(state),
+        "learner_slots": [asdict(slot) for slot in snapshot.slots],
+        "learner_contributions": [asdict(row) for row in snapshot.contributions],
+        "referenced_artifacts": _referenced_artifacts(
+            runtime,
+            global_model.weight_relative_path,
+            tuple(
+                row.payload_relative_path
+                for row in snapshot.contributions
+                if row.payload_relative_path is not None
+            ),
+        ),
+        "formal_metrics": _formal_metrics(state) if state.phase == "finalized" else None,
+    }
 
 
 def assert_summary(
@@ -84,27 +147,31 @@ def assert_summary(
     expected_global_steps: int | None,
     require_terminal: bool,
 ) -> None:
+    """Apply optional CLI assertions to one already materialized summary."""
+
     errors: list[str] = []
-    if summary["integrity_check"] != ["ok"]:
-        errors.append(f"authority integrity check failed: {summary['integrity_check']}")
-    latest = summary.get("latest_version") or {}
-    if expected_global_steps is not None and latest.get("version") != expected_global_steps:
+    global_model = summary["global_model"]
+    state = summary["run_state"]
+    slots = summary["learner_slots"]
+    if expected_global_steps is not None and global_model["version"] != expected_global_steps:
         errors.append(
-            f"latest version is {latest.get('version')}, expected {expected_global_steps}"
+            f"latest version is {global_model['version']}, expected {expected_global_steps}"
         )
     if expected_learners is not None:
-        terminal_fences = summary.get("terminal_contributor_fences") or []
-        current_fences = summary.get("current_contributor_fences") or []
-        observed = terminal_fences if terminal_fences else current_fences
+        terminal = [slot for slot in slots if slot["terminal_resolution"] is not None]
+        current = [slot for slot in slots if slot["current_learner_id"] is not None]
+        observed = terminal if terminal else current
         if len(observed) != expected_learners:
-            errors.append(f"contributor count is {len(observed)}, expected {expected_learners}")
-    if require_terminal and summary.get("terminal") is None:
-        errors.append("terminal authority record is missing")
+            errors.append(f"learner count is {len(observed)}, expected {expected_learners}")
+    if require_terminal and state["phase"] != "finalized":
+        errors.append("run is not finalized")
     if errors:
         raise RuntimeError("run assertion failed:\n" + "\n".join(f"- {item}" for item in errors))
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the sole current analysis command-line interface."""
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("shared_root", type=Path)
     parser.add_argument("--expected-learners", type=int)
@@ -114,6 +181,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Print one current summary after applying requested assertions."""
+
     args = build_parser().parse_args(argv)
     summary = summarize_run(args.shared_root)
     assert_summary(

@@ -124,7 +124,7 @@ class LearnerSlot:
     current_learner_id: str | None  # Current incarnation.
     placement_id: str | None  # Current unique placement.
     pbs_job_id: str | None  # Current PBS job, if applicable.
-    admitted_at: float | None  # Current owner's admission time.
+    admitted_at: float | None  # Current owner's successful registration time.
     last_progress_at: float | None  # Current owner's durable liveness time.
     resume_cursor: int  # Stable stream data cursor.
     completed_local_optimizer_steps: int  # Stable scheduler progress.

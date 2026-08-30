@@ -66,7 +66,7 @@ def _qsub(command: list[str]) -> dict[str, Any]:
             "command": list(command),
         }
     stdout = completed.stdout.strip()
-    receipt: dict[str, Any] = {
+    submission: dict[str, Any] = {
         "status": "rejected",
         "returncode": int(completed.returncode),
         "stdout": stdout,
@@ -74,12 +74,12 @@ def _qsub(command: list[str]) -> dict[str, Any]:
         "command": list(command),
     }
     if completed.returncode == 0 and stdout:
-        receipt["status"] = "submitted"
-        receipt["job_id"] = normalize_job_id(stdout.splitlines()[-1])
+        submission["status"] = "submitted"
+        submission["job_id"] = normalize_job_id(stdout.splitlines()[-1])
     elif completed.returncode == 0:
-        receipt["status"] = "uncertain"
-        receipt["stderr"] = "qsub returned success without an explicit job ID"
-    return receipt
+        submission["status"] = "uncertain"
+        submission["stderr"] = "qsub returned success without an explicit job ID"
+    return submission
 
 
 def _initializer_qsub(
@@ -222,16 +222,16 @@ def launch(
     if not submit:
         return result
 
-    initializer_receipt = _qsub(initializer_command)
-    result["initializer_submission"] = initializer_receipt
-    if initializer_receipt["status"] != "submitted":
+    initializer_submission = _qsub(initializer_command)
+    result["initializer_submission"] = initializer_submission
+    if initializer_submission["status"] != "submitted":
         result["submission_status"] = (
             "initializer_uncertain"
-            if initializer_receipt["status"] == "uncertain"
+            if initializer_submission["status"] == "uncertain"
             else "initializer_failed"
         )
         return result
-    result["initializer_job_id"] = initializer_receipt["job_id"]
+    result["initializer_job_id"] = initializer_submission["job_id"]
     try:
         validate_run_root(
             str(resolved.config.run.shared_root),
@@ -243,24 +243,23 @@ def launch(
         return result
     result["final_root_validated"] = True
 
-    syncer_receipt = _qsub(syncer_command)
-    result["syncer_submission"] = syncer_receipt
-    if syncer_receipt["status"] != "submitted":
+    syncer_submission = _qsub(syncer_command)
+    result["syncer_submission"] = syncer_submission
+    if syncer_submission["status"] != "submitted":
         result["submission_status"] = (
-            "syncer_uncertain" if syncer_receipt["status"] == "uncertain" else "syncer_failed"
+            "syncer_uncertain" if syncer_submission["status"] == "uncertain" else "syncer_failed"
         )
         return result
-    result["syncer_job_id"] = syncer_receipt["job_id"]
+    result["syncer_job_id"] = syncer_submission["job_id"]
 
     paths = RunPaths(Path(str(resolved.config.run.shared_root)))
-    learner_receipts: list[dict[str, Any]] = []
-    result["learner_submissions"] = learner_receipts
+    learner_submissions: list[dict[str, Any]] = []
+    result["learner_submissions"] = learner_submissions
     for stream_id, template in enumerate(learner_templates):
         request = _create_bootstrap_pending(
             paths,
             stream_id=stream_id,
-            deadline=time.time()
-            + float(resolved.config.membership.bootstrap_admission_timeout_seconds),
+            deadline=time.time() + float(resolved.config.scaling.launch_request_ttl_seconds),
             busy_timeout_ms=resolved.config.leader.business_busy_timeout_ms,
         )
         _advance_bootstrap_pending(
@@ -279,14 +278,14 @@ def launch(
             learner_command[variables_index],
             {"FS_DILOCO_LAUNCH_REQUEST_ID": request["request_id"]},
         )
-        receipt = _qsub(learner_command)
-        receipt["stream_id"] = stream_id
-        receipt["request_id"] = request["request_id"]
-        learner_receipts.append(receipt)
-        if receipt["status"] == "submitted":
+        submission = _qsub(learner_command)
+        submission["stream_id"] = stream_id
+        submission["request_id"] = request["request_id"]
+        learner_submissions.append(submission)
+        if submission["status"] == "submitted":
             target_state = "submitted"
-            pbs_job_id = str(receipt["job_id"])
-        elif receipt["status"] == "rejected":
+            pbs_job_id = str(submission["job_id"])
+        elif submission["status"] == "rejected":
             target_state = "planned"
             pbs_job_id = None
         else:
@@ -303,13 +302,15 @@ def launch(
             busy_timeout_ms=resolved.config.leader.business_busy_timeout_ms,
         )
     accepted = [
-        str(receipt["job_id"]) for receipt in learner_receipts if receipt["status"] == "submitted"
+        str(submission["job_id"])
+        for submission in learner_submissions
+        if submission["status"] == "submitted"
     ]
     result["accepted_learner_job_ids"] = accepted
-    if len(accepted) == len(learner_receipts):
+    if len(accepted) == len(learner_submissions):
         result["learner_job_ids"] = accepted
         result["submission_status"] = "submitted"
-    elif any(receipt["status"] == "uncertain" for receipt in learner_receipts):
+    elif any(submission["status"] == "uncertain" for submission in learner_submissions):
         result["submission_status"] = "learner_uncertain"
     else:
         result["submission_status"] = "partial"

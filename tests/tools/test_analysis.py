@@ -1,116 +1,251 @@
-"""Verify read-only analysis over the current authority and descriptor schema."""
+"""Verify current-run inspection and the persisted formal-metric reader."""
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import sqlite3
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
+import yaml
 
+from fs_diloco.core.config import Config, config_to_dict
+from fs_diloco.storage.authority import AnalysisAuthority
+from fs_diloco.storage.paths import RunPaths
 from fs_diloco.tools import analysis
 
 
-@dataclass(frozen=True)
-class _Fence:
-    """Provide the stable contributor key consumed by analysis."""
-
-    stable_contributor_key: str
+ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_summarize_run_projects_current_read_only_authority(
+def _finalized_run(tmp_path: Path) -> Path:
+    """Create one exact current root whose formal metrics need no contribution rows."""
+
+    run = tmp_path / "run-current"
+    paths = RunPaths(run)
+    paths.control.mkdir(parents=True)
+    current_weight = paths.global_path(1, "syncer-0", 1, "attempt")
+    current_weight.parent.mkdir(parents=True)
+    current_weight.write_bytes(b"weights")
+    paths.outer_path(current_weight).write_bytes(b"outer")
+    contribution = paths.update_path(0, "learner-0", "published")
+    contribution.parent.mkdir(parents=True)
+    contribution.write_bytes(b"update")
+
+    config = Config()
+    config.run.run_id = "run-current"
+    config.run.shared_root = str(run.resolve())
+    config.sync.quorum_min = 1
+    config.sync.quorum_max = 1
+    config.sync.stop_after_outer_steps = 1
+    config.membership.stream_pool_size = 1
+    config.membership.bootstrap_instances = 1
+    paths.config_yaml.write_text(
+        yaml.safe_dump(config_to_dict(config), sort_keys=False),
+        encoding="utf-8",
+    )
+    paths.config_yaml.chmod(0o444)
+    paths.run_json.write_text(
+        json.dumps(
+            {
+                "run_id": "run-current",
+                "authority_relative_path": "control/authority.sqlite3",
+                "command_line_arguments": [],
+                "inferred_parameters": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    paths.run_json.chmod(0o444)
+    connection = sqlite3.connect(paths.sqlite_db)
+    try:
+        connection.executescript(
+            (ROOT / "fs_diloco/storage/schema.sql").read_text(encoding="utf-8")
+        )
+        connection.execute(
+            "INSERT INTO global_model VALUES (1, 1, ?)",
+            (paths.relative(current_weight),),
+        )
+        connection.execute(
+            """
+            INSERT INTO run_state(
+                singleton, run_id, phase, created_at, leader_epoch, close_reason,
+                terminal_generation, close_requested_at, registration_deadline,
+                drain_deadline, finalized_at, training_time_seconds,
+                final_mean_loss, final_report_count
+            ) VALUES (1, 'run-current', 'finalized', 10.0, 1, 'target reached',
+                      1, 20.0, 21.0, 30.0, 40.0, 30.0, 2.5, 2)
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO learner_slots(
+                stream_id, owner_state, current_learner_id, placement_id, pbs_job_id,
+                admitted_at, last_progress_at, terminal_generation,
+                close_resume_cursor, terminal_resolution, terminal_ack_cursor
+            ) VALUES (0, 'draining', 'learner-0', 'placement-0', 'job-0',
+                      12.0, 12.0, 1, 0, 'acked', 0)
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO learner_contributions(
+                base_global_version, learner_id, payload_relative_path,
+                steps_since_base_at_snapshot, token_from_base_at_snapshot,
+                cycle_mean_loss, inner_cycle_declared_at, local_update_published_at
+            ) VALUES (0, 'learner-0', ?, 1, 4, 2.5, 15.0, 16.0)
+            """,
+            (paths.relative(contribution),),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return run
+
+
+def test_finalized_metrics_are_copied_without_a_contribution_query(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Run summary projects the neutral stream, instance, launch, and capacity views."""
+    """The formal reader must return the five persisted values without another oracle."""
 
-    fence = _Fence(stable_contributor_key="0")
-    read = SimpleNamespace(
-        current_contributor_fences=lambda: (fence,),
-        contributor_progress=lambda key: {"stable_contributor_key": key, "data_cursor": 7},
-        metadata=lambda: {"run_id": "run-current"},
-        integrity_check=lambda: ("ok",),
-        controller_status=lambda: "finalized",
-        latest_committed_version=lambda: {"version": 3},
-        token_ledger_summary=lambda: {"balance": 0},
-        terminal_record=lambda: {"state": "finalized", "final_version": 3},
-        terminal_contributor_fences=lambda: ({"stable_contributor_key": "0"},),
-        syncer_epochs=lambda: ({"epoch": 1, "final_state": "released"},),
-        streams=lambda: (),
-        instances=lambda: (),
-        launch_requests=lambda: (),
-        capacity_observations=lambda: (),
-    )
-    closed: list[bool] = []
+    run = _finalized_run(tmp_path)
+    with AnalysisAuthority(RunPaths(run).sqlite_db) as authority:
+        state = authority.read_run_state()
 
     class Reader:
-        """Expose the fake read model and record closure."""
+        """Expose only run_state so any wider formal query fails immediately."""
 
         def __init__(self, *_args: object, **_kwargs: object) -> None:
-            """Attach the shared fake read model."""
+            """Accept the production constructor without opening another database."""
 
-            self.read = read
+        def __enter__(self) -> "Reader":
+            """Return the restricted fake reader."""
 
-        def close(self) -> None:
-            """Record read-only authority closure."""
+            return self
 
-            closed.append(True)
+        def __exit__(self, *_args: object) -> None:
+            """Close the restricted fake reader without side effects."""
 
-    loaded = SimpleNamespace(
-        paths=SimpleNamespace(
-            shared_root=tmp_path / "run-current",
-            sqlite_db=tmp_path / "authority.sqlite3",
-            bootstrap_complete_json=tmp_path / "bootstrap.json",
-        ),
-        identity=SimpleNamespace(
-            run_id="run-current",
-            config_sha256="2" * 64,
-            as_dict=lambda: {
-                "run_id": "run-current",
-                "config_sha256": "2" * 64,
-            },
-        ),
-        descriptor={
-            "descriptor_sha256": "3" * 64,
-            "stream_pool_size": 1,
-        },
-        config=SimpleNamespace(leader=SimpleNamespace(business_busy_timeout_ms=1000)),
-    )
-    monkeypatch.setattr(analysis, "load_run_descriptor", lambda _root: loaded)
-    monkeypatch.setattr(analysis, "AuthorityReader", Reader)
+        def read_run_state(self) -> object:
+            """Return the already materialized finalized row."""
 
-    summary = analysis.summarize_run(tmp_path / "run-current")
+            return state
 
-    assert closed == [True]
-    assert summary["run"]["run_id"] == "run-current"
-    assert summary["integrity_check"] == ["ok"]
-    assert summary["latest_version"] == {"version": 3}
-    assert summary["contributor_progress"] == {
-        "0": {"stable_contributor_key": "0", "data_cursor": 7}
+        def snapshot(self) -> object:
+            """Fail if the formal path tries to read contributions or slots."""
+
+            pytest.fail("formal metrics queried the four-table diagnostic snapshot")
+
+    monkeypatch.setattr(analysis, "AnalysisAuthority", Reader)
+    metrics = analysis.read_finalized_metrics(run)
+
+    assert metrics == {
+        "created_at": 10.0,
+        "finalized_at": 40.0,
+        "training_time_seconds": 30.0,
+        "final_mean_loss": 2.5,
+        "final_report_count": 2,
     }
-    json.dumps(summary)
+
+
+def test_summary_reads_current_control_and_validates_referenced_artifacts(
+    tmp_path: Path,
+) -> None:
+    """Current inspection must expose exact rows and only committed artifact paths."""
+
+    run = _finalized_run(tmp_path)
+
+    summary = analysis.summarize_run(run)
+
+    assert summary["run"]["run_id"] == "run-current"
+    assert summary["global_model"]["version"] == 1
+    assert summary["run_state"]["phase"] == "finalized"
+    assert summary["formal_metrics"]["final_mean_loss"] == 2.5
+    assert summary["referenced_artifacts"] == [
+        "globals/e1/syncer-0/g1/attempt.safetensors",
+        "globals/e1/syncer-0/g1/attempt.safetensors.outer",
+        "updates/g0/learner-0/published.safetensors",
+    ]
+    assert len(summary["learner_slots"]) == 1
+    assert len(summary["learner_contributions"]) == 1
     analysis.assert_summary(
         summary,
         expected_learners=1,
-        expected_global_steps=3,
+        expected_global_steps=1,
         require_terminal=True,
     )
 
 
-def test_analysis_cli_applies_registered_assertions_before_json_output(
+@pytest.mark.parametrize("corruption", ["phase", "missing", "inconsistent"])
+def test_formal_reader_rejects_nonfinal_or_invalid_persisted_fields(
+    tmp_path: Path,
+    corruption: str,
+) -> None:
+    """A nonfinal, incomplete, or inconsistent row must never become formal output."""
+
+    run = _finalized_run(tmp_path)
+    connection = sqlite3.connect(RunPaths(run).sqlite_db)
+    try:
+        connection.execute("PRAGMA ignore_check_constraints=ON")
+        if corruption == "phase":
+            connection.execute(
+                "UPDATE run_state SET phase='draining', finalized_at=NULL, "
+                "training_time_seconds=NULL, final_mean_loss=NULL, final_report_count=NULL"
+            )
+        elif corruption == "missing":
+            connection.execute("UPDATE run_state SET final_mean_loss=NULL")
+        else:
+            connection.execute("UPDATE run_state SET training_time_seconds=29.0")
+        connection.commit()
+    finally:
+        connection.close()
+
+    with pytest.raises(RuntimeError, match="finalized|metric|training time"):
+        analysis.read_finalized_metrics(run)
+
+
+def test_non_current_root_is_explicitly_unsupported(tmp_path: Path) -> None:
+    """A non-current root must fail without a compatibility fallback."""
+
+    old_root = tmp_path / "old-root"
+    old_root.mkdir()
+
+    with pytest.raises(analysis.UnsupportedRunFormatError, match="non-current.*unsupported"):
+        analysis.summarize_run(old_root)
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    [
+        "globals/e1/syncer-0/g1/attempt.safetensors",
+        "updates/g0/learner-0/published.safetensors",
+    ],
+)
+def test_missing_referenced_artifact_fails_closed(
+    tmp_path: Path,
+    relative_path: str,
+) -> None:
+    """Analysis must not report any authoritative pointer whose file disappeared."""
+
+    run = _finalized_run(tmp_path)
+    (run / relative_path).unlink()
+
+    with pytest.raises(RuntimeError, match="referenced artifact is missing"):
+        analysis.summarize_run(run)
+
+
+def test_analysis_cli_applies_current_assertions_before_json_output(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The analysis CLI applies requested invariants before emitting JSON."""
+    """The CLI must validate the current summary before printing its JSON."""
 
     summary = {
-        "integrity_check": ["ok"],
-        "latest_version": {"version": 2},
-        "terminal": {"state": "finalized"},
-        "terminal_contributor_fences": [{"learner_id": "0"}],
-        "current_contributor_fences": [],
+        "global_model": {"version": 2},
+        "run_state": {"phase": "finalized"},
+        "learner_slots": [{"current_learner_id": "learner-0", "terminal_resolution": "acked"}],
     }
     monkeypatch.setattr(analysis, "summarize_run", lambda _root: summary)
 

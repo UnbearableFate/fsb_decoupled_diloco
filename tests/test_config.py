@@ -14,30 +14,6 @@ from fs_diloco.core.config import Config, config_to_dict, load_config, resolve_c
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = tuple(sorted((ROOT / "configs").rglob("*.yaml")))
-REMOVED_KEYS = (
-    ("sync", "staleness_lambda", 0.25),
-    ("sync", "stop_after_direct_weight_tokens_applied", 100),
-    ("syncer", "quarantine_records_per_contributor", 64),
-    ("scaling", "max_pending_launch_requests", 1),
-    ("scaling", "capacity_observation_retention_count", 8),
-    ("scaling", "productive_window_count", 2),
-    ("scaling", "startup_grace_seconds", 10.0),
-    ("scaling", "productive_upload_grace_factor", 2.0),
-    ("scaling", "productive_upload_grace_min_seconds", 5.0),
-    ("scaling", "productive_upload_grace_max_seconds", 30.0),
-    ("scaling", "starvation_observation_seconds", 5.0),
-    ("scaling", "scheduler_uncertainty_timeout_seconds", 10.0),
-    ("terminal", "admission_close_policy", "global_target"),
-    ("terminal", "deadline_seconds", 10.0),
-    ("terminal", "proposal_visibility_grace_seconds", 1.0),
-    ("terminal", "max_terminal_merges", 0),
-    ("terminal", "allow_preclose_admission_during_drain", False),
-    ("learner", "poll_latest_during_inner_steps", False),
-    ("learner", "inner_poll_interval_steps", 3),
-    ("learner", "adopt_global_after_upload", True),
-    ("learner", "post_publish_latest_poll_seconds", 0.2),
-    ("learner", "prediction", {"reconcile_timeout_seconds": 1.0}),
-)
 
 
 def synthetic_config() -> Config:
@@ -126,22 +102,16 @@ def test_wait_fields_parse_independently(tmp_path: Path) -> None:
     assert config.learner.final_wait_poll_seconds == 7.0
 
 
-@pytest.mark.parametrize(("section", "field_name", "value"), REMOVED_KEYS)
-def test_removed_config_keys_are_rejected(
-    tmp_path: Path,
-    section: str,
-    field_name: str,
-    value: object,
-) -> None:
-    """Removed protocol options must not survive as aliases or ignored input."""
+def test_unknown_config_keys_are_rejected(tmp_path: Path) -> None:
+    """The current schema must reject an unsupported option instead of ignoring it."""
 
     path = tmp_path / "config.yaml"
     path.write_text(
-        yaml.safe_dump({section: {field_name: value}}, sort_keys=False),
+        yaml.safe_dump({"membership": {"unsupported_option": 1}}, sort_keys=False),
         encoding="utf-8",
     )
 
-    with pytest.raises(ValueError, match=field_name):
+    with pytest.raises(ValueError, match="unsupported_option"):
         load_config(path)
 
 
