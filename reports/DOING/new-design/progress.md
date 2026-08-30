@@ -198,3 +198,8 @@
 - Replaced the active bounds with strict `training_time_seconds < 1200.0` and `final_mean_loss < 3.15`. The shared training path already has at least three measured optimization attempts; fused AdamW is retained as a measured negative result rather than adopted at the expense of loss or complexity.
 - Canceled candidate 4 `stagger_3_3_2` job `3269605.opbs` after 37 seconds when it became obsolete; it published no formal evidence. `PLAN-P8-W03` is pending a focused interactive-node gate and a new immutable candidate, after which formal execution restarts from `normal`.
 - Persistent interactive allocation `3269633.opbs` passed Ruff, all eight static validator checks, strict-boundary/NaN proof, and current-gate evaluation of both candidate 4 metric pairs. No pytest was rerun because only Experiment 05 acceptance code and documentation changed. The new immutable candidate is the remaining pre-formal step.
+
+## 2026-08-31T03:26:45+09:00 — Strict-bound replacement candidate prepared
+
+- Committed candidate `0dbeb734172089a85b7c9ac83b6fcaf11970816c` and created clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate5`.
+- `PLAN-P8-W03` is complete again. Formal execution restarts from `normal` under strict `<1200.0` seconds and `<3.15` loss gates; the workload and shared-path optimizations are unchanged.
