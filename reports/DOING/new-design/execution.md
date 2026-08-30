@@ -174,3 +174,5 @@ Recorded at `2026-08-30T22:07:14+09:00` against commit `83294582` and worktree-o
 All pytest and Ruff work reused the user-requested persistent allocation `3267352.opbs` on `mg0013`; no second validation job was submitted. The final gate passed Ruff format and lint for all 12 existing changed Python files and all 89 tests from the nine affected owners in 1.82 seconds. Static PBS syntax, CSV uniqueness/coverage, repository residual search, and `git diff --check` passed on the control plane. Raw evidence is in `p4-validation-1.log` through `p4-validation-6.log` and `p4-gate-final.log`.
 
 No full-suite result is claimed because phases 5 and 6 still own replacement of the old capacity and terminal consumers. No formal candidate or Experiment 05 run has been established.
+
+Phase 4 implementation/evidence commit: `7bef261` (`7bef26172443c7acc38175ff797229503187c734`). This records-only line intentionally lands one commit later and does not change the phase 4 evidence.

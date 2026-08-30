@@ -73,3 +73,9 @@
 - Reused only allocation `3267352.opbs` as requested. The final gate passed Ruff on 12 changed Python files and all 89 tests from the nine affected owners; PBS syntax, CSV coverage, residual searches, and diff checks passed.
 - No authoritative-input adjustment was needed. Phase 5 owns capacity, scheduler, and allocation-local replacement; phase 6 owns the post-K closing flow.
 - Next action: implement `PLAN-P5-W01` by replacing observation-history capacity recovery with the singleton `run_state` counters and throttles.
+
+## 2026-08-30T22:11:30+09:00 — Phase 4 evidence committed (`7bef261`)
+
+- Recorded the phase 4 implementation and evidence in commit `7bef261`.
+- This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
+- Next action: implement `PLAN-P5-W01` by replacing observation-history capacity recovery with the singleton `run_state` counters and throttles.
