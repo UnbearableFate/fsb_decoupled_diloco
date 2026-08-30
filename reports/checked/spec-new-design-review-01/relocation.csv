@@ -1,0 +1,5 @@
+artifact,execution_location,current_location,classification,notes
+authoritative_spec,plans/DOING/spec-new-design-review-01/spec.md,plans/DONE/spec-new-design-review-01/spec.md,current-external-locator,"Moved as one Spec package"
+report_package,reports/DOING/spec-new-design-review-01,reports/checked/spec-new-design-review-01,current-external-locator,"Package-relative evidence paths remain unchanged"
+formal_evidence,reports/DOING/spec-new-design-review-01/formal/20260831_071255_e1_normal.json,reports/checked/spec-new-design-review-01/formal/20260831_071255_e1_normal.json,current-external-locator,"Execution-time location remains historical context in readback evidence"
+candidate_checkout,/work/xg24i002/x10041/fsb_decoupled_diloco-review01-candidate2,/work/xg24i002/x10041/fsb_decoupled_diloco-review01-candidate2,immutable-source-locator,"Clean detached checkout pinned to candidate C"

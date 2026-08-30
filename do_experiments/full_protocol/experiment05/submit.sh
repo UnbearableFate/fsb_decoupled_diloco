@@ -9,6 +9,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd -P)"
 SCENARIO="${1:-}"
 CONTROL_ROOT="${2:-}"
+REPORT_ROOT="${3:-}"
+PREPARE_ONLY="${PREPARE_ONLY:-0}"
 
 case "$SCENARIO" in
   normal) EXPERIMENT_ID=1 ;;
@@ -19,31 +21,65 @@ case "$SCENARIO" in
   syncer_failureous) EXPERIMENT_ID=6 ;;
   dual_syncer) EXPERIMENT_ID=7 ;;
   *)
-    echo "Usage: $0 SCENARIO CONTROL_WORKTREE" >&2
+    echo "Usage: $0 SCENARIO CONTROL_WORKTREE REPORT_ROOT" >&2
     exit 2
     ;;
 esac
 
-case "$(hostname)" in
-  miyabi-g*|miyabi-c*) ;;
+case "$PREPARE_ONLY" in
+  0|1) ;;
   *)
-    echo "Run this script on a Miyabi login host." >&2
+    echo "PREPARE_ONLY must be 0 or 1." >&2
     exit 2
     ;;
 esac
-if [[ -n "${PBS_JOBID:-}" ]]; then
-  echo "Run this submission command outside a PBS allocation." >&2
-  exit 2
+
+if [[ "$PREPARE_ONLY" == 1 ]]; then
+  case "$(hostname)" in
+    mg[0-9]*) ;;
+    *)
+      echo "Run prepare-only validation in a Miyabi compute allocation." >&2
+      exit 2
+      ;;
+  esac
+  if [[ -z "${PBS_JOBID:-}" ]]; then
+    echo "Prepare-only validation requires PBS_JOBID." >&2
+    exit 2
+  fi
+else
+  case "$(hostname)" in
+    miyabi-g*|miyabi-c*) ;;
+    *)
+      echo "Run formal submission on a Miyabi login host." >&2
+      exit 2
+      ;;
+  esac
+  if [[ -n "${PBS_JOBID:-}" ]]; then
+    echo "Run formal submission outside a PBS allocation." >&2
+    exit 2
+  fi
 fi
 if [[ -z "$CONTROL_ROOT" ]]; then
   echo "A separate control worktree is required." >&2
   exit 2
 fi
+if [[ -z "$REPORT_ROOT" || ! -d "$REPORT_ROOT" ]]; then
+  echo "An existing active report root is required." >&2
+  exit 2
+fi
 CONTROL_ROOT="$(cd -- "$CONTROL_ROOT" && pwd -P)"
+REPORT_ROOT="$(cd -- "$REPORT_ROOT" && pwd -P)"
 if [[ "$CONTROL_ROOT" == "$PROJECT_ROOT" ]]; then
   echo "The candidate and control worktrees must be different." >&2
   exit 2
 fi
+case "$REPORT_ROOT/" in
+  "$CONTROL_ROOT/"*) ;;
+  *)
+    echo "REPORT_ROOT must be inside the control worktree." >&2
+    exit 2
+    ;;
+esac
 
 CANDIDATE_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
 if [[ -n "$(git -C "$PROJECT_ROOT" status --porcelain)" ]]; then
@@ -83,7 +119,14 @@ RUN_ID="experiment05_e${EXPERIMENT_ID}_${SCENARIO}_${STAMP}"
 RUN_ROOT="$CONTROL_ROOT/runs/full_protocol/experiment05/$CANDIDATE_SHORT/$RUN_ID"
 LOG_ROOT="$CONTROL_ROOT/logs/experiment05/$CANDIDATE_SHORT/$RUN_ID"
 ALLOCATION_LOG="$CONTROL_ROOT/logs/experiment05/$CANDIDATE_SHORT/${RUN_ID}_allocation.log"
-EVIDENCE_OUTPUT="$CONTROL_ROOT/reports/checked/new-design/phase8/formal/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
+if [[ "$PREPARE_ONLY" == 1 ]]; then
+  MODE=prepare-only
+  EVIDENCE_NAMESPACE=preflight
+else
+  MODE=formal
+  EVIDENCE_NAMESPACE=formal
+fi
+EVIDENCE_OUTPUT="$REPORT_ROOT/$EVIDENCE_NAMESPACE/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
 for value in \
   "$PROJECT_ROOT" "$ACTOR_PYTHON_BIN" "$CONFIG" "$SCENARIO" "$RUN_ID" \
   "$RUN_ROOT" "$LOG_ROOT" "$EVIDENCE_OUTPUT" "$CANDIDATE_COMMIT" "$CACHE_ROOT"; do
@@ -101,15 +144,20 @@ mkdir -p \
   "$(dirname -- "$EVIDENCE_OUTPUT")"
 
 PBS_VARIABLES="PROJECT_ROOT=$PROJECT_ROOT,PYTHON_BIN=$ACTOR_PYTHON_BIN,CONFIG=$CONFIG,SCENARIO=$SCENARIO,RUN_ID=$RUN_ID,RUN_ROOT=$RUN_ROOT,LOG_ROOT=$LOG_ROOT,EVIDENCE_OUTPUT=$EVIDENCE_OUTPUT,CANDIDATE_COMMIT=$CANDIDATE_COMMIT,FS_DILOCO_CACHE_ROOT=$CACHE_ROOT,TIMEOUT_SECONDS=$TIMEOUT_SECONDS"
-ALLOCATION_JOB_ID="$(
-  qsub -q "$QUEUE" -l "walltime=$WALLTIME" -o "$ALLOCATION_LOG" -v "$PBS_VARIABLES" "$PBS_SCRIPT"
-)"
-if [[ -z "$ALLOCATION_JOB_ID" ]]; then
-  echo "Submission returned no allocation job ID." >&2
-  exit 1
+if [[ "$PREPARE_ONLY" == 1 ]]; then
+  ALLOCATION_JOB_ID=NOT_SUBMITTED
+else
+  ALLOCATION_JOB_ID="$(
+    qsub -q "$QUEUE" -l "walltime=$WALLTIME" -o "$ALLOCATION_LOG" -v "$PBS_VARIABLES" "$PBS_SCRIPT"
+  )"
+  if [[ -z "$ALLOCATION_JOB_ID" ]]; then
+    echo "Submission returned no allocation job ID." >&2
+    exit 1
+  fi
 fi
 
 printf '%s\n' \
+  "mode=$MODE" \
   "allocation_job_id=$ALLOCATION_JOB_ID" \
   "experiment_id=$EXPERIMENT_ID" \
   "scenario=$SCENARIO" \

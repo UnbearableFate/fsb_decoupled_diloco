@@ -1,0 +1,85 @@
+2026-08-31T07:03:11+09:00
+mg0006
+PBS_JOBID=3270089.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3270089.opbs
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9
+
+Key:
+(symbolic-version)
+Python 3.13.13
+All checks passed!
+Would reformat: do_experiments/full_protocol/experiment05/harness_io.py
+Would reformat: do_experiments/full_protocol/experiment05/validate.py
+Would reformat: fs_diloco/core/config.py
+3 files would be reformatted, 9 files already formatted
+....................................                                     [100%]
+=============================== warnings summary ===============================
+tests/test_param_index_roundtrip.py: 14 warnings
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+36 passed, 14 warnings in 7.75s
+3 files reformatted
+12 files already formatted
+All checks passed!
+{
+  "checks": {
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+{
+  "checks": {
+    "experiment04_config_migration": true,
+    "formal_submission_preflight": false,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [
+    "formal_submission_preflight: prepare-only submission failed: Run this script on a Miyabi login host."
+  ],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "detached_candidate_preflight",
+  "status": "FAIL"
+}
+{
+  "checks": {
+    "experiment04_config_migration": true,
+    "formal_submission_preflight": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "detached_candidate_preflight",
+  "status": "PASS"
+}
+Job Id: 3270089.opbs
+    resources_used.walltime = 00:07:21
+    job_state = R
+    Resource_List.walltime = 01:00:00

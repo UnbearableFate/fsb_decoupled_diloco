@@ -7,7 +7,7 @@ from typing import Any, Iterator
 
 import torch
 
-from ..protocol.data_cursor import IndexedBlockCursor
+from ..protocol.data_cursor import IndexedBlockCursor, _splitmix64
 
 
 @dataclass
@@ -28,15 +28,6 @@ class Batch:
             num_tokens=self.num_tokens,
             num_examples=self.num_examples,
         )
-
-
-def _splitmix64(value: int) -> int:
-    """Mix one logical sample identity into a deterministic Torch seed."""
-
-    value = (value + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
-    value = ((value ^ (value >> 30)) * 0xBF58476D1CE4E5B9) & 0xFFFFFFFFFFFFFFFF
-    value = ((value ^ (value >> 27)) * 0x94D049BB133111EB) & 0xFFFFFFFFFFFFFFFF
-    return value ^ (value >> 31)
 
 
 def build_indexed_batch_iterator(

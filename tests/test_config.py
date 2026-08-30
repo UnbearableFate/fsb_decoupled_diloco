@@ -49,6 +49,16 @@ def test_algorithm_defaults_match_the_current_design() -> None:
     assert config.learner.final_wait_poll_seconds == 2.0
 
 
+def test_structural_validation_reports_the_canonical_field_path() -> None:
+    """Structural failures must identify the caller-facing config field without a root prefix."""
+
+    config = synthetic_config()
+    config.training.inner_steps = True
+
+    with pytest.raises(ValueError, match=r"^training\.inner_steps must be an integer$"):
+        config.validate()
+
+
 @pytest.mark.parametrize("field_path", ["sync.stop_after_outer_steps", "training.inner_steps"])
 @pytest.mark.parametrize("value", [0, -1])
 def test_global_and_inner_horizons_must_be_positive_integers(
@@ -200,7 +210,10 @@ def test_resolution_rejects_symlinked_runtime_paths(tmp_path: Path) -> None:
     path = tmp_path / "input.yaml"
     path.write_text("data:\n  cache_dir: link\n", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="symbolic-link"):
+    with pytest.raises(
+        ValueError,
+        match="data.cache_dir must not contain symbolic-link path components",
+    ):
         resolve_config(path, project_root=tmp_path, run_id="symlink")
 
 

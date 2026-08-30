@@ -1,0 +1,18 @@
+{
+  "checks": {
+    "experiment04_config_migration": true,
+    "formal_submission_preflight": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "detached_candidate_preflight",
+  "status": "PASS"
+}

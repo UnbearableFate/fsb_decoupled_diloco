@@ -71,9 +71,3 @@ def inner_lr_multiplier(config: Config, completed_local_steps: int) -> float:
     )
     cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
     return max(float(config.inner_optimizer.min_lr_ratio), cosine)
-
-
-def current_inner_learning_rate(optimizer: torch.optim.Optimizer) -> float:
-    """Return the first param-group LR used by the next optimizer step."""
-
-    return float(optimizer.param_groups[0]["lr"])

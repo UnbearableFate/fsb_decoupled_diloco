@@ -24,7 +24,7 @@ class ConfigSection:
     """Pure structural validation shared by every dataclass config section."""
 
     def validate(self, *, path: str | None = None) -> None:
-        section_path = path or type(self).__name__.removesuffix("Section").lower()
+        section_path = type(self).__name__.removesuffix("Section").lower() if path is None else path
         type_hints = get_type_hints(type(self))
         for field_info in dataclasses.fields(self):
             value = getattr(self, field_info.name)
@@ -267,17 +267,6 @@ class Config(ConfigSection):
 
         _normalize_and_validate(self)
 
-    def _validate_structure(self) -> None:
-        """Validate field types recursively before semantic normalization."""
-
-        type_hints = get_type_hints(type(self))
-        for field_info in dataclasses.fields(self):
-            value = getattr(self, field_info.name)
-            annotation = type_hints.get(field_info.name, field_info.type)
-            _validate_config_value(value, annotation, field_info.name)
-            if isinstance(value, ConfigSection):
-                value.validate(path=field_info.name)
-
 
 @dataclass(frozen=True)
 class ResolvedConfig:
@@ -354,19 +343,6 @@ def load_config(path: str | Path) -> Config:
 
 def _default_run_id(name: str) -> str:
     return time.strftime("%Y%m%d_%H%M%S") + f"_{name}"
-
-
-def _canonical_cache_root(path: str | Path, *, project_root: Path) -> Path:
-    """Return an absolute no-symlink cache root without creating it."""
-
-    candidate = Path(path)
-    if not candidate.is_absolute():
-        candidate = project_root / candidate
-    lexical_path = Path(os.path.abspath(candidate))
-    canonical_path = lexical_path.resolve(strict=False)
-    if lexical_path != canonical_path:
-        raise ValueError("data.cache_dir must not contain symbolic-link path components")
-    return canonical_path
 
 
 def _record_inference(
@@ -467,7 +443,13 @@ def resolve_config(
             )
     configured_cache_root = config.data.cache_dir
     cache_root = configured_cache_root or root / ".cache" / "fs_diloco" / "data"
-    config.data.cache_dir = str(_canonical_cache_root(cache_root, project_root=root))
+    config.data.cache_dir = str(
+        _canonical_runtime_path(
+            cache_root,
+            project_root=root,
+            field_path="data.cache_dir",
+        )
+    )
     if configured_cache_root is None:
         _record_inference(
             inferred,
@@ -524,7 +506,7 @@ def resolve_config(
 def _normalize_and_validate(config: Config) -> Config:
     """Validate all cross-section invariants without rewriting user intent."""
 
-    config._validate_structure()
+    ConfigSection.validate(config, path="")
     safe_component = re.compile(r"[A-Za-z0-9._-]+\Z")
     if not config.run.name or safe_component.fullmatch(config.run.name) is None:
         raise ValueError("run.name must be a safe non-empty identity component")
@@ -768,9 +750,3 @@ def resolved_config_bytes(config: Config) -> bytes:
     return yaml.safe_dump(config_to_dict(config), sort_keys=False, allow_unicode=True).encode(
         "utf-8"
     )
-
-
-def write_resolved_config(config: Config, path: str | Path) -> None:
-    from ..storage.atomic_io import atomic_write_text
-
-    atomic_write_text(path, resolved_config_bytes(config).decode("utf-8"))

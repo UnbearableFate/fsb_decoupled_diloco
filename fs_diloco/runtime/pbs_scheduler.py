@@ -45,15 +45,6 @@ def parse_qstat_full(output: str) -> dict[str, str]:
     return fields
 
 
-def parse_qstat_jobs(output: str) -> list[tuple[str, dict[str, str]]]:
-    matches = list(re.finditer(r"(?m)^Job Id:\s*(\S+)\s*$", output))
-    jobs: list[tuple[str, dict[str, str]]] = []
-    for index, match in enumerate(matches):
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(output)
-        jobs.append((match.group(1), parse_qstat_full(output[match.end() : end])))
-    return jobs
-
-
 def parse_qstat_job_ids(output: str) -> tuple[str, ...]:
     """Extract PBS job IDs from the supported summary form of ``qstat``."""
 
