@@ -1360,8 +1360,16 @@ class SyncerAuthority(_AuthorityRole):
                     losses.append(loss)
             if not losses:
                 raise AuthorityFinalizationError("no terminal Learner has a published report")
-            mean_loss = math.fsum(losses) / len(losses)
-            finalized_at = _time(self.wall_clock(), "finalized_at")
+            try:
+                mean_loss = math.fsum(losses) / len(losses)
+            except OverflowError as exc:
+                raise AuthorityFinalizationError("terminal loss mean is not finite") from exc
+            if not math.isfinite(mean_loss) or mean_loss < 0.0:
+                raise AuthorityFinalizationError("terminal loss mean is invalid")
+            try:
+                finalized_at = _time(self.wall_clock(), "finalized_at")
+            except ValueError as exc:
+                raise AuthorityFinalizationError("finalized_at is invalid") from exc
             training_time = finalized_at - state.created_at
             if not math.isfinite(training_time) or training_time < 0.0:
                 raise AuthorityFinalizationError("finalized_at precedes created_at")

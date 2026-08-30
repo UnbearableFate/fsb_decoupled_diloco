@@ -74,10 +74,12 @@ class DynamicCapacityService:
     def tick(self) -> tuple[str, ...]:
         """Run one due observation, reconciliation, replacement, and scale-out pass."""
 
-        if not self.scaling.enabled:
-            return ()
         now = float(self.wall_clock())
         state = self.capacity.read_run_state()
+        if state.phase == "preclosing":
+            return self._reconcile_pending(now)
+        if not self.scaling.enabled:
+            return ()
         if state.phase != "open":
             return ("capacity_closed",)
         if state.next_capacity_observation_at > now:

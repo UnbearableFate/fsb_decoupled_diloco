@@ -1,35 +1,98 @@
-"""Publish one immutable manual-close request for a Full Protocol run."""
+"""Acquire normal Syncer leadership and request post-horizon preclosing."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import time
+import uuid
 from pathlib import Path
 
-from ..core.run_descriptor import load_run_descriptor
-from ..storage.terminal_request import publish_manual_terminal_request
+from ..runtime.syncer_entrypoint import acquire_candidate
+from ..storage.authority import LeaderFence, RunState, SyncerAuthority
+from ..storage.run_initializer import RuntimeRun, load_runtime_run
 
 
-def main(argv: list[str] | None = None) -> None:
-    """Validate one manual-policy run and publish its immutable close request."""
+def request_close(
+    runtime_run: RuntimeRun,
+    authority: SyncerAuthority,
+    fence: LeaderFence,
+    *,
+    reason: str,
+    requested_at: float | None = None,
+) -> RunState:
+    """Apply the same horizon-gated preclosing transaction as the active Syncer."""
+
+    if not reason:
+        raise ValueError("close reason must be nonempty")
+    target = runtime_run.config.sync.stop_after_outer_steps
+    global_model = authority.read_global_model()
+    state = authority.read_run_state()
+    if global_model.version != target:
+        raise RuntimeError("manual terminal close requires global_model.version=K")
+    if state.phase in {"preclosing", "draining", "finalized"}:
+        return state
+    if state.phase == "error":
+        raise RuntimeError(f"run entered error: {state.close_reason}")
+    if state.phase != "open":
+        raise RuntimeError(f"unsupported close-request phase: {state.phase}")
+    now = float(time.time() if requested_at is None else requested_at)
+    return authority.begin_preclosing(
+        fence,
+        target_global_version=target,
+        close_reason=reason,
+        close_requested_at=now,
+        registration_deadline=(
+            now + runtime_run.config.terminal.registration_visibility_grace_seconds
+        ),
+        max_clock_skew_seconds=runtime_run.config.leader.max_clock_skew_seconds,
+    )
+
+
+def _parser() -> argparse.ArgumentParser:
+    """Build the sole current operator command-line contract."""
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shared-root", type=Path, required=True)
     parser.add_argument("--reason", required=True)
-    args = parser.parse_args(argv)
-    loaded = load_run_descriptor(args.shared_root)
-    if loaded.config.terminal.admission_close_policy != "manual":
-        raise RuntimeError("manual close requires terminal.admission_close_policy=manual")
-    try:
-        payload = publish_manual_terminal_request(
-            loaded.paths,
-            run_id=loaded.identity.run_id,
-            descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),
-            reason=args.reason,
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Acquire a fresh candidate fence and print the committed closing state."""
+
+    args = _parser().parse_args(argv)
+    runtime_run = load_runtime_run(args.shared_root)
+    config = runtime_run.config
+    with SyncerAuthority(
+        runtime_run.paths.sqlite_db,
+        busy_timeout_ms=config.leader.business_busy_timeout_ms,
+    ) as authority:
+        fence = acquire_candidate(
+            runtime_run,
+            authority,
+            owner_id=str(uuid.uuid4()),
         )
-    except FileExistsError:
-        parser.error("a different immutable manual-close request already exists for this run")
-    print(json.dumps(payload, sort_keys=True))
+        if fence is None:
+            state = authority.read_run_state()
+        else:
+            state = request_close(
+                runtime_run,
+                authority,
+                fence,
+                reason=args.reason,
+            )
+    print(
+        json.dumps(
+            {
+                "run_id": state.run_id,
+                "phase": state.phase,
+                "terminal_generation": state.terminal_generation,
+                "close_reason": state.close_reason,
+            },
+            sort_keys=True,
+        )
+    )
 
 
 if __name__ == "__main__":

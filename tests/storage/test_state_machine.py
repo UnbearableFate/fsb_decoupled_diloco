@@ -139,7 +139,7 @@ def test_normal_scan_materializes_control_and_exact_base_rows_in_identity_order(
 def test_closing_requires_target_global_and_selects_all_current_participants(
     authority_database: Callable[..., Path],
 ) -> None:
-    """The horizon gate and participant freeze must be one leader-fenced sequence."""
+    """The horizon gate, response recovery, and freeze form one fenced sequence."""
 
     database = authority_database()
     _active_slot(database, stream_id=0, learner_id="learner-0")
@@ -163,6 +163,17 @@ def test_closing_requires_target_global_and_selects_all_current_participants(
         max_clock_skew_seconds=1.0,
         observed_at=21.0,
     )
+    lost_response = False
+
+    def inject(point: str) -> None:
+        """Lose the preclosing response once so recovery must reuse its generation."""
+
+        nonlocal lost_response
+        if point == "after_autocommit" and not lost_response:
+            lost_response = True
+            raise sqlite3.OperationalError("simulated preclosing response loss")
+
+    syncer.fault_injector = inject
     preclosing = syncer.begin_preclosing(
         fence,
         target_global_version=1,
@@ -185,25 +196,143 @@ def test_closing_requires_target_global_and_selects_all_current_participants(
     assert {slot.current_learner_id for slot in slots} == {"learner-0", "learner-1"}
     assert all(slot.owner_state == "draining" for slot in slots)
     assert all(slot.close_resume_cursor == 0 for slot in slots)
+    assert lost_response
+    syncer.close()
+
+
+@pytest.mark.parametrize("fault_point", ["after_run_state_write", "after_participant_write"])
+def test_draining_fault_rolls_back_phase_and_every_participant(
+    authority_database: Callable[..., Path], fault_point: str
+) -> None:
+    """A failure at either cross-table boundary must expose no partial freeze."""
+
+    database = authority_database(slots=1)
+    _active_slot(database, stream_id=0, learner_id="learner-0")
+    clock = Clock()
+    syncer, fence = _leader(database, clock)
+    syncer.commit_normal_global(
+        fence,
+        base_global_version=0,
+        weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+        max_clock_skew_seconds=1.0,
+        observed_at=21.0,
+    )
+    preclosing = syncer.begin_preclosing(
+        fence,
+        target_global_version=1,
+        close_reason="target reached",
+        close_requested_at=22.0,
+        registration_deadline=23.0,
+        max_clock_skew_seconds=1.0,
+    )
+    clock.now = 25.0
+
+    def inject(point: str) -> None:
+        """Abort at the selected run-state or participant write boundary."""
+
+        if point == fault_point:
+            raise RuntimeError("injected draining failure")
+
+    syncer.fault_injector = inject
+    with pytest.raises(RuntimeError, match="injected draining failure"):
+        syncer.begin_draining(
+            fence,
+            terminal_generation=preclosing.terminal_generation,
+            target_global_version=1,
+            observed_at=25.0,
+            drain_deadline=50.0,
+            max_clock_skew_seconds=1.0,
+        )
+
+    state = syncer.read_run_state()
+    slot = syncer.read_slot(0)
+    assert state.phase == "preclosing"
+    assert state.drain_deadline is None
+    assert slot.owner_state == "active"
+    assert slot.terminal_generation is None
+    assert slot.close_resume_cursor is None
+    syncer.close()
+
+
+def test_terminal_ack_response_loss_recovers_the_complete_slot_update(
+    authority_database: Callable[..., Path],
+) -> None:
+    """An unknown ack result must recover its resolution and final cursor together."""
+
+    database = authority_database(slots=1)
+    _active_slot(database, stream_id=0, learner_id="learner-0")
+    clock = Clock()
+    syncer, fence = _leader(database, clock)
+    syncer.commit_normal_global(
+        fence,
+        base_global_version=0,
+        weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+        max_clock_skew_seconds=1.0,
+        observed_at=21.0,
+    )
+    preclosing = syncer.begin_preclosing(
+        fence,
+        target_global_version=1,
+        close_reason="target reached",
+        close_requested_at=22.0,
+        registration_deadline=23.0,
+        max_clock_skew_seconds=1.0,
+    )
+    clock.now = 25.0
+    syncer.begin_draining(
+        fence,
+        terminal_generation=preclosing.terminal_generation,
+        target_global_version=1,
+        observed_at=25.0,
+        drain_deadline=50.0,
+        max_clock_skew_seconds=1.0,
+    )
+    lost_response = False
+
+    def inject(point: str) -> None:
+        """Lose the ack response once so the slot is recovered authoritatively."""
+
+        nonlocal lost_response
+        if point == "after_autocommit" and not lost_response:
+            lost_response = True
+            raise sqlite3.OperationalError("simulated ack response loss")
+
+    learner = LearnerAuthority(database, fault_injector=inject)
+    slot = learner.acknowledge_terminal(
+        stream_id=0,
+        learner_id="learner-0",
+        terminal_generation=1,
+        target_global_version=1,
+        terminal_ack_cursor=7,
+        completed_local_optimizer_steps=3,
+    )
+
+    assert lost_response
+    assert slot.terminal_resolution == "acked"
+    assert slot.terminal_ack_cursor == 7
+    assert slot.resume_cursor == 7
+    assert slot.completed_local_optimizer_steps == 3
+    learner.close()
     syncer.close()
 
 
 def test_finalization_uses_each_terminal_identity_last_published_loss(
     authority_database: Callable[..., Path],
 ) -> None:
-    """Formal metrics must use last base per terminal identity and immutable run time."""
+    """Metrics use unweighted last reports and exclude identities without a report."""
 
-    database = authority_database(created_at=10.0)
+    database = authority_database(slots=3, created_at=10.0)
     _active_slot(database, stream_id=0, learner_id="learner-0")
     _active_slot(database, stream_id=1, learner_id="learner-1")
+    _active_slot(database, stream_id=2, learner_id="learner-without-report")
     connection = sqlite3.connect(database)
     try:
         connection.executemany(
-            "INSERT INTO learner_contributions VALUES (?, ?, ?, 1, 10, ?, 11.0, 12.0)",
+            "INSERT INTO learner_contributions VALUES (?, ?, ?, ?, ?, ?, 11.0, 12.0)",
             [
-                (0, "learner-0", "updates/g0/learner-0/a", 9.0),
-                (1, "learner-0", "updates/g1/learner-0/b", 3.0),
-                (0, "learner-1", "updates/g0/learner-1/c", 1.0),
+                (0, "learner-0", "updates/g0/learner-0/a", 1, 10, 9.0),
+                (1, "learner-0", "updates/g1/learner-0/b", 1, 10, 3.0),
+                (0, "learner-1", "updates/g0/learner-1/c", 10, 100, 1.0),
             ],
         )
         connection.commit()
@@ -244,6 +373,14 @@ def test_finalization_uses_each_terminal_identity_last_published_loss(
         terminal_ack_cursor=0,
         completed_local_optimizer_steps=0,
     )
+    learner.acknowledge_terminal(
+        stream_id=2,
+        learner_id="learner-without-report",
+        terminal_generation=1,
+        target_global_version=1,
+        terminal_ack_cursor=0,
+        completed_local_optimizer_steps=0,
+    )
     syncer.resolve_hard_crash(
         fence,
         stream_id=1,
@@ -254,6 +391,17 @@ def test_finalization_uses_each_terminal_identity_last_published_loss(
         max_clock_skew_seconds=1.0,
     )
     clock.now = 30.0
+    lost_response = False
+
+    def inject(point: str) -> None:
+        """Lose the finalized commit response so recovery must copy persisted metrics."""
+
+        nonlocal lost_response
+        if point == "after_commit" and not lost_response:
+            lost_response = True
+            raise sqlite3.OperationalError("simulated finalization response loss")
+
+    syncer.fault_injector = inject
     metrics = syncer.finalize(
         fence,
         terminal_generation=1,
@@ -265,7 +413,161 @@ def test_finalization_uses_each_terminal_identity_last_published_loss(
     assert metrics.training_time_seconds == 20.0
     assert metrics.final_mean_loss == 2.0
     assert metrics.final_report_count == 2
+    assert lost_response
     assert syncer.read_run_state().leader_owner_id is None
+    learner.close()
+    syncer.close()
+
+
+def test_nonfinite_terminal_report_rolls_back_every_formal_field(
+    authority_database: Callable[..., Path],
+) -> None:
+    """A corrupt nonfinite last report must never produce partial formal metrics."""
+
+    database = authority_database(slots=1)
+    _active_slot(database, stream_id=0, learner_id="learner-0")
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute(
+            "INSERT INTO learner_contributions VALUES "
+            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 2.0, 11.0, 12.0)"
+        )
+        connection.execute("PRAGMA ignore_check_constraints=ON")
+        connection.execute(
+            "UPDATE learner_contributions SET cycle_mean_loss=?",
+            (float("inf"),),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    clock = Clock()
+    syncer, fence = _leader(database, clock)
+    syncer.commit_normal_global(
+        fence,
+        base_global_version=0,
+        weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+        max_clock_skew_seconds=1.0,
+        observed_at=21.0,
+    )
+    preclosing = syncer.begin_preclosing(
+        fence,
+        target_global_version=1,
+        close_reason="target reached",
+        close_requested_at=22.0,
+        registration_deadline=23.0,
+        max_clock_skew_seconds=1.0,
+    )
+    clock.now = 25.0
+    syncer.begin_draining(
+        fence,
+        terminal_generation=preclosing.terminal_generation,
+        target_global_version=1,
+        observed_at=25.0,
+        drain_deadline=50.0,
+        max_clock_skew_seconds=1.0,
+    )
+    learner = LearnerAuthority(database)
+    learner.acknowledge_terminal(
+        stream_id=0,
+        learner_id="learner-0",
+        terminal_generation=1,
+        target_global_version=1,
+        terminal_ack_cursor=0,
+        completed_local_optimizer_steps=0,
+    )
+
+    with pytest.raises(AuthorityFinalizationError, match="loss is invalid"):
+        syncer.finalize(
+            fence,
+            terminal_generation=1,
+            target_global_version=1,
+            max_clock_skew_seconds=1.0,
+        )
+
+    state = syncer.read_run_state()
+    assert state.phase == "draining"
+    assert state.finalized_at is None
+    assert state.training_time_seconds is None
+    assert state.final_mean_loss is None
+    assert state.final_report_count is None
+    learner.close()
+    syncer.close()
+
+
+def test_finalization_fault_rolls_back_phase_metrics_and_lease(
+    authority_database: Callable[..., Path],
+) -> None:
+    """A failure after the formal write must leave the draining lease intact."""
+
+    database = authority_database(slots=1)
+    _active_slot(database, stream_id=0, learner_id="learner-0")
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute(
+            "INSERT INTO learner_contributions VALUES "
+            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 2.0, 11.0, 12.0)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    clock = Clock()
+    syncer, fence = _leader(database, clock)
+    syncer.commit_normal_global(
+        fence,
+        base_global_version=0,
+        weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+        max_clock_skew_seconds=1.0,
+        observed_at=21.0,
+    )
+    preclosing = syncer.begin_preclosing(
+        fence,
+        target_global_version=1,
+        close_reason="target reached",
+        close_requested_at=22.0,
+        registration_deadline=23.0,
+        max_clock_skew_seconds=1.0,
+    )
+    clock.now = 25.0
+    syncer.begin_draining(
+        fence,
+        terminal_generation=preclosing.terminal_generation,
+        target_global_version=1,
+        observed_at=25.0,
+        drain_deadline=50.0,
+        max_clock_skew_seconds=1.0,
+    )
+    learner = LearnerAuthority(database)
+    learner.acknowledge_terminal(
+        stream_id=0,
+        learner_id="learner-0",
+        terminal_generation=1,
+        target_global_version=1,
+        terminal_ack_cursor=0,
+        completed_local_optimizer_steps=0,
+    )
+
+    def inject(point: str) -> None:
+        """Abort after the finalized row write but before its transaction commits."""
+
+        if point == "after_finalization_write":
+            raise RuntimeError("injected finalization failure")
+
+    syncer.fault_injector = inject
+    with pytest.raises(RuntimeError, match="injected finalization failure"):
+        syncer.finalize(
+            fence,
+            terminal_generation=1,
+            target_global_version=1,
+            max_clock_skew_seconds=1.0,
+        )
+
+    state = syncer.read_run_state()
+    assert state.phase == "draining"
+    assert state.leader_owner_id == fence.owner_id
+    assert state.finalized_at is None
+    assert state.training_time_seconds is None
+    assert state.final_mean_loss is None
+    assert state.final_report_count is None
     learner.close()
     syncer.close()
 
@@ -326,6 +628,84 @@ def test_finalization_without_any_terminal_report_rolls_back(
     assert state.phase == "draining"
     assert state.finalized_at is None
     assert state.final_mean_loss is None
+    learner.close()
+    syncer.close()
+
+
+@pytest.mark.parametrize(
+    ("final_time", "created_at"),
+    [(30.0, 100.0), (float("inf"), 10.0)],
+    ids=("negative-duration", "nonfinite-end"),
+)
+def test_invalid_finalization_time_rolls_back_every_formal_field(
+    authority_database: Callable[..., Path],
+    final_time: float,
+    created_at: float,
+) -> None:
+    """Negative or nonfinite formal time must leave the resolved run draining."""
+
+    database = authority_database(slots=1, created_at=created_at)
+    _active_slot(database, stream_id=0, learner_id="learner-0")
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute(
+            "INSERT INTO learner_contributions VALUES "
+            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 2.0, 11.0, 12.0)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    clock = Clock()
+    syncer, fence = _leader(database, clock)
+    syncer.commit_normal_global(
+        fence,
+        base_global_version=0,
+        weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+        max_clock_skew_seconds=1.0,
+        observed_at=21.0,
+    )
+    preclosing = syncer.begin_preclosing(
+        fence,
+        target_global_version=1,
+        close_reason="target reached",
+        close_requested_at=22.0,
+        registration_deadline=23.0,
+        max_clock_skew_seconds=1.0,
+    )
+    clock.now = 25.0
+    syncer.begin_draining(
+        fence,
+        terminal_generation=preclosing.terminal_generation,
+        target_global_version=1,
+        observed_at=25.0,
+        drain_deadline=50.0,
+        max_clock_skew_seconds=1.0,
+    )
+    learner = LearnerAuthority(database)
+    learner.acknowledge_terminal(
+        stream_id=0,
+        learner_id="learner-0",
+        terminal_generation=1,
+        target_global_version=1,
+        terminal_ack_cursor=0,
+        completed_local_optimizer_steps=0,
+    )
+    clock.now = final_time
+
+    with pytest.raises(AuthorityFinalizationError):
+        syncer.finalize(
+            fence,
+            terminal_generation=1,
+            target_global_version=1,
+            max_clock_skew_seconds=1.0,
+        )
+
+    state = syncer.read_run_state()
+    assert state.phase == "draining"
+    assert state.finalized_at is None
+    assert state.training_time_seconds is None
+    assert state.final_mean_loss is None
+    assert state.final_report_count is None
     learner.close()
     syncer.close()
 

@@ -1,297 +1,278 @@
-"""Full Protocol terminal close, drain, and bounded final merge service."""
+"""Drive the four-table post-horizon closing state machine."""
 
 from __future__ import annotations
 
-import hashlib
-import json
+import math
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any, Protocol
 
-from ...core.run_descriptor import LoadedRunDescriptor
-from ...protocol.contributor import ContributorFence
-from ...storage.authority import LeaderAuthority, LeaderSession
-from ...storage.control import ControlPublisher, iter_terminal_acks
-from ...storage.terminal_request import read_manual_terminal_request
-from .merge import MergeAttemptStatus, MergeService
+from ...storage.authority import (
+    AuthorityFinalizationError,
+    AuthorityFenceError,
+    FinalizedMetrics,
+    LeaderFence,
+    LearnerSlot,
+    RunState,
+    SyncerAuthority,
+)
+from ...storage.run_initializer import RuntimeRun
+from ..pbs_scheduler import PBSJobObservation
 
 
-def terminal_close_reason(
-    loaded: LoadedRunDescriptor,
-    authority: LeaderAuthority,
-    *,
-    version: int,
-    now: float | None = None,
-) -> str | None:
-    """Evaluate the configured close policy without mutating authority state."""
+class SchedulerAdapter(Protocol):
+    """Expose the sole scheduler read required for hard-crash evidence."""
 
-    config = loaded.config
-    controller = authority.read.controller_status()
-    if controller["state"] in {"preclosing", "closing", "draining"}:
-        return str(controller.get("reason") or "resumed_terminal_close")
-    policy = config.terminal.admission_close_policy
-    target = config.sync.stop_after_outer_steps
-    token_target = config.sync.stop_after_direct_weight_tokens_applied
-    target_reached = (target is not None and version >= target) or (
-        token_target is not None
-        and authority.read.token_ledger_summary().direct_applied >= token_target
-    )
-    if policy in {"global_target", "global_target_or_launch_budget"} and target_reached:
-        return "configured_target"
-    if policy == "manual":
-        request = read_manual_terminal_request(
-            loaded.paths,
-            run_id=str(loaded.descriptor["run_id"]),
-            descriptor_sha256=str(loaded.descriptor["descriptor_sha256"]),
-        )
-        if request is not None:
-            return f"manual:{request['request_id']}:{request['reason']}"
-    if policy == "deadline":
-        started = authority.read.genesis_committed_at()
-        if started is not None and float(now if now is not None else time.time()) >= (
-            started + float(config.terminal.deadline_seconds)
-        ):
-            return "configured_deadline"
-    if policy == "global_target_or_launch_budget" and config.scaling.enabled:
-        launches = [row for row in authority.read.launch_requests() if row["role"] != "bootstrap"]
-        active = [row for row in launches if row["reservation_released_at"] is None]
-        observations = authority.read.capacity_observations()
-        latest_capacity = None if not observations else observations[-1]
-        capacity_still_low = latest_capacity is not None and (
-            int(latest_capacity["productive_instances"])
-            + int(latest_capacity["reserved_launch_capacity"])
-            < int(latest_capacity["desired_contributors"])
-        )
-        if (
-            len(launches) >= config.scaling.max_total_launch_requests
-            and not active
-            and capacity_still_low
-        ):
-            return "launch_budget_exhausted"
-    return None
+    def query(self, job_id: str, *, historical: bool = False) -> PBSJobObservation:
+        """Read one live or historical scheduler record."""
+
+
+class PendingLaunchService(Protocol):
+    """Reconcile existing launch requests without owning closing state."""
+
+    def tick(self) -> tuple[str, ...]:
+        """Advance one bounded pending-launch reconciliation pass."""
+
+
+class TerminalFinalizationError(RuntimeError):
+    """Report a stable finalization-input error after Authority enters error."""
 
 
 class TerminalService:
-    """Drive one durable close, drain, hard-crash adjudication, and finalization."""
+    """Advance preclosing, participant resolution, and finalization under one fence."""
 
     def __init__(
         self,
         *,
-        loaded: LoadedRunDescriptor,
-        authority: LeaderAuthority,
-        leader: LeaderSession,
-        control: ControlPublisher,
+        runtime_run: RuntimeRun,
+        authority: SyncerAuthority,
+        fence: LeaderFence,
+        scheduler: SchedulerAdapter,
         telemetry: Any,
-        merge: MergeService,
-        ingest: Callable[[], None],
-        admit_preclose: Callable[[float], None],
-        monotonic_clock: Any = time.monotonic,
-        wall_clock: Any = time.time,
-        sleep: Any = time.sleep,
+        pending_launch_service: PendingLaunchService | None = None,
+        renewer: Any | None = None,
+        wall_clock: Callable[[], float] = time.time,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.loaded = loaded
-        self.authority = authority
-        self.leader = leader
-        self.control = control
-        self.telemetry = telemetry
-        self.merge = merge
-        self.ingest = ingest
-        self.admit_preclose = admit_preclose
-        self.monotonic_clock = monotonic_clock
-        self.wall_clock = wall_clock
-        self.sleep = sleep
+        """Bind the current leader, scheduler evidence, and bounded wait hooks."""
 
-    def finalize(self, *, reason: str) -> dict[str, Any]:
-        terminal_config = self.loaded.config.terminal
-        controller = self.authority.read.controller_status()
-        cycle_token_budget = (
-            int(self.loaded.config.training.inner_steps)
-            * int(self.loaded.config.training.gradient_accumulation_steps)
-            * int(self.loaded.config.training.micro_batch_size)
-            * int(self.loaded.config.data.block_size)
-        )
-        close_command = self._command_id("terminal-close", reason)
-        preclose_command = self._command_id("terminal-preclose", reason)
-        if controller["state"] == "open" and (
-            terminal_config.allow_preclose_admission_during_drain
-        ):
-            self.leader.begin_terminal_preclose(
-                command_id=preclose_command,
-                reason=reason,
-                registration_visibility_grace_seconds=float(
-                    terminal_config.registration_visibility_grace_seconds
+        self.runtime_run = runtime_run  # Immutable config, run record, and paths.
+        self.authority = authority  # Main-thread closing transaction role.
+        self.fence = fence  # Fresh leader owner and epoch for every mutation.
+        self.scheduler = scheduler  # Live and historical hard-crash evidence.
+        self.telemetry = telemetry  # Non-authoritative diagnostic event sink.
+        self.pending_launch_service = pending_launch_service  # Existing-request reconciler.
+        self.renewer = renewer  # Independent lease health and interruptible wait source.
+        self.wall_clock = wall_clock  # Injectable Unix clock for absolute deadlines.
+        self.sleep = sleep  # Fallback bounded wait when no renewer wait is exposed.
+
+    def run(self, *, reason: str = "target_global_reached") -> FinalizedMetrics:
+        """Run until finalized, or raise after a fenced or controlled-error result."""
+
+        if not reason:
+            raise ValueError("terminal close reason must be nonempty")
+        while True:
+            progress = self.tick(reason=reason)
+            if isinstance(progress, FinalizedMetrics):
+                return progress
+            self.telemetry.event("terminal_progress", action=progress)
+            self._wait_one_slice()
+
+    def tick(self, *, reason: str = "target_global_reached") -> str | FinalizedMetrics:
+        """Advance at most one durable closing phase or evidence pass."""
+
+        if not reason:
+            raise ValueError("terminal close reason must be nonempty")
+        control = self.authority.observe_control()
+        target = self.runtime_run.config.sync.stop_after_outer_steps
+        if control.global_model.version < target:
+            raise AuthorityFenceError("terminal close requires the configured global horizon")
+        if control.global_model.version > target:
+            stable_reason = "authority global version exceeds configured horizon"
+            if control.run_state.phase in {"open", "preclosing", "draining"}:
+                self.authority.transition_to_error(
+                    self.fence,
+                    reason=stable_reason,
+                    observed_at=float(self.wall_clock()),
+                    max_clock_skew_seconds=(self.runtime_run.config.leader.max_clock_skew_seconds),
+                )
+            raise TerminalFinalizationError(stable_reason)
+
+        state = control.run_state
+        if state.phase == "finalized":
+            return _metrics_from_finalized_state(state)
+        if state.phase == "error":
+            raise TerminalFinalizationError(f"run entered error: {state.close_reason}")
+        if state.phase == "open":
+            now = float(self.wall_clock())
+            self.authority.begin_preclosing(
+                self.fence,
+                target_global_version=target,
+                close_reason=reason,
+                close_requested_at=now,
+                registration_deadline=(
+                    now + self.runtime_run.config.terminal.registration_visibility_grace_seconds
                 ),
-                hard_crash_cycle_token_budget=cycle_token_budget,
+                max_clock_skew_seconds=(self.runtime_run.config.leader.max_clock_skew_seconds),
             )
-            controller = self.authority.read.controller_status()
-        if controller["state"] == "preclosing":
-            close_intent_at = float(controller["requested_at"])
-            visibility_deadline = float(controller["registration_visibility_deadline"])
-            while True:
-                self.admit_preclose(close_intent_at)
-                remaining = visibility_deadline - float(self.wall_clock())
-                if remaining <= 0.0:
-                    break
-                self.sleep(
-                    min(
-                        remaining,
-                        float(self.loaded.config.sync.scan_interval_seconds),
-                    )
-                )
-            controller = self.authority.read.controller_status()
-        if controller["state"] in {"open", "preclosing"}:
-            self.leader.begin_terminal_close(
-                command_id=close_command,
-                reason=reason,
-                hard_crash_cycle_token_budget=cycle_token_budget,
-                drain_ack_timeout_seconds=float(terminal_config.drain_ack_timeout_seconds),
-            )
-            controller = self.authority.read.controller_status()
-        self.control.publish_drain(controller)
-        ack_deadline = float(controller["drain_ack_deadline"])
-        while float(self.wall_clock()) < ack_deadline:
-            self.ingest()
-            self._ingest_acks(controller)
-            if not any(
-                row["state"] == "awaiting_ack"
-                for row in self.authority.read.terminal_contributor_fences()
-            ):
-                break
-            remaining = ack_deadline - float(self.wall_clock())
-            if remaining <= 0.0:
-                break
-            self.sleep(min(remaining, float(self.loaded.config.sync.scan_interval_seconds)))
-        self._adjudicate_hard_crashes(cycle_token_budget)
+            return "preclosing"
+        if state.phase == "preclosing":
+            return self._advance_preclosing(state)
+        if state.phase == "draining":
+            return self._advance_draining(state)
+        raise RuntimeError(f"unsupported terminal phase: {state.phase}")
 
-        controller = self.authority.read.controller_status()
-        generation = int(controller["generation"])
-        proposal_deadline = self.leader.begin_terminal_proposal_visibility(
-            command_id=f"terminal-proposal-visibility-g{generation}",
-            generation=generation,
-            proposal_visibility_grace_seconds=float(
-                terminal_config.proposal_visibility_grace_seconds
-            ),
+    def _advance_preclosing(self, state: RunState) -> str:
+        """Respect the registration guard band before freezing participants."""
+
+        if state.registration_deadline is None:
+            raise RuntimeError("preclosing state has no registration deadline")
+        now = float(self.wall_clock())
+        skew = float(self.runtime_run.config.leader.max_clock_skew_seconds)
+        if now + skew < state.registration_deadline:
+            self._reconcile_pending_launches()
+            return "registration_open"
+        if now - skew < state.registration_deadline:
+            return "registration_guard"
+
+        self._reconcile_pending_launches()
+        if any(slot.pending_launch_request_id is not None for slot in self.authority.list_slots()):
+            return "pending_launches"
+        self.authority.begin_draining(
+            self.fence,
+            terminal_generation=state.terminal_generation,
+            target_global_version=self.runtime_run.config.sync.stop_after_outer_steps,
+            observed_at=now,
+            drain_deadline=(now + self.runtime_run.config.terminal.drain_ack_timeout_seconds),
+            max_clock_skew_seconds=skew,
         )
-        while float(self.wall_clock()) < proposal_deadline:
-            self.ingest()
-            if self._all_declared_final_updates_visible():
-                break
-            remaining = proposal_deadline - float(self.wall_clock())
-            if remaining <= 0.0:
-                break
-            self.sleep(min(remaining, float(self.loaded.config.sync.scan_interval_seconds)))
-        maximum = int(terminal_config.max_terminal_merges)
-        controller = self.authority.read.controller_status()
-        remaining_merges = maximum - int(controller["terminal_merge_count"])
-        conflict_budget = max(1, len(self.authority.read.current_contributor_fences()) + 1)
-        while remaining_merges > 0:
-            self.ingest()
-            outcome = self.merge.merge_once(
-                quorum_min=1,
-                quorum_max=self.loaded.config.sync.quorum_max,
-                purpose="terminal",
-            )
-            if outcome is MergeAttemptStatus.NO_BATCH:
-                break
-            if outcome is MergeAttemptStatus.FENCE_CONFLICT:
-                if conflict_budget <= 0:
-                    raise RuntimeError("terminal merge conflicts exceeded the bounded retry budget")
-                conflict_budget -= 1
+        return "draining"
+
+    def _advance_draining(self, state: RunState) -> str | FinalizedMetrics:
+        """Apply only terminal scheduler evidence, then finalize resolved participants."""
+
+        now = float(self.wall_clock())
+        skew = float(self.runtime_run.config.leader.max_clock_skew_seconds)
+        generation = state.terminal_generation
+        for slot in self.authority.list_slots():
+            if not _awaiting_resolution(slot, generation=generation):
                 continue
-            controller = self.authority.read.controller_status()
-            remaining_merges = maximum - int(controller["terminal_merge_count"])
-        state = self.authority.read.controller_status()["state"]
-        if state not in {"finalized", "error"}:
-            self.leader.finalize_terminal(
-                command_id=self._command_id("terminal-finalize", reason),
-                reason=reason,
-            )
-        terminal = self.authority.read.terminal_record()
-        if terminal is None:
-            raise RuntimeError("terminal record was not committed")
-        return terminal
-
-    @staticmethod
-    def _command_id(prefix: str, reason: str) -> str:
-        return f"{prefix}-{hashlib.sha256(reason.encode('utf-8')).hexdigest()}"
-
-    def _ingest_acks(self, controller: dict[str, Any]) -> None:
-        """Ingest exact current-instance terminal acknowledgements for one generation."""
-
-        for path, payload, fence in iter_terminal_acks(self.loaded.paths):
-            try:
-                generation = payload.get("generation")
-                final_cycle_seq = payload.get("final_cycle_seq")
-                if (
-                    payload.get("kind") != "terminal_ack"
-                    or payload.get("run_id") != self.loaded.descriptor["run_id"]
-                    or payload.get("descriptor_sha256")
-                    != self.loaded.descriptor["descriptor_sha256"]
-                    or isinstance(generation, bool)
-                    or not isinstance(generation, int)
-                    or generation != int(controller["generation"])
-                    or isinstance(final_cycle_seq, bool)
-                    or not isinstance(final_cycle_seq, int)
-                    or final_cycle_seq < 0
-                    or not isinstance(payload.get("actor_id"), str)
-                    or not isinstance(payload.get("attempt_id"), str)
-                    or not (
-                        payload.get("final_update_id") is None
-                        or isinstance(payload.get("final_update_id"), str)
-                    )
-                ):
-                    continue
-                actor_id = payload["actor_id"]
-                attempt_id = payload["attempt_id"]
-                if actor_id != fence.instance_id or attempt_id != fence.instance_id:
-                    continue
-                ack_digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                self.leader.acknowledge_terminal_contributor(
-                    command_id=f"terminal-ack-{ack_digest}",
-                    fence=fence,
-                    final_cycle_seq=final_cycle_seq,
-                    final_update_id=payload.get("final_update_id"),
-                )
-                self.telemetry.event(
-                    "terminal_ack_ingested",
-                    contributor_actor_id=actor_id,
-                    final_cycle_seq=final_cycle_seq,
-                )
-            except Exception as exc:
-                self.telemetry.event(
-                    "terminal_ack_rejected",
-                    path=str(path),
-                    error_type=type(exc).__name__,
-                    error=str(exc),
-                )
-
-    def _adjudicate_hard_crashes(self, cycle_token_budget: int) -> None:
-        """Bound every unacknowledged frozen contributor by one configured cycle."""
-
-        for row in self.authority.read.terminal_contributor_fences():
-            if row["state"] != "awaiting_ack":
+            if slot.pbs_job_id is None or not self._scheduler_confirms_terminal(slot.pbs_job_id):
                 continue
-            fence = ContributorFence.from_dict(json.loads(str(row["fence_json"])))
-            ack_digest = hashlib.sha256(
-                json.dumps(fence.as_dict(), sort_keys=True).encode()
-            ).hexdigest()
-            self.leader.acknowledge_terminal_contributor(
-                command_id=f"terminal-hard-crash-{ack_digest}",
-                fence=fence,
-                final_cycle_seq=None,
-                hard_crash_gap_tokens_upper_bound=cycle_token_budget,
+            self.authority.resolve_hard_crash(
+                self.fence,
+                stream_id=slot.stream_id,
+                learner_id=str(slot.current_learner_id),
+                terminal_generation=generation,
+                scheduler_terminal_confirmed=True,
+                observed_at=now,
+                max_clock_skew_seconds=skew,
             )
             self.telemetry.event(
-                "terminal_hard_crash_adjudicated",
-                stable_contributor_key=fence.stable_contributor_key,
-                hard_crash_gap_tokens_upper_bound=cycle_token_budget,
+                "terminal_hard_crash_resolved",
+                stream_id=slot.stream_id,
+                learner_id=slot.current_learner_id,
+                pbs_job_id=slot.pbs_job_id,
             )
 
-    def _all_declared_final_updates_visible(self) -> bool:
-        declared = [
-            str(row["final_update_id"])
-            for row in self.authority.read.terminal_contributor_fences()
-            if row["state"] == "acked" and row["final_update_id"] is not None
-        ]
-        return all(
-            self.authority.read.update_status(update_id) is not None for update_id in declared
+        slots = tuple(self.authority.list_slots())
+        if any(_awaiting_resolution(slot, generation=generation) for slot in slots):
+            if state.drain_deadline is not None and now - skew >= state.drain_deadline:
+                self.telemetry.event(
+                    "terminal_participants_unresolved",
+                    terminal_generation=generation,
+                )
+            return "drain_wait"
+        try:
+            metrics = self.authority.finalize(
+                self.fence,
+                terminal_generation=generation,
+                target_global_version=self.runtime_run.config.sync.stop_after_outer_steps,
+                max_clock_skew_seconds=skew,
+            )
+        except AuthorityFinalizationError as exc:
+            stable_reason = f"terminal finalization failed: {exc}"
+            self.authority.transition_to_error(
+                self.fence,
+                reason=stable_reason,
+                observed_at=now,
+                max_clock_skew_seconds=skew,
+            )
+            self.telemetry.event("terminal_finalization_error", error=str(exc))
+            raise TerminalFinalizationError(stable_reason) from exc
+        self.telemetry.event(
+            "terminal_finalized",
+            finalized_at=metrics.finalized_at,
+            training_time_seconds=metrics.training_time_seconds,
+            final_mean_loss=metrics.final_mean_loss,
+            final_report_count=metrics.final_report_count,
         )
+        return metrics
+
+    def _reconcile_pending_launches(self) -> None:
+        """Run one optional existing-request pass and record only diagnostics."""
+
+        if self.pending_launch_service is None:
+            return
+        for action in self.pending_launch_service.tick():
+            self.telemetry.event("terminal_pending_launch_action", action=action)
+
+    def _scheduler_confirms_terminal(self, job_id: str) -> bool:
+        """Require an explicit terminal class from the live or historical view."""
+
+        live = self.scheduler.query(job_id)
+        if live.classification == "finished":
+            return True
+        if live.classification not in {"no_record", "query_failed"}:
+            return False
+        return self.scheduler.query(job_id, historical=True).classification == "finished"
+
+    def _wait_one_slice(self) -> None:
+        """Wait one bounded control interval while surfacing renewal failure."""
+
+        delay = float(self.runtime_run.config.sync.scan_interval_seconds)
+        if self.renewer is None:
+            self.sleep(delay)
+            return
+        self.renewer.raise_if_failed()
+        wait = getattr(self.renewer, "wait", None)
+        if wait is None:
+            self.sleep(delay)
+        elif wait(delay):
+            self.renewer.raise_if_failed()
+            raise AuthorityFenceError("terminal wait was interrupted")
+        self.renewer.raise_if_failed()
+
+
+def _awaiting_resolution(slot: LearnerSlot, *, generation: int) -> bool:
+    """Identify one unresolved participant from its current slot fields."""
+
+    return bool(
+        slot.owner_state == "draining"
+        and slot.terminal_generation == generation
+        and slot.terminal_resolution is None
+    )
+
+
+def _metrics_from_finalized_state(state: RunState) -> FinalizedMetrics:
+    """Validate and return the complete already-committed metric tuple."""
+
+    values = (
+        state.finalized_at,
+        state.training_time_seconds,
+        state.final_mean_loss,
+    )
+    if (
+        any(value is None or not math.isfinite(value) for value in values)
+        or state.final_report_count is None
+        or state.final_report_count <= 0
+        or state.finalized_at is None
+        or state.training_time_seconds != state.finalized_at - state.created_at
+    ):
+        raise TerminalFinalizationError("finalized run has incomplete or inconsistent metrics")
+    return FinalizedMetrics(
+        state.finalized_at,
+        state.training_time_seconds,
+        state.final_mean_loss,
+        state.final_report_count,
+    )

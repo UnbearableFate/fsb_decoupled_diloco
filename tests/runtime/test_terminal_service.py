@@ -1,476 +1,415 @@
-"""Verify terminal-service close, drain, merge, and completion policy."""
+"""Verify four-table closing orchestration and scheduler evidence boundaries."""
 
 from __future__ import annotations
 
-import hashlib
-import json
+import sqlite3
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from fs_diloco.core.config import Config
-from fs_diloco.core.run_descriptor import (
-    DescriptorAuthorityIdentity,
-    LoadedRunDescriptor,
-)
-from fs_diloco.observability.logging_utils import ActorTelemetryWriter
-from fs_diloco.protocol.contributor import MembershipScope
-from fs_diloco.runtime.services.merge import MergeAttemptStatus
+from fs_diloco.runtime.pbs_scheduler import PBSJobObservation
 from fs_diloco.runtime.services.terminal import (
+    TerminalFinalizationError,
     TerminalService,
-    terminal_close_reason,
 )
 from fs_diloco.storage.authority import (
-    AuthorityIdentity,
-    LeaderAuthority,
-    initialize_authority,
+    AuthorityFenceError,
+    FinalizedMetrics,
+    LeaderFence,
+    LaunchAuthority,
+    LearnerAuthority,
+    SyncerAuthority,
 )
-from fs_diloco.storage.control import ControlPublisher, publish_terminal_ack
 from fs_diloco.storage.paths import RunPaths
-from fs_diloco.storage.terminal_request import publish_manual_terminal_request
-from tests.support import VirtualClock
-from tests.support.protocol import admit_contributor, publish_checkpoint_pair
+from fs_diloco.storage.run_initializer import RuntimeRun
+
+
+class Clock:
+    """Provide mutable deterministic Unix time to closing tests."""
+
+    def __init__(self, now: float = 20.0) -> None:
+        """Start at one finite wall-clock value."""
+
+        self.now = now  # Current time returned to service and Authority.
+
+    def __call__(self) -> float:
+        """Return the current time."""
+
+        return self.now
 
 
 class Telemetry:
-    """Record terminal telemetry events without external I/O."""
+    """Retain non-authoritative events for ordering and boundary assertions."""
 
     def __init__(self) -> None:
-        """Start with an empty event sequence."""
+        """Start with an empty event list."""
 
-        self.events: list[tuple[str, dict[str, object]]] = []
+        self.events: list[tuple[str, dict[str, object]]] = []  # Ordered diagnostics.
 
     def event(self, name: str, **fields: object) -> None:
-        """Append one structured terminal event."""
+        """Append one diagnostic event."""
 
         self.events.append((name, fields))
 
 
-class MergeProbe:
-    """Record terminal merge requests and return configured outcomes."""
+class Scheduler:
+    """Return configurable live and historical PBS classifications."""
 
-    def __init__(self, result=MergeAttemptStatus.NO_BATCH) -> None:
-        """Configure the default or queued merge outcomes."""
+    def __init__(self, classification: str = "running") -> None:
+        """Use one classification for both views until a test changes it."""
 
-        self.calls: list[dict[str, object]] = []
-        self.result = result
+        self.classification = classification  # Current fake scheduler result.
+        self.queries: list[tuple[str, bool]] = []  # Exact queried job/view pairs.
 
-    def merge_once(self, **kwargs):
-        """Record one merge call and return the next configured outcome."""
+    def query(self, job_id: str, *, historical: bool = False) -> PBSJobObservation:
+        """Return one deterministic observation and record the requested view."""
 
-        self.calls.append(dict(kwargs))
-        if isinstance(self.result, list):
-            return self.result.pop(0)
-        return self.result
+        self.queries.append((job_id, historical))
+        return PBSJobObservation(job_id, self.classification, {}, 0, "")
 
 
-def _runtime(tmp_path: Path, clock: VirtualClock, *, max_terminal_merges: int):
-    """Create one initialized terminal runtime with an admitted stream."""
+class PendingService:
+    """Record existing-launch reconciliation without changing Authority."""
 
-    identity = AuthorityIdentity("run-current", hashlib.sha256(b"config").hexdigest())
-    scope = MembershipScope(1)
-    database = tmp_path / "authority.sqlite3"
-    initialize_authority(database, identity, scope, wall_clock=clock.wall)
-    authority = LeaderAuthority(database, identity, scope, wall_clock=clock.wall)
-    leader = authority.open_leader(
-        authority.acquire_leader(owner_id="owner", hostname="host", pid=1)
+    def __init__(self) -> None:
+        """Start before any reconciliation pass."""
+
+        self.calls = 0  # Number of terminal-owned pending passes.
+
+    def tick(self) -> tuple[str, ...]:
+        """Record one pass and return its diagnostic action."""
+
+        self.calls += 1
+        return ("reconciled",)
+
+
+def _runtime(tmp_path: Path, *, slots: int = 2, created_at: float = 10.0) -> RuntimeRun:
+    """Create one minimal current-schema runtime rooted at the test directory."""
+
+    paths = RunPaths(tmp_path)
+    paths.control.mkdir(parents=True)
+    schema = Path(__file__).resolve().parents[2] / "fs_diloco/storage/schema.sql"
+    connection = sqlite3.connect(paths.sqlite_db)
+    try:
+        connection.executescript(schema.read_text(encoding="utf-8"))
+        connection.execute(
+            "INSERT INTO global_model VALUES (1, 0, 'globals/genesis/g0/model.safetensors')"
+        )
+        connection.execute(
+            "INSERT INTO run_state(singleton, run_id, phase, created_at) "
+            "VALUES (1, 'run-terminal', 'open', ?)",
+            (created_at,),
+        )
+        connection.executemany(
+            "INSERT INTO learner_slots(stream_id, owner_state) VALUES (?, 'vacant')",
+            [(stream_id,) for stream_id in range(slots)],
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    config = Config()
+    config.sync.stop_after_outer_steps = 1
+    config.sync.scan_interval_seconds = 0.1
+    config.terminal.registration_visibility_grace_seconds = 4.0
+    config.terminal.drain_ack_timeout_seconds = 5.0
+    config.leader.max_clock_skew_seconds = 1.0
+    return RuntimeRun(config=config, run_record={"run_id": "run-terminal"}, paths=paths)
+
+
+def _activate(runtime: RuntimeRun, *, stream_id: int, learner_id: str) -> None:
+    """Install one current owner with a scheduler identity."""
+
+    connection = sqlite3.connect(runtime.paths.sqlite_db)
+    try:
+        connection.execute(
+            """
+            UPDATE learner_slots
+            SET owner_state='active', current_learner_id=?, placement_id=?,
+                pbs_job_id=?, admitted_at=12.0, last_progress_at=12.0
+            WHERE stream_id=?
+            """,
+            (learner_id, f"placement-{stream_id}", f"job-{stream_id}", stream_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _leader(runtime: RuntimeRun, clock: Clock) -> tuple[SyncerAuthority, LeaderFence]:
+    """Acquire one safely leased leader and return its Authority and fence."""
+
+    authority = SyncerAuthority(runtime.paths.sqlite_db, wall_clock=clock)
+    lease = authority.acquire_leadership(
+        owner_id="syncer-0",
+        lease_duration_seconds=100.0,
+        max_clock_skew_seconds=1.0,
+        observed_at=clock.now,
     )
-    leader.initialize_genesis(
-        command_id="v0",
-        publication_id="publication-v0",
-        **publish_checkpoint_pair(tmp_path, version=0),
-    )
-    admit_contributor(leader)
-    shared = Config()
-    shared.sync.scan_interval_seconds = 0.1
-    shared.terminal.drain_ack_timeout_seconds = 1.0
-    shared.terminal.registration_visibility_grace_seconds = 0.25
-    shared.terminal.proposal_visibility_grace_seconds = 0.25
-    shared.terminal.max_terminal_merges = max_terminal_merges
-    config = shared
-    loaded = LoadedRunDescriptor(
-        paths=RunPaths(tmp_path),
-        descriptor={"run_id": "run-current", "descriptor_sha256": "d" * 64},
-        config=config,
-        identity=DescriptorAuthorityIdentity(
-            run_id="run-current",
-            config_sha256=hashlib.sha256(b"config").hexdigest(),
-        ),
-    )
-    return authority, leader, loaded
+    return authority, lease.fence
 
 
-@pytest.mark.parametrize(("maximum", "expected_calls"), [(0, 0), (1, 1)])
-def test_terminal_service_honors_bounded_final_merge_policy(
-    tmp_path: Path, maximum: int, expected_calls: int
+def _commit_horizon(
+    authority: SyncerAuthority,
+    fence: LeaderFence,
+    clock: Clock,
 ) -> None:
-    """Terminal draining performs no more than its configured final merge budget."""
+    """Commit the sole normal ``0 -> K`` transition for terminal tests."""
 
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=maximum)
-    merge = MergeProbe()
-    try:
-        service = TerminalService(
-            loaded=loaded,
-            authority=authority,
-            leader=leader,
-            control=ControlPublisher(loaded.paths, leader.token),
-            telemetry=Telemetry(),
-            merge=merge,
-            ingest=lambda: None,
-            admit_preclose=lambda _cutoff: None,
-            monotonic_clock=clock.monotonic,
-            wall_clock=clock.wall,
-            sleep=clock.advance,
-        )
-
-        terminal = service.finalize(reason="configured_target")
-
-        assert len(merge.calls) == expected_calls
-        if merge.calls:
-            assert merge.calls == [
-                {
-                    "quorum_min": 1,
-                    "quorum_max": loaded.config.sync.quorum_max,
-                    "purpose": "terminal",
-                }
-            ]
-        assert terminal["state"] == "finalized"
-        assert authority.read.controller_status()["state"] == "finalized"
-    finally:
-        authority.close()
-
-
-def test_terminal_preclose_visibility_uses_one_frozen_wall_cutoff(tmp_path: Path) -> None:
-    """All preclose admission scans use the one durable wall-clock cutoff."""
-
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=0)
-    loaded.config.terminal.allow_preclose_admission_during_drain = True
-    cutoffs: list[float] = []
-    try:
-        service = TerminalService(
-            loaded=loaded,
-            authority=authority,
-            leader=leader,
-            control=ControlPublisher(loaded.paths, leader.token),
-            telemetry=Telemetry(),
-            merge=MergeProbe(),
-            ingest=lambda: None,
-            admit_preclose=cutoffs.append,
-            monotonic_clock=clock.monotonic,
-            wall_clock=clock.wall,
-            sleep=clock.advance,
-        )
-
-        service.finalize(reason="manual")
-
-        assert cutoffs == [100.0, 100.0, 100.0, 100.0]
-        controller = authority.read.controller_status()
-        assert controller["requested_at"] == pytest.approx(100.0)
-        assert controller["registration_visibility_deadline"] == pytest.approx(100.25)
-    finally:
-        authority.close()
-
-
-def test_terminal_wait_does_not_sleep_past_durable_ack_deadline(tmp_path: Path) -> None:
-    """Terminal polling never sleeps beyond the durable drain-ack deadline."""
-
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=0)
-    loaded.config.sync.scan_interval_seconds = 10.0
-    loaded.config.terminal.drain_ack_timeout_seconds = 0.25
-    try:
-        service = TerminalService(
-            loaded=loaded,
-            authority=authority,
-            leader=leader,
-            control=ControlPublisher(loaded.paths, leader.token),
-            telemetry=Telemetry(),
-            merge=MergeProbe(),
-            ingest=lambda: None,
-            admit_preclose=lambda _cutoff: None,
-            monotonic_clock=clock.monotonic,
-            wall_clock=clock.wall,
-            sleep=clock.advance,
-        )
-
-        service.finalize(reason="configured_target")
-
-        assert clock.wall() == pytest.approx(100.25)
-    finally:
-        authority.close()
-
-
-def test_terminal_ack_telemetry_does_not_override_writer_identity(tmp_path: Path) -> None:
-    """Ack metrics cannot override the telemetry writer's actor identity fields."""
-
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=0)
-    telemetry_path = tmp_path / "metrics/syncer.jsonl"
-    telemetry = ActorTelemetryWriter(
-        telemetry_path,
-        actor_kind="syncer",
-        actor_id="syncer-owner",
-        attempt_id="syncer-attempt",
+    authority.commit_normal_global(
+        fence,
+        base_global_version=0,
+        weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+        max_clock_skew_seconds=1.0,
+        observed_at=clock.now,
     )
-    try:
-        fence = authority.read.current_contributor_fences()[0]
-        leader.begin_terminal_close(
-            command_id="terminal-close",
-            reason="test",
-            hard_crash_cycle_token_budget=1,
-            drain_ack_timeout_seconds=1.0,
-        )
-        controller = authority.read.controller_status()
-        publish_terminal_ack(
-            loaded.paths,
-            run_id="run-current",
-            descriptor_sha256="d" * 64,
-            generation=int(controller["generation"]),
-            actor_id=fence.instance_id,
-            attempt_id=fence.instance_id,
-            fence=fence,
-            final_cycle_seq=0,
-            final_update_id=None,
-        )
-        service = TerminalService(
-            loaded=loaded,
-            authority=authority,
-            leader=leader,
-            control=ControlPublisher(loaded.paths, leader.token),
-            telemetry=telemetry,
-            merge=MergeProbe(),
-            ingest=lambda: None,
-            admit_preclose=lambda _cutoff: None,
-            monotonic_clock=clock.monotonic,
-            wall_clock=clock.wall,
-            sleep=clock.advance,
-        )
-
-        service._ingest_acks(controller)
-
-        events = [json.loads(line) for line in telemetry_path.read_text().splitlines()]
-        assert [event["event_type"] for event in events] == ["terminal_ack_ingested"]
-        assert events[0]["actor_id"] == "syncer-owner"
-        assert events[0]["contributor_actor_id"] == fence.instance_id
-    finally:
-        authority.close()
 
 
-def test_terminal_merge_conflict_does_not_consume_terminal_budget(tmp_path: Path) -> None:
-    """A fenced merge conflict does not consume the bounded terminal merge budget."""
+def _service(
+    runtime: RuntimeRun,
+    authority: SyncerAuthority,
+    fence: LeaderFence,
+    clock: Clock,
+    *,
+    scheduler: Scheduler | None = None,
+    pending: PendingService | None = None,
+) -> TerminalService:
+    """Construct one service around deterministic clocks and fakes."""
 
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=1)
-    merge = MergeProbe([MergeAttemptStatus.FENCE_CONFLICT, MergeAttemptStatus.NO_BATCH])
-    try:
-        service = TerminalService(
-            loaded=loaded,
-            authority=authority,
-            leader=leader,
-            control=ControlPublisher(loaded.paths, leader.token),
-            telemetry=Telemetry(),
-            merge=merge,
-            ingest=lambda: None,
-            admit_preclose=lambda _cutoff: None,
-            monotonic_clock=clock.monotonic,
-            wall_clock=clock.wall,
-            sleep=clock.advance,
-        )
-
-        service.finalize(reason="configured_target")
-
-        assert len(merge.calls) == 2
-    finally:
-        authority.close()
-
-
-def test_manual_reason_is_not_used_as_a_protocol_command_identity(tmp_path: Path) -> None:
-    """Untrusted manual close text never becomes a protocol command identity."""
-
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=0)
-    loaded.config.terminal.admission_close_policy = "manual"
-    request = publish_manual_terminal_request(
-        loaded.paths,
-        run_id="run-current",
-        descriptor_sha256="d" * 64,
-        reason="operator maintenance: 日本語",
-        created_at=100.0,
-    )
-    try:
-        reason = terminal_close_reason(loaded, authority, version=0, now=100.0)
-        assert reason == f"manual:{request['request_id']}:operator maintenance: 日本語"
-        service = TerminalService(
-            loaded=loaded,
-            authority=authority,
-            leader=leader,
-            control=ControlPublisher(loaded.paths, leader.token),
-            telemetry=Telemetry(),
-            merge=MergeProbe(),
-            ingest=lambda: None,
-            admit_preclose=lambda _cutoff: None,
-            monotonic_clock=clock.monotonic,
-            wall_clock=clock.wall,
-            sleep=clock.advance,
-        )
-
-        assert service.finalize(reason=str(reason))["state"] == "finalized"
-    finally:
-        authority.close()
-
-
-def test_preclose_cutoff_and_deadline_survive_successor_takeover(tmp_path: Path) -> None:
-    """A successor resumes the durable preclose cutoff and ack deadline exactly."""
-
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=0)
-    loaded.config.terminal.allow_preclose_admission_during_drain = True
-    first_cutoffs: list[float] = []
-
-    def crash_after_first_sleep(seconds: float) -> None:
-        """Simulate process loss after the first durable terminal wait."""
-
-        clock.advance(seconds)
-        raise RuntimeError("injected preclose crash")
-
-    first = TerminalService(
-        loaded=loaded,
+    return TerminalService(
+        runtime_run=runtime,
         authority=authority,
-        leader=leader,
-        control=ControlPublisher(loaded.paths, leader.token),
+        fence=fence,
+        scheduler=scheduler or Scheduler(),
         telemetry=Telemetry(),
-        merge=MergeProbe(),
-        ingest=lambda: None,
-        admit_preclose=first_cutoffs.append,
-        monotonic_clock=clock.monotonic,
-        wall_clock=clock.wall,
-        sleep=crash_after_first_sleep,
+        pending_launch_service=pending,
+        wall_clock=clock,
+        sleep=lambda _seconds: None,
     )
-    try:
-        with pytest.raises(RuntimeError, match="injected preclose crash"):
-            first.finalize(reason="configured_target")
-        frozen = authority.read.controller_status()
-        assert frozen["state"] == "preclosing"
-        assert frozen["requested_at"] == 100.0
-        deadline = frozen["registration_visibility_deadline"]
-
-        authority.release_leader(leader.token)
-        successor = authority.open_leader(
-            authority.acquire_leader(owner_id="successor", hostname="host", pid=2)
-        )
-        resumed_cutoffs: list[float] = []
-        resumed = TerminalService(
-            loaded=loaded,
-            authority=authority,
-            leader=successor,
-            control=ControlPublisher(loaded.paths, successor.token),
-            telemetry=Telemetry(),
-            merge=MergeProbe(),
-            ingest=lambda: None,
-            admit_preclose=resumed_cutoffs.append,
-            monotonic_clock=clock.monotonic,
-            wall_clock=clock.wall,
-            sleep=clock.advance,
-        )
-        resumed.finalize(reason="configured_target")
-
-        assert resumed_cutoffs and set(resumed_cutoffs) == {100.0}
-        assert frozen["requested_at"] == 100.0
-        assert deadline == pytest.approx(100.25)
-    finally:
-        authority.close()
 
 
-def test_terminal_close_reason_consumes_global_target_and_deadline_policy(
+def test_close_requires_horizon_and_repeated_target_keeps_one_generation(
     tmp_path: Path,
 ) -> None:
-    """Close-reason selection honors global targets and optional deadlines."""
+    """A close below K must fail, while repeated K observation reuses generation one."""
 
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, _leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=0)
-    try:
-        loaded.config.sync.stop_after_outer_steps = 2
-        loaded.config.terminal.admission_close_policy = "global_target"
-        assert terminal_close_reason(loaded, authority, version=1, now=100.0) is None
-        assert terminal_close_reason(loaded, authority, version=2, now=100.0) == (
-            "configured_target"
-        )
+    runtime = _runtime(tmp_path)
+    clock = Clock()
+    authority, fence = _leader(runtime, clock)
+    service = _service(runtime, authority, fence, clock)
 
-        loaded.config.terminal.admission_close_policy = "deadline"
-        loaded.config.terminal.deadline_seconds = 5.0
-        assert terminal_close_reason(loaded, authority, version=0, now=104.9) is None
-        assert terminal_close_reason(loaded, authority, version=0, now=105.0) == (
-            "configured_deadline"
-        )
+    with pytest.raises(AuthorityFenceError, match="horizon"):
+        service.tick()
+    assert authority.read_run_state().terminal_generation == 0
 
-        loaded.config.terminal.admission_close_policy = "manual"
-        request = publish_manual_terminal_request(
-            loaded.paths,
-            run_id="run-current",
-            descriptor_sha256="d" * 64,
-            reason="operator maintenance",
-            created_at=105.0,
-        )
-        assert terminal_close_reason(loaded, authority, version=0, now=105.0) == (
-            f"manual:{request['request_id']}:operator maintenance"
-        )
-    finally:
-        authority.close()
+    _commit_horizon(authority, fence, clock)
+    assert service.tick() == "preclosing"
+    assert service.tick() == "registration_open"
+    state = authority.read_run_state()
+    assert state.phase == "preclosing"
+    assert state.terminal_generation == 1
+    authority.close()
 
 
-@pytest.mark.parametrize(
-    ("reservation_released_at", "productive", "reserved", "expected"),
-    [
-        (None, 0, 1, None),
-        (101.0, 1, 0, None),
-        (101.0, 0, 0, "launch_budget_exhausted"),
-    ],
-)
-def test_launch_budget_close_requires_released_reservations_and_low_capacity(
+def test_registration_guard_freezes_no_participant_and_pending_blocks_draining(
     tmp_path: Path,
-    reservation_released_at: float | None,
-    productive: int,
-    reserved: int,
-    expected: str | None,
 ) -> None:
-    """Launch-budget close requires released reservations and proven low capacity."""
+    """Clock-skew guard and unfinished launch state must permit reads but no freeze."""
 
-    clock = VirtualClock(monotonic_seconds=0.0, wall_seconds=100.0)
-    authority, _leader, loaded = _runtime(tmp_path, clock, max_terminal_merges=0)
-    loaded.config.terminal.admission_close_policy = "global_target_or_launch_budget"
-    loaded.config.sync.stop_after_outer_steps = None
-    loaded.config.sync.stop_after_direct_weight_tokens_applied = None
-    loaded.config.scaling.enabled = True
-    loaded.config.scaling.max_total_launch_requests = 1
-    read = SimpleNamespace(
-        controller_status=lambda: {"state": "open"},
-        token_ledger_summary=lambda: SimpleNamespace(direct_applied=0),
-        launch_requests=lambda: (
-            {
-                "role": "scale_out",
-                "reservation_released_at": reservation_released_at,
-            },
-        ),
-        capacity_observations=lambda: (
-            {
-                "productive_instances": productive,
-                "reserved_launch_capacity": reserved,
-                "desired_contributors": 1,
-            },
-        ),
-    )
+    runtime = _runtime(tmp_path, slots=2)
+    _activate(runtime, stream_id=0, learner_id="learner-0")
+    clock = Clock()
+    authority, fence = _leader(runtime, clock)
+    _commit_horizon(authority, fence, clock)
+    pending = PendingService()
+    service = _service(runtime, authority, fence, clock, pending=pending)
+    assert service.tick() == "preclosing"
+
+    connection = sqlite3.connect(runtime.paths.sqlite_db)
     try:
-        assert (
-            terminal_close_reason(
-                loaded,
-                SimpleNamespace(read=read),
-                version=0,
-                now=100.0,
-            )
-            == expected
+        connection.execute(
+            """
+            UPDATE learner_slots
+            SET pending_launch_request_id='request-1', pending_launch_source='pbs_scheduler',
+                pending_launch_state='manual_review', pending_launch_revision=0,
+                pending_launch_deadline=30.0
+            WHERE stream_id=1
+            """
         )
+        connection.commit()
     finally:
-        authority.close()
+        connection.close()
+
+    clock.now = 23.5
+    assert service.tick() == "registration_guard"
+    assert pending.calls == 0
+    assert authority.read_slot(0).owner_state == "active"
+
+    clock.now = 25.0
+    assert service.tick() == "pending_launches"
+    assert pending.calls == 1
+    with LaunchAuthority(runtime.paths.sqlite_db) as launches:
+        launches.clear_pending_launch(
+            stream_id=1,
+            request_id="request-1",
+            revision=0,
+            expected_states=("manual_review",),
+        )
+    assert service.tick() == "draining"
+    assert authority.read_slot(0).owner_state == "draining"
+    assert authority.read_slot(1).owner_state == "vacant"
+    authority.close()
+
+
+def test_pending_owner_registered_before_deadline_joins_the_frozen_set(
+    tmp_path: Path,
+) -> None:
+    """A visible pending process may register before the guard and must then drain."""
+
+    runtime = _runtime(tmp_path, slots=1)
+    clock = Clock()
+    authority, fence = _leader(runtime, clock)
+    _commit_horizon(authority, fence, clock)
+    service = _service(runtime, authority, fence, clock)
+    assert service.tick() == "preclosing"
+
+    connection = sqlite3.connect(runtime.paths.sqlite_db)
+    try:
+        connection.execute(
+            """
+            UPDATE learner_slots
+            SET pending_launch_request_id='request-0', pending_launch_source='bootstrap',
+                pending_launch_state='started', pending_launch_revision=1,
+                pending_pbs_job_id='job-0', pending_launch_deadline=30.0
+            WHERE stream_id=0
+            """
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    learner = LearnerAuthority(runtime.paths.sqlite_db)
+    registered = learner.register(
+        stream_id=0,
+        request_id="request-0",
+        learner_id="learner-0",
+        placement_id="placement-0",
+        pbs_job_id="job-0",
+        admitted_at=22.0,
+        max_clock_skew_seconds=1.0,
+    )
+    assert registered.owner_state == "active"
+
+    clock.now = 25.0
+    assert service.tick() == "draining"
+    participant = authority.read_slot(0)
+    assert participant.current_learner_id == "learner-0"
+    assert participant.owner_state == "draining"
+    assert participant.terminal_generation == 1
+    learner.close()
+    authority.close()
+
+
+def test_deadline_never_replaces_terminal_evidence_before_hard_crash(
+    tmp_path: Path,
+) -> None:
+    """An overdue live participant must stay unresolved until PBS proves termination."""
+
+    runtime = _runtime(tmp_path, slots=1, created_at=10.0)
+    _activate(runtime, stream_id=0, learner_id="learner-0")
+    connection = sqlite3.connect(runtime.paths.sqlite_db)
+    try:
+        connection.execute(
+            "INSERT INTO learner_contributions VALUES "
+            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 2.0, 11.0, 12.0)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    clock = Clock()
+    authority, fence = _leader(runtime, clock)
+    _commit_horizon(authority, fence, clock)
+    scheduler = Scheduler("running")
+    service = _service(runtime, authority, fence, clock, scheduler=scheduler)
+    assert service.tick() == "preclosing"
+    clock.now = 25.0
+    assert service.tick() == "draining"
+
+    clock.now = 40.0
+    assert service.tick() == "drain_wait"
+    assert authority.read_slot(0).terminal_resolution is None
+    scheduler.classification = "finished"
+    result = service.tick()
+
+    assert isinstance(result, FinalizedMetrics)
+    assert result.training_time_seconds == 30.0
+    assert result.final_mean_loss == 2.0
+    assert authority.read_slot(0).terminal_resolution == "hard_crash"
+    assert service.tick() == result
+    authority.close()
+
+
+def test_invalid_finalization_enters_error_without_changing_participant(
+    tmp_path: Path,
+) -> None:
+    """N=0 must roll back metrics and preserve the acknowledged closing slot."""
+
+    runtime = _runtime(tmp_path, slots=1)
+    _activate(runtime, stream_id=0, learner_id="learner-0")
+    clock = Clock()
+    authority, fence = _leader(runtime, clock)
+    _commit_horizon(authority, fence, clock)
+    service = _service(runtime, authority, fence, clock)
+    assert service.tick() == "preclosing"
+    clock.now = 25.0
+    assert service.tick() == "draining"
+    learner = LearnerAuthority(runtime.paths.sqlite_db)
+    learner.acknowledge_terminal(
+        stream_id=0,
+        learner_id="learner-0",
+        terminal_generation=1,
+        target_global_version=1,
+        terminal_ack_cursor=0,
+        completed_local_optimizer_steps=0,
+    )
+
+    with pytest.raises(TerminalFinalizationError, match="no terminal"):
+        service.tick()
+
+    state = authority.read_run_state()
+    slot = authority.read_slot(0)
+    assert state.phase == "error"
+    assert state.terminal_generation == 1
+    assert state.finalized_at is None
+    assert slot.terminal_resolution == "acked"
+    with pytest.raises(TerminalFinalizationError, match="run entered error"):
+        service.tick()
+    assert authority.read_run_state() == state
+    learner.close()
+    authority.close()
+
+
+def test_successor_resumes_preclosing_without_incrementing_generation(
+    tmp_path: Path,
+) -> None:
+    """A safe takeover must continue the existing deadline and generation."""
+
+    runtime = _runtime(tmp_path, slots=0)
+    clock = Clock()
+    first, first_fence = _leader(runtime, clock)
+    _commit_horizon(first, first_fence, clock)
+    assert _service(runtime, first, first_fence, clock).tick() == "preclosing"
+    first.close()
+
+    clock.now = 200.0
+    successor = SyncerAuthority(runtime.paths.sqlite_db, wall_clock=clock)
+    lease = successor.acquire_leadership(
+        owner_id="syncer-1",
+        lease_duration_seconds=100.0,
+        max_clock_skew_seconds=1.0,
+        observed_at=clock.now,
+    )
+    service = _service(runtime, successor, lease.fence, clock)
+
+    assert service.tick(reason="different retry reason") == "draining"
+    assert successor.read_run_state().terminal_generation == 1
+    successor.close()

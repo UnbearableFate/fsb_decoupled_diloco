@@ -1,0 +1,211 @@
+HOST=mg0005 PBS_JOBID=3268016.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268016.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv PYTHON=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
+
+$ module list
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9  
+
+Key:
+(symbolic-version)  
+
+$ git diff --name-only --diff-filter=ACMRT -- *.py
+fs_diloco/runtime/services/__init__.py
+fs_diloco/runtime/services/dynamic_capacity.py
+fs_diloco/runtime/services/terminal.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/authority.py
+fs_diloco/tools/request_terminal_close.py
+tests/runtime/test_syncer_composition.py
+tests/runtime/test_syncer_startup_admission.py
+tests/runtime/test_terminal_service.py
+tests/storage/test_state_machine.py
+tests/tools/test_request_terminal_close.py
+PYTHON_FILE_COUNT=12
+
+$ ruff format --check [all current existing changed Python files]
+Would reformat: fs_diloco/runtime/services/terminal.py
+Would reformat: tests/runtime/test_terminal_service.py
+Would reformat: tests/tools/test_request_terminal_close.py
+3 files would be reformatted, 9 files already formatted
+RUFF_FORMAT_CHECK_STATUS=1
+
+$ ruff check [all current existing changed Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [ten affected Phase 6 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 133 items
+
+tests/runtime/test_terminal_service.py .....                             [  3%]
+tests/tools/test_request_terminal_close.py ....                          [  6%]
+tests/storage/test_state_machine.py ..........                           [ 14%]
+tests/runtime/test_syncer_startup_admission.py .....                     [ 18%]
+tests/runtime/test_syncer_composition.py ............                    [ 27%]
+tests/runtime/test_syncer_fault_boundary.py .....                        [ 30%]
+tests/runtime/test_dynamic_capacity_service.py ....................      [ 45%]
+tests/runtime/test_learner_control.py .................                  [ 58%]
+tests/test_config.py ............................................        [ 91%]
+tests/test_merge.py ...........                                          [100%]
+
+============================= 133 passed in 4.36s ==============================
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_check=1 check=0 pytest=0
+
+$ qstat allocation status after first Phase 6 pass
+Job Id: 3268016.opbs
+    resources_used.walltime = 00:18:17
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+SECOND ATTEMPT HOST=mg0005 PBS_JOBID=3268016.opbs
+
+$ ruff format fs_diloco/runtime/services/terminal.py tests/runtime/test_terminal_service.py tests/tools/test_request_terminal_close.py
+3 files reformatted
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ git diff --name-only --diff-filter=ACMRT -- *.py
+fs_diloco/runtime/services/__init__.py
+fs_diloco/runtime/services/dynamic_capacity.py
+fs_diloco/runtime/services/terminal.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/authority.py
+fs_diloco/tools/request_terminal_close.py
+tests/runtime/test_syncer_composition.py
+tests/runtime/test_syncer_startup_admission.py
+tests/runtime/test_terminal_service.py
+tests/storage/test_state_machine.py
+tests/tools/test_request_terminal_close.py
+PYTHON_FILE_COUNT=12
+
+$ ruff format --check [all current existing changed Python files]
+12 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check [all current existing changed Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [same ten affected Phase 6 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 133 items
+
+tests/runtime/test_terminal_service.py .....                             [  3%]
+tests/tools/test_request_terminal_close.py ....                          [  6%]
+tests/storage/test_state_machine.py ..........                           [ 14%]
+tests/runtime/test_syncer_startup_admission.py .....                     [ 18%]
+tests/runtime/test_syncer_composition.py ............                    [ 27%]
+tests/runtime/test_syncer_fault_boundary.py .....                        [ 30%]
+tests/runtime/test_dynamic_capacity_service.py ....................      [ 45%]
+tests/runtime/test_learner_control.py .................                  [ 58%]
+tests/test_config.py ............................................        [ 91%]
+tests/test_merge.py ...........                                          [100%]
+
+============================= 133 passed in 1.98s ==============================
+SECOND_ATTEMPT_SUMMARY format_apply=0 format_check=0 check=0 pytest=0
+
+$ qstat allocation status after second Phase 6 pass
+Job Id: 3268016.opbs
+    resources_used.walltime = 00:18:17
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+THIRD ATTEMPT HOST=mg0005 PBS_JOBID=3268016.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268016.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ qstat allocation status before third Phase 6 pass
+Job Id: 3268016.opbs
+    resources_used.walltime = 00:24:16
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+$ ruff format tests/storage/test_state_machine.py tests/runtime/test_terminal_service.py tests/runtime/test_dynamic_capacity_service.py
+3 files left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ git diff --name-only --diff-filter=ACMRT -- *.py
+fs_diloco/runtime/services/__init__.py
+fs_diloco/runtime/services/dynamic_capacity.py
+fs_diloco/runtime/services/terminal.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/authority.py
+fs_diloco/tools/request_terminal_close.py
+tests/runtime/test_dynamic_capacity_service.py
+tests/runtime/test_syncer_composition.py
+tests/runtime/test_syncer_startup_admission.py
+tests/runtime/test_terminal_service.py
+tests/storage/test_state_machine.py
+tests/tools/test_request_terminal_close.py
+PYTHON_FILE_COUNT=13
+
+$ ruff format --check [all current existing changed Python files]
+13 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ ruff check [all current existing changed Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ pytest [three directly affected Phase 6 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 42 items
+
+tests/storage/test_state_machine.py ...............                      [ 35%]
+tests/runtime/test_terminal_service.py ......                            [ 50%]
+tests/runtime/test_dynamic_capacity_service.py .....................     [100%]
+
+============================== 42 passed in 1.68s ==============================
+DIRECT_PYTEST_STATUS=0
+
+$ pytest [same ten affected Phase 6 owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 140 items
+
+tests/runtime/test_terminal_service.py ......                            [  4%]
+tests/tools/test_request_terminal_close.py ....                          [  7%]
+tests/storage/test_state_machine.py ...............                      [ 17%]
+tests/runtime/test_syncer_startup_admission.py .....                     [ 21%]
+tests/runtime/test_syncer_composition.py ............                    [ 30%]
+tests/runtime/test_syncer_fault_boundary.py .....                        [ 33%]
+tests/runtime/test_dynamic_capacity_service.py .....................     [ 48%]
+tests/runtime/test_learner_control.py .................                  [ 60%]
+tests/test_config.py ............................................        [ 92%]
+tests/test_merge.py ...........                                          [100%]
+
+============================= 140 passed in 1.99s ==============================
+THIRD_ATTEMPT_SUMMARY format_apply=0 format_check=0 check=0 direct_pytest=0 focused_pytest=0
+
+$ qstat allocation status after third Phase 6 pass
+Job Id: 3268016.opbs
+    resources_used.walltime = 00:24:16
+    job_state = R
+    Resource_List.walltime = 01:00:00

@@ -308,8 +308,8 @@ def run_normal_syncer(
     renewer: Any,
     telemetry: Any,
     capacity_service: CapacityService | None = None,
-) -> None:
-    """Run normal merges from committed ``G`` through the configured version ``K``."""
+) -> bool:
+    """Run normal merges and report whether this leader observed committed ``K``."""
 
     config = runtime_run.config
     target = config.sync.stop_after_outer_steps
@@ -330,7 +330,7 @@ def run_normal_syncer(
         raise RuntimeError(reason)
     if control.global_model.version == target:
         telemetry.event("normal_horizon_already_committed", version=target)
-        return
+        return True
     require_open_leader(
         control,
         fence,
@@ -387,7 +387,7 @@ def run_normal_syncer(
                 observed_at=time.time(),
             )
         except AuthorityFenceError:
-            return
+            return False
         removed = cleanup_stale_global_epochs(
             runtime_run.paths,
             fence,
@@ -415,7 +415,7 @@ def run_normal_syncer(
                     expected_version=base_version,
                 )
             except GraceInterrupted:
-                return
+                return False
             continue
         control = authority.observe_control()
         try:
@@ -427,7 +427,7 @@ def run_normal_syncer(
                 observed_at=time.time(),
             )
         except AuthorityFenceError:
-            return
+            return False
         try:
             frozen = collect_staged_grace(
                 scan,
@@ -441,7 +441,7 @@ def run_normal_syncer(
                 monotonic=waiter.monotonic,
             )
         except GraceInterrupted:
-            return
+            return False
         control = authority.observe_control()
         try:
             require_open_leader(
@@ -452,7 +452,7 @@ def run_normal_syncer(
                 observed_at=time.time(),
             )
         except AuthorityFenceError:
-            return
+            return False
         if frozen is None:
             continue
         telemetry.event(
@@ -467,7 +467,7 @@ def run_normal_syncer(
                 candidates=frozen.candidates,
             )
         except AuthorityFenceError:
-            return
+            return False
         except NormalMergeError as exc:
             authority.transition_to_error(
                 fence,
@@ -481,6 +481,7 @@ def run_normal_syncer(
         if base_version > target:
             raise RuntimeError("normal merge committed beyond the configured horizon")
     telemetry.event("normal_horizon_committed", version=base_version)
+    return True
 
 
 def _scan_authority(authority: SyncerAuthority, base_version: int) -> ContributionScan:

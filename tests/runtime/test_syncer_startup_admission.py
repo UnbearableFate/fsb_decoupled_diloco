@@ -62,10 +62,16 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
 
     runtime_run = _runtime_run(tmp_path)
     events: list[str] = []
+    scheduler = object()
     runtime_module = ModuleType("fs_diloco.runtime.syncer")
-    runtime_module.run_normal_syncer = (  # type: ignore[attr-defined]
-        lambda *_args: events.append("runtime")
-    )
+
+    def run_normal_syncer(*_args: object) -> bool:
+        """Report the committed horizon after the tensor runtime boundary."""
+
+        events.append("runtime")
+        return True
+
+    runtime_module.run_normal_syncer = run_normal_syncer  # type: ignore[attr-defined]
 
     class FakeAuthority:
         """Commit one direct lease and retain the main connection lifecycle."""
@@ -116,10 +122,28 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
         def raise_if_failed(self) -> None:
             """Report healthy renewal."""
 
+    class FakeTerminal:
+        """Require automatic closing after the normal horizon is committed."""
+
+        def __init__(self, **kwargs: object) -> None:
+            """Check the shared scheduler and current leader inputs."""
+
+            assert kwargs["runtime_run"] is runtime_run
+            assert kwargs["scheduler"] is scheduler
+            assert kwargs["pending_launch_service"] is None
+            events.append("terminal_ready")
+
+        def run(self) -> None:
+            """Record the terminal handoff before renewer cleanup."""
+
+            events.append("terminal")
+
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
     monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
     monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)
     monkeypatch.setattr(syncer_entrypoint, "LeaseRenewer", FakeRenewer)
+    monkeypatch.setattr(syncer_entrypoint, "PBSScheduler", lambda: scheduler)
+    monkeypatch.setattr(syncer_entrypoint, "TerminalService", FakeTerminal)
     monkeypatch.setattr(
         syncer_entrypoint,
         "ActorTelemetryWriter",
@@ -133,7 +157,14 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
 
     syncer_entrypoint.main(["--shared-root", str(tmp_path)])
 
-    assert events == ["acquired", "renewing", "runtime", "stopped"]
+    assert events == [
+        "acquired",
+        "renewing",
+        "runtime",
+        "terminal_ready",
+        "terminal",
+        "stopped",
+    ]
 
 
 def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
@@ -150,11 +181,12 @@ def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
     service = object()
     runtime_module = ModuleType("fs_diloco.runtime.syncer")
 
-    def run_normal_syncer(*args: object) -> None:
+    def run_normal_syncer(*args: object) -> bool:
         """Require the constructed capacity service at the runtime boundary."""
 
         assert args[5] is service
         events.append("runtime")
+        return False
 
     runtime_module.run_normal_syncer = run_normal_syncer  # type: ignore[attr-defined]
 
@@ -254,10 +286,7 @@ def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
         "ActorTelemetryWriter",
         lambda *_args, **_kwargs: SimpleNamespace(event=lambda *_a, **_k: None),
     )
-    monkeypatch.setattr(
-        "fs_diloco.runtime.pbs_scheduler.PBSScheduler",
-        lambda: scheduler,
-    )
+    monkeypatch.setattr(syncer_entrypoint, "PBSScheduler", lambda: scheduler)
     monkeypatch.setattr(
         "fs_diloco.runtime.services.dynamic_capacity.DynamicCapacityService",
         capacity_service,

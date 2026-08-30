@@ -1,4 +1,4 @@
-"""Verify the manual terminal-close command against the current run marker."""
+"""Verify the leader-fenced terminal-close operator command."""
 
 from __future__ import annotations
 
@@ -8,78 +8,199 @@ from types import SimpleNamespace
 
 import pytest
 
+from fs_diloco.storage.authority import LeaderFence
 from fs_diloco.tools import request_terminal_close
 
 
-def test_manual_close_cli_binds_descriptor_identity_and_reason(
+def _runtime(tmp_path: Path) -> SimpleNamespace:
+    """Build the immutable runtime fields used by the operator path."""
+
+    return SimpleNamespace(
+        paths=SimpleNamespace(sqlite_db=tmp_path / "control/authority.sqlite3"),
+        config=SimpleNamespace(
+            sync=SimpleNamespace(stop_after_outer_steps=3),
+            terminal=SimpleNamespace(registration_visibility_grace_seconds=4.0),
+            leader=SimpleNamespace(
+                business_busy_timeout_ms=123,
+                max_clock_skew_seconds=1.5,
+            ),
+        ),
+    )
+
+
+def test_request_close_uses_the_same_horizon_gated_preclosing_transaction(
+    tmp_path: Path,
+) -> None:
+    """The operator must supply its acquired fence to the ordinary Authority API."""
+
+    runtime = _runtime(tmp_path)
+    expected = SimpleNamespace(
+        run_id="run-1",
+        phase="preclosing",
+        terminal_generation=1,
+        close_reason="operator stop",
+    )
+    calls: list[dict[str, object]] = []
+
+    class Authority:
+        """Expose a horizon-ready open state and capture the conditional write."""
+
+        def read_global_model(self) -> SimpleNamespace:
+            """Return the exact configured horizon."""
+
+            return SimpleNamespace(version=3)
+
+        def read_run_state(self) -> SimpleNamespace:
+            """Return one open run before the request."""
+
+            return SimpleNamespace(phase="open", close_reason=None)
+
+        def begin_preclosing(self, fence: LeaderFence, **kwargs: object) -> object:
+            """Capture the ordinary leader-fenced transaction arguments."""
+
+            assert fence == LeaderFence("operator", 4)
+            calls.append(kwargs)
+            return expected
+
+    state = request_terminal_close.request_close(
+        runtime,
+        Authority(),
+        LeaderFence("operator", 4),
+        reason="operator stop",
+        requested_at=20.0,
+    )
+
+    assert state is expected
+    assert calls == [
+        {
+            "target_global_version": 3,
+            "close_reason": "operator stop",
+            "close_requested_at": 20.0,
+            "registration_deadline": 24.0,
+            "max_clock_skew_seconds": 1.5,
+        }
+    ]
+
+
+def test_request_close_rejects_below_horizon_without_mutation(tmp_path: Path) -> None:
+    """A manual reason must never lower quorum or establish a closing generation."""
+
+    runtime = _runtime(tmp_path)
+    authority = SimpleNamespace(
+        read_global_model=lambda: SimpleNamespace(version=2),
+        read_run_state=lambda: SimpleNamespace(phase="open", close_reason=None),
+        begin_preclosing=lambda *_args, **_kwargs: pytest.fail("preclosing attempted below K"),
+    )
+
+    with pytest.raises(RuntimeError, match="version=K"):
+        request_terminal_close.request_close(
+            runtime,
+            authority,
+            LeaderFence("operator", 1),
+            reason="too early",
+            requested_at=20.0,
+        )
+
+
+def test_main_acquires_fresh_candidate_before_request_and_prints_state(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The CLI binds the current descriptor and operator reason exactly once."""
+    """The command must not mutate Authority until normal candidate acquisition wins."""
 
-    shared_root = tmp_path / "run"
-    loaded = SimpleNamespace(
-        config=SimpleNamespace(
-            terminal=SimpleNamespace(admission_close_policy="manual"),
-        ),
-        paths=object(),
-        identity=SimpleNamespace(run_id="run-current"),
-        descriptor={"descriptor_sha256": "d" * 64},
-    )
-    load_calls: list[Path] = []
-    publish_calls: list[dict[str, object]] = []
-
-    def load(path: Path):
-        """Record the run root resolved by the command."""
-
-        load_calls.append(path)
-        return loaded
-
-    def publish(_paths: object, **kwargs: object) -> dict[str, object]:
-        """Capture the immutable close request payload."""
-
-        publish_calls.append(kwargs)
-        return {"kind": "manual_terminal_close", **kwargs}
-
-    monkeypatch.setattr(request_terminal_close, "load_run_descriptor", load)
-    monkeypatch.setattr(request_terminal_close, "publish_manual_terminal_request", publish)
-
-    request_terminal_close.main(
-        [
-            "--shared-root",
-            str(shared_root),
-            "--reason",
-            "operator maintenance",
-        ]
+    runtime = _runtime(tmp_path)
+    events: list[str] = []
+    state = SimpleNamespace(
+        run_id="run-1",
+        phase="preclosing",
+        terminal_generation=1,
+        close_reason="operator stop",
     )
 
-    assert load_calls == [shared_root]
-    assert publish_calls == [
-        {
-            "run_id": "run-current",
-            "descriptor_sha256": "d" * 64,
-            "reason": "operator maintenance",
-        }
-    ]
+    class Authority:
+        """Provide one context-managed operator connection."""
+
+        def __init__(self, database: Path, *, busy_timeout_ms: int) -> None:
+            """Require the runtime database and configured timeout."""
+
+            assert database == runtime.paths.sqlite_db
+            assert busy_timeout_ms == 123
+
+        def __enter__(self) -> "Authority":
+            """Open the fake role context."""
+
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            """Close the fake role context."""
+
+    def acquire(*_args: object, **_kwargs: object) -> LeaderFence:
+        """Record candidate acquisition before the request helper."""
+
+        events.append("acquired")
+        return LeaderFence("operator", 4)
+
+    def close(*_args: object, **_kwargs: object) -> object:
+        """Require the acquired fence at the mutation boundary."""
+
+        assert events == ["acquired"]
+        assert _args[2] == LeaderFence("operator", 4)
+        events.append("requested")
+        return state
+
+    monkeypatch.setattr(request_terminal_close, "load_runtime_run", lambda _path: runtime)
+    monkeypatch.setattr(request_terminal_close, "SyncerAuthority", Authority)
+    monkeypatch.setattr(request_terminal_close, "acquire_candidate", acquire)
+    monkeypatch.setattr(request_terminal_close, "request_close", close)
+
+    request_terminal_close.main(["--shared-root", str(tmp_path), "--reason", "operator stop"])
+
+    assert events == ["acquired", "requested"]
     assert json.loads(capsys.readouterr().out) == {
-        "kind": "manual_terminal_close",
-        **publish_calls[0],
+        "close_reason": "operator stop",
+        "phase": "preclosing",
+        "run_id": "run-1",
+        "terminal_generation": 1,
     }
 
 
-def test_manual_close_cli_rejects_a_nonmanual_run(
+def test_main_does_not_bypass_an_existing_live_leader(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    loaded = SimpleNamespace(
-        config=SimpleNamespace(
-            terminal=SimpleNamespace(admission_close_policy="global_target"),
-        )
-    )
-    monkeypatch.setattr(request_terminal_close, "load_run_descriptor", lambda *_args, **_kw: loaded)
+    """Candidate timeout must stop the operator before any closing transaction."""
 
-    with pytest.raises(RuntimeError, match="admission_close_policy=manual"):
-        request_terminal_close.main(
-            ["--shared-root", str(tmp_path / "run"), "--reason", "operator maintenance"]
-        )
+    runtime = _runtime(tmp_path)
+
+    class Authority:
+        """Provide only the context lifecycle because acquisition never succeeds."""
+
+        def __init__(self, _database: Path, *, busy_timeout_ms: int) -> None:
+            """Accept the configured role construction."""
+
+            assert busy_timeout_ms == 123
+
+        def __enter__(self) -> "Authority":
+            """Open the fake role context."""
+
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            """Close the fake role context."""
+
+    monkeypatch.setattr(request_terminal_close, "load_runtime_run", lambda _path: runtime)
+    monkeypatch.setattr(request_terminal_close, "SyncerAuthority", Authority)
+    monkeypatch.setattr(
+        request_terminal_close,
+        "acquire_candidate",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(TimeoutError("live leader")),
+    )
+    monkeypatch.setattr(
+        request_terminal_close,
+        "request_close",
+        lambda *_args, **_kwargs: pytest.fail("request bypassed live leader"),
+    )
+
+    with pytest.raises(TimeoutError, match="live leader"):
+        request_terminal_close.main(["--shared-root", str(tmp_path), "--reason", "operator stop"])

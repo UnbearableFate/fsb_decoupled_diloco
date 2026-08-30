@@ -338,7 +338,7 @@ def test_version_k_returns_before_model_or_payload_loading(
         lambda *_args, **_kwargs: pytest.fail("model loaded at K"),
     )
 
-    run_normal_syncer(
+    assert run_normal_syncer(
         runtime_run,
         authority,
         LeaderFence("owner", 1),
@@ -431,7 +431,7 @@ def test_capacity_tick_precedes_each_prequorum_contribution_scan(
     )
     monkeypatch.setattr("fs_diloco.runtime.syncer.torch.cuda.is_available", lambda: False)
 
-    run_normal_syncer(
+    assert not run_normal_syncer(
         runtime_run,
         Authority(),
         LeaderFence("owner", 1),

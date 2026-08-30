@@ -19,6 +19,8 @@ from ..storage.authority import (
     SyncerAuthority,
 )
 from ..storage.run_initializer import RuntimeRun, load_runtime_run
+from .pbs_scheduler import PBSScheduler
+from .services.terminal import TerminalService
 
 
 class LeaseRenewer:
@@ -149,9 +151,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         try:
             from .syncer import run_normal_syncer
 
+            scheduler = PBSScheduler()
             capacity_service = None
             if config.scaling.enabled:
-                from .pbs_scheduler import PBSScheduler
                 from .services.dynamic_capacity import DynamicCapacityService
 
                 capacity = CapacityAuthority(
@@ -167,13 +169,13 @@ def main(argv: Sequence[str] | None = None) -> None:
                 capacity_service = DynamicCapacityService(
                     capacity=capacity,
                     launches=launches,
-                    scheduler=PBSScheduler(),
+                    scheduler=scheduler,
                     scaling=config.scaling,
                     membership=config.membership,
                     shared_root=runtime_run.paths.shared_root,
                     max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
                 )
-            run_normal_syncer(
+            reached_horizon = run_normal_syncer(
                 runtime_run,
                 authority,
                 fence,
@@ -181,7 +183,18 @@ def main(argv: Sequence[str] | None = None) -> None:
                 telemetry,
                 capacity_service,
             )
-            renewer.raise_if_failed()
+            if reached_horizon:
+                TerminalService(
+                    runtime_run=runtime_run,
+                    authority=authority,
+                    fence=fence,
+                    scheduler=scheduler,
+                    telemetry=telemetry,
+                    pending_launch_service=capacity_service,
+                    renewer=renewer,
+                ).run()
+            else:
+                renewer.raise_if_failed()
         finally:
             for role in reversed(capacity_roles):
                 role.close()

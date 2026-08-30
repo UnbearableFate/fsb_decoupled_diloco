@@ -9,7 +9,7 @@ from typing import Any, Callable
 from fs_diloco.core.config import MembershipSection, ScalingSection
 from fs_diloco.runtime.pbs_scheduler import PBSJobObservation, SchedulerRequestSearch
 from fs_diloco.runtime.services.dynamic_capacity import DynamicCapacityService
-from fs_diloco.storage.authority import CapacityAuthority, LaunchAuthority
+from fs_diloco.storage.authority import CapacityAuthority, LaunchAuthority, SyncerAuthority
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -183,6 +183,56 @@ def test_capacity_observation_throttle_prevents_scheduler_replay(tmp_path: Path)
         assert capacity.read_run_state().capacity_low_streak == 1
         assert scheduler.submissions == []
     finally:
+        capacity.close()
+        launches.close()
+
+
+def test_preclosing_reconciles_only_the_existing_launch_request(tmp_path: Path) -> None:
+    """Closing must finish durable PBS uncertainty without creating new capacity."""
+
+    database = _database(tmp_path)
+    clock = Clock()
+    scheduler = FakeScheduler()
+    capacity, launches, service = _service(database, clock, scheduler)
+    syncer = SyncerAuthority(database, wall_clock=clock)
+    try:
+        capacity.create_scale_out_launch(
+            stream_id=0,
+            request_id="existing",
+            deadline=120.0,
+            observed_at=100.0,
+            next_dynamic_launch_at=102.0,
+            max_total_launch_requests=4,
+        )
+        lease = syncer.acquire_leadership(
+            owner_id="syncer-0",
+            lease_duration_seconds=100.0,
+            max_clock_skew_seconds=0.0,
+            observed_at=100.0,
+        )
+        syncer.commit_normal_global(
+            lease.fence,
+            base_global_version=0,
+            weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+            max_clock_skew_seconds=0.0,
+            observed_at=100.0,
+        )
+        syncer.begin_preclosing(
+            lease.fence,
+            target_global_version=1,
+            close_reason="target reached",
+            close_requested_at=100.0,
+            registration_deadline=110.0,
+            max_clock_skew_seconds=0.0,
+        )
+
+        assert service.tick() == ("submitted",)
+        assert capacity.read_slot(0).pending_launch_state == "submitted"
+        assert capacity.read_slot(1).pending_launch_request_id is None
+        assert capacity.read_run_state().dynamic_launches_started == 1
+        assert len(scheduler.submissions) == 1
+    finally:
+        syncer.close()
         capacity.close()
         launches.close()
 
