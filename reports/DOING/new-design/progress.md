@@ -31,3 +31,12 @@
 - Recorded the phase 1 implementation and evidence in commit `f1644c8`.
 - This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
 - Next action: implement `PLAN-P2-W01` role-specific SQLite connection and retry foundations, then proceed through the phase 2 transaction gates.
+
+## 2026-08-30T20:58:52+09:00 — Phase 2 complete (`52a9cbf`, worktree-only implementation)
+
+- Replaced the legacy history/replay/ingestion Authority with role-scoped four-table connections and conditional operations for Learner, Syncer, capacity, launch, operator, allocation-local, and query-only analysis responsibilities.
+- Added all-or-none Learner, launch, closing, error, and finalization transactions plus bounded busy, connection-loss, and unknown-result recovery.
+- Removed eight obsolete test owners and rewrote the existing Authority owners around the current four-table contracts.
+- Passed Ruff and 39 focused tests on a confirmed PBS compute node, plus the phase 2 static residual and transaction-boundary checks recorded in `execution.md`.
+- No phase 3 actor call path or Experiment 05 file was modified early.
+- Next action: implement `PLAN-P3-W01` by replacing Learner admission/descriptor startup with final-root loading and direct fresh-identity slot registration.

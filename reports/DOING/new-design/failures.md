@@ -13,3 +13,12 @@ No correctness, validity, scheduling, infrastructure, or resource failure has be
 - Job `3267160.opbs` reported 11 files needing Ruff formatting. Classification: expected-red static validation. Job `3267165.opbs` applied the mechanical format and passed Ruff plus the then-affected 24 tests.
 
 These failures did not invalidate later passing evidence. No check was weakened, no timeout was increased, and no unchanged failing job was resubmitted as evidence.
+
+## 2026-08-30T20:58:52+09:00 — Phase 2 validation corrections (`52a9cbf`, worktree-only)
+
+- Job `3267251.opbs` used the nonexistent `eval-env` activation path. Classification: validation-harness path error. It ran no project check; later jobs used the repository's `.venv` on confirmed compute nodes.
+- Job `3267253.opbs` reported one file requiring Ruff format, and job `3267260.opbs` then reported one unused test import. Classification: expected-red static validation followed by a test-source lint failure. Formatting was applied and the import was used by the added `N=0` finalization regression.
+- Job `3267262.opbs` found four atomicity failures: an injected non-SQL exception escaped the transaction helper without rollback, so the same connection could observe uncommitted rows. Classification: product-source failure. The helper now rolls back every unexpected exception; the two directly affected fault families passed in `3267264.opbs`, and all shared transaction paths passed afterward.
+- Job `3267272.opbs` found that a read-only connection did not touch a corrupt file during setup. Classification: product-source validation failure. Connection setup now reads and verifies the exact four-table object catalog and converts malformed storage to a controlled non-retryable error; the focused correction passed in `3267274.opbs`.
+
+Jobs `3267275.opbs` and final gate rerun `3267291.opbs` passed Ruff and all 39 phase 2 tests. No assertion was weakened, no retry or timeout was broadened, and failed jobs are retained only as correction evidence.

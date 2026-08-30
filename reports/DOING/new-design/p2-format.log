@@ -1,0 +1,17 @@
+mg0007
+PBS_JOBID=3267260.opbs PBS_NODEFILE=/var/spool/pbs/aux/3267260.opbs
+1 file reformatted, 6 files left unchanged
+F401 [*] `fs_diloco.storage.authority.AuthorityFinalizationError` imported but unused
+  --> tests/storage/test_state_machine.py:13:5
+   |
+11 | from fs_diloco.storage.authority import (
+12 |     AuthorityFenceError,
+13 |     AuthorityFinalizationError,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+14 |     LearnerAuthority,
+15 |     LeaderFence,
+   |
+help: Remove unused import: `fs_diloco.storage.authority.AuthorityFinalizationError`
+
+Found 1 error.
+[*] 1 fixable with the `--fix` option.

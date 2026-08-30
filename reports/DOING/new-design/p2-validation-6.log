@@ -1,0 +1,24 @@
+mg0007
+PBS_JOBID=3267272.opbs PBS_NODEFILE=/var/spool/pbs/aux/3267272.opbs
+7 files already formatted
+All checks passed!
+.....................F.................                                  [100%]
+=================================== FAILURES ===================================
+_______ test_corrupt_database_is_a_controlled_non_retryable_open_failure _______
+
+tmp_path = PosixPath('/tmp/3267272.2949/pytest-of-x10041/pytest-0/test_corrupt_database_is_a_con0')
+
+    def test_corrupt_database_is_a_controlled_non_retryable_open_failure(tmp_path: Path) -> None:
+        """A non-database authority must fail as storage corruption, not normal contention."""
+
+        database = tmp_path / "corrupt.sqlite3"
+        database.write_bytes(b"not a sqlite database")
+
+>       with pytest.raises(AuthorityStorageError, match="connection setup failed"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE AuthorityStorageError
+
+tests/storage/test_authority_operational.py:248: Failed
+=========================== short test summary info ============================
+FAILED tests/storage/test_authority_operational.py::test_corrupt_database_is_a_controlled_non_retryable_open_failure
+1 failed, 38 passed in 0.37s

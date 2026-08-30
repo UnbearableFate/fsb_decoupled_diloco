@@ -1,0 +1,160 @@
+mg0004
+PBS_JOBID=3267262.opbs PBS_NODEFILE=/var/spool/pbs/aux/3267262.opbs
+7 files already formatted
+All checks passed!
+.......FF.........FF.............                                        [100%]
+=================================== FAILURES ===================================
+_ test_declaration_fault_rolls_back_both_business_rows[after_contribution_write] _
+
+authority_database = <function authority_database.<locals>.create at 0x400019ff1940>
+fault_point = 'after_contribution_write'
+
+    @pytest.mark.parametrize("fault_point", ["after_contribution_write", "after_progress_write"])
+    def test_declaration_fault_rolls_back_both_business_rows(
+        authority_database: Callable[..., Path], fault_point: str
+    ) -> None:
+        """A fault at either declaration boundary must expose the pre-transaction state."""
+
+        database = authority_database()
+        learner = _registered(database)
+
+        def inject(point: str) -> None:
+            """Raise once at the selected in-transaction fault boundary."""
+
+            if point == fault_point:
+                raise RuntimeError("injected declaration failure")
+
+        learner.fault_injector = inject
+        with pytest.raises(RuntimeError, match="injected"):
+            learner.declare_inner_cycle(
+                stream_id=0,
+                learner_id="learner-0",
+                base_global_version=0,
+                resume_cursor=10,
+                completed_local_optimizer_steps=2,
+                declared_at=21.0,
+            )
+
+>       assert learner.read_contribution(0, "learner-0") is None
+E       AssertionError: assert LearnerContribution(base_global_version=0, learner_id='learner-0', payload_relative_path=None, steps_since_base_at_sna..., token_from_base_at_snapshot=None, cycle_mean_loss=None, inner_cycle_declared_at=21.0, local_update_published_at=None) is None
+E        +  where LearnerContribution(base_global_version=0, learner_id='learner-0', payload_relative_path=None, steps_since_base_at_sna..., token_from_base_at_snapshot=None, cycle_mean_loss=None, inner_cycle_declared_at=21.0, local_update_published_at=None) = read_contribution(0, 'learner-0')
+E        +    where read_contribution = <fs_diloco.storage.authority.LearnerAuthority object at 0x400019eaf250>.read_contribution
+
+tests/storage/test_authority_membership.py:143: AssertionError
+__ test_declaration_fault_rolls_back_both_business_rows[after_progress_write] __
+
+authority_database = <function authority_database.<locals>.create at 0x400019f2b6a0>
+fault_point = 'after_progress_write'
+
+    @pytest.mark.parametrize("fault_point", ["after_contribution_write", "after_progress_write"])
+    def test_declaration_fault_rolls_back_both_business_rows(
+        authority_database: Callable[..., Path], fault_point: str
+    ) -> None:
+        """A fault at either declaration boundary must expose the pre-transaction state."""
+
+        database = authority_database()
+        learner = _registered(database)
+
+        def inject(point: str) -> None:
+            """Raise once at the selected in-transaction fault boundary."""
+
+            if point == fault_point:
+                raise RuntimeError("injected declaration failure")
+
+        learner.fault_injector = inject
+        with pytest.raises(RuntimeError, match="injected"):
+            learner.declare_inner_cycle(
+                stream_id=0,
+                learner_id="learner-0",
+                base_global_version=0,
+                resume_cursor=10,
+                completed_local_optimizer_steps=2,
+                declared_at=21.0,
+            )
+
+>       assert learner.read_contribution(0, "learner-0") is None
+E       AssertionError: assert LearnerContribution(base_global_version=0, learner_id='learner-0', payload_relative_path=None, steps_since_base_at_sna..., token_from_base_at_snapshot=None, cycle_mean_loss=None, inner_cycle_declared_at=21.0, local_update_published_at=None) is None
+E        +  where LearnerContribution(base_global_version=0, learner_id='learner-0', payload_relative_path=None, steps_since_base_at_sna..., token_from_base_at_snapshot=None, cycle_mean_loss=None, inner_cycle_declared_at=21.0, local_update_published_at=None) = read_contribution(0, 'learner-0')
+E        +    where read_contribution = <fs_diloco.storage.authority.LearnerAuthority object at 0x400019e83bb0>.read_contribution
+
+tests/storage/test_authority_membership.py:143: AssertionError
+________ test_launch_creation_fault_is_all_or_none[after_launch_write] _________
+
+authority_database = <function authority_database.<locals>.create at 0x40001a071800>
+fault_point = 'after_launch_write'
+
+    @pytest.mark.parametrize("fault_point", ["after_launch_write", "after_capacity_write"])
+    def test_launch_creation_fault_is_all_or_none(
+        authority_database: Callable[..., Path], fault_point: str
+    ) -> None:
+        """A cross-row launch fault must leave both slot and budget unchanged."""
+
+        database = authority_database()
+
+        def inject(point: str) -> None:
+            """Raise at one selected launch transaction boundary."""
+
+            if point == fault_point:
+                raise RuntimeError("injected launch failure")
+
+        capacity = CapacityAuthority(database, fault_injector=inject)
+        with pytest.raises(RuntimeError, match="injected"):
+            capacity.create_scale_out_launch(
+                stream_id=0,
+                request_id="request-0",
+                deadline=100.0,
+                observed_at=20.0,
+                next_dynamic_launch_at=40.0,
+                max_total_launch_requests=2,
+            )
+
+>       assert capacity.read_slot(0).pending_launch_request_id is None
+E       AssertionError: assert 'request-0' is None
+E        +  where 'request-0' = LearnerSlot(stream_id=0, owner_state='vacant', current_learner_id=None, placement_id=None, pbs_job_id=None, admitted_a...deadline=100.0, terminal_generation=None, close_resume_cursor=None, terminal_resolution=None, terminal_ack_cursor=None).pending_launch_request_id
+E        +    where LearnerSlot(stream_id=0, owner_state='vacant', current_learner_id=None, placement_id=None, pbs_job_id=None, admitted_a...deadline=100.0, terminal_generation=None, close_resume_cursor=None, terminal_resolution=None, terminal_ack_cursor=None) = read_slot(0)
+E        +      where read_slot = <fs_diloco.storage.authority.CapacityAuthority object at 0x400019fd82b0>.read_slot
+
+tests/storage/test_launch_authorization.py:118: AssertionError
+_______ test_launch_creation_fault_is_all_or_none[after_capacity_write] ________
+
+authority_database = <function authority_database.<locals>.create at 0x40001a071a80>
+fault_point = 'after_capacity_write'
+
+    @pytest.mark.parametrize("fault_point", ["after_launch_write", "after_capacity_write"])
+    def test_launch_creation_fault_is_all_or_none(
+        authority_database: Callable[..., Path], fault_point: str
+    ) -> None:
+        """A cross-row launch fault must leave both slot and budget unchanged."""
+
+        database = authority_database()
+
+        def inject(point: str) -> None:
+            """Raise at one selected launch transaction boundary."""
+
+            if point == fault_point:
+                raise RuntimeError("injected launch failure")
+
+        capacity = CapacityAuthority(database, fault_injector=inject)
+        with pytest.raises(RuntimeError, match="injected"):
+            capacity.create_scale_out_launch(
+                stream_id=0,
+                request_id="request-0",
+                deadline=100.0,
+                observed_at=20.0,
+                next_dynamic_launch_at=40.0,
+                max_total_launch_requests=2,
+            )
+
+>       assert capacity.read_slot(0).pending_launch_request_id is None
+E       AssertionError: assert 'request-0' is None
+E        +  where 'request-0' = LearnerSlot(stream_id=0, owner_state='vacant', current_learner_id=None, placement_id=None, pbs_job_id=None, admitted_a...deadline=100.0, terminal_generation=None, close_resume_cursor=None, terminal_resolution=None, terminal_ack_cursor=None).pending_launch_request_id
+E        +    where LearnerSlot(stream_id=0, owner_state='vacant', current_learner_id=None, placement_id=None, pbs_job_id=None, admitted_a...deadline=100.0, terminal_generation=None, close_resume_cursor=None, terminal_resolution=None, terminal_ack_cursor=None) = read_slot(0)
+E        +      where read_slot = <fs_diloco.storage.authority.CapacityAuthority object at 0x400019e83bb0>.read_slot
+
+tests/storage/test_launch_authorization.py:118: AssertionError
+=========================== short test summary info ============================
+FAILED tests/storage/test_authority_membership.py::test_declaration_fault_rolls_back_both_business_rows[after_contribution_write]
+FAILED tests/storage/test_authority_membership.py::test_declaration_fault_rolls_back_both_business_rows[after_progress_write]
+FAILED tests/storage/test_launch_authorization.py::test_launch_creation_fault_is_all_or_none[after_launch_write]
+FAILED tests/storage/test_launch_authorization.py::test_launch_creation_fault_is_all_or_none[after_capacity_write]
+4 failed, 29 passed in 0.38s

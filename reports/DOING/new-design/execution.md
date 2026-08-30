@@ -5,8 +5,8 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 1 complete; next work item `PLAN-P2-W01`
-- Environment: Miyabi control-plane host `miyabi-c2`; phase 1 checks ran through one-node `debug-g` PBS jobs on confirmed `mg0012`/`mg0014` compute nodes
+- Current phase: phase 2 complete; next work item `PLAN-P3-W01`
+- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs on confirmed `mg*` compute nodes
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
 
@@ -111,3 +111,23 @@ Validation was impact-scoped and ran only on confirmed PBS compute nodes. The co
 No formal candidate or Experiment 05 run was established. The actor state machines remain intentionally pending for phases 2–6; phase 1 validates only their new initialization and launch boundary.
 
 Phase 1 implementation/evidence commit: `f1644c8` (`f1644c84b3708e03c4260730eea9ab573fc45eb5`). This records-only line intentionally lands one commit later and does not change the phase 1 evidence.
+
+## Phase 2 gate audit
+
+Recorded at `2026-08-30T20:58:52+09:00` against commit `52a9cbf` and worktree-only phase 2 implementation.
+
+- `PLAN-P2-W01` passed: each role object owns one PID-bound independent connection; writable connections require `journal_mode=DELETE`, `synchronous=FULL`, and finite `busy_timeout`, while `AnalysisAuthority` opens SQLite read-only plus `query_only`. Every SELECT helper materializes and closes its cursor before returning. Multi-row operations use the common bounded `BEGIN IMMEDIATE` helper.
+- `PLAN-P2-W02` passed: `LearnerAuthority` implements pending-request registration, base-fenced liveness, atomic declaration+first time+progress, atomic publication+loss+first time+progress, and generation/global/current-owner-fenced terminal ack+progress. Declaration and publication response recovery rereads the same contribution and adopts its first committed time.
+- `PLAN-P2-W03` passed: `SyncerAuthority` implements acquire/renew/safe takeover, open-phase global CAS, `G=K`-gated preclosing/draining/finalization, participant hard-crash resolution, `AUTH-020` last-report aggregation with `math.fsum`, and the independent unfinished-phase error transition. Closing has no global publication API.
+- `PLAN-P2-W04` passed: `CapacityAuthority` stores only the current observation, creates scale-out/PBS-replacement/allocation-local requests with budget and throttle in the same transaction, and fences replacement owners before external process control. `LaunchAuthority` advances or clears only the matching request, revision, state, phase, deadline boundary, and PBS identity; the same conditional interface is the operator path.
+- `PLAN-P2-W05` passed: busy before `BEGIN IMMEDIATE`, busy autocommit, busy `COMMIT`, connection loss before commit, commit-response loss, autocommit-response loss, stable constraint conflicts, and corrupt/non-database storage have separate bounded paths. A busy commit retries only `COMMIT`; a delayed leader transaction rechecks its lease guard before commit; no retry loop is unbounded.
+- `PLAN-P2-W06` passed: the 4,666-line old Authority was replaced rather than adapted. Schema fingerprint, configuration digest identity, command replay/history, ingestion, selection/publication intent, old membership dataclasses, and legacy initialization APIs are absent from the new access layer. Eight test files owned only by obsolete admission, artifact-policy, command/history, receipt, proposal, and terminal-request objects were removed.
+- `PLAN-P2-G01` passed: `phase2/authority-matrix.csv` maps all `AUTH-001`–`AUTH-020` operations, phases, fences, current direct evidence, and the exact later role-integration gate where phase 2 intentionally provides only the access-layer foundation.
+- `PLAN-P2-G02` passed: injected faults after either business-row write prove declaration, publication, and launch+budget rollback. Terminal ack is one conditional row update. Closing tests freeze all current participants; finalization atomically persists phase, empty lease, and four fields, while `N=0` rolls back. Error transition uses one conditional statement and result reread.
+- `PLAN-P2-G03` passed: old Learner and leader identities cannot perform business writes after their owner/epoch fence changes. A published contribution remains readable after its slot is fenced.
+- `PLAN-P2-G04` passed: all five transaction bodies contain only materialized SQL reads, conditional SQL writes, scalar validation, and the `AUTH-020` scalar `math.fsum`/wall-clock calculation. The only explicit sleep is the common no-transaction contention backoff; safetensors I/O, tensor operations, scheduler queries, and process control are absent.
+- `PLAN-P2-G05` passed: direct tests cover `open`, `preclosing`, and `draining` error sources; zero versus existing generation and all closing times; immutable `created_at`, leader epoch, capacity fields, global, and slot state; null finalized fields; lease clearing; stale-fence rejection; response-loss reread; and first-writer concurrent error reason.
+
+Impact-scoped validation ran on confirmed PBS compute nodes. Ruff format and lint passed for the Authority and its test owners. The final focused run passed 39 tests covering exact DDL, role connections, Learner operations, retry/fault boundaries, launch/capacity, file-before-SQL publication, leadership, closing, error, and finalization. `bash -n scripts/miyabi/agent/*.pbs`, obsolete-Authority searches, transaction-body boundary inspection, requirement/matrix parsing, and `git diff --check` passed on the control plane. Raw attempts and final evidence are in `p2-validation-1.log` through `p2-validation-7.log`, `p2-format.log`, `p2-validation-final.log`, and `p2-gate-final.log`.
+
+The old runtime actors still import the deleted Authority interface and remain intentionally pending for phases 3–6. No full-suite result is claimed, and no formal candidate or Experiment 05 work has begun.
