@@ -263,3 +263,13 @@ Recorded at `2026-08-31T01:26:51+09:00` before the first formal submission.
 - Submission order is fixed as `normal`, `stagger_4_4`, `stagger_3_3_2`, `learner_failure_simultaneous`, `learner_failure_staggered`, `syncer_failureous`, and `dual_syncer`. The next scenario is submitted only after the preceding task job has ended and its evidence is valid.
 
 `PLAN-P8-W03` is complete at the candidate-preparation boundary. `PLAN-P8-W04`, all seven scenario rows, and the formal product gates remain pending runtime evidence.
+
+Formal control revision `R`: `bf8dc551eca5b553da2d74aa5a08c43ceb0b2c14` (`Record Experiment 05 formal candidate`). This post-commit line is intentionally retained as control-worktree execution evidence and does not alter candidate `C`.
+
+### Invalid attempt on candidate `84ea5617bd42`
+
+Job `3268824.opbs` started `normal` on nine distinct `regular-g` nodes and exited before initialization. `_materialize_scenario_config` imported a superseded create-only publication symbol; `phase8/formal/20260831_012848_e1_normal.json` therefore records `INVALID` and cannot satisfy `EXP05-S01`. No run root, MPI world, or actor process was created. The failed artifact and allocation log are retained, and no later scenario was submitted from this candidate.
+
+The affected boundary is now part of `_check_immutable_publication`, which directly materializes normal and fixed-quorum YAML through the actual allocation-runner function. A new interactive-node gate, replacement candidate `C`, and replacement control revision `R` are required before restarting the seven-scenario sequence from `normal`.
+
+The corrective gate reused one new persistent interactive allocation, `3268836.opbs` on `mg0007`. The actual validator materialization passed all 8 checks, and Ruff format/lint passed for `allocation_runner.py` and `validate.py`; exact commands and output are in `experiment05-candidate2-gate.log`. No pytest was rerun because no production or tested Python behavior changed. The allocation remains reserved only until the replacement candidate is frozen.

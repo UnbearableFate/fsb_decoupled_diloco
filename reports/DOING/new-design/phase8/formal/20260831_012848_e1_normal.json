@@ -1,0 +1,28 @@
+{
+  "diagnostics": {
+    "errors": [
+      "ImportError: cannot import name 'publish_immutable_bytes' from 'fs_diloco.storage.atomic_io' (/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate/fs_diloco/storage/atomic_io.py)"
+    ]
+  },
+  "experiment": "experiment05",
+  "format_version": 2,
+  "metrics": null,
+  "product_gates": {
+    "final_syncer_exit_zero": false,
+    "finite_final_mean_loss_at_most_3_3": false,
+    "finite_training_time_at_most_800": false,
+    "global_version_equals_target": false,
+    "run_finalized": false
+  },
+  "product_pass": false,
+  "raw_evidence_paths": [],
+  "run_id": "experiment05_e1_normal_20260831_012848",
+  "scenario": "normal",
+  "status": "INVALID",
+  "validity": {
+    "conditions": {
+      "allocation_runner_completed": false
+    },
+    "valid": false
+  }
+}

@@ -110,9 +110,9 @@ def _materialize_scenario_config(
     if SCENARIOS[scenario_name].requires_fixed_quorum:
         sync["quorum_max"] = sync["quorum_min"]
     content = yaml.safe_dump(payload, sort_keys=False).encode("utf-8")
-    from fs_diloco.storage.atomic_io import publish_immutable_bytes
+    from fs_diloco.storage.atomic_io import publish_create_only_bytes
 
-    publish_immutable_bytes(target, content)
+    publish_create_only_bytes(target, content)
     return target
 
 

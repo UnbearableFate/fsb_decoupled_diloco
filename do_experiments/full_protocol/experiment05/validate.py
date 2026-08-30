@@ -22,6 +22,7 @@ for import_root in (PROJECT_ROOT, SCRIPT_DIR):
     if str(import_root) not in sys.path:
         sys.path.insert(0, str(import_root))
 
+from allocation_runner import _materialize_scenario_config  # noqa: E402
 from evidence import PRODUCT_GATE_KEYS, evaluate_product_gates, expected_actor_attempt_count  # noqa: E402
 from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
 from scenarios import (  # noqa: E402
@@ -379,7 +380,7 @@ def math_next(value: float) -> float:
 
 
 def _check_immutable_publication() -> None:
-    """Exercise create-only JSON publication without a content-digest protocol."""
+    """Exercise create-only JSON and resolved-config publication without digests."""
 
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "record.json"
@@ -399,6 +400,23 @@ def _check_immutable_publication() -> None:
             pass
         else:
             raise RuntimeError("immutable JSON publication replaced an existing identity")
+
+        normal = Path(directory) / "normal.yaml"
+        fixed = Path(directory) / "fixed.yaml"
+        _materialize_scenario_config(SCRIPT_DIR / "experiment.yaml", normal, "normal")
+        _materialize_scenario_config(
+            SCRIPT_DIR / "experiment.yaml",
+            fixed,
+            "learner_failure_simultaneous",
+        )
+        normal_payload = yaml.safe_load(normal.read_text(encoding="utf-8"))
+        fixed_payload = yaml.safe_load(fixed.read_text(encoding="utf-8"))
+        if normal_payload["sync"]["quorum_max"] != 8:
+            raise RuntimeError("normal scenario changed the configured quorum maximum")
+        if fixed_payload["sync"]["quorum_max"] != 4:
+            raise RuntimeError("fault scenario did not resolve fixed quorum")
+        if normal.stat().st_mode & 0o222 or fixed.stat().st_mode & 0o222:
+            raise RuntimeError("resolved scenario config is not immutable")
 
 
 def _check_obsolete_protocol_absent() -> None:

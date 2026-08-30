@@ -61,4 +61,6 @@ Experiment 05 已删除以下旧依赖：
 - Accepted evidence：`reports/DOING/new-design/experiment05-gate-final-current.log`。
 - 通过范围：Experiment 05 的 8 项 static checks；12 个改动 Python 文件的 Ruff format/lint；`test_launch_authorization.py`、`test_launch_independent_run.py`、`test_analysis.py` 的 43 个测试；Miyabi agent PBS 和 Experiment 05 shell syntax。
 
+首次正式运行在配置物化阶段发现 current create-only API 名称错误。修正后，新的持久交互 allocation `3268836.opbs` 在 `mg0007` 直接执行配置物化边界，并通过 8 项 validator 检查以及两个直接改动文件的 Ruff format/lint。补充 accepted evidence 为 `reports/DOING/new-design/experiment05-candidate2-gate.log`；首次 candidate 的 gate 不能替代这项运行时边界证据。
+
 本审计不声明 7 个正式场景已经运行。`EXP05-S01`–`EXP05-S07` 和产品门槛仍等待 immutable candidate 的多节点结果。

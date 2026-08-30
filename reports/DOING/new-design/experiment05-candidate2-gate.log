@@ -1,0 +1,44 @@
+=== Experiment05 candidate2 minimal gate ===
+2026-08-31T01:34:10+09:00
++ hostname
+mg0007
+PBS_JOBID=3268836.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3268836.opbs
++ module -t list
+Currently Loaded Modulefiles:
+nvidia/25.9
+nv-hpcx/25.9
++ command -v python
+/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
++ python --version
+Python 3.13.13
++ python do_experiments/full_protocol/experiment05/validate.py
+{
+  "checks": {
+    "config_execution_record": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "inclusive_product_formula": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_only",
+  "status": "PASS"
+}
+validate_status=0
++ python -m ruff format --check do_experiments/full_protocol/experiment05/allocation_runner.py do_experiments/full_protocol/experiment05/validate.py
+2 files already formatted
+format_status=0
++ python -m ruff check do_experiments/full_protocol/experiment05/allocation_runner.py do_experiments/full_protocol/experiment05/validate.py
+All checks passed!
+lint_status=0
+SUMMARY validate=0 format_check=0 ruff_check=0
++ qstat -f 3268836.opbs (state/walltime)
+    resources_used.walltime = 00:00:46
+    job_state = R
+    Resource_List.walltime = 01:00:00

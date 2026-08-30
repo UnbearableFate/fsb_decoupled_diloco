@@ -142,3 +142,11 @@
 - Committed candidate `C` as `84ea5617bd42bb5c2f9a5ab71453728bbd58f7b4` and created the clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate`.
 - Recorded the exact configuration, nine-node `regular-g` environment, external data artifact, output roots, and seven-scenario order in `execution.md` before the first submission.
 - `PLAN-P8-W03` is complete. Formal scenario and product-gate rows remain pending; no formal job has been submitted yet.
+- The committed control revision before formal submission is `bf8dc551eca5b553da2d74aa5a08c43ceb0b2c14`; candidate `C` remains unchanged.
+
+## 2026-08-31T01:31:36+09:00 — First formal candidate rejected
+
+- `normal` attempt `3268824.opbs` was INVALID before initialization because scenario-config materialization imported a removed publication name.
+- Retained the immutable failure evidence and allocation log; no other scenario was submitted from candidate `84ea5617bd42`.
+- Corrected the call to the current create-only API and extended the validator to execute this boundary. `PLAN-P8-W03` is pending a replacement interactive-node gate and immutable candidate.
+- The replacement gate then passed the actual materialization check and Ruff in persistent interactive allocation `3268836.opbs`; candidate commit and detached checkout are the remaining `PLAN-P8-W03` steps.

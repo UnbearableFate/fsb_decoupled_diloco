@@ -78,3 +78,10 @@ No assertion was weakened, no timeout or retry rule was broadened, and no produc
 - Adding the config execution-record check required one further `validate.py` format pass. The superseding gate passed all checks in the same allocation.
 
 No failed check was converted into a product claim. No assertion, timeout, retry policy, or production precondition was weakened. No non-interactive PBS test job was submitted.
+
+## 2026-08-31T01:31:36+09:00 — First formal Experiment 05 attempt invalid
+
+- Candidate `84ea5617bd42bb5c2f9a5ab71453728bbd58f7b4`, scenario `normal`, job `3268824.opbs`, run `experiment05_e1_normal_20260831_012848` reached nine distinct compute nodes but failed before run initialization.
+- The allocation raised `ImportError` because `_materialize_scenario_config` referenced the removed name `publish_immutable_bytes` instead of the current `publish_create_only_bytes` API. Classification: Experiment harness source failure and validation-coverage gap, not a product result.
+- The create-only INVALID evidence is retained at `phase8/formal/20260831_012848_e1_normal.json`; its run root was never created and no actor or MPI process started.
+- The call now uses the current publication API, and the static validator exercises both normal and fixed-quorum scenario materialization so this boundary is no longer compile-only. `PLAN-P8-W03` returned to `PENDING` until a corrected candidate is validated and frozen.
