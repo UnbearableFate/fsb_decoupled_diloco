@@ -168,3 +168,8 @@
 - Corrected the production optimizer-step hot path without changing the Experiment 05 workload or thresholds: one batched host loss materialization replaces eight transfers, and non-authoritative per-step shared-filesystem telemetry is gone.
 - Persistent interactive allocation `3269128.opbs` on `mg0041` passed Ruff format/lint for the two affected Python files and all 20 tests in the existing Learner control owner.
 - `LRN-063`, the corresponding Phase 3 affected gate, and `PLAN-P7-G04` are re-satisfied. Next action is to freeze a new immutable candidate and restart formal execution from `normal`.
+
+## 2026-08-31T02:09:53+09:00 — Second replacement candidate prepared
+
+- Committed candidate `fe3ad0d04747b69d151595bec5f0f84b4f1ff3d0` and created clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate3`.
+- `PLAN-P8-W03` is complete for the corrected production candidate. Formal execution restarts from `normal` with unchanged configuration, workload, thresholds, environment, and seven-scenario order.
