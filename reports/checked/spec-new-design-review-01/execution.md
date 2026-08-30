@@ -1,18 +1,29 @@
 # Execution: spec-new-design-review-01
 
-- Updated: 2026-08-31T07:10:42+09:00
+- Updated: 2026-08-31T07:31:00+09:00
 - Starting commit: `eed9f0ff`
-- Authoritative input: `plans/DOING/spec-new-design-review-01/spec.md` (worktree-only until the first task commit)
+- Authoritative input: `plans/DONE/spec-new-design-review-01/spec.md`
 - Supporting review: `plans/DOING/reviews/ponytail-audit.md` (not authoritative outside the items selected by the Spec)
 - Workflow: `plans/workflow-v2.md` v2.1, including the user's staged worktree revision
 - Branch: `spec-new-design-review-01`
-- Current phase: candidate accepted; record revision pending
+- Current phase: post-move gate passed; finalization commit ready
 - Control environment: `miyabi-c2`, no PBS allocation
-- Report root: `reports/DOING/spec-new-design-review-01`
+- Report root: `reports/checked/spec-new-design-review-01`
 - Candidate commit: `9d4397c0799c085539fbc25d97c5e78fdcd83c01`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-review01-candidate2` (clean, detached)
-- Record commit: pending creation after accepted preflight
+- Record commit: `89e59a8933ce50091881d625133f64310985cf2f`
 - Finalization commit: pending
+
+## Formal result
+
+- Scenario: `normal`
+- Allocation: `3270113.opbs`, terminal state `F`, exit status `0`
+- Run: `experiment05_e1_normal_20260831_071255`
+- Evidence: `formal/20260831_071255_e1_normal.json`
+- Validity: valid
+- Product result: `PASS`
+- Persisted metrics: training time `616.1573700904846` seconds; final mean loss `3.043891714644089`; final report count `8`; global version `25`
+- Production-reader verification: `preflight/formal-readback.log`
 
 ## Input boundary
 

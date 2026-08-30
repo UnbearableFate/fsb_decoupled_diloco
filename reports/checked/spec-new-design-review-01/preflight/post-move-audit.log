@@ -1,0 +1,22 @@
+Post-move finalization gate
+checked_at=2026-08-31T07:31:00+09:00
+spec_location=plans/DONE/spec-new-design-review-01/spec.md
+report_location=reports/checked/spec-new-design-review-01
+formal_evidence_count=1
+formal_evidence_mode=0444
+formal_evidence_location=formal/20260831_071255_e1_normal.json
+package_relative_evidence_locations=resolved
+active_script_validator_test_paths=resolved
+relocation_manifest_targets=resolved
+old_active_path_references=none
+old_reference_exceptions=relocation.csv mappings; immutable historical execution path in preflight/formal-readback.log
+task_jobs_live=none
+task_job_terminal_rows=3
+task_job_historical_state=all-F
+task_job_exit_status=all-0
+candidate_commit=9d4397c0799c085539fbc25d97c5e78fdcd83c01
+candidate_checkout=clean-detached
+website_diff=none
+unrelated_staged_path=plans/workflow-v2.md preserved and excluded from task commits
+git_diff_check=PASS
+post_move_checks=PASS

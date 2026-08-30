@@ -1,0 +1,68 @@
+{
+  "candidate_commit": "9d4397c0799c085539fbc25d97c5e78fdcd83c01",
+  "configuration": {
+    "learner_count": 8,
+    "quorum_max": 8,
+    "quorum_min": 4,
+    "target_global_version": 25
+  },
+  "diagnostics": {
+    "actor_exit_count": 9,
+    "actor_start_count": 9,
+    "committed_selection_event_count": 25,
+    "errors": []
+  },
+  "experiment": "experiment05",
+  "first_actor_started_at": 1788128070.059789,
+  "format_version": 2,
+  "metrics": {
+    "created_at": 1788128068.534522,
+    "final_mean_loss": 3.043891714644089,
+    "final_report_count": 8,
+    "finalized_at": 1788128684.6918921,
+    "global_version": 25,
+    "scenario_elapsed_seconds": 616.2778594493866,
+    "training_time_seconds": 616.1573700904846
+  },
+  "pbs_job_id": "3270113.opbs",
+  "product_gates": {
+    "final_syncer_exit_zero": true,
+    "finite_final_mean_loss_below_3_15": true,
+    "finite_training_time_below_1200": true,
+    "global_version_equals_target": true,
+    "run_finalized": true
+  },
+  "product_pass": true,
+  "raw_evidence_paths": [
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255/harness/allocation.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255/scenario_config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255/config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255/control/run.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255/control/authority.sqlite3",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255/metrics",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255/harness"
+  ],
+  "run_id": "experiment05_e1_normal_20260831_071255",
+  "scenario": "normal",
+  "status": "PASS",
+  "validity": {
+    "conditions": {
+      "all_actor_process_groups_reaped": true,
+      "all_rank_wrappers_completed": true,
+      "clean_detached_candidate": true,
+      "committed_selections_within_configured_quorum": true,
+      "current_direct_actor_commands": true,
+      "eight_terminal_slots_without_pending_launches": true,
+      "exact_actor_attempts": true,
+      "exact_nine_node_allocation": true,
+      "final_learners_exit_zero": true,
+      "learner_start_schedule_observed": true,
+      "mpirun_exit_zero": true,
+      "no_unrequested_dynamic_launch": true,
+      "one_commit_event_per_global_version": true,
+      "run_identity_consistent": true,
+      "scenario_config_matches_final_root": true
+    },
+    "valid": true
+  }
+}

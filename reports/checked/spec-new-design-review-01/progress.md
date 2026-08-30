@@ -68,3 +68,30 @@
 - Interactive allocation `3270089.opbs` ended normally with historical state `F`, exit status `0`, and used walltime `00:08:09`.
 - Formal plan: one `regular-g` job, nine nodes with one process per node, requested walltime `00:25:00`, scenario `normal`, evidence under this report package's `formal/` namespace.
 - Next gate: create records-only commit `R`, then submit the planned formal job from the accepted candidate checkout.
+
+## 2026-08-31T07:13:08+09:00 — `89e59a89` — formal normal submitted
+
+- Records-only revision `R`: `89e59a8933ce50091881d625133f64310985cf2f`.
+- Current project limits before submission: Miyabi-G accepted `0/128`, running `0/16`, nodes `0/256`, MIG `0/24`.
+- Submitted exactly one formal scenario: `normal`, allocation `3270113.opbs`, requested through `regular-g` and routed by PBS to `small-g`.
+- Run: `experiment05_e1_normal_20260831_071255`; output: `formal/20260831_071255_e1_normal.json`.
+- Initial scheduler state: queued. Candidate and submission variables in `qstat -f` match the accepted detached checkout and planned nine-node topology.
+- Next gate: monitor the allocation to terminal state, then read the immutable result through production readers on a compute node.
+
+## 2026-08-31T07:28:00+09:00 — `9d4397c0` — formal normal accepted
+
+- Allocation `3270113.opbs` reached historical state `F` with exit status `0`; used walltime was `00:10:42` on the planned nine nodes.
+- Formal object `formal/20260831_071255_e1_normal.json` is create-only mode `0444`, reports valid `normal` evidence, and passes every product gate.
+- Persisted metrics: training time `616.1573700904846` seconds, final mean loss `3.043891714644089`, final report count `8`, and global version `25`.
+- Allocation `3270186.opbs` read the object through `read_immutable_json` and the explicit run root through `read_finalized_metrics` and `summarize_run`; the metric tuple matched exactly and all summary assertions passed.
+- Both jobs are terminal and reconciled. There were no invalid formal runs and no scenario rerun.
+- Next gate: audit requirements and locators, relocate the completed packages, and run the post-move finalization gate.
+
+## 2026-08-31T07:31:00+09:00 — `89e59a89` — completion packages relocated
+
+- Moved the complete Spec package to `plans/DONE/spec-new-design-review-01/` and the complete report package to `reports/checked/spec-new-design-review-01/`.
+- `relocation.csv` maps the former active locations to current external locators. Internal evidence locations remain package-relative; the immutable readback log retains its execution-time path as historical fact.
+- The post-move gate resolved all internal evidence, manifest, script, validator, test, and formal-artifact paths; the sole formal JSON remains mode `0444`.
+- All three task jobs are terminal with historical state `F` and exit status `0`; no task job remains live.
+- The accepted candidate remains clean, detached, and pinned to `9d4397c0799c085539fbc25d97c5e78fdcd83c01`. `website/` has no diff, the user-staged workflow revision remains preserved, and `git diff --check` passes.
+- All ten current requirements are `PASS`. Next gate: create finalization commit `F` without the unrelated staged workflow change, then audit a clean task/control checkout at `F`.
