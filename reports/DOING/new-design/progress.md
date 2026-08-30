@@ -150,3 +150,8 @@
 - Retained the immutable failure evidence and allocation log; no other scenario was submitted from candidate `84ea5617bd42`.
 - Corrected the call to the current create-only API and extended the validator to execute this boundary. `PLAN-P8-W03` is pending a replacement interactive-node gate and immutable candidate.
 - The replacement gate then passed the actual materialization check and Ruff in persistent interactive allocation `3268836.opbs`; candidate commit and detached checkout are the remaining `PLAN-P8-W03` steps.
+
+## 2026-08-31T01:35:00+09:00 — Replacement formal candidate prepared
+
+- Committed corrected candidate `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` and created clean detached checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate2`.
+- `PLAN-P8-W03` is complete again. The seven formal scenarios restart from `normal`; no candidate-1 result is eligible for reuse.

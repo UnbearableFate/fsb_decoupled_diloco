@@ -5,7 +5,7 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 8 immutable Experiment 05 candidate prepared; formal scenarios pending
+- Current phase: phase 8 replacement immutable Experiment 05 candidate prepared; formal scenarios pending
 - Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, phases 3–4 reused persistent allocation `3267352.opbs`, phases 5–6 reused persistent allocation `3268016.opbs`, phase 7 reused persistent allocation `3268435.opbs`, and the phase 8 adaptation gate reused persistent allocation `3268787.opbs` (`mg0021`, one `interact-g` node, `01:00:00` walltime)
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
@@ -273,3 +273,9 @@ Job `3268824.opbs` started `normal` on nine distinct `regular-g` nodes and exite
 The affected boundary is now part of `_check_immutable_publication`, which directly materializes normal and fixed-quorum YAML through the actual allocation-runner function. A new interactive-node gate, replacement candidate `C`, and replacement control revision `R` are required before restarting the seven-scenario sequence from `normal`.
 
 The corrective gate reused one new persistent interactive allocation, `3268836.opbs` on `mg0007`. The actual validator materialization passed all 8 checks, and Ruff format/lint passed for `allocation_runner.py` and `validate.py`; exact commands and output are in `experiment05-candidate2-gate.log`. No pytest was rerun because no production or tested Python behavior changed. The allocation remains reserved only until the replacement candidate is frozen.
+
+### Replacement formal candidate
+
+Replacement candidate `C`: `ebfb7e843d7a187ab9a2b6e6f6699262eefef832` (`Fix Experiment 05 scenario config publication`). Its dedicated checkout `/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate2` is clean, detached, and resolves to that full commit. The exact resolved configuration, compute environment, external data artifact, create-only output layout, and ordered seven-scenario contract recorded above are unchanged. Formal execution restarts from `normal`; no result from candidate `84ea5617bd42` is reusable.
+
+`PLAN-P8-W03` is complete for the replacement candidate. The control commit produced by this record is the replacement formal revision `R`; its full identity is added immediately after the commit without changing candidate `C`.
