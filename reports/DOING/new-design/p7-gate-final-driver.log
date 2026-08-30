@@ -1,0 +1,25 @@
+HOST=mg0005 PBS_JOBID=3268435.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268435.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ qstat allocation status before formal Phase 7 gate
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:26:14
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+$ .venv/bin/python -m ruff format [eight requested files]
+1 file reformatted, 7 files left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ python website/scripts/generate_reference.py
+{"classes": 89, "fields": 341, "functions": 195, "methods": 166, "modules": 45, "packages": 9, "symbols": 813, "variables": 22}
+REFERENCE_GENERATION_STATUS=0
+
+$ .venv/bin/python scripts/miyabi/agent/run_validation_suite.py --project-root $PWD --raw-log reports/DOING/new-design/phase7/validation-suite.log --output reports/DOING/new-design/phase7/validation-suite.json
+PASS
+FORMAL_RUNNER_STATUS=0 SETUP_SUMMARY format=0 generation=0
+
+$ qstat allocation status after formal Phase 7 gate
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:26:14
+    job_state = R
+    Resource_List.walltime = 01:00:00

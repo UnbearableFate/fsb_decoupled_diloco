@@ -255,7 +255,7 @@ function ModuleLinks({
 const toolsLifecycleTree = `一次完整运行
 ├── 启动阶段：launch_independent_run
 │   ├── 初始化：init_run
-│   │   └── 创建或精确恢复 run 根目录、descriptor 与 SQLite authority
+│   │   └── 创建或精确恢复 config、run record、四表 authority 与 genesis
 │   └── 提交独立 PBS actor
 │       ├── Syncer
 │       └── bootstrap Learners
@@ -263,13 +263,11 @@ const toolsLifecycleTree = `一次完整运行
 │   ├── 观测：analysis
 │   │   └── 只读汇总 durable authority 中的运行状态与证据
 │   ├── 可选控制：request_terminal_close
-│   │   └── 发布不可变的人工关闭请求
-│   └── 可选控制：resolve_scheduler_uncertainty
-│       └── 发布调度状态裁决请求
+│   │   └── 达到 K 后获取 leader fence 并进入 preclosing
 └── 终态后处理
-    ├── 前提：authority finalized 且存在匹配的 PASS 证据
+    ├── 前提：authority terminal、leader lease 为空且 Actor 已静止
     └── 清理：clean_run
-        └── 重新校验运行与证据身份后，按策略清理冗余文件`;
+        └── 重新校验完整引用集后，清理无引用 attempt`;
 
 function ToolsLifecycleTree() {
   return (
@@ -284,8 +282,8 @@ function ToolsLifecycleTree() {
           <code>{toolsLifecycleTree}</code>
         </pre>
         <figcaption>
-          <code>request_terminal_close</code> 与 <code>resolve_scheduler_uncertainty</code>
-          只发布请求；它们不直接修改 authority 或绕过受 fencing 保护的处理路径。
+          <code>request_terminal_close</code> 使用与正常 Syncer 相同的 leader fence 和 horizon gate；
+          <code>clean_run</code> 只在终态静止后处理非权威冗余文件。
         </figcaption>
       </figure>
     </section>

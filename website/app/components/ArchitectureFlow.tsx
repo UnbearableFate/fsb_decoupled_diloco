@@ -12,7 +12,7 @@ export function ArchitectureFlow() {
         ))}
       </div>
       <div className="flow-arrow" aria-hidden="true">
-        <span>immutable proposal</span>
+        <span>current-base contribution</span>
         <b>→</b>
       </div>
       <div className="flow-store">
@@ -20,15 +20,15 @@ export function ArchitectureFlow() {
         <div className="store-stack">
           <div>
             <strong>OBJECTS</strong>
-            <small>weights · updates · receipts</small>
+            <small>globals · updates · outer</small>
           </div>
           <div>
             <strong>AUTHORITY</strong>
             <small>SQLite · lease · fence</small>
           </div>
           <div>
-            <strong>CONTROL</strong>
-            <small>latest · drain · terminal</small>
+            <strong>DIAGNOSTICS</strong>
+            <small>logs · metrics · manifests</small>
           </div>
         </div>
       </div>

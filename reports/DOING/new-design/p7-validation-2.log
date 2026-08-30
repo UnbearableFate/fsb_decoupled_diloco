@@ -1,0 +1,296 @@
+HOST=mg0005 PBS_JOBID=3268435.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268435.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv PYTHON=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
+
+$ git diff --name-only --diff-filter=ACM -- *.py
+fs_diloco/core/__init__.py
+fs_diloco/core/config.py
+fs_diloco/protocol/_validation.py
+fs_diloco/storage/__init__.py
+fs_diloco/storage/atomic_io.py
+fs_diloco/tools/analysis.py
+fs_diloco/tools/clean_run.py
+fs_diloco/tools/launch_independent_run.py
+scripts/miyabi/agent/run_validation_suite.py
+tests/runtime/test_dynamic_capacity_service.py
+tests/storage/test_run_initializer.py
+tests/test_clean_run.py
+tests/test_config.py
+tests/tools/test_analysis.py
+tests/tools/test_launch_independent_run.py
+website/scripts/generate_reference.py
+PYTHON_FILE_COUNT=16
+
+$ python -m ruff format --check [current ACM changed Python files]
+16 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0 ELAPSED_SECONDS=0
+
+$ python -m ruff check [same current ACM changed Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0 ELAPSED_SECONDS=0
+
+$ python -m pytest -q [ten affected Phase 7 owners]
+........................................................................ [ 51%]
+...................................................................      [100%]
+139 passed in 4.77s
+PYTEST_STATUS=0 ELAPSED_SECONDS=6
+
+$ npm --prefix website run lint
+
+> fs-diloco-documentation@0.1.0 lint
+> eslint . --ignore-pattern dist --ignore-pattern .next
+
+NPM_LINT_STATUS=0 ELAPSED_SECONDS=6
+
+$ npm --prefix website test
+
+> fs-diloco-documentation@0.1.0 test
+> npm run build && node --test tests/rendered-html.test.mjs
+
+
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 89, "fields": 341, "functions": 195, "methods": 165, "modules": 45, "packages": 9, "symbols": 812, "variables": 22}
+
+  vinext build  (Vite 8.0.13)
+
+[1/5] analyze client references...
+[2Ktransforming...✓ 248 modules transformed.
+rendering chunks...
+✓ built in 745ms
+[2/5] analyze server references...
+[2Ktransforming...✓ 111 modules transformed.
+rendering chunks...
+✓ built in 132ms
+[3/5] build rsc environment...
+[2Ktransforming...✓ 246 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 536ms
+[4/5] build client environment...
+[2Ktransforming...✓ 120 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 414ms
+[5/5] build ssr environment...
+[2Ktransforming...✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 315ms
+[0m
+  Route (app)
+  ┌ ? /
+  ├ ? /architecture
+  ├ ? /concepts
+  ├ ? /experiments
+  ├ ? /getting-started
+  ├ ? /overview
+  ├ ? /reference
+  ├ ? /reference/fs_diloco
+  ├ ƒ /reference/fs_diloco/:slug+
+  ├ ? /training-flow
+  ├ ? /training-flow/fault-tolerance
+  ├ ? /training-flow/normal
+  ├ ? /training-flow/termination
+  └ ? /user-guide
+
+  ƒ Dynamic  ? Unknown
+
+  ? Some routes could not be classified. vinext currently uses static analysis
+    and cannot detect dynamic API usage (headers(), cookies(), etc.) at build time.
+    Automatic classification will be improved in a future release.
+
+  Build complete. Run `vinext start` to start the production server.
+
+✔ server-renders / (107.731509ms)
+✔ server-renders /overview (14.647285ms)
+✔ server-renders /getting-started (11.5748ms)
+✔ server-renders /concepts (7.570475ms)
+✔ server-renders /user-guide (10.865999ms)
+✔ server-renders /architecture (10.148686ms)
+✔ server-renders /training-flow (9.253709ms)
+✔ server-renders /training-flow/normal (9.301868ms)
+✔ server-renders /training-flow/fault-tolerance (9.813486ms)
+✔ server-renders /training-flow/termination (8.641388ms)
+✔ server-renders /reference (21.952638ms)
+✔ server-renders /experiments (6.381289ms)
+✔ exposes every required documentation section from the landing page (5.658344ms)
+✔ renders internal navigation as native anchors (6.925417ms)
+✔ indexes every Python source file as a unique API module page (0.800706ms)
+✔ generates detailed descriptions for every module, class, function, and method (0.658721ms)
+✔ documents the complete fs_diloco.tools lifecycle and safety boundaries (29.637033ms)
+✔ renders the lifecycle tree only on the fs_diloco.tools package page (19.206106ms)
+✖ pins generated source links to the latest fs_diloco commit (12.402098ms)
+✔ links training prose to Reference and opens terms without a glossary route (33.830478ms)
+✖ resolves every training-flow code link to a generated Reference anchor (137.852672ms)
+✔ server-renders every generated Python API module page (514.796361ms)
+✔ renders complete member details for the hf_data API example (8.737005ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 21
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1087.273315
+
+✖ failing tests:
+
+test at tests/rendered-html.test.mjs:196:1
+✖ pins generated source links to the latest fs_diloco commit (12.402098ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /sourceRevision = "269db671a3edfd6cba8dbb15fd2e626c94c6f67f"/. Input:
+
+  'export const repositoryUrl =\n' +
+    '  "https://github.com/UnbearableFate/fsb_decoupled_diloco";\n' +
+    '\n' +
+    'export const sourceRevision = "48c3d2a7188d8d44cf4d4e7fc5342651c525d42f";\n' +
+    '\n' +
+    'export type SectionItem = {\n' +
+    '  href: string;\n' +
+    '  label: string;\n' +
+    '  description: string;\n' +
+    '  keywords: string[];\n' +
+    '};\n' +
+    '\n' +
+    'export type NavGroup = {\n' +
+    '  label: string;\n' +
+    '  items: SectionItem[];\n' +
+    '};\n' +
+    '\n' +
+    'export const navGroups: NavGroup[] = [\n' +
+    '  {\n' +
+    '    label: "开始",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/overview",\n' +
+    '        label: "Overview",\n' +
+    '        description: "项目定位、适用范围与阅读路径",\n' +
+    '        keywords: ["概览", "full protocol", "项目定位"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/getting-started",\n' +
+    '        label: "Getting Started",\n' +
+    '        description: "安装、初始化、提交与验证",\n' +
+    '        keywords: ["快速开始", "安装", "pbs", "qsub"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '  {\n' +
+    '    label: "理解系统",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/concepts",\n' +
+    '        label: "Concepts",\n' +
+    '        description: "四表、slot、contribution、fence 与终态指标",\n' +
+    '        keywords: ["概念", "learner", "syncer", "slot", "contribution"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/architecture",\n' +
+    '        label: "Architecture",\n' +
+    '        description: "控制面、数据面、提交流程与终态收敛",\n' +
+    '        keywords: ["架构", "sqlite", "filesystem", "leader lease"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '  {\n' +
+    '    label: "训练流程",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/training-flow",\n' +
+    '        label: "训练流程总览",\n' +
+    '        description: "从初始化到终态的源码阅读地图",\n' +
+    '        keywords: ["训练流程", "源码", "调用路径", "walkthrough"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/training-flow/normal",\n' +
+    '        label: "正常训练",\n' +
+    '        description: "Learner cycle、contribution、合并与版本采纳",\n' +
+    '        keywords: ["正常训练", "cycle", "contribution", "merge", "adoption"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/training-flow/fault-tolerance",\n' +
+    '        label: "故障与容错",\n' +
+    '        description: "进程失效、发布中断、替换与调度器不确定状态",\n' +
+    '        keywords: ["容错", "恢复", "failover", "replacement", "uncertainty"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/training-flow/termination",\n' +
+    '        label: "停止与终态",\n' +
+    '        description: "Drain、最后回执、尾部合并与最终记账",\n' +
+    '        keywords: ["停止", "终态", "drain", "terminal", "hard crash"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '  {\n' +
+    '    label: "运行与开发",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/user-guide",\n' +
+    '        label: "User Guide",\n' +
+    '        description: "配置、运行、观测、恢复与清理",\n' +
+    '        keywords: ["用户指南", "配置", "运维", "恢复", "清理"],\n' +
+    '      },\n' +
+    '      {\n' +
+    '        href: "/reference",\n' +
+    '        label: "Reference",\n' +
+    '        description: "CLI、配置、Python API 与目录结构",\n' +
+    '        keywords: ["参考", "api", "cli", "config", "runpaths"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '  {\n' +
+    '    label: "研究",\n' +
+    '    items: [\n' +
+    '      {\n' +
+    '        href: "/experiments",\n' +
+    '        label: "Experiments",\n' +
+    '        description: "为实验协议、结果与证据预留",\n' +
+    '        keywords: ["实验", "结果", "证据", "benchmark"],\n' +
+    '      },\n' +
+    '    ],\n' +
+    '  },\n' +
+    '];\n' +
+    '\n' +
+    'export const allSections = navGroups.flatMap((group) => group.items);\n' +
+    '\n' +
+    'export function sourceUrl(path: string, line?: number): string {\n' +
+    '  const anchor = line ? `#L${line}` : "";\n' +
+    '  return `${repositoryUrl}/blob/${sourceRevision}/${path}${anchor}`;\n' +
+    '}\n'
+
+      at file:///work/xg24i002/x10041/fsb_decoupled_diloco/website/tests/rendered-html.test.mjs:205:14
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'export const repositoryUrl =\n  "https://github.com/UnbearableFate/fsb_decoupled_diloco";\n\nexport const sourceRevision = "48c3d2a7188d8d44cf4d4e7fc5342651c525d42f";\n\nexport type SectionItem = {\n  href: string;\n  label: string;\n  description: string;\n  keywords: string[];\n};\n\nexport type NavGroup = {\n  label: string;\n  items: SectionItem[];\n};\n\nexport const navGroups: NavGroup[] = [\n  {\n    label: "开始",\n    items: [\n      {\n        href: "/overview",\n        label: "Overview",\n        description: "项目定位、适用范围与阅读路径",\n        keywords: ["概览", "full protocol", "项目定位"],\n      },\n      {\n        href: "/getting-started",\n        label: "Getting Started",\n        description: "安装、初始化、提交与验证",\n        keywords: ["快速开始", "安装", "pbs", "qsub"],\n      },\n    ],\n  },\n  {\n    label: "理解系统",\n    items: [\n      {\n        href: "/concepts",\n        label: "Concepts",\n        description: "四表、slot、contribution、fence 与终态指标",\n        keywords: ["概念", "learner", "syncer", "slot", "contribution"],\n      },\n      {\n        href: "/architecture",\n        label: "Architecture",\n        description: "控制面、数据面、提交流程与终态收敛",\n        keywords: ["架构", "sqlite", "filesystem", "leader lease"],\n      },\n    ],\n  },\n  {\n    label: "训练流程",\n    items: [\n      {\n        href: "/training-flow",\n        label: "训练流程总览",\n        description: "从初始化到终态的源码阅读地图",\n        keywords: ["训练流程", "源码", "调用路径", "walkthrough"],\n      },\n      {\n        href: "/training-flow/normal",\n        label: "正常训练",\n        description: "Learner cycle、contribution、合并与版本采纳",\n        keywords: ["正常训练", "cycle", "contribution", "merge", "adoption"],\n      },\n      {\n        href: "/training-flow/fault-tolerance",\n        label: "故障与容错",\n        description: "进程失效、发布中断、替换与调度器不确定状态",\n        keywords: ["容错", "恢复", "failover", "replacement", "uncertainty"],\n      },\n      {\n        href: "/training-flow/termination",\n        label: "停止与终态",\n        description: "Drain、最后回执、尾部合并与最终记账",\n        keywords: ["停止", "终态", "drain", "terminal", "hard crash"],\n      },\n    ],\n  },\n  {\n    label: "运行与开发",\n    items: [\n      {\n        href: "/user-guide",\n        label: "User Guide",\n        description: "配置、运行、观测、恢复与清理",\n        keywords: ["用户指南", "配置", "运维", "恢复", "清理"],\n      },\n      {\n        href: "/reference",\n        label: "Reference",\n        description: "CLI、配置、Python API 与目录结构",\n        keywords: ["参考", "api", "cli", "config", "runpaths"],\n      },\n    ],\n  },\n  {\n    label: "研究",\n    items: [\n      {\n        href: "/experiments",\n        label: "Experiments",\n        description: "为实验协议、结果与证据预留",\n        keywords: ["实验", "结果", "证据", "benchmark"],\n      },\n    ],\n  },\n];\n\nexport const allSections = navGroups.flatMap((group) => group.items);\n\nexport function sourceUrl(path: string, line?: number): string {\n  const anchor = line ? `#L${line}` : "";\n  return `${repositoryUrl}/blob/${sourceRevision}/${path}${anchor}`;\n}\n',
+    expected: /sourceRevision = "269db671a3edfd6cba8dbb15fd2e626c94c6f67f"/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/rendered-html.test.mjs:231:1
+✖ resolves every training-flow code link to a generated Reference anchor (137.852672ms)
+  AssertionError [ERR_ASSERTION]: /reference/fs_diloco/storage/authority#learnerauthority-register
+      at TestContext.<anonymous> (file:///work/xg24i002/x10041/fsb_decoupled_diloco/website/tests/rendered-html.test.mjs:254:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1389:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '<!DOCTYPE html><html lang="zh-CN"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="/_next/static/css/index.KWEe9Ue6.css" data-rsc-css-href="/_next/static/css/index.KWEe9Ue6.css" data-precedence="vite-rsc/importer-resources"/><link rel="modulepreload" fetchPriority="low" href="/_next/static/chunks/index-Bun6IEJz.js"/><script src="/_next/static/chunks/rolldown-runtime-C60lm6uB.js" type="module" async=""></script><script src="/_next/static/chunks/framework-BgSIrAUN.js" type="module" async=""></script><script src="/_next/static/chunks/navigation-errors-Z9ybshnb.js" type="module" async=""></script><link rel="modulepreload" href="/_next/static/chunks/layout-segment-context-DCfawnWq.js" crossorigin=""/><link rel="modulepreload" href="/_next/static/chunks/Search-CpROScqS.js" crossorigin=""/><link rel="modulepreload" href="/_next/static/chunks/site-BUWUFYU8.js" crossorigin=""/><link rel="modulepreload" href="/_next/static/chunks/SideNav-DqClfigI.js" crossorigin=""/><meta name="theme-color" content="#07110f"/><meta name="color-scheme" content="dark"/><script>Object.assign(((self[Symbol.for("vinext.navigationRuntime")]??={bootstrap:{routeManifest:null},functions:{}}).bootstrap.rsc??={rsc:[]}),{params:{"slug":["storage","authority"]},nav:{"pathname":"/reference/fs_diloco/storage/authority","searchParams":[]}})</script><link rel="modulepreload" href="/_next/static/chunks/index-Bun6IEJz.js" />\n</head><body><div class="docs-root"><header class="site-header"><div class="header-inner"><a class="brand" href="/" aria-label="FS-DiLoCo 文档首页"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span><span class="brand-copy"><strong>FS-DiLoCo</strong><small>Documentation</small></span></a><nav class="top-nav" aria-label="主导航"><a href="/overview">文档</a><a href="/training-flow">训练流程</a><a href="/architecture">架构</a><a href="/reference">Reference</a></nav><div class="header-tools"><div class="search"><label class="sr-only" for="docs-search">搜索文档章节或 Python 模块</label><span class="search-icon" aria-hidden="true">/</span><input id="docs-search" placeholder="搜索章节或模块" autoComplete="off" aria-controls="docs-search-results" value=""/><kbd>⌘ K</kbd><div class="search-results" id="docs-search-results" role="list"><p>常用入口</p><a href="/overview"><span>Overview</span><small>项目定位、适用范围与阅读路径</small></a><a href="/getting-started"><span>Getting Started</span><small>安装、初始化、提交与验证</small></a><a href="/concepts"><span>Concepts</span><small>四表、slot、contribution、fence 与终态指标</small></a><a href="/architecture"><span>Architecture</span><small>控制面、数据面、提交流程与终态收敛</small></a></div></div><a class="github-link" href="https://github.com/UnbearableFate/fsb_decoupled_diloco" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></div><details class="mobile-menu"><summary aria-label="打开导航">菜单</summary><div><a href="/overview">文档</a><a href="/training-flow">训练流程</a><a href="/architecture">架构</a><a href="/reference">Reference</a><a href="https://github.com/UnbearableFate/fsb_decoupled_diloco" target="_blank" rel="noreferrer">GitHub ↗</a></div></details></div></header><div class="mobile-docs-nav"><details><summary>浏览全部章节</summary><nav class="side-nav" aria-label="文档导航"><section><h2>开始</h2><a href="/overview"><span>Overview</span><small>项目定位、适用范围与阅读路径</small></a><a href="/getting-started"><span>Getting Started</span><small>安装、初始化、提交与验证</small></a></section><section><h2>理解系统</h2><a href="/concepts"><span>Concepts</span><small>四表、slot、contribution、fence 与终态指标</small></a><a href="/architecture"><span>Architecture</span><small>控制面、数据面、提交流程与终态收敛</small></a></section><section><h2>训练流程</h2><a href="/training-flow"><span>训练流程总览</span><small>从初始化到终态的源码阅读地图</small></a><a href="/training-flow/normal"><span>正常训练</span><small>Learner cycle、contribution、合并与版本采纳</small></a><a href="/training-flow/fault-tolerance"><span>故障与容错</span><small>进程失效、发布中断、替换与调度器不确定状态</small></a><a href="/training-flow/termination"><span>停止与终态</span><small>Drain、最后回执、尾部合并与最终记账</small></a></section><section><h2>运行与开发</h2><a href="/user-guide"><span>User Guide</span><small>配置、运行、观测、恢复与清理</small></a><a href="/reference"><span>Reference</span><small>CLI、配置、Python API 与目录结构</small></a></section><section><h2>研究</h2><a href="/experiments"><span>Experiments</span><small>为实验协议、结果与证据预留</small></a></section><section class="api-module-tree"><h2>Python API</h2><details open=""><summary><span>fs_diloco</span><small>2</small></summary><a href="/reference/fs_diloco"><span>包概览</span><small>fs_diloco</small></a><a href="/reference/fs_diloco/learner"><span>learner</span><small>0<!-- -->C · <!-- -->0<!-- -->F · <!-- -->0<!-- -->M</small></a><a href="/reference/fs_diloco/syncer"><span>syncer</span><small>0<!-- -->C · <!-- -->0<!-- -->F · <!-- -->0<!-- -->M</small></a></details><details><summary><span>core</span><small>3</small></summary><a href="/reference/fs_diloco/core"><span>包概览</span><small>fs_diloco.core</small></a><a href="/reference/fs_diloco/core/adoption_rules"><span>adoption_rules</span><small>0<!-- -->C · <!-- -->1<!-- -->F · <!-- -->0<!-- -->M</small></a><a href="/reference/fs_diloco/core/config"><span>config</span><small>17<!-- -->C · <!-- -->16<!-- -->F · <!-- -->3<!-- -->M</small></a><a href="/reference/fs_diloco/core/constants"><span>constants</span><small>0<!-- -->C · <!-- -->0<!-- -->F · <!-- -->0<!-- -->M</small></a></details><details><summary><span>modeling</span><small>5</small></summary><a href="/reference/fs_diloco/modeling"><span>包概览</span><small>fs_diloco.modeling</small></a><a href="/reference/fs_diloco/modeling/hf_data"><span>hf_data</span><small>1<!-- -->C · <!-- -->2<!-- -->F · <!-- -->1<!-- -->M</small></a><a href="/reference/fs_diloco/modeling/hf_model"><span>hf_model</span><small>2<!-- -->C · <!-- -->5<!-- -->F · <!-- -->2<!-- -->M</small></a><a href="/reference/fs_diloco/modeling/outer_optim"><span>outer_optim</span><small>0<!-- -->C · <!-- -->4<!-- -->F · <!-- -->0<!-- -->M</small></a><a href="/reference/fs_diloco/modeling/param_index"><span>param_index</span><small>0<!-- -->C · <!-- -->8<!-- -->F · <!-- -->0<!-- -->M</small></a><a href="/reference/fs_diloco/modeling/training"><span>training</span><small>0<!-- -->C · <!-- -->3<!-- -->F · <!-- -->0<!-- -->M</small></a></details><details><summary><span>observability</span><small>1</small></summary><a href="/reference/fs_diloco/observability"><span>包概览</span><small>fs_diloco.observability</small></a><a href="/reference/fs_diloco/observability/logging_utils"><span>logging_utils</span><small>1<!-- -->C · <!-- -->0<!-- -->F · <!-- -->2<!-- -->M</small></a></details><details><summary><span>protocol</span><small>3</small></summary><a href="/reference/fs_diloco/protocol"><span>包概览</span><small>fs_diloco.protocol</small></a><a href="/reference/fs_diloco/protocol/_validation"><span>_validation</span><small>0<!-- -->C · <!-- -->1<!-- -->F · <!-- -->0<!-- -->M</small></a><a href="/reference/fs_diloco/protocol/data_cursor"><span>data_cursor</span><small>1<!-- -->C · <!-- -->1<!-- -->F · <!-- -->3<!-- -->M</small></a><a href="/reference/fs_diloco/protocol/merge"><span>merge</span><small>0<!-- -->C · <!-- -->3<!-- -->F · <!-- -->0<!-- -->M</small></a></details><details><summary><span>runtime</span><small>7</small></summary><a href="/reference/fs_diloco/runtime"><span>包概览</span><small>fs_diloco.runtime</small></a><a href="/reference/fs_diloco/runtime/adoption"><span>adoption</span><small>1<!-- -->C · <!-- -->5<!-- -->F · <!-- -->0<!-- -->M</small></a><a href="/reference/fs_diloco/runtime/learner"><span>learner</span><small>1<!-- -->C · <!-- -->2<!-- -->F · <!-- -->24<!-- -->M</small></a><a href="/reference/fs_diloco/runtime/learner_control"><span>learner_control</span><small>4<!-- -->C · <!-- -->1<!-- -->F · <!-- -->6<!-- -->M</small></a><a href="/reference/fs_diloco/runtime/learner_entrypoint"><span>learner_entrypoint</span><small>1<!-- -->C · <!-- -->4<!-- -->F · <!-- -->0<!-- -->M</small></a><a href="/reference/fs_diloco/runtime/pbs_scheduler"><span>pbs_scheduler</span><small>3<!-- -->C · <!-- -->6<!-- -->F · <!-- -->5<!-- -->M</small></a><a href="/reference/fs_diloco/runtime/syncer"><span>syncer</span><small>5<!-- -->C · <!-- -->10<!-- -->F · <!-- -->3<!-- -->M</small></a><a href="/reference/fs_diloco/runtime/syncer_entrypoint"><span>syncer_entrypoint</span><small>1<!-- -->C · <!-- -->3<!-- -->F · <!-- -->6<!-- -->M</small></a></details><details><summary><span>runtime.services</span><small>3</small></summary><a href="/reference/fs_diloco/runtime/services"><span>包概览</span><small>fs_diloco.runtime.services</small></a><a href="/reference/fs_diloco/runtime/services/dynamic_capacity"><span>dynamic_capacity</span><small>2<!-- -->C · <!-- -->0<!-- -->F · <!-- -->18<!-- -->M</small></a><a href="/reference/fs_diloco/runtime/services/merge"><span>merge</span><small>3<!-- -->C · <!-- -->0<!-- -->F · <!-- -->7<!-- -->M</small></a><a href="/reference/fs_diloco/runtime/services/terminal"><span>terminal</span><small>4<!-- -->C · <!-- -->2<!-- -->F · <!-- -->10<!-- -->M</small></a></details><details open=""><summary><span>storage</span><small>7</small></summary><a href="/reference/fs_diloco/storage"><span>包概览</span><small>fs_diloco.storage</small></a><a href="/reference/fs_diloco/storage/allocation_local"><span>allocation_local</span><small>3<!-- -->C · <!-- -->0<!-- -->F · <!-- -->8<!-- -->M</small></a><a href="/reference/fs_diloco/storage/atomic_io"><span>atomic_io</span><small>1<!-- -->C · <!-- -->10<!-- -->F · <!-- -->0<!-- -->M</small></a><a href="/reference/fs_diloco/storage/authority" class="active" aria-current="page"><span>authority</span><small>25<!-- -->C · <!-- -->14<!-- -->F · <!-- -->43<!-- -->M</small></a><a href="/reference/fs_diloco/storage/data_artifact"><span>data_artifact</span><small>5<!-- -->C · <!-- -->11<!-- -->F · <!-- -->6<!-- -->M</small></a><a href="/reference/fs_diloco/storage/paths"><span>paths</span><small>1<!-- -->C · '... 613986 more characters,
+    expected: /id="learnerauthority-register"/,
+    operator: 'match',
+    diff: 'simple'
+  }
+NPM_TEST_STATUS=1 ELAPSED_SECONDS=6
+VALIDATION_SUMMARY format_check=0 ruff_check=0 pytest=0 npm_lint=0 npm_test=1
+
+$ qstat allocation status after second Phase 7 pass
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:18:13
+    job_state = R
+    Resource_List.walltime = 01:00:00

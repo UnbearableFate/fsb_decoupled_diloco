@@ -1,11 +1,11 @@
 const stages = [
-  ["01", "初始化", "固化配置与启动身份"],
-  ["02", "准入", "绑定 stream 与 instance"],
+  ["01", "初始化", "发布四表 run 与 genesis"],
+  ["02", "注册", "消费 pending launch 并绑定 slot"],
   ["03", "本地训练", "推进数据游标并记账"],
-  ["04", "发布", "receipt、proposal、payload"],
-  ["05", "摄取", "校验身份并写入 authority"],
-  ["06", "合并", "选择、加权与外层优化"],
-  ["07", "提交", "发布全局版本与控制缓存"],
+  ["04", "声明", "提交 current-base contribution"],
+  ["05", "发布", "create-only update 后补齐表行"],
+  ["06", "合并", "staged grace、加权与外层优化"],
+  ["07", "提交", "leader-fenced G→G+1"],
 ] as const;
 
 export function TrainingFlowDiagram() {
@@ -27,10 +27,10 @@ export function TrainingFlowDiagram() {
 
 const recoveryStages = [
   ["发现异常", "超时、身份不符、内容校验失败或调度器证据不确定"],
-  ["冻结影响", "lease、epoch、contributor fence 或终态快照阻止过期写入"],
-  ["读取权威状态", "只从已提交版本、成员进度和持久化请求恢复"],
+  ["冻结影响", "leader fence、slot owner 和 phase 阻止过期写入"],
+  ["读取权威状态", "只从四表已提交版本、slot 进度和 pending request 恢复"],
   ["重放或替换", "使用相同 command ID 重试，或签发新的受限 instance"],
-  ["验证恢复", "检查 cycle 序号、数据游标、版本与 token 去向"],
+  ["验证恢复", "检查 current owner、cursor、optimizer steps 与全局版本"],
 ] as const;
 
 export function RecoveryFlowDiagram() {

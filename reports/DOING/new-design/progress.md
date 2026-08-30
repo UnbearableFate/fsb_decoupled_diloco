@@ -118,3 +118,12 @@
 - Recorded the Phase 6 implementation and evidence in commit `269db67`.
 - This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
 - Next action: replace the analysis and cleanup readers under `PLAN-P7-W01`–`PLAN-P7-W05` before running the repository-wide phase 7 gate.
+
+## 2026-08-31T00:45:24+09:00 — Phase 7 complete (`288de8d3`)
+
+- Replaced legacy analysis and cleanup with current-root, four-table implementations; the formal reader copies only finalized `run_state` metrics and offline cleanup requires terminal quiescence plus a complete retain set.
+- Added fenced-Learner online cleanup to both PBS capacity and allocation-local replacement after explicit process-termination evidence, preserving every published contribution.
+- Deleted superseded descriptor, protocol, storage-policy, object-store, uncertainty-resolution, summary-tool, fixture, test, and configuration surfaces without compatibility paths.
+- Completed ordered `F01`–`F21` and `C01`–`C16` evidence mapping plus repository-wide residual classification. Experiment 04 and Experiment 05 remained unchanged.
+- Reused only persistent interactive allocation `3268435.opbs`. The final gate passed Ruff, all 221 affected Python tests, website lint/build/reference validation, and all 23 Node tests; the post-commit website regeneration and checks also passed in the same allocation.
+- `PLAN-P7-G04` is recorded in `execution.md` before any Experiment 05 modification. Next action: begin `PLAN-P8-W01` from committed implementation `288de8d3`.

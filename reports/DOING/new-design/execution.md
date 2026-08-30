@@ -5,8 +5,8 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 6 complete; next work item `PLAN-P7-W01`
-- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, phases 3–4 reused persistent allocation `3267352.opbs`, and the phase 5 final gate reused persistent allocation `3268016.opbs` (`mg0005`, one `interact-g` node, `01:00:00` walltime)
+- Current phase: phase 7 complete; next work item `PLAN-P8-W01`
+- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, phases 3–4 reused persistent allocation `3267352.opbs`, phases 5–6 reused persistent allocation `3268016.opbs`, and phase 7 reused persistent allocation `3268435.opbs` (`mg0005`, one `interact-g` node, `01:00:00` walltime)
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
 
@@ -214,3 +214,24 @@ The validation subagent reused persistent interactive allocation `3268016.opbs` 
 No full-suite result is claimed because phase 7 still owns analysis, cleanup, validation-suite, and repository-wide legacy removal. Experiment 05 remains unchanged and no formal candidate exists.
 
 Phase 6 implementation/evidence commit: `269db67` (`269db671a3edfd6cba8dbb15fd2e626c94c6f67f`). This records-only line intentionally lands one commit later and does not change the phase 6 evidence.
+
+## Phase 7 gate audit
+
+Recorded at `2026-08-31T00:45:24+09:00` against implementation commit `288de8d3` (`288de8d3e4f5fb9e4551f230e033972a0d059e39`) and the Phase 7 evidence worktree.
+
+- `PLAN-P7-W01` passed: the analysis command accepts only a current run root, projects config/run identity plus all four authority tables, validates every referenced global/outer/contribution artifact, and explicitly rejects old layouts. The formal reader opens only `AnalysisAuthority.read_run_state()`, validates the five finalized fields, and returns them unchanged.
+- `PLAN-P7-W02` passed: offline cleanup requires `finalized` or `error`, an empty leader lease, terminal live-or-history evidence for every known Learner job, and complete request-ID searches for unresolved pending launches. It retains the complete SQLite artifact reference set, rejects links and special files, revalidates the frozen plan and file identity, and deletes through non-following directory descriptors. Online failed-leader cleanup remains in the Phase 4 Syncer path; PBS and allocation-local replacement now clean an exact fenced Learner identity only after scheduler or process termination evidence.
+- `PLAN-P7-W03` passed: formal metrics are copied only from finalized `run_state`; no contribution query, terminal-identity selection, loss/time recomputation, or summary-tool oracle is reachable. The Phase 7 validation suite owns only affected checks. Experiment 04 and Experiment 05 remained unchanged throughout this phase.
+- `PLAN-P7-W04` passed: old descriptor and protocol dataclasses, admission/object-store/artifact-policy/leader-lease modules, scheduler-uncertainty and summary tools, obsolete config fields, dedicated fixtures, tests, and imports were removed rather than wrapped.
+- `PLAN-P7-W05` passed: the repository-wide residual audit classifies every match as a current target, non-protocol diagnostic, authoritative or historical record, frozen Experiment 04 baseline, or deferred Experiment 05 input. Exact searches found no reachable old production or active-test path.
+- `PLAN-P7-W06` passed: static, unit, integration, website, and mapped `F01`–`F21`/`C01`–`C16` checks were selected by affected behavior. No full suite or unadapted Experiment 05 scenario is claimed as Phase 7 evidence.
+- `PLAN-P7-G01` passed: the final create-only gate passed Ruff format and lint, all 221 tests from 21 phase 0–7 affected owners, website lint, website build/reference validation, and all 23 Node tests. There were zero pytest failures, errors, or skips.
+- `PLAN-P7-G02` passed: current production, config, script, tool, and active-test searches have no old table, descriptor, protocol JSON, history, run-local binding, persistent parameter index, SHA-256 protocol identity, removed config, or deleted-module reference. Experiment 05 remains the explicit Phase 8 replacement input.
+- `PLAN-P7-G03` passed: the exact current root contains `config.yaml`, `control/`, `globals/`, `updates/`, `logs/`, `metrics/`, and `diagnostics/`, with only `run.json` and `authority.sqlite3` under `control/`; diagnostics do not participate in recovery.
+- `PLAN-P7-G04` passed and is recorded here before any Experiment 05 change: all Phase 0–7 PLAN work items and gates are closed, the current new-design production contract and required affected tests are complete, and no runtime contract is deferred for Experiment 05 to define retroactively. Phase 8 may now adapt `do_experiments/full_protocol/experiment05/` from this fixed implementation boundary.
+
+The validation subagent reused one persistent interactive allocation, `3268435.opbs` on confirmed compute host `mg0005`, for every Phase 7 pytest, Ruff, reference-generation, and website check. No per-check non-interactive PBS job was submitted. The final gate record is `phase7/validation-suite-final.json`; its raw log and JUnit file sit beside it. After implementation commit `288de8d3`, the same allocation regenerated reference provenance and again passed website lint plus all 23 tests; that post-commit evidence is `p7-post-commit-website.log`.
+
+The ordered scenario map is `phase7/fault-scenarios.csv`; `F13` remains the explicit digest-free trust boundary and every other entry has direct or exact mapped current evidence. The residual classes and static commands are recorded in `phase7/static-audit.md`. Earlier `p7-validation-1.log` through `p7-validation-3.log` and the non-final validation-suite artifact are correction history only; `p7-validation-4.log` and the `*-final` gate supersede them.
+
+Phase 7 implementation commit: `288de8d3` (`288de8d3e4f5fb9e4551f230e033972a0d059e39`). The next action is `PLAN-P8-W01`; no Experiment 05 file has yet changed.

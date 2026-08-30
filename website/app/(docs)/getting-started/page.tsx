@@ -33,6 +33,7 @@ const submit = `python -m fs_diloco.tools.launch_independent_run \\
   --project-root "$PWD" \\
   --submit \\
   --actor-queue regular-g \\
+  --initializer-walltime 00:10:00 \\
   --syncer-walltime 00:10:00 \\
   --learner-walltime 00:10:00 \\
   --log-root /absolute/path/to/logs/example`;
@@ -47,7 +48,7 @@ export default function GettingStartedPage() {
     <DocsPage
       eyebrow="QUICKSTART"
       title="Getting Started"
-      lede="本章完成一条最短可执行路径：安装项目、选择当前配置、创建不可变运行根目录、提交独立 PBS actor，并读取结构化结果。"
+      lede="本章完成一条最短可执行路径：安装项目、选择当前配置、预览命令、在 compute node 初始化 current run、提交独立 PBS Actor，并读取四表结果。"
       toc={toc}
       previous={{ href: "/overview", label: "Overview" }}
       next={{ href: "/concepts", label: "Concepts" }}
@@ -61,8 +62,8 @@ export default function GettingStartedPage() {
           </li>
           <li>
             <strong>所有 actor 可见的共享文件系统。</strong>
-            <code>--shared-root</code> 必须解析到相同的运行目录；真实数据配置的 <code>data.cache_dir</code>
-            必须位于所有 actor 可见的 durable shared storage，且不能经过符号链接。
+            <code>--shared-root</code> 必须解析到相同的运行目录；真实数据配置的
+            <code>data.preprocessed_artifact_path</code> 必须位于所有 Actor 可见的 durable shared storage。
           </li>
           <li>
             <strong>可用的 PBS 环境。</strong>
@@ -119,7 +120,7 @@ export default function GettingStartedPage() {
         </div>
         <p>
           配置解析器拒绝未知字段、错误类型和不满足跨字段约束的组合。真实数据正式配置应显式设置
-          <code>data.cache_dir</code>；相同 dataset、tokenizer、split 和 block size 会跨 run 复用同一制品。
+          <code>data.preprocessed_artifact_path</code>，或让 resolver 使用该 run 的固定 by-run 路径。
           复制示例后，只保留当前设计需要的字段。
         </p>
       </section>
@@ -127,23 +128,21 @@ export default function GettingStartedPage() {
       <section id="initialize">
         <h2>初始化运行</h2>
         <p>
-          不带 <code>--submit</code> 运行 launcher。命令会验证配置和最小启动身份，
-          创建新的不可变运行根目录，并在 JSON 输出中给出将要使用的 PBS 命令。此步骤不会预处理真实数据；
-          fresh run 的首个 leader Syncer 在 genesis 前负责 cold miss 构建。
+          不带 <code>--submit</code> 运行 launcher。命令会验证和解析配置，并在 JSON 输出中给出 compute initializer、
+          Syncer 与 Learner 的 PBS 命令；它不会创建运行根或调用 qsub。
         </p>
         <CodeBlock label="Shell">{initialize}</CodeBlock>
-        <Callout title="这不是 dry-run" tone="warning">
+        <Callout title="这是只读预览" tone="note">
           <p>
-            命令会实际创建 <code>/path/to/runs/example</code>。运行根目录必须是新的；
-            如果相同 identity 的完整 run 已存在，Initializer 只验证并返回该 run；
-            不同 identity 的路径碰撞会被拒绝。只想检查 YAML 时，可在 Python 中调用
-            <code>load_config()</code>。
+            只有附加 <code>--submit</code> 才会先用 blocking qsub 在 compute node 运行 initializer。
+            Initializer 创建 config、run record、四表 authority、slot 和 genesis；精确相同的完整 run 可验证恢复，
+            不同 identity 的路径碰撞会被拒绝。
           </p>
         </Callout>
         <p>初始化完成后，重点核对 JSON 输出中的以下值：</p>
         <ul>
-          <li><code>descriptor.descriptor_sha256</code> 与预期运行身份一致。</li>
-          <li><code>descriptor.stream_pool_size</code> 与所选配置一致。</li>
+          <li><code>run_id</code> 与 <code>run_root</code> 是预期目标。</li>
+          <li><code>initializer_qsub</code> 指向 compute initializer，并使用最短可行 walltime。</li>
           <li><code>syncer_qsub</code> 和每条 <code>learner_qsubs</code> 使用正确路径。</li>
         </ul>
       </section>
@@ -151,8 +150,8 @@ export default function GettingStartedPage() {
       <section id="submit">
         <h2>提交 PBS actor</h2>
         <p>
-          正式提交需要显式提供队列、Syncer walltime、Learner walltime 和新的绝对日志目录。
-          两个 walltime 都必须是 <code>HH:MM:SS</code>，且不少于 10 分钟。
+          正式提交需要显式提供队列、initializer/Syncer/Learner walltime 和新的绝对日志目录。
+          三个 walltime 都必须是 <code>HH:MM:SS</code>，且不少于 10 分钟。
         </p>
         <CodeBlock label="Shell">{submit}</CodeBlock>
         <p>
@@ -163,7 +162,7 @@ export default function GettingStartedPage() {
           <p>
             如果 Syncer 已提交而后续某个 Learner 提交失败，launcher 会保存已接受的 job ID
             并返回 <code>partial</code>，但不会隐式执行 <code>qdel</code>。
-            先读取 submission receipt，再决定补交或取消。
+            先读取返回 JSON 中每个 submission 结果，再决定补交或取消。
           </p>
         </Callout>
       </section>
@@ -181,7 +180,7 @@ export default function GettingStartedPage() {
         <div className="next-callout">
           <div>
             <small>NEXT</small>
-            <strong>先理解一次 proposal 如何变成全局版本</strong>
+            <strong>先理解一次 contribution 如何变成全局版本</strong>
           </div>
           <a href="/concepts">继续阅读 Concepts →</a>
         </div>

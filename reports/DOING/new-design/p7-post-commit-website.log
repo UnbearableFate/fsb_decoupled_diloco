@@ -1,0 +1,174 @@
+HOST=mg0005 PBS_JOBID=3268435.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268435.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ qstat allocation status before post-commit website validation
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:38:16
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+$ sed -n 1,160p website/package.json
+{
+  "name": "fs-diloco-documentation",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext dev",
+    "reference:generate": "${PYTHON_BIN:-python3} scripts/generate_reference.py",
+    "build": "npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build",
+    "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
+    "test": "npm run build && node --test tests/rendered-html.test.mjs",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.37.1",
+    "@eslint/js": "9.39.4",
+    "@next/eslint-plugin-next": "16.2.6",
+    "@tailwindcss/postcss": "4.2.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
+    "@vitejs/plugin-rsc": "0.5.26",
+    "eslint": "9.39.4",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "16.4.0",
+    "react-server-dom-webpack": "19.2.6",
+    "tailwindcss": "4.2.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.59.3",
+    "vinext": "1.0.0-beta.2",
+    "vite": "8.0.13",
+    "wrangler": "4.92.0"
+  },
+  "type": "module"
+}
+
+$ rg existing Phase 7 website commands
+reports/DOING/new-design/p7-validation-4.log:36:$ python website/scripts/generate_reference.py
+reports/DOING/new-design/p7-validation-3.log:16:$ npm --prefix website run lint
+reports/DOING/new-design/p7-validation-3.log:23:$ npm --prefix website test
+
+$ python website/scripts/generate_reference.py
+{"classes": 89, "fields": 343, "functions": 196, "methods": 166, "modules": 46, "packages": 9, "symbols": 817, "variables": 23}
+REFERENCE_GENERATION_STATUS=0
+
+$ npm --prefix website run lint
+
+> fs-diloco-documentation@0.1.0 lint
+> eslint . --ignore-pattern dist --ignore-pattern .next
+
+NPM_LINT_STATUS=0
+
+$ npm --prefix website test
+
+> fs-diloco-documentation@0.1.0 test
+> npm run build && node --test tests/rendered-html.test.mjs
+
+
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 89, "fields": 343, "functions": 196, "methods": 166, "modules": 46, "packages": 9, "symbols": 817, "variables": 23}
+
+  vinext build  (Vite 8.0.13)
+
+[1/5] analyze client references...
+[2Ktransforming...✓ 248 modules transformed.
+rendering chunks...
+✓ built in 631ms
+[2/5] analyze server references...
+[2Ktransforming...✓ 111 modules transformed.
+rendering chunks...
+✓ built in 129ms
+[3/5] build rsc environment...
+[2Ktransforming...✓ 246 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 526ms
+[4/5] build client environment...
+[2Ktransforming...✓ 120 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 375ms
+[5/5] build ssr environment...
+[2Ktransforming...✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 327ms
+[0m
+  Route (app)
+  ┌ ? /
+  ├ ? /architecture
+  ├ ? /concepts
+  ├ ? /experiments
+  ├ ? /getting-started
+  ├ ? /overview
+  ├ ? /reference
+  ├ ? /reference/fs_diloco
+  ├ ƒ /reference/fs_diloco/:slug+
+  ├ ? /training-flow
+  ├ ? /training-flow/fault-tolerance
+  ├ ? /training-flow/normal
+  ├ ? /training-flow/termination
+  └ ? /user-guide
+
+  ƒ Dynamic  ? Unknown
+
+  ? Some routes could not be classified. vinext currently uses static analysis
+    and cannot detect dynamic API usage (headers(), cookies(), etc.) at build time.
+    Automatic classification will be improved in a future release.
+
+  Build complete. Run `vinext start` to start the production server.
+
+✔ server-renders / (109.243899ms)
+✔ server-renders /overview (14.447185ms)
+✔ server-renders /getting-started (11.747149ms)
+✔ server-renders /concepts (7.558953ms)
+✔ server-renders /user-guide (10.740492ms)
+✔ server-renders /architecture (9.95534ms)
+✔ server-renders /training-flow (9.212042ms)
+✔ server-renders /training-flow/normal (9.382603ms)
+✔ server-renders /training-flow/fault-tolerance (10.045387ms)
+✔ server-renders /training-flow/termination (8.65105ms)
+✔ server-renders /reference (22.027801ms)
+✔ server-renders /experiments (7.387688ms)
+✔ exposes every required documentation section from the landing page (6.713672ms)
+✔ renders internal navigation as native anchors (5.751175ms)
+✔ indexes every Python source file as a unique API module page (0.792769ms)
+✔ generates detailed descriptions for every module, class, function, and method (0.603584ms)
+✔ documents the complete fs_diloco.tools lifecycle and safety boundaries (29.611938ms)
+✔ renders the lifecycle tree only on the fs_diloco.tools package page (18.30306ms)
+✔ pins generated source links to the latest fs_diloco commit (10.570701ms)
+✔ links training prose to Reference and opens terms without a glossary route (31.701283ms)
+✔ resolves every training-flow code link to a generated Reference anchor (211.586896ms)
+✔ server-renders every generated Python API module page (513.286404ms)
+✔ renders complete member details for the hf_data API example (8.430442ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1128.421243
+NPM_TEST_STATUS=0
+POST_COMMIT_WEBSITE_SUMMARY generation=0 lint=0 test=0
+
+$ qstat allocation status after post-commit website validation
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:38:16
+    job_state = R
+    Resource_List.walltime = 01:00:00

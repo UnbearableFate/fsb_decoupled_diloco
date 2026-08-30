@@ -1,0 +1,126 @@
+HOST=mg0005 PBS_JOBID=3268435.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268435.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ .venv/bin/python -m ruff format --check [four requested files]
+4 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ .venv/bin/python -m ruff check [same four requested files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ .venv/bin/python -m pytest -q tests/test_clean_run.py
+...........                                                              [100%]
+11 passed in 0.38s
+PYTEST_STATUS=0
+
+$ npm --prefix website run lint
+
+> fs-diloco-documentation@0.1.0 lint
+> eslint . --ignore-pattern dist --ignore-pattern .next
+
+NPM_LINT_STATUS=0
+
+$ npm --prefix website test
+
+> fs-diloco-documentation@0.1.0 test
+> npm run build && node --test tests/rendered-html.test.mjs
+
+
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 89, "fields": 341, "functions": 195, "methods": 165, "modules": 45, "packages": 9, "symbols": 812, "variables": 22}
+
+  vinext build  (Vite 8.0.13)
+
+[1/5] analyze client references...
+[2Ktransforming...✓ 248 modules transformed.
+rendering chunks...
+✓ built in 607ms
+[2/5] analyze server references...
+[2Ktransforming...✓ 111 modules transformed.
+rendering chunks...
+✓ built in 126ms
+[3/5] build rsc environment...
+[2Ktransforming...✓ 246 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 516ms
+[4/5] build client environment...
+[2Ktransforming...✓ 120 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 403ms
+[5/5] build ssr environment...
+[2Ktransforming...✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 324ms
+[0m
+  Route (app)
+  ┌ ? /
+  ├ ? /architecture
+  ├ ? /concepts
+  ├ ? /experiments
+  ├ ? /getting-started
+  ├ ? /overview
+  ├ ? /reference
+  ├ ? /reference/fs_diloco
+  ├ ƒ /reference/fs_diloco/:slug+
+  ├ ? /training-flow
+  ├ ? /training-flow/fault-tolerance
+  ├ ? /training-flow/normal
+  ├ ? /training-flow/termination
+  └ ? /user-guide
+
+  ƒ Dynamic  ? Unknown
+
+  ? Some routes could not be classified. vinext currently uses static analysis
+    and cannot detect dynamic API usage (headers(), cookies(), etc.) at build time.
+    Automatic classification will be improved in a future release.
+
+  Build complete. Run `vinext start` to start the production server.
+
+✔ server-renders / (109.670169ms)
+✔ server-renders /overview (16.115222ms)
+✔ server-renders /getting-started (11.590992ms)
+✔ server-renders /concepts (8.728332ms)
+✔ server-renders /user-guide (10.966255ms)
+✔ server-renders /architecture (10.321103ms)
+✔ server-renders /training-flow (8.307084ms)
+✔ server-renders /training-flow/normal (9.546797ms)
+✔ server-renders /training-flow/fault-tolerance (10.067502ms)
+✔ server-renders /training-flow/termination (9.265133ms)
+✔ server-renders /reference (22.650239ms)
+✔ server-renders /experiments (6.644074ms)
+✔ exposes every required documentation section from the landing page (6.903914ms)
+✔ renders internal navigation as native anchors (7.090697ms)
+✔ indexes every Python source file as a unique API module page (0.833473ms)
+✔ generates detailed descriptions for every module, class, function, and method (0.724129ms)
+✔ documents the complete fs_diloco.tools lifecycle and safety boundaries (30.518603ms)
+✔ renders the lifecycle tree only on the fs_diloco.tools package page (20.108348ms)
+✔ pins generated source links to the latest fs_diloco commit (11.913551ms)
+✔ links training prose to Reference and opens terms without a glossary route (32.843341ms)
+✔ resolves every training-flow code link to a generated Reference anchor (209.663844ms)
+✔ server-renders every generated Python API module page (519.074322ms)
+✔ renders complete member details for the hf_data API example (8.555596ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1145.810074
+NPM_TEST_STATUS=0
+VALIDATION_SUMMARY format_check=0 ruff_check=0 pytest=0 npm_lint=0 npm_test=0
+
+$ qstat allocation status after third Phase 7 pass
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:22:13
+    job_state = R
+    Resource_List.walltime = 01:00:00

@@ -1,0 +1,145 @@
+project_root=/work/xg24i002/x10041/fsb_decoupled_diloco
+started_at=1788103962.3859992
+step=ruff-format
+argv=["/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python", "-m", "ruff", "format", "--check", "fs_diloco", "scripts", "tools", "tests", "website/scripts/generate_reference.py"]
+result_kind=command
+returncode=0
+elapsed_seconds=0.053958122996846214
+81 files already formatted
+
+step=ruff-lint
+argv=["/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python", "-m", "ruff", "check", "fs_diloco", "scripts", "tools", "tests", "website/scripts/generate_reference.py"]
+result_kind=command
+returncode=0
+elapsed_seconds=0.054479019017890096
+All checks passed!
+
+step=focused-pytest
+argv=["/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python", "-m", "pytest", "-q", "tests/runtime/test_learner_entrypoint.py", "tests/runtime/test_syncer_fault_boundary.py", "tests/runtime/test_syncer_composition.py", "tests/runtime/test_syncer_startup.py", "tests/runtime/test_terminal_service.py", "tests/runtime/test_dynamic_capacity_service.py", "tests/storage/test_authority_operational.py", "tests/storage/test_authority_membership.py", "tests/storage/test_launch_authorization.py", "tests/storage/test_publication.py", "tests/storage/test_run_initializer.py", "tests/storage/test_schema.py", "tests/storage/test_state_machine.py", "tests/test_atomic_io.py", "tests/test_clean_run.py", "tests/test_config.py", "tests/test_merge.py", "tests/test_tensor_codec.py", "tests/tools/test_analysis.py", "tests/tools/test_launch_independent_run.py", "tests/tools/test_request_terminal_close.py", "--junitxml=/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design/phase7/validation-suite.log.focused-pytest.junit.xml"]
+result_kind=pytest
+returncode=0
+elapsed_seconds=3.9318400509946514
+........................................................................ [ 32%]
+........................................................................ [ 65%]
+........................................................................ [ 98%]
+...                                                                      [100%]
+219 passed in 3.18s
+
+junit={"argv": ["/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python", "-m", "pytest", "-q", "tests/runtime/test_learner_entrypoint.py", "tests/runtime/test_syncer_fault_boundary.py", "tests/runtime/test_syncer_composition.py", "tests/runtime/test_syncer_startup.py", "tests/runtime/test_terminal_service.py", "tests/runtime/test_dynamic_capacity_service.py", "tests/storage/test_authority_operational.py", "tests/storage/test_authority_membership.py", "tests/storage/test_launch_authorization.py", "tests/storage/test_publication.py", "tests/storage/test_run_initializer.py", "tests/storage/test_schema.py", "tests/storage/test_state_machine.py", "tests/test_atomic_io.py", "tests/test_clean_run.py", "tests/test_config.py", "tests/test_merge.py", "tests/test_tensor_codec.py", "tests/tools/test_analysis.py", "tests/tools/test_launch_independent_run.py", "tests/tools/test_request_terminal_close.py", "--junitxml=/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design/phase7/validation-suite.log.focused-pytest.junit.xml"], "elapsed_seconds": 3.9318400509946514, "errors": 0, "failures": 0, "junit_xml": "/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design/phase7/validation-suite.log.focused-pytest.junit.xml", "name": "focused-pytest", "result_kind": "pytest", "returncode": 0, "skipped": 0, "tests": 219}
+step=website-lint
+argv=["npm", "--prefix", "website", "run", "lint"]
+result_kind=command
+returncode=0
+elapsed_seconds=3.020453984994674
+
+> fs-diloco-documentation@0.1.0 lint
+> eslint . --ignore-pattern dist --ignore-pattern .next
+
+
+step=website-test
+argv=["npm", "--prefix", "website", "test"]
+result_kind=command
+returncode=0
+elapsed_seconds=5.265284738998162
+
+> fs-diloco-documentation@0.1.0 test
+> npm run build && node --test tests/rendered-html.test.mjs
+
+
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 89, "fields": 341, "functions": 195, "methods": 166, "modules": 45, "packages": 9, "symbols": 813, "variables": 22}
+
+  vinext build  (Vite 8.0.13)
+
+[1/5] analyze client references...
+[2K
+transforming...✓ 248 modules transformed.
+rendering chunks...
+✓ built in 669ms
+[2/5] analyze server references...
+[2K
+transforming...✓ 111 modules transformed.
+rendering chunks...
+✓ built in 130ms
+[3/5] build rsc environment...
+[2K
+transforming...✓ 246 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 526ms
+[4/5] build client environment...
+[2K
+transforming...✓ 120 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 366ms
+[5/5] build ssr environment...
+[2K
+transforming...✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 322ms
+[0m
+  Route (app)
+  ┌ ? /
+  ├ ? /architecture
+  ├ ? /concepts
+  ├ ? /experiments
+  ├ ? /getting-started
+  ├ ? /overview
+  ├ ? /reference
+  ├ ? /reference/fs_diloco
+  ├ ƒ /reference/fs_diloco/:slug+
+  ├ ? /training-flow
+  ├ ? /training-flow/fault-tolerance
+  ├ ? /training-flow/normal
+  ├ ? /training-flow/termination
+  └ ? /user-guide
+
+  ƒ Dynamic  ? Unknown
+
+  ? Some routes could not be classified. vinext currently uses static analysis
+    and cannot detect dynamic API usage (headers(), cookies(), etc.) at build time.
+    Automatic classification will be improved in a future release.
+
+  Build complete. Run `vinext start` to start the production server.
+
+✔ server-renders / (108.02031ms)
+✔ server-renders /overview (15.809078ms)
+✔ server-renders /getting-started (11.592272ms)
+✔ server-renders /concepts (8.729964ms)
+✔ server-renders /user-guide (10.850415ms)
+✔ server-renders /architecture (10.067214ms)
+✔ server-renders /training-flow (9.274284ms)
+✔ server-renders /training-flow/normal (8.321996ms)
+✔ server-renders /training-flow/fault-tolerance (9.88651ms)
+✔ server-renders /training-flow/termination (8.936332ms)
+✔ server-renders /reference (22.061055ms)
+✔ server-renders /experiments (6.338825ms)
+✔ exposes every required documentation section from the landing page (6.778025ms)
+✔ renders internal navigation as native anchors (6.959945ms)
+✔ indexes every Python source file as a unique API module page (0.792513ms)
+✔ generates detailed descriptions for every module, class, function, and method (0.619169ms)
+✔ documents the complete fs_diloco.tools lifecycle and safety boundaries (29.85489ms)
+✔ renders the lifecycle tree only on the fs_diloco.tools package page (19.713307ms)
+✔ pins generated source links to the latest fs_diloco commit (11.845233ms)
+✔ links training prose to Reference and opens terms without a glossary route (33.026766ms)
+✔ resolves every training-flow code link to a generated Reference anchor (207.089597ms)
+✔ server-renders every generated Python API module page (509.961565ms)
+✔ renders complete member details for the hf_data API example (8.449259ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1127.003507
+
+finished_at=1788103974.713171

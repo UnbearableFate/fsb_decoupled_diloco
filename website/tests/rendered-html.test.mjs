@@ -166,12 +166,12 @@ test("documents the complete fs_diloco.tools lifecycle and safety boundaries", a
   const launcher = apiManifest.modules.find(
     (item) => item.module === "fs_diloco.tools.launch_independent_run",
   );
-  const schedulerTool = apiManifest.modules.find(
-    (item) => item.module === "fs_diloco.tools.resolve_scheduler_uncertainty",
+  const cleanup = apiManifest.modules.find(
+    (item) => item.module === "fs_diloco.tools.clean_run",
   );
   assert.match(toolsPackage?.description ?? "", /运行生命周期的操作员控制面/);
   assert.match(launcher?.description ?? "", /先提交 Syncer 再逐个提交 bootstrap Learner/);
-  assert.match(schedulerTool?.description ?? "", /既不打开 authority 数据库，也不调用 PBS/);
+  assert.match(cleanup?.description ?? "", /空 leader lease/);
 
   const html = await (await render("/reference/fs_diloco/tools/launch_independent_run")).text();
   assert.match(html, /职责与行为/);
@@ -185,9 +185,8 @@ test("renders the lifecycle tree only on the fs_diloco.tools package page", asyn
   assert.match(toolsHtml, /它们在生命周期中的关系/);
   assert.match(toolsHtml, /launch_independent_run/);
   assert.match(toolsHtml, /request_terminal_close/);
-  assert.match(toolsHtml, /resolve_scheduler_uncertainty/);
   assert.match(toolsHtml, /clean_run/);
-  assert.match(toolsHtml, /匹配的 PASS 证据/);
+  assert.match(toolsHtml, /Actor 已静止/);
 
   const childHtml = await (await render("/reference/fs_diloco/tools/analysis")).text();
   assert.doesNotMatch(childHtml, /id="tools-lifecycle"/);
@@ -213,7 +212,7 @@ test("links training prose to Reference and opens terms without a glossary route
   const html = await (await render("/training-flow")).text();
   assert.match(
     html,
-    /href="\/reference\/fs_diloco\/runtime\/learner#run_admitted_learner"/,
+    /href="\/reference\/fs_diloco\/runtime\/learner#run_registered_learner"/,
   );
   assert.match(html, /aria-haspopup="dialog"/);
 

@@ -16,7 +16,7 @@ export const apiModuleIndex = [
   {
     "module": "fs_diloco.core",
     "route": "/reference/fs_diloco/core",
-    "summary": "集中提供配置、运行描述符和制品版本契约。",
+    "summary": "集中提供当前配置和全局版本采纳契约。",
     "isPackage": true,
     "visibility": "public",
     "package": "fs_diloco.core",
@@ -48,7 +48,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.core",
     "counts": {
       "classes": 17,
-      "functions": 14,
+      "functions": 16,
       "methods": 3
     }
   },
@@ -63,19 +63,6 @@ export const apiModuleIndex = [
       "classes": 0,
       "functions": 0,
       "methods": 0
-    }
-  },
-  {
-    "module": "fs_diloco.core.run_descriptor",
-    "route": "/reference/fs_diloco/core/run_descriptor",
-    "summary": "读取并验证最小不可变运行描述符和配置身份。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.core",
-    "counts": {
-      "classes": 2,
-      "functions": 3,
-      "methods": 1
     }
   },
   {
@@ -152,7 +139,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.modeling",
     "counts": {
       "classes": 0,
-      "functions": 9,
+      "functions": 8,
       "methods": 0
     }
   },
@@ -217,47 +204,8 @@ export const apiModuleIndex = [
     "package": "fs_diloco.protocol",
     "counts": {
       "classes": 0,
-      "functions": 10,
+      "functions": 1,
       "methods": 0
-    }
-  },
-  {
-    "module": "fs_diloco.protocol.authority",
-    "route": "/reference/fs_diloco/protocol/authority",
-    "summary": "定义跨越 authority 边界的类型化应用对象。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.protocol",
-    "counts": {
-      "classes": 15,
-      "functions": 0,
-      "methods": 20
-    }
-  },
-  {
-    "module": "fs_diloco.protocol.contributor",
-    "route": "/reference/fs_diloco/protocol/contributor",
-    "summary": "定义唯一的 contributor fence 和固定 stream-pool membership scope。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.protocol",
-    "counts": {
-      "classes": 2,
-      "functions": 0,
-      "methods": 5
-    }
-  },
-  {
-    "module": "fs_diloco.protocol.cycle_receipt",
-    "route": "/reference/fs_diloco/protocol/cycle_receipt",
-    "summary": "定义 CycleReceipt 的严格序列化边界。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.protocol",
-    "counts": {
-      "classes": 1,
-      "functions": 3,
-      "methods": 5
     }
   },
   {
@@ -268,61 +216,22 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.protocol",
     "counts": {
-      "classes": 2,
-      "functions": 0,
-      "methods": 4
+      "classes": 1,
+      "functions": 1,
+      "methods": 3
     }
   },
   {
     "module": "fs_diloco.protocol.merge",
     "route": "/reference/fs_diloco/protocol/merge",
-    "summary": "计算 proposal 的 token/陈旧度权重并执行张量加权平均。",
+    "summary": "计算 current-base contribution 的 tokens²/steps 权重并执行张量加权平均。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.protocol",
     "counts": {
       "classes": 0,
-      "functions": 4,
+      "functions": 3,
       "methods": 0
-    }
-  },
-  {
-    "module": "fs_diloco.protocol.proposal",
-    "route": "/reference/fs_diloco/protocol/proposal",
-    "summary": "定义 FullUpdateProposal 的严格序列化边界。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.protocol",
-    "counts": {
-      "classes": 2,
-      "functions": 2,
-      "methods": 8
-    }
-  },
-  {
-    "module": "fs_diloco.protocol.scheduler",
-    "route": "/reference/fs_diloco/protocol/scheduler",
-    "summary": "定义 scheduler uncertainty 状态和 operator request 边界。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.protocol",
-    "counts": {
-      "classes": 3,
-      "functions": 1,
-      "methods": 5
-    }
-  },
-  {
-    "module": "fs_diloco.protocol.token_accounting",
-    "route": "/reference/fs_diloco/protocol/token_accounting",
-    "summary": "执行 Learner segment 与 authority token 的确定性记账。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.protocol",
-    "counts": {
-      "classes": 3,
-      "functions": 1,
-      "methods": 11
     }
   },
   {
@@ -346,22 +255,22 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime",
     "counts": {
-      "classes": 10,
-      "functions": 3,
-      "methods": 46
+      "classes": 1,
+      "functions": 5,
+      "methods": 0
     }
   },
   {
     "module": "fs_diloco.runtime.learner",
     "route": "/reference/fs_diloco/runtime/learner",
-    "summary": "执行通过 admission 后的 Full Protocol 本地训练循环。",
+    "summary": "执行已注册 Learner 的本地训练与 contribution 发布循环。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.runtime",
     "counts": {
-      "classes": 0,
-      "functions": 3,
-      "methods": 0
+      "classes": 1,
+      "functions": 2,
+      "methods": 24
     }
   },
   {
@@ -372,21 +281,21 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime",
     "counts": {
-      "classes": 0,
-      "functions": 3,
-      "methods": 0
+      "classes": 4,
+      "functions": 1,
+      "methods": 6
     }
   },
   {
     "module": "fs_diloco.runtime.learner_entrypoint",
     "route": "/reference/fs_diloco/runtime/learner_entrypoint",
-    "summary": "执行 Full Protocol Learner 的无 Torch admission 入口。",
+    "summary": "执行 Full Protocol Learner 的无 Torch 注册入口。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.runtime",
     "counts": {
-      "classes": 0,
-      "functions": 2,
+      "classes": 1,
+      "functions": 4,
       "methods": 0
     }
   },
@@ -398,7 +307,7 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime",
     "counts": {
-      "classes": 2,
+      "classes": 3,
       "functions": 6,
       "methods": 5
     }
@@ -424,22 +333,22 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime.services",
     "counts": {
-      "classes": 3,
+      "classes": 2,
       "functions": 0,
-      "methods": 19
+      "methods": 18
     }
   },
   {
     "module": "fs_diloco.runtime.services.merge",
     "route": "/reference/fs_diloco/runtime/services/merge",
-    "summary": "为正常路径与终态路径提供唯一的合并和发布实现。",
+    "summary": "提供普通 G→G+1 路径唯一的合并和发布实现。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.runtime.services",
     "counts": {
-      "classes": 2,
+      "classes": 3,
       "functions": 0,
-      "methods": 2
+      "methods": 7
     }
   },
   {
@@ -450,9 +359,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime.services",
     "counts": {
-      "classes": 1,
-      "functions": 1,
-      "methods": 6
+      "classes": 4,
+      "functions": 2,
+      "methods": 10
     }
   },
   {
@@ -463,9 +372,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime",
     "counts": {
-      "classes": 1,
-      "functions": 15,
-      "methods": 0
+      "classes": 5,
+      "functions": 10,
+      "methods": 3
     }
   },
   {
@@ -477,7 +386,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 1,
-      "functions": 6,
+      "functions": 3,
       "methods": 6
     }
   },
@@ -495,42 +404,29 @@ export const apiModuleIndex = [
     }
   },
   {
-    "module": "fs_diloco.storage.admission",
-    "route": "/reference/fs_diloco/storage/admission",
-    "summary": "在 Learner 导入 Torch 前提供文件系统 admission 请求和响应边界。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.storage",
-    "counts": {
-      "classes": 4,
-      "functions": 30,
-      "methods": 0
-    }
-  },
-  {
     "module": "fs_diloco.storage.allocation_local",
     "route": "/reference/fs_diloco/storage/allocation_local",
-    "summary": "验证 allocation-local wrapper 和终止回执身份。",
+    "summary": "执行 allocation-local fence-first 进程替换。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
-      "classes": 2,
-      "functions": 4,
-      "methods": 0
+      "classes": 3,
+      "functions": 0,
+      "methods": 8
     }
   },
   {
-    "module": "fs_diloco.storage.artifact_policy",
-    "route": "/reference/fs_diloco/storage/artifact_policy",
-    "summary": "分类版本化运行制品并限制通用清理范围。",
+    "module": "fs_diloco.storage.artifact_cleanup",
+    "route": "/reference/fs_diloco/storage/artifact_cleanup",
+    "summary": "清理已 fence 且进程终止的 Learner 无引用 update。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
-      "classes": 2,
-      "functions": 4,
-      "methods": 3
+      "classes": 0,
+      "functions": 1,
+      "methods": 0
     }
   },
   {
@@ -542,7 +438,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 1,
-      "functions": 12,
+      "functions": 10,
       "methods": 0
     }
   },
@@ -554,61 +450,22 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
-      "classes": 10,
-      "functions": 20,
-      "methods": 96
-    }
-  },
-  {
-    "module": "fs_diloco.storage.control",
-    "route": "/reference/fs_diloco/storage/control",
-    "summary": "发布 epoch-scoped 控制对象；固定路径只作为可修复缓存。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.storage",
-    "counts": {
-      "classes": 4,
-      "functions": 17,
-      "methods": 7
+      "classes": 25,
+      "functions": 14,
+      "methods": 43
     }
   },
   {
     "module": "fs_diloco.storage.data_artifact",
     "route": "/reference/fs_diloco/storage/data_artifact",
-    "summary": "构建、验证并绑定全局内容寻址预处理数据制品。",
+    "summary": "构建或验证显式外部预处理数据制品。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
-      "classes": 6,
-      "functions": 29,
+      "classes": 5,
+      "functions": 11,
       "methods": 6
-    }
-  },
-  {
-    "module": "fs_diloco.storage.leader_lease",
-    "route": "/reference/fs_diloco/storage/leader_lease",
-    "summary": "定义 leader lease 值对象和过期 fencing 错误。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.storage",
-    "counts": {
-      "classes": 4,
-      "functions": 0,
-      "methods": 1
-    }
-  },
-  {
-    "module": "fs_diloco.storage.object_store",
-    "route": "/reference/fs_diloco/storage/object_store",
-    "summary": "按 authority 内容身份消费不可变制品。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.storage",
-    "counts": {
-      "classes": 1,
-      "functions": 3,
-      "methods": 0
     }
   },
   {
@@ -620,8 +477,8 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 1,
-      "functions": 2,
-      "methods": 50
+      "functions": 4,
+      "methods": 15
     }
   },
   {
@@ -632,34 +489,21 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
-      "classes": 0,
-      "functions": 11,
+      "classes": 2,
+      "functions": 19,
       "methods": 0
     }
   },
   {
     "module": "fs_diloco.storage.tensor_codec",
     "route": "/reference/fs_diloco/storage/tensor_codec",
-    "summary": "使用 Safetensors 编码并按内容身份读取全局权重、更新向量与外层优化器状态。",
+    "summary": "使用 Safetensors 编码并按规范路径读取权重、更新与外层状态。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 0,
-      "functions": 11,
-      "methods": 0
-    }
-  },
-  {
-    "module": "fs_diloco.storage.terminal_request",
-    "route": "/reference/fs_diloco/storage/terminal_request",
-    "summary": "发布和读取 operator 发起的不可变终态关闭请求。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.storage",
-    "counts": {
-      "classes": 0,
-      "functions": 2,
+      "functions": 12,
       "methods": 0
     }
   },
@@ -697,8 +541,8 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.tools",
     "counts": {
-      "classes": 0,
-      "functions": 6,
+      "classes": 1,
+      "functions": 8,
       "methods": 0
     }
   },
@@ -710,9 +554,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.tools",
     "counts": {
-      "classes": 3,
-      "functions": 19,
-      "methods": 2
+      "classes": 4,
+      "functions": 13,
+      "methods": 4
     }
   },
   {
@@ -724,7 +568,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.tools",
     "counts": {
       "classes": 0,
-      "functions": 4,
+      "functions": 11,
       "methods": 0
     }
   },
@@ -737,7 +581,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.tools",
     "counts": {
       "classes": 0,
-      "functions": 6,
+      "functions": 13,
       "methods": 0
     }
   },
@@ -750,19 +594,6 @@ export const apiModuleIndex = [
     "package": "fs_diloco.tools",
     "counts": {
       "classes": 0,
-      "functions": 1,
-      "methods": 0
-    }
-  },
-  {
-    "module": "fs_diloco.tools.resolve_scheduler_uncertainty",
-    "route": "/reference/fs_diloco/tools/resolve_scheduler_uncertainty",
-    "summary": "创建用于解决 scheduler uncertainty 的不可变 operator request。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.tools",
-    "counts": {
-      "classes": 0,
       "functions": 3,
       "methods": 0
     }
@@ -770,12 +601,12 @@ export const apiModuleIndex = [
 ] as const;
 
 export const apiReferenceStats = {
-  "modules": 59,
+  "modules": 46,
   "packages": 9,
-  "classes": 109,
-  "functions": 285,
-  "methods": 316,
-  "fields": 538,
-  "variables": 33,
-  "symbols": 1281
+  "classes": 89,
+  "functions": 196,
+  "methods": 166,
+  "fields": 343,
+  "variables": 23,
+  "symbols": 817
 } as const;

@@ -34,7 +34,7 @@ export default function Home() {
             </h1>
             <p>
               FS-DiLoCo 面向 Miyabi 构建。Learner 独立训练并发布不可变参数，
-              Syncer 通过带 fence 的唯一写权限完成选择、合并、记账与终态收敛。
+              Syncer 通过带 fence 的写权限完成 staged grace、合并、全局提交与终态收敛。
             </p>
             <div className="hero-actions">
               <a className="button primary" href="/training-flow">
@@ -72,8 +72,8 @@ export default function Home() {
             <div className="terminal-result">
               <span className="result-dot" />
               <div>
-                <strong>Run descriptor sealed</strong>
-                <small>source · config · model · dataset identity</small>
+                <strong>Current run planned</strong>
+                <small>config · run record · four-table authority · genesis</small>
               </div>
             </div>
             <div className="terminal-lines" aria-hidden="true">
@@ -109,16 +109,16 @@ export default function Home() {
               <h2>计算解耦，状态可审计</h2>
             </div>
             <p>
-              大对象写入不可变文件；SQLite 保存权威事务状态；控制发布让 Learner
-              无需直接写数据库即可跟随全局版本。
+              大对象写入 create-only attempt；SQLite 四张表保存全部权威事务状态；
+              Learner 通过收窄的 authority role 查询并提交自己的 current-base 进度。
             </p>
           </div>
           <ArchitectureFlow />
           <div className="principle-row">
             <div>
               <span>01</span>
-              <strong>先 admission，后 Torch</strong>
-              <p>运行描述符与成员资格通过门禁后，进程才加载模型与 GPU 运行时。</p>
+              <strong>先注册，后 Torch</strong>
+              <p>Pending launch、slot owner 与 placement 成功绑定后，进程才加载模型与 GPU 运行时。</p>
             </div>
             <div>
               <span>02</span>
@@ -127,8 +127,8 @@ export default function Home() {
             </div>
             <div>
               <span>03</span>
-              <strong>每份处理量有归宿</strong>
-              <p>Cycle receipt 将有效、丢弃和保留的 token 关系写入持久状态。</p>
+              <strong>Current-base 单行事实</strong>
+              <p>Contribution 行把声明、payload 路径、steps、tokens 与 loss 绑定到一个 base。</p>
             </div>
           </div>
         </section>

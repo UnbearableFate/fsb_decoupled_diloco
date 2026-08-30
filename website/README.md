@@ -78,7 +78,7 @@ AST 生成只能同步 API 表面，教程、概念、架构和操作语义仍�
 | Learner、Syncer 或服务编排流程 | `app/(docs)/architecture/page.tsx`、`app/(docs)/user-guide/page.tsx` |
 | 正常训练调用顺序、cycle、摄取、合并或全局采纳 | `app/(docs)/training-flow/normal/page.tsx` |
 | 初始化恢复、Learner/Syncer 故障、发布中断或 PBS 不确定状态 | `app/(docs)/training-flow/fault-tolerance/page.tsx` |
-| Close、drain、hard crash、terminal merge 或最终记账 | `app/(docs)/training-flow/termination/page.tsx` |
+| Preclosing、draining、hard crash 证据或 finalized 指标 | `app/(docs)/training-flow/termination/page.tsx` |
 | 文件布局、持久化对象或状态语义 | `app/(docs)/reference/page.tsx`、`app/(docs)/architecture/page.tsx` |
 | 安装、启动、恢复或故障排查流程 | `app/(docs)/getting-started/page.tsx`、`app/(docs)/user-guide/page.tsx` |
 | 实验协议或结果 | `app/(docs)/experiments/page.tsx` |

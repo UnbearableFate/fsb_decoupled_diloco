@@ -33,29 +33,17 @@ const apiPackageGroups = apiModuleIndex
   }));
 
 const tree = `/path/to/run/
-├── .complete
-├── run_config.resolved.yaml
+├── config.yaml
 ├── control/
-│   ├── run_descriptor.json
-│   ├── artifact_policy.json
-│   ├── bootstrap_complete.json
-│   ├── param_index.json
-│   ├── run_config.resolved.yaml
-│   ├── syncer_metadata.sqlite3
-│   ├── latest.json
-│   ├── summary.json
-│   ├── registration_requests/
-│   └── syncer_epochs/
-├── weights/epochs/
-├── optim/epochs/
-├── updates/
-│   ├── latest/
-│   ├── payloads/
-│   ├── proposals/
-│   └── receipts/
+│   ├── run.json
+│   └── authority.sqlite3
+├── globals/
+│   ├── genesis/g0/<attempt>.safetensors
+│   └── e<epoch>/<syncer>/g<version>/<attempt>.safetensors[.outer]
+├── updates/g<base>/<learner>/<attempt>.safetensors
 ├── metrics/
-├── heartbeats/
-└── logs/`;
+├── logs/
+└── diagnostics/`;
 
 export default function ReferencePage() {
   return (
@@ -139,7 +127,7 @@ export default function ReferencePage() {
 
           <article>
             <header><code>python -m fs_diloco.tools.init_run</code><span>BOOTSTRAP</span></header>
-            <p>只初始化运行根目录，不生成独立 actor 提交 receipt。</p>
+            <p>只初始化运行根目录，不提交独立 Actor。</p>
             <dl>
               <div><dt><code>--config PATH</code></dt><dd>必填。当前 YAML 配置。</dd></div>
               <div><dt><code>--run-id ID</code></dt><dd>覆盖配置中的 run ID。</dd></div>
@@ -149,7 +137,7 @@ export default function ReferencePage() {
 
           <article>
             <header><code>python -m fs_diloco.syncer</code><span>RUNTIME</span></header>
-            <p>启动一个 fenced Syncer candidate。候选必须先验证 descriptor，再申请 leader lease。</p>
+            <p>启动一个 fenced Syncer candidate。候选必须先加载 current run，再申请 leader lease。</p>
             <dl>
               <div><dt><code>--config PATH</code></dt><dd>必填，且必须等于 immutable resolved config。</dd></div>
               <div><dt><code>--shared-root PATH</code></dt><dd>必填。已完成 bootstrap 的运行根目录。</dd></div>
@@ -158,7 +146,7 @@ export default function ReferencePage() {
 
           <article>
             <header><code>python -m fs_diloco.learner</code><span>RUNTIME</span></header>
-            <p>启动 torch-free admission entrypoint；admission 成功后进入训练 runtime。</p>
+            <p>启动 torch-free 注册入口；slot 注册成功后进入训练 runtime。</p>
             <dl>
               <div><dt><code>--config PATH</code></dt><dd>必填，且必须等于 immutable resolved config。</dd></div>
               <div><dt><code>--shared-root PATH</code></dt><dd>必填。已完成 bootstrap 的运行根目录。</dd></div>
@@ -171,25 +159,21 @@ export default function ReferencePage() {
 
           <article>
             <header><code>python -m fs_diloco.tools.analysis SHARED_ROOT</code><span>READ ONLY</span></header>
-            <p>汇总 authority，并可对 contributor 数、全局步和 terminal 记录执行断言。</p>
+            <p>汇总四表 authority 与其引用文件，并可对 Learner 数、全局步和 finalized phase 执行断言。</p>
             <dl>
               <div><dt><code>--expected-learners N</code></dt><dd>要求当前或 terminal fence 数量等于 N。</dd></div>
               <div><dt><code>--expected-global-steps N</code></dt><dd>要求 latest committed version 等于 N。</dd></div>
-              <div><dt><code>--require-terminal</code></dt><dd>要求 authority 存在 terminal 记录。</dd></div>
+              <div><dt><code>--require-terminal</code></dt><dd>要求 <code>run_state.phase=finalized</code>。</dd></div>
             </dl>
           </article>
 
           <article>
             <header><code>python -m fs_diloco.tools.request_terminal_close</code><span>MUTATING</span></header>
-            <p>为 <code>manual</code> close policy 发布唯一不可变 close request。</p>
-          </article>
-          <article>
-            <header><code>python -m fs_diloco.tools.resolve_scheduler_uncertainty</code><span>DRY-RUN FIRST</span></header>
-            <p>预览或发布 scheduler operator request。只有附加 <code>--apply</code> 才写文件。</p>
+            <p>达到目标版本后，获取正常 leader fence 并提交同一 preclosing transaction。</p>
           </article>
           <article>
             <header><code>python -m fs_diloco.tools.clean_run</code><span>DESTRUCTIVE WITH --execute</span></header>
-            <p>默认生成已完成 run 的清理 inventory；<code>--execute --manifest PATH</code> 执行并保存 manifest。</p>
+            <p>默认生成终态静止 run 的清理 inventory；<code>--execute --manifest RUN/diagnostics/NAME.json</code> 执行并保存诊断 manifest。</p>
           </article>
         </div>
       </section>
@@ -223,28 +207,28 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>sync</code></td>
-                <td><code>quorum_min=4</code>、<code>quorum_max=8</code>、<code>quorum_collection_grace_seconds=2.0</code>、<code>staleness_lambda=0.25</code>、停止目标。</td>
-                <td><code>1 ≤ min ≤ max ≤ membership.stream_pool_size</code>；达到 min 后在有剩余容量时短暂收集更多 proposal；至少存在一个可达停止条件。</td>
+                <td><code>quorum_min=4</code>、<code>quorum_max=8</code>、<code>quorum_collection_grace_seconds=2.0</code>、<code>scan_interval_seconds=2.0</code>、<code>stop_after_outer_steps=25</code>。</td>
+                <td><code>1 ≤ min ≤ max ≤ membership.stream_pool_size</code>；达到 min 后按 staged grace 收集 current-base contribution；K 是唯一停止目标。</td>
               </tr>
               <tr>
                 <td><code>syncer</code></td>
-                <td><code>device=auto</code>、<code>compute_dtype=float32</code>、<code>publish_dtype=float32</code> 和每个 stream 的 proposal quarantine 记录上限。</td>
-                <td>device 只有 <code>auto</code>、<code>cpu</code>、<code>cuda</code>；quarantine 上限必须为正。</td>
+                <td><code>device=auto</code>、<code>compute_dtype=float32</code>、<code>publish_dtype=float32</code>。</td>
+                <td>device 只有 <code>auto</code>、<code>cpu</code>、<code>cuda</code>；dtype 必须受支持。</td>
               </tr>
               <tr>
                 <td><code>membership</code></td>
-                <td><code>stream_pool_size=8</code>、<code>bootstrap_instances=8</code>、<code>bootstrap_admission_timeout_seconds=3600.0</code>、<code>syncer_initial_admission_overlap_seconds=5.0</code>、request TTL 和 heartbeat timeout。</td>
-                <td>Bootstrap 数量不得超过 stream pool；两个时间值必须大于 0，且 Syncer overlap 不得超过 bootstrap admission timeout。</td>
+                <td><code>stream_pool_size=8</code>、<code>bootstrap_instances=8</code>、<code>heartbeat_dead_after_seconds=300.0</code>。</td>
+                <td>Bootstrap 数量不得超过 stream pool；heartbeat liveness 边界必须为正。</td>
               </tr>
               <tr>
                 <td><code>scaling</code></td>
-                <td>开关、目标 contributor、低容量窗口、launch budget、reconcile timeout、PBS script/queue/walltime。</td>
-                <td>启用时 walltime 必填且至少 10 分钟，launch budget 与观测窗口关系受约束。</td>
+                <td>开关、目标容量、低容量阈值与连续窗口、cooldown、launch budget/TTL、reconcile interval 和 PBS script/queue/walltime。</td>
+                <td>启用时 walltime 必填且至少 10 分钟；TTL 至少覆盖两次 reconcile。</td>
               </tr>
               <tr>
                 <td><code>terminal</code></td>
-                <td>close policy、deadline、drain ack timeout、可见性 grace、terminal merge 上限。</td>
-                <td>Policy 只有 <code>global_target_or_launch_budget</code>、<code>global_target</code>、<code>manual</code>、<code>deadline</code>。</td>
+                <td><code>drain_ack_timeout_seconds=300.0</code>、<code>registration_visibility_grace_seconds=10.0</code>。</td>
+                <td>只在 G=K 后使用；关闭期不执行 terminal merge。</td>
               </tr>
               <tr>
                 <td><code>training</code></td>
@@ -268,8 +252,8 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>learner</code></td>
-                <td>inner poll 开关与间隔、发布后采纳、三种 global adoption strategy、发布后等待，以及 <code>prediction.reconcile_timeout_seconds=60.0</code>。</td>
-                <td>策略、轮询、等待、outer optimizer 和 prediction timeout 的组合由 adoption validator 校验。</td>
+                <td><code>inner_cycle_poll_interval_steps=100</code>、<code>local_continue_poll_interval=3</code>、三种 global adoption strategy、发布后单次等待和 final wait 间隔。</td>
+                <td>策略与轮询/等待组合由 adoption validator 校验；没有旧 polling feature flag。</td>
               </tr>
               <tr>
                 <td><code>leader</code></td>
@@ -330,51 +314,49 @@ export default function ReferencePage() {
 
         <ApiEntry
           id="api-initialize-run"
-          signature="initialize_run(config, *, fault_hook=None) -> dict[str, Any]"
-          summary="在 staging 中创建运行根目录，通过原子 rename 发布单一 completion marker。全局版本 0 由首个 Syncer 提交。"
+          signature="initialize_run(resolved, *, command_line_arguments=(), fault_hook=None, wall_time=time.time) -> dict[str, Any]"
+          summary="在 staging 中创建四表运行根、slot、genesis weights 与 outer state，再通过原子 rename 发布。"
           parameters={[
-            { name: "config", type: "Config", description: "已经解析且具有 run ID 和 shared root 的配置。" },
+            { name: "resolved", type: "ResolvedConfig", description: "已经解析且具有 run ID、shared root 和推断参数的配置。" },
+            { name: "command_line_arguments", type: "Sequence[str]", description: "原样记录到 control/run.json 的初始化参数。" },
             { name: "fault_hook", type: "Callable[[str], None] | None", description: "仅用于受控 fault-injection 测试的回调。" },
           ]}
-          returns="包含 descriptor、bootstrap 元数据和 recovered 标记的 JSON-compatible 字典。"
+          returns="包含 run ID、根目录、authority 相对路径、创建时间、genesis 路径和 recovered 标记的字典。"
           raises={[
             { name: "ValueError", description: "配置缺少 resolved run ID 或 shared root。" },
             { name: "FileExistsError", description: "目标路径已存在且不属于同一完成运行。" },
-            { name: "RuntimeError", description: "completion marker、descriptor、配置或 authority 身份不一致。" },
+            { name: "RuntimeError", description: "config、run record、SQLite 或 genesis 身份不一致。" },
           ]}
           note="如果相同 identity 的完整 run 已存在，函数验证并返回该 run；不会覆盖对象。"
-          source={sourceUrl("fs_diloco/tools/init_run.py", 51)}
+          source={sourceUrl("fs_diloco/tools/init_run.py", 46)}
         />
 
         <ApiEntry
-          id="api-load-descriptor"
-          signature="load_run_descriptor(shared_root, *, expected_run_id=None) -> LoadedRunDescriptor"
-          summary="验证 completion marker、运行路径、resolved config checksum 和 SQLite run identity。"
+          id="api-load-runtime-run"
+          signature="load_runtime_run(final_root: str | Path) -> RuntimeRun"
+          summary="加载 current config、run record 与 authority 路径，不要求四张表仍处于初始状态。"
           parameters={[
-            { name: "shared_root", type: "str | pathlib.Path", description: "已完成 bootstrap 的运行根目录。" },
-            { name: "expected_run_id", type: "str | None", description: "可选期望 run ID；提供后必须精确匹配。" },
+            { name: "final_root", type: "str | pathlib.Path", description: "已经发布的 current 运行根目录。" },
           ]}
-          returns={<>包含 <code>descriptor</code>、<code>config</code>、<code>RunPaths</code> 与 authority identity 的冻结对象。</>}
+          returns={<>包含 <code>config</code>、<code>run_record</code> 与 <code>RunPaths</code> 的冻结对象。</>}
           raises={[
-            { name: "RuntimeError", description: "任一 checksum、路径、版本或身份不匹配。" },
+            { name: "RuntimeError", description: "根目录、只读文件、路径或 authority identity 不符合 current contract。" },
           ]}
-          source={sourceUrl("fs_diloco/core/run_descriptor.py", 112)}
+          source={sourceUrl("fs_diloco/storage/run_initializer.py", 55)}
         />
 
         <ApiEntry
           id="api-weights"
-          signature="normalized_update_weights(updates, *, current_version, staleness_lambda) -> dict[str, float]"
-          summary="按 direct token 与版本陈旧度计算正权重，并归一化到总和 1。"
+          signature="normalized_update_weights(candidates: Iterable[tuple[str, int, int]]) -> dict[str, float]"
+          summary="按 current-base snapshot 的 tokens²/steps 计算正权重，并归一化到总和 1。"
           parameters={[
-            { name: "updates", type: "list[dict[str, Any]]", description: "每项包含唯一 update_id、正整数 tokens_this_update 和合法 base_global_version。" },
-            { name: "current_version", type: "int", description: "当前非负 committed version。" },
-            { name: "staleness_lambda", type: "float", description: "有限非负陈旧度惩罚系数。" },
+            { name: "candidates", type: "Iterable[tuple[str, int, int]]", description: "每项包含唯一 Learner ID、正整数 snapshot steps 和正整数 snapshot tokens。" },
           ]}
-          returns="从 update ID 到归一化 float 权重的字典。"
+          returns="从 Learner ID 到归一化 float 权重的字典。"
           raises={[
-            { name: "ValueError", description: "输入为空、身份重复、token/base 非法，或权重非有限正数。" },
+            { name: "ValueError", description: "输入为空、身份重复、steps/tokens 非法，或权重非有限正数。" },
           ]}
-          source={sourceUrl("fs_diloco/protocol/merge.py", 18)}
+          source={sourceUrl("fs_diloco/protocol/merge.py", 10)}
         />
 
         <ApiEntry
@@ -398,12 +380,12 @@ export default function ReferencePage() {
         <ApiEntry
           id="api-runpaths"
           signature="RunPaths(shared_root: pathlib.Path)"
-          summary="集中定义运行目录的规范路径与 epoch-scoped object name。"
+          summary="集中定义 current run 的 config、authority、global、update 和 diagnostic 路径。"
           parameters={[
             { name: "shared_root", type: "pathlib.Path", description: "规范运行根目录。" },
           ]}
           returns="冻结的路径 helper；属性和方法返回 pathlib.Path。"
-          note="RunPaths 只构造路径，不证明对象存在或可信。读取前仍需对应的 identity、checksum 或 authority 校验。"
+          note="RunPaths 只构造路径，不证明对象存在或可信。读取前仍需对应的 run identity 与 authority 校验。"
           source={sourceUrl("fs_diloco/storage/paths.py", 13)}
         />
       </section>
@@ -419,17 +401,13 @@ export default function ReferencePage() {
           <table>
             <thead><tr><th>路径</th><th>契约</th><th>写入者</th></tr></thead>
             <tbody>
-              <tr><td><code>.complete</code></td><td>绑定 run ID、逻辑路径和 descriptor digest 的发布 marker。</td><td>Initializer；不可写。</td></tr>
-              <tr><td><code>control/syncer_metadata.sqlite3</code></td><td>权威事务状态。</td><td>当前 fenced Syncer。</td></tr>
-              <tr><td><code>control/latest.json</code></td><td>最新 committed version 的便利副本。</td><td>当前 Syncer，原子替换。</td></tr>
-              <tr><td><code>control/syncer_epochs/</code></td><td>按 epoch + owner 隔离的 heartbeat、latest、membership 与 terminal publication。</td><td>对应 epoch 的 Syncer。</td></tr>
-              <tr><td><code>updates/payloads/</code></td><td>Learner 完整参数 proposal payload。</td><td>对应 admitted Learner；不可变。</td></tr>
-              <tr><td><code>updates/proposals/</code></td><td>引用 receipt，并保存 base version 与 payload 身份的不可变 proposal。</td><td>对应 admitted Learner；不可变。</td></tr>
-              <tr><td><code>updates/receipts/</code></td><td>按 stream incarnation 隔离的连续 cycle accounting 与游标事实。</td><td>对应 admitted Learner；不可变。</td></tr>
-              <tr><td><code>updates/latest/</code></td><td>每个稳定 contributor 的最新 proposal pointer。</td><td>对应 admitted Learner；原子替换。</td></tr>
-              <tr><td><code>weights/epochs/</code></td><td>按 Syncer epoch 发布的全局权重。</td><td>当前 Syncer；不可变。</td></tr>
-              <tr><td><code>optim/epochs/</code></td><td>与全局权重同 publication 的 outer state。</td><td>当前 Syncer；不可变。</td></tr>
-              <tr><td><code>metrics/</code></td><td>Actor JSONL 运行事件。</td><td>各 actor。</td></tr>
+              <tr><td><code>config.yaml</code></td><td>唯一 resolved runtime 配置。</td><td>Initializer；只读。</td></tr>
+              <tr><td><code>control/run.json</code></td><td>run ID、authority 路径、启动参数和推断参数。</td><td>Initializer；只读。</td></tr>
+              <tr><td><code>control/authority.sqlite3</code></td><td><code>global_model</code>、<code>run_state</code>、<code>learner_slots</code>、<code>learner_contributions</code> 四张权威表。</td><td>按角色收窄的 authority command。</td></tr>
+              <tr><td><code>updates/g&lt;base&gt;/&lt;learner&gt;/&lt;attempt&gt;.safetensors</code></td><td>先用唯一 attempt 名 create-only 发布，再把相对路径提交到 contribution 行。</td><td>对应 registered Learner。</td></tr>
+              <tr><td><code>globals/genesis/g0/</code></td><td>版本 0 weights 与 outer sidecar。</td><td>Initializer。</td></tr>
+              <tr><td><code>globals/e&lt;epoch&gt;/&lt;syncer&gt;/g&lt;version&gt;/</code></td><td>leader-fenced merge 产生的 weights 与 outer sidecar。</td><td>当前 Syncer。</td></tr>
+              <tr><td><code>metrics/</code>、<code>logs/</code>、<code>diagnostics/</code></td><td>非权威观测与操作记录。</td><td>各 Actor 或显式运维工具。</td></tr>
             </tbody>
           </table>
         </div>
@@ -442,7 +420,7 @@ export default function ReferencePage() {
           <article><code>FAIL</code><p>已执行检查并发现一个或多个确定失败。</p></article>
           <article><code>BLOCKED</code><p>缺少运行条件或证据，无法完成所需 gate；不表示通过。</p></article>
           <article><code>REVIEW</code><p>结构化产物需要人工处置，不能作为成功证据。</p></article>
-          <article><code>partial</code><p>Launcher 只提交了部分独立 actor；先读取 receipt，再人工处置。</p></article>
+          <article><code>partial</code><p>Launcher 只提交了部分独立 Actor；先读取返回的 submission 结果，再人工处置。</p></article>
           <article><code>REFUSED</code><p>清理工具无法证明目标安全，不执行删除。</p></article>
         </div>
         <Callout title="保留原始机器值" tone="warning">

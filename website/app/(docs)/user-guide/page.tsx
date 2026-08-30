@@ -17,33 +17,19 @@ const toc = [
   { id: "cleanup", label: "完成后清理" },
 ];
 
-const uncertainty = `python -m fs_diloco.tools.resolve_scheduler_uncertainty \\
-  --shared-root /path/to/run \\
-  --launch-request-id REQUEST_ID \\
-  --action confirm_job_id \\
-  --expected-state-sha256 STATE_SHA256 \\
-  --scheduler-job-id PBS_JOB_ID \\
-  --reason "confirmed from qstat" \\
-  --evidence-source /path/to/qstat-evidence.json
-
-# 核对 JSON 预览后，再附加 --apply`;
-
 const manualClose = `python -m fs_diloco.tools.request_terminal_close \\
   --shared-root /path/to/run \\
-  --reason "operator requested close" \\
-  --expected-descriptor-sha256 DESCRIPTOR_SHA256`;
+  --reason "operator confirmed post-horizon close"`;
 
 const cleanup = `# 1. 只生成删除清单
 python -m fs_diloco.tools.clean_run \\
-  --run-root /path/to/completed/run \\
-  --evidence /path/to/matching-pass-evidence.json
+  --run-root /path/to/completed/run
 
 # 2. 人工核对清单后执行，并把结果写到报告目录
 python -m fs_diloco.tools.clean_run \\
   --run-root /path/to/completed/run \\
-  --evidence /path/to/matching-pass-evidence.json \\
   --execute \\
-  --manifest /path/to/report/cleanup-manifest.json`;
+  --manifest /path/to/completed/run/diagnostics/cleanup-manifest.json`;
 
 export default function UserGuidePage() {
   return (
@@ -94,17 +80,16 @@ export default function UserGuidePage() {
             <div>
               <strong>把 resolved config 视为运行契约。</strong>
               <p>
-                初始化后，Learner 和 Syncer 只能使用
-                <code>control/run_config.resolved.yaml</code>。不要原地编辑运行配置。
+                初始化后，Learner 和 Syncer 只能使用 run 根目录中的
+                <code>config.yaml</code>。不要原地编辑运行配置。
               </p>
             </div>
           </li>
         </ol>
         <Callout title="严格字段集合" tone="note">
           <p>
-            解析器拒绝未知顶层段和未知字段。Membership 只使用
-            <code>bootstrap_admission_timeout_seconds</code> 和
-            <code>syncer_initial_admission_overlap_seconds</code> 表达两个不同时间窗。
+            解析器拒绝未知顶层段和未知字段。Membership 只保留固定 stream pool、bootstrap instance 数量和
+            <code>heartbeat_dead_after_seconds</code> 这一条 owner liveness 边界。
             <code>scaling.enabled=false</code> 使用固定容量；启用 scaling 时，所有 launch budget、调度器和 walltime 约束必须同时成立。
           </p>
         </Callout>
@@ -160,28 +145,16 @@ export default function UserGuidePage() {
         <p>按证据价值从高到低读取状态，不要只根据进程退出码判断成功。</p>
         <div className="definition-list wide">
           <div>
-            <code>control/summary.json</code>
-            <p>终态摘要；只有终态流程完成后才应存在并与 authority 一致。</p>
+            <code>control/authority.sqlite3</code>
+            <p>全局版本、运行阶段与 lease、Learner slot 和 contribution 的唯一权威状态。</p>
           </div>
           <div>
-            <code>control/latest.json</code>
-            <p>方便读取的当前全局版本副本；权威提交仍在 SQLite。</p>
-          </div>
-          <div>
-            <code>control/data_artifact.json</code>
-            <p>当前 run 到全局 recipe、manifest 和 payload SHA-256 的不可变绑定；真实数据运行必须存在。</p>
-          </div>
-          <div>
-            <code>control/syncer_metadata.sqlite3</code>
-            <p>Lease、成员、proposal、selection、version、token fate 与 terminal 的权威状态。</p>
+            <code>control/run.json</code>
+            <p>不可变 run ID、authority 相对路径、原始命令行与推断参数。</p>
           </div>
           <div>
             <code>metrics/&lt;actor&gt;/...</code>
             <p>按 actor attempt 写入的 JSONL 运行事件。</p>
-          </div>
-          <div>
-            <code>submission_receipt.json</code>
-            <p>独立提交入口保存的已接受 PBS job ID 与部分失败边界。</p>
           </div>
         </div>
         <p>
@@ -193,20 +166,16 @@ export default function UserGuidePage() {
 
       <section id="operator-actions">
         <h2>Operator 操作</h2>
-        <h3>解决 scheduler uncertainty</h3>
+        <h3>处理 scheduler uncertainty</h3>
         <p>
-          先使用默认 dry-run 输出核对目标路径、action 和 expected state hash。
-          只有 PBS 证据明确时才附加 <code>--apply</code>。
+          Dynamic capacity service 使用同一 request ID 查询 live 与 historical PBS 视图。
+          无法证明唯一结果时保持 <code>uncertain</code> 或 <code>manual_review</code>；不要重复 qsub。
+          操作员条件更新必须绑定当前 slot 的 request ID、revision 和 expected state。
         </p>
-        <CodeBlock label="Shell">{uncertainty}</CodeBlock>
+        <h3>请求 post-horizon close</h3>
         <p>
-          Action 只有 <code>confirm_job_id</code>、<code>mark_failed</code>、
-          <code>mark_expired</code> 和 <code>record_external_cancel_evidence</code>。
-          <code>confirm_job_id</code> 必须提供 job ID；其他 action 不接受 job ID。
-        </p>
-        <h3>请求 manual close</h3>
-        <p>
-          仅当 resolved config 使用 <code>terminal.admission_close_policy: manual</code> 时执行。
+          仅当 <code>global_model.version</code> 已等于配置的 K 时执行。命令获取正常 leader fence，
+          并调用与活动 Syncer 相同的 preclosing transaction。
         </p>
         <CodeBlock label="Shell">{manualClose}</CodeBlock>
       </section>
@@ -227,44 +196,44 @@ export default function UserGuidePage() {
             <h3>实例丢失并需要替换</h3>
             <p>
               Capacity service 先持久化观测和 launch request，再由调度器提交新实例。
-              Replacement admission 必须绑定旧 instance、目标 stream 和 launch request。
+              Replacement 注册必须绑定旧 instance、目标 stream 和 launch request。
             </p>
           </article>
           <article>
             <span>SCHEDULER</span>
             <h3>PBS 提交结果不确定</h3>
             <p>
-              保存 <code>qstat</code> 或调度器证据。用 expected state hash 发布 operator request，
-              由当前 leader 摄取。不要绕过 authority 直接改数据库。
+              保存 live 与 historical <code>qstat</code> 结果。无唯一结果时保持
+              <code>uncertain</code> 或 <code>manual_review</code>；不要重复提交，也不要直接改数据库。
             </p>
           </article>
           <article>
             <span>DATA CACHE</span>
             <h3>完成制品损坏</h3>
             <p>
-              Learner 只读并立即失败。只有当前 leader Syncer 可把损坏条目移动到 cache 内 quarantine，
-              再重建完全相同的 payload；摘要变化表示隐藏输入，运行必须停止。
+              Learner 只读并立即失败。预处理输入必须保持与 resolved 路径和 Safetensors header 契约一致；
+              不一致时停止运行，不原地修复或覆盖。
             </p>
           </article>
           <article>
             <span>TERMINAL</span>
             <h3>进入 drain</h3>
             <p>
-              Learner 停止创建新 cycle，发布最后的 terminal ack；Syncer 等待可见性 grace、
-              执行受限 terminal merge、处置剩余 proposal，再发布 terminal control。
+              Learner 停止训练并把终态结果直接写入自己的 slot；Syncer 等待可见性 grace，
+              解决所有 slot 后把最终指标直接写入 <code>run_state</code>。关闭期间不会合并或提交新 global。
             </p>
           </article>
         </div>
         <Callout title="停止条件" tone="warning">
           <p>
             无法确认运行是否仍在排队、活跃或可恢复时，不要发布替换、取消或清理请求。
-            先保存现场证据并停止操作，直到 owner、run ID、descriptor 与 PBS job 状态一致。
+            先保存现场证据并停止操作，直到 owner、run ID、leader epoch 与 PBS job 状态一致。
           </p>
         </Callout>
         <p>
           每种恢复路径的判定条件、authority 状态和源码入口见
           <a href="/training-flow/fault-tolerance">故障与容错：源码恢复路径</a>；关闭期间的 drain、
-          hard-crash gap 和尾部合并见
+          hard-crash 证据和 finalization 见
           <a href="/training-flow/termination">停止与终态：源码执行路径</a>。
         </p>
       </section>
@@ -272,21 +241,21 @@ export default function UserGuidePage() {
       <section id="cleanup">
         <h2>完成后清理</h2>
         <p>
-          清理工具只接受已证明完成、属于当前项目且拥有匹配无错误
-          <code>PASS</code> 证据的运行。默认只输出 inventory，不删除文件。
+          清理工具只接受 <code>finalized</code> 或 <code>error</code>、leader lease 为空且所有相关 PBS job
+          已明确结束的 current 运行。默认只输出 inventory，不删除文件。
         </p>
         <CodeBlock label="Shell">{cleanup}</CodeBlock>
         <p>执行前至少保存：</p>
         <ul>
-          <li>精确命令、resolved config 与 descriptor checksum。</li>
-          <li>run ID、PBS job ID、Checker 状态与摘要指标。</li>
+          <li>精确命令、<code>config.yaml</code> 与 <code>control/run.json</code>。</li>
+          <li>run ID、PBS job ID、四表终态与 finalized 指标。</li>
           <li>失败时的完整错误证据，或成功时的最小代表性证据。</li>
           <li>删除范围、文件数、字节数、可恢复性和 manifest 路径。</li>
         </ul>
         <p>
           不要清理活跃、排队、可恢复或 ownership 不明确的运行；不要删除当前恢复所需的
-          database、checkpoint、源码、配置或未处置失败证据。Run terminal 和 generic cleanup 不删除全局
-          data cache；当前设计不提供自动引用计数、自动 GC 或 quarantine 自动清理。
+          database、checkpoint、源码、配置或未处置失败证据。Run terminal 和 generic cleanup 不删除外部
+          预处理数据；当前设计不提供跨 run 自动引用计数或自动 GC。
         </p>
         <p>
           清理边界以

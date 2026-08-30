@@ -1,0 +1,66 @@
+HOST=mg0005 PBS_JOBID=3268435.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268435.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv PYTHON=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
+
+$ git diff --name-only --diff-filter=ACM -- *.py
+fs_diloco/core/config.py
+fs_diloco/protocol/_validation.py
+fs_diloco/storage/__init__.py
+fs_diloco/storage/atomic_io.py
+fs_diloco/tools/analysis.py
+fs_diloco/tools/clean_run.py
+fs_diloco/tools/launch_independent_run.py
+scripts/miyabi/agent/run_validation_suite.py
+tests/test_clean_run.py
+tests/test_config.py
+tests/tools/test_analysis.py
+tests/tools/test_launch_independent_run.py
+PYTHON_FILE_COUNT=12
+
+$ python -m ruff format --check [current ACM changed Python files]
+Would reformat: fs_diloco/protocol/_validation.py
+Would reformat: fs_diloco/tools/clean_run.py
+Would reformat: fs_diloco/tools/launch_independent_run.py
+Would reformat: tests/test_clean_run.py
+Would reformat: tests/tools/test_analysis.py
+5 files would be reformatted, 7 files already formatted
+RUFF_FORMAT_CHECK_STATUS=1
+
+$ python -m ruff check [same current ACM changed Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ python -m pytest -q [seven affected Phase 7 owners]
+........................................................................ [ 81%]
+................                                                         [100%]
+88 passed in 4.77s
+PYTEST_STATUS=0
+VALIDATION_SUMMARY format_check=1 check=0 pytest=0
+
+$ qstat allocation status after first Phase 7 pass
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:00:38
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+FORMAT FOLLOW-UP HOST=mg0005 PBS_JOBID=3268435.opbs
+
+$ python -m ruff format fs_diloco/protocol/_validation.py fs_diloco/tools/clean_run.py fs_diloco/tools/launch_independent_run.py tests/test_clean_run.py tests/tools/test_analysis.py
+5 files reformatted
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ qstat allocation status after format follow-up
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:01:06
+    job_state = R
+    Resource_List.walltime = 01:00:00
+
+REFERENCE GENERATION HOST=mg0005 PBS_JOBID=3268435.opbs
+
+$ python website/scripts/generate_reference.py
+{"classes": 89, "fields": 341, "functions": 195, "methods": 165, "modules": 45, "packages": 9, "symbols": 812, "variables": 22}
+REFERENCE_GENERATION_STATUS=0
+
+$ qstat allocation status after reference generation
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:16:21
+    job_state = R
+    Resource_List.walltime = 01:00:00

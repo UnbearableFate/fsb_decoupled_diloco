@@ -60,3 +60,12 @@ No Phase 5 gate result is claimed from the partial log. The latest source and 19
 - Final scenario review added direct registration, cross-table rollback, ack response-loss, nonfinite report, finalization rollback, report-exclusion, and terminal idempotence evidence. Classification: evidence-coverage completion, not reproduced product failure. The third pass found no further format changes, passed all 42 directly affected tests, and passed all 140 affected-owner tests.
 
 No production failure, scheduler failure, assertion weakening, timeout increase, or retry broadening occurred. Every pytest/Ruff attempt reused the same interactive allocation; no non-interactive validation job was submitted.
+
+## 2026-08-31T00:45:24+09:00 — Phase 7 validation corrections (`288de8d3`)
+
+- The first Phase 7 pass reported five files requiring Ruff formatting. Classification: expected-red mechanical formatting. Formatting was applied only to those files in the persistent interactive allocation.
+- The second pass passed 139 Python tests but website validation found a stale generated `sourceRevision` and one inherited-method anchor that did not exist in the rendered API reference. Classification: generated-documentation consistency failures. Reference provenance and the invalid anchor were corrected; the next website pass succeeded.
+- Final scenario review found that F17 had evidence for fencing and preservation but no current implementation that actually reclaimed one terminated Learner identity's unreferenced update attempts before replacement. Classification: product/evidence coverage gap. A single fenced-owner cleanup implementation was added to the PBS and allocation-local replacement paths after explicit termination evidence, with direct ordering, failure, and preservation tests.
+- The first formal validation artifact predated that F17 correction. It is retained as correction history and is not gate evidence; the create-only `validation-suite-final.json` supersedes it and passed Ruff, 221/221 affected Python tests, website lint/build/reference validation, and 23/23 Node tests. Post-commit website regeneration and the same checks also passed.
+
+No assertion was weakened, no timeout or retry rule was broadened, and no product failure was hidden. Every Phase 7 pytest/Ruff run reused interactive allocation `3268435.opbs`; no per-check non-interactive PBS job was submitted.

@@ -44,7 +44,7 @@ export default function ExperimentsPage() {
         <p>每个实验条目至少需要以下信息，缺失项标记「待确认」，不自行补全。</p>
         <div className="evidence-grid">
           {[
-            ["IDENTITY", "run ID、resolved config SHA-256 与 descriptor SHA-256。"],
+            ["IDENTITY", "run ID、resolved config、control/run.json 与 authority path。"],
             ["PROTOCOL", "模型、数据 revision、seed、resolved config 与停止条件。"],
             ["RESOURCES", "PBS job ID、队列、节点/GPU、walltime 与运行环境记录。"],
             ["METRICS", "指标定义、单位、聚合方式、样本数和不确定性表达。"],

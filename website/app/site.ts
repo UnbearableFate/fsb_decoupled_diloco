@@ -1,7 +1,7 @@
 export const repositoryUrl =
   "https://github.com/UnbearableFate/fsb_decoupled_diloco";
 
-export const sourceRevision = "48c3d2a7188d8d44cf4d4e7fc5342651c525d42f";
+export const sourceRevision = "288de8d3e4f5fb9e4551f230e033972a0d059e39";
 
 export type SectionItem = {
   href: string;
@@ -39,8 +39,8 @@ export const navGroups: NavGroup[] = [
       {
         href: "/concepts",
         label: "Concepts",
-        description: "协议角色、proposal、fence 与 token 记账",
-        keywords: ["概念", "learner", "syncer", "membership", "proposal"],
+        description: "四表、slot、contribution、fence 与终态指标",
+        keywords: ["概念", "learner", "syncer", "slot", "contribution"],
       },
       {
         href: "/architecture",
@@ -62,8 +62,8 @@ export const navGroups: NavGroup[] = [
       {
         href: "/training-flow/normal",
         label: "正常训练",
-        description: "Learner cycle、proposal、合并与版本采纳",
-        keywords: ["正常训练", "cycle", "proposal", "merge", "adoption"],
+        description: "Learner cycle、contribution、合并与版本采纳",
+        keywords: ["正常训练", "cycle", "contribution", "merge", "adoption"],
       },
       {
         href: "/training-flow/fault-tolerance",
@@ -74,7 +74,7 @@ export const navGroups: NavGroup[] = [
       {
         href: "/training-flow/termination",
         label: "停止与终态",
-        description: "Drain、最后回执、尾部合并与最终记账",
+        description: "Drain、终态确认与最终指标原子记账",
         keywords: ["停止", "终态", "drain", "terminal", "hard crash"],
       },
     ],

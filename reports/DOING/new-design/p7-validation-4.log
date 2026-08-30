@@ -1,0 +1,48 @@
+HOST=mg0005 PBS_JOBID=3268435.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268435.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ .venv/bin/python -m ruff format [12 requested Python files]
+1 file reformatted, 11 files left unchanged
+RUFF_FORMAT_APPLY_STATUS=0
+
+$ .venv/bin/python -m ruff format --check [same 12 Python files]
+12 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ .venv/bin/python -m ruff check [same 12 Python files]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ .venv/bin/python -m pytest [six directly affected owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 73 items
+
+tests/storage/test_publication.py .....                                  [  6%]
+tests/runtime/test_dynamic_capacity_service.py ......................    [ 36%]
+tests/storage/test_launch_authorization.py ....................          [ 64%]
+tests/runtime/test_syncer_startup.py .....                               [ 71%]
+tests/tools/test_analysis.py .........                                   [ 83%]
+tests/test_clean_run.py ............                                     [100%]
+
+============================== 73 passed in 2.67s ==============================
+PYTEST_STATUS=0
+
+$ python website/scripts/generate_reference.py
+{"classes": 89, "fields": 343, "functions": 196, "methods": 166, "modules": 46, "packages": 9, "symbols": 817, "variables": 23}
+REFERENCE_GENERATION_STATUS=0
+
+$ .venv/bin/python scripts/miyabi/agent/run_validation_suite.py --project-root $PWD --raw-log reports/DOING/new-design/phase7/validation-suite-final.log --output reports/DOING/new-design/phase7/validation-suite-final.json
+PASS
+VALIDATION_SUMMARY format_apply=0 format_check=0 ruff_check=0 pytest=0 generation=0 runner=0
+
+$ qstat allocation status after Phase 7 F17 validation
+Job Id: 3268435.opbs
+    resources_used.walltime = 00:34:15
+    job_state = R
+    Resource_List.walltime = 01:00:00
