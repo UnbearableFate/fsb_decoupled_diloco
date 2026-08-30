@@ -193,3 +193,5 @@ Recorded at `2026-08-30T23:21:42+09:00` against commit `c4fa199d` and worktree-o
 The validation subagent acquired persistent interactive allocation `3268016.opbs` on `mg0005` after the requester clarified that renewal was permitted. The final gate reused the same PTY and passed Ruff format and lint for all 19 changed Python files plus all 131 tests from the nine directly affected owners in 1.97 seconds. Static PBS syntax, ordered CSV and symbol audits, removed-interface searches, Experiment 05 isolation, and `git diff --check` passed on the control plane. Exact environment, commands, the initial formatting-only red result, and the final results are in `p5-validation-2.log`; `p5-validation-1.log` remains partial historical evidence only.
 
 No full-suite result is claimed because phase 6 still owns replacement of the terminal service and operator interfaces. No formal candidate or Experiment 05 work has begun.
+
+Phase 5 implementation/evidence commit: `0fc8d33` (`0fc8d3386774d6bcae6233e8ca4b49125c364dcf`). This records-only line intentionally lands one commit later and does not change the phase 5 evidence.

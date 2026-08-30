@@ -97,3 +97,9 @@
 - After the main-agent-directed mechanical format, the same allocation passed Ruff format and lint for all 19 changed Python files and all 131 tests from the nine affected owners. Static PBS syntax, CSV coverage, residual searches, Experiment 05 isolation, and `git diff --check` also pass.
 - `P01`–`P34` now have deterministic implemented, manual, or explicit deployment-boundary outcomes in `phase5/capacity-scenarios.csv`; no scheduler uncertainty is converted into fabricated success.
 - No authoritative-input adjustment was needed, and Experiment 05 remains untouched. Next action: commit the coherent Phase 5 implementation and evidence, then begin `PLAN-P6-W01`.
+
+## 2026-08-30T23:25:06+09:00 — Phase 5 evidence committed (`0fc8d33`)
+
+- Recorded the Phase 5 implementation and evidence in commit `0fc8d33`.
+- This record update changes no runtime, test, configuration, script, or Experiment 05 behavior.
+- Next action: implement `PLAN-P6-W01` through the existing normal Syncer transition, then replace the terminal service and operator interfaces in work-item order.
