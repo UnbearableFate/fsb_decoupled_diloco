@@ -319,6 +319,19 @@ Slot owner 被 fence、替换或完成 terminal resolution 后，replacement/cap
 
 静态审计确认现有模型训练、outer optimizer、PBS 查询、staging rename 和基础 safetensors 读写可以作为局部实现材料；当前 Authority、run identity、admission、ingestion、publication、terminal 和 evidence 路径不能通过兼容层保留。Digest-free data resolver 与 compute-side genesis 初始化已经在 03-1/03-2 固定语义，必须先落地并通过阶段门槛，不能延期为兼容路径。
 
+#### 10.1.1 实施前 live source 复核
+
+`PLAN-P0-W02` 于 `2026-08-30T19:39:41+09:00` 在起始版本 `b6681c4` 上先使用 CodeGraph，再核对工作区源码、测试目录和 Experiment 05。工作区当时没有未提交的用户改动。复核结果如下：
+
+- `fs_diloco/storage/schema.sql` 仍创建 32 张表；`fs_diloco/storage/authority.py` 共 4666 行，`LeaderAuthority` 仍从第 640 行开始。原审计对旧 Authority 规模和职责的判断没有漂移。
+- `fs_diloco/tools/launch_independent_run.py::launch` 仍在 Launcher 进程中直接调用 `fs_diloco/tools/init_run.py::initialize_run`，然后先提交 Syncer、再逐个提交 bootstrap Learner。`initialize_run` 仍写 descriptor、`.complete`、artifact policy 和 bootstrap marker；genesis 仍由 `fs_diloco/runtime/syncer.py::_initialize_genesis` 构造。阶段 0 调用图所需的前置冲突仍存在。
+- `Config` 仍包含 03-2 第 3.1 节列出的旧 staleness、polling、history、admission 和 terminal 字段；`RunPaths` 仍暴露 descriptor、binding、persistent parameter index、registration、receipt、terminal 和 summary 路径。`load_param_index` 的生产调用仍可从 Learner 到达，Syncer 仍写 `control/param_index.json`。
+- Learner 仍从 descriptor 和 admission JSON 启动，读取 latest/control 文件，发布 cycle receipt、proposal 和 terminal ack；Syncer 仍 ingestion proposal/admission/allocation-local 文件，使用 selection/publication 状态和 control heartbeat。Merge 仍支持 `purpose='terminal'` 并使用 staleness 权重。
+- Dynamic capacity、PBS、allocation-local、terminal、analysis、cleanup 和 validation suite 仍使用原审计列出的旧表或动态文件。Experiment 05 仍读取 descriptor、summary、旧 Authority 表、data binding、allocation-local manifest/receipt 和摘要，并重新计算正式 training time。
+- 03-2 第 10.1 节列出的测试所有者仍存在。明确应删除的六个旧协议测试文件也仍存在；没有发现新的测试所有者需要加入迁移表。
+
+因此，本次复核没有发现需要调整 01–03 契约或第 10.1 节迁移范围的 live-source 漂移。精确配置映射和 Launcher 目标调用图分别记录在 `reports/DOING/new-design/phase0/config-matrix.csv` 与 `reports/DOING/new-design/phase0/launcher-callgraph.md`。这两份文件只提供实施和证据索引，不拥有运行时契约。
+
 ### 10.2 删除或重写的代码路径
 
 - 重写 authority schema 初始化和 SQLite 访问层，只暴露四表操作。
