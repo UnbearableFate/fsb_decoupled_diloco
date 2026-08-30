@@ -95,3 +95,9 @@
 - All three task jobs are terminal with historical state `F` and exit status `0`; no task job remains live.
 - The accepted candidate remains clean, detached, and pinned to `9d4397c0799c085539fbc25d97c5e78fdcd83c01`. `website/` has no diff, the user-staged workflow revision remains preserved, and `git diff --check` passes.
 - All ten current requirements are `PASS`. Next gate: create finalization commit `F` without the unrelated staged workflow change, then audit a clean task/control checkout at `F`.
+
+## 2026-08-31T07:34:00+09:00 — `bad45cf9` — final evidence-format correction
+
+- The first finalization audit expanded the whitespace check to the complete task range and found two trailing spaces copied from `module list` into the retained interactive-validation log.
+- Removed only those whitespace suffixes. Candidate `C`, formal evidence, acceptance, and all runtime results are unaffected, so no test or experiment rerun is warranted.
+- The complete task-range whitespace check now gates the replacement finalization commit.

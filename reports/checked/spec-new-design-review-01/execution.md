@@ -1,12 +1,12 @@
 # Execution: spec-new-design-review-01
 
-- Updated: 2026-08-31T07:31:00+09:00
+- Updated: 2026-08-31T07:34:00+09:00
 - Starting commit: `eed9f0ff`
 - Authoritative input: `plans/DONE/spec-new-design-review-01/spec.md`
 - Supporting review: `plans/DOING/reviews/ponytail-audit.md` (not authoritative outside the items selected by the Spec)
 - Workflow: `plans/workflow-v2.md` v2.1, including the user's staged worktree revision
 - Branch: `spec-new-design-review-01`
-- Current phase: post-move gate passed; finalization commit ready
+- Current phase: final evidence-format correction validated; replacement finalization commit ready
 - Control environment: `miyabi-c2`, no PBS allocation
 - Report root: `reports/checked/spec-new-design-review-01`
 - Candidate commit: `9d4397c0799c085539fbc25d97c5e78fdcd83c01`

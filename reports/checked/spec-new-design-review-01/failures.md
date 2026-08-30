@@ -16,3 +16,10 @@
 - Diagnosis: the new prepare-only mode inherited the formal submission host gate even though workflow v2.1 requires dependency-complete candidate preflight in a PBS compute allocation.
 - Correction: split the host contract. Formal mode remains login-only without `PBS_JOBID`; prepare-only mode requires an allocated `mg<number>` host with `PBS_JOBID` and never reaches `qsub`.
 - Prior evidence: focused pytest, Ruff, static validator checks, and candidate checks preceding formal submission remain applicable. The failed candidate is not formal-ready.
+
+## 2026-08-31T07:34:00+09:00 — `bad45cf9` — task-range whitespace gate
+
+- Classification: evidence-format validation failure after the first finalization commit.
+- Evidence: `git diff --check eed9f0fff86d..bad45cf962bab57fdb8f577cd212f0620a9fa6e4` reported two trailing-space lines copied from module-list output in `preflight/interactive-validation.log`.
+- Correction: removed only the two trailing whitespace suffixes from the non-formal log. No code, configuration, harness, test, acceptance, metric, or formal evidence changed.
+- Validation: repeated the task-range whitespace gate before creating the replacement finalization commit. Runtime checks and the formal scenario remain applicable.
