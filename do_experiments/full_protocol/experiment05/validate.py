@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import csv
 import json
 import subprocess
 import sys
@@ -21,11 +22,7 @@ for import_root in (PROJECT_ROOT, SCRIPT_DIR):
     if str(import_root) not in sys.path:
         sys.path.insert(0, str(import_root))
 
-from evidence import (  # noqa: E402
-    PRODUCT_GATE_KEYS,
-    evaluate_product_gates,
-    expected_learner_attempt_count,
-)
+from evidence import PRODUCT_GATE_KEYS, evaluate_product_gates, expected_actor_attempt_count  # noqa: E402
 from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
 from scenarios import (  # noqa: E402
     BATCH_DELAY_SECONDS,
@@ -55,6 +52,102 @@ EXPECTED_SCENARIOS = (
     "syncer_failureous",
     "dual_syncer",
 )
+RETAINED_SOURCE_FIELDS = {
+    "model.name_or_path",
+    "model.revision",
+    "model.tokenizer_revision",
+    "model.dtype",
+    "data.dataset_name",
+    "data.dataset_config_name",
+    "data.revision",
+    "data.train_split",
+    "data.block_size",
+    "sync.quorum_min",
+    "sync.quorum_collection_grace_seconds",
+    "sync.scan_interval_seconds",
+    "sync.stop_after_outer_steps",
+    "syncer.device",
+    "syncer.compute_dtype",
+    "syncer.publish_dtype",
+    "membership.stream_pool_size",
+    "membership.bootstrap_instances",
+    "membership.heartbeat_dead_after_seconds",
+    "scaling.desired_contributors",
+    "scaling.low_contributor_threshold",
+    "scaling.consecutive_low_windows",
+    "scaling.cooldown_seconds",
+    "scaling.max_total_launch_requests",
+    "scaling.launch_request_ttl_seconds",
+    "scaling.scheduler_reconcile_interval_seconds",
+    "scaling.learner_pbs_script",
+    "scaling.learner_walltime",
+    "scaling.learner_queue",
+    "terminal.drain_ack_timeout_seconds",
+    "terminal.registration_visibility_grace_seconds",
+    "training.inner_steps",
+    "training.micro_batch_size",
+    "training.gradient_accumulation_steps",
+    "training.seed",
+    "training.grad_clip",
+    "inner_optimizer.name",
+    "inner_optimizer.lr",
+    "inner_optimizer.betas",
+    "inner_optimizer.eps",
+    "inner_optimizer.weight_decay",
+    "inner_optimizer.scheduler",
+    "inner_optimizer.warmup_steps",
+    "inner_optimizer.scheduler_total_steps",
+    "inner_optimizer.min_lr_ratio",
+    "outer_optimizer.name",
+    "outer_optimizer.lr",
+    "outer_optimizer.momentum",
+    "outer_optimizer.weight_decay",
+    "io.tensor_dtype",
+    "learner.global_adoption_strategy",
+    "learner.post_publish_latest_wait_seconds",
+    "leader.lease_duration_seconds",
+    "leader.renew_interval_seconds",
+    "leader.max_clock_skew_seconds",
+    "leader.business_busy_timeout_ms",
+    "leader.candidate_acquire_poll_seconds",
+    "leader.candidate_wait_seconds",
+    "leader.learner_recovery_wait_seconds",
+}
+MAPPED_SOURCE_FIELDS = {
+    "run.name": "run.name",
+    "data.cache_dir": "data.cache_dir",
+    "scaling.enabled": "scaling.enabled",
+    "learner.inner_poll_interval_steps": "learner.inner_cycle_poll_interval_steps",
+}
+SCENARIO_OVERRIDE_FIELDS = {"sync.quorum_max": "sync.quorum_max"}
+DELETED_SOURCE_FIELDS = {
+    "sync.staleness_lambda",
+    "syncer.quarantine_records_per_contributor",
+    "membership.bootstrap_admission_timeout_seconds",
+    "membership.syncer_initial_admission_overlap_seconds",
+    "membership.registration_scan_interval_seconds",
+    "membership.registration_request_ttl_seconds",
+    "scaling.productive_window_count",
+    "scaling.startup_grace_seconds",
+    "scaling.productive_upload_grace_factor",
+    "scaling.productive_upload_grace_min_seconds",
+    "scaling.productive_upload_grace_max_seconds",
+    "scaling.max_pending_launch_requests",
+    "scaling.capacity_observation_retention_count",
+    "scaling.scheduler_uncertainty_timeout_seconds",
+    "scaling.starvation_observation_seconds",
+    "terminal.admission_close_policy",
+    "terminal.proposal_visibility_grace_seconds",
+    "terminal.max_terminal_merges",
+    "learner.poll_latest_during_inner_steps",
+    "learner.adopt_global_after_upload",
+    "learner.post_publish_latest_poll_seconds",
+}
+ADDED_TARGET_FIELDS = {
+    "data.preprocessed_artifact_path",
+    "learner.local_continue_poll_interval",
+    "learner.final_wait_poll_seconds",
+}
 
 
 def _arguments() -> argparse.Namespace:
@@ -63,8 +156,21 @@ def _arguments() -> argparse.Namespace:
     return argparse.ArgumentParser(description=__doc__).parse_args()
 
 
+def _flatten(payload: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Flatten one nested YAML mapping into its explicit leaf fields."""
+
+    result: dict[str, Any] = {}
+    for key, value in payload.items():
+        path = f"{prefix}.{key}" if prefix else str(key)
+        if isinstance(value, dict):
+            result.update(_flatten(value, path))
+        else:
+            result[path] = value
+    return result
+
+
 def _check_python_syntax() -> None:
-    """Parse each Experiment 05 Python entrypoint without training dependencies."""
+    """Parse every Experiment 05 Python entrypoint and require responsibilities."""
 
     for name in OWNED_PYTHON:
         path = SCRIPT_DIR / name
@@ -82,16 +188,11 @@ def _check_python_syntax() -> None:
 
 
 def _check_shell_syntax() -> None:
-    """Validate Bash syntax and literal PBS groups before submission."""
+    """Validate Bash syntax and every literal Miyabi PBS group directive."""
 
-    paths = [SCRIPT_DIR / name for name in OWNED_SHELL]
-    paths.extend(
-        (
-            SCRIPT_DIR.parent / "experiment04/submit.sh",
-            SCRIPT_DIR.parent / "experiment04/run_experiment.pbs",
-        )
-    )
-    paths.extend(sorted((PROJECT_ROOT / "scripts/miyabi/agent").glob("*.pbs")))
+    experiment_paths = [SCRIPT_DIR / name for name in OWNED_SHELL]
+    agent_paths = sorted((PROJECT_ROOT / "scripts/miyabi/agent").glob("*.pbs"))
+    paths = experiment_paths + agent_paths
     completed = subprocess.run(
         ["bash", "-n", *(str(path) for path in paths)],
         cwd=PROJECT_ROOT,
@@ -112,13 +213,13 @@ def _check_shell_syntax() -> None:
 
 
 def _check_scenarios() -> None:
-    """Validate the seven schedules, fixed topology, and product thresholds."""
+    """Validate the seven schedules, fixed topology, and inclusive thresholds."""
 
     if tuple(SCENARIOS) != EXPECTED_SCENARIOS:
-        raise RuntimeError("scenario names or submission order changed")
+        raise RuntimeError("scenario names or formal order changed")
     if (WORLD_SIZE, LEARNER_COUNT, SYNCER_RANK) != (9, 8, 8):
-        raise RuntimeError("Experiment 05 topology must remain eight Learners plus rank 8")
-    if (LOSS_THRESHOLD, TRAINING_TIME_THRESHOLD_SECONDS) != (3.3, 1200.0):
+        raise RuntimeError("Experiment 05 topology must remain eight Learners plus rank eight")
+    if (LOSS_THRESHOLD, TRAINING_TIME_THRESHOLD_SECONDS) != (3.3, 800.0):
         raise RuntimeError("Experiment 05 product thresholds changed")
     schedules = {name: scenario.learner_delays for name, scenario in SCENARIOS.items()}
     if schedules["normal"] != (0.0,) * 8:
@@ -137,88 +238,159 @@ def _check_scenarios() -> None:
         raise RuntimeError("syncer_failureous lifecycle changed")
     if SCENARIOS["dual_syncer"].syncer_fault != "dual":
         raise RuntimeError("dual_syncer lifecycle changed")
-    attempt_counts = {
-        name: expected_learner_attempt_count(name) for name in EXPECTED_SCENARIOS
-    }
     if any(
-        count != (9 if name.startswith("learner_failure_") else 8)
-        for name, count in attempt_counts.items()
+        expected_actor_attempt_count(name)
+        != (
+            10
+            if name.startswith("learner_failure_") or name in {"syncer_failureous", "dual_syncer"}
+            else 9
+        )
+        for name in EXPECTED_SCENARIOS
     ):
-        raise RuntimeError("cache-reader attempt counts do not match scenario incarnations")
+        raise RuntimeError("actor attempt counts do not match the scenario lifecycle")
 
 
-def _check_config() -> None:
-    """Validate the sole Experiment 05 workload configuration."""
+def _check_config_migration() -> None:
+    """Prove every exact Experiment 04 field is retained, mapped, deleted, or overridden."""
 
-    current = yaml.safe_load((SCRIPT_DIR / "experiment.yaml").read_text(encoding="utf-8"))
-    if not isinstance(current, dict):
-        raise RuntimeError("Experiment 05 config must be a YAML mapping")
-    if current.get("run") != {"name": "experiment05_full_protocol"}:
-        raise RuntimeError("Experiment 05 run identity is invalid")
-    if current.get("scaling") != {"enabled": False}:
-        raise RuntimeError("Experiment 05 must disable all automatic scaling settings")
-    if current.get("sync", {}).get("stop_after_outer_steps", 0) <= 0:
-        raise RuntimeError("Experiment 05 global work target must be positive")
-    if current.get("training", {}).get("inner_steps", 0) <= 0:
-        raise RuntimeError("Experiment 05 inner work target must be positive")
-    membership = current.get("membership", {})
-    obsolete_membership_key = "initial_membership_" + "deadline_seconds"
+    source_payload = yaml.safe_load(
+        (SCRIPT_DIR.parent / "experiment04/experiment.yaml").read_text(encoding="utf-8")
+    )
+    target_payload = yaml.safe_load((SCRIPT_DIR / "experiment.yaml").read_text(encoding="utf-8"))
+    if not isinstance(source_payload, dict) or not isinstance(target_payload, dict):
+        raise RuntimeError("Experiment configuration must be a YAML mapping")
+    source = _flatten(source_payload)
+    target = _flatten(target_payload)
+    classified = (
+        RETAINED_SOURCE_FIELDS
+        | set(MAPPED_SOURCE_FIELDS)
+        | set(SCENARIO_OVERRIDE_FIELDS)
+        | DELETED_SOURCE_FIELDS
+    )
+    if set(source) != classified:
+        raise RuntimeError(
+            f"Experiment 04 source classification mismatch: missing={sorted(set(source) - classified)}, "
+            f"extra={sorted(classified - set(source))}"
+        )
+    expected_target_fields = (
+        RETAINED_SOURCE_FIELDS
+        | set(MAPPED_SOURCE_FIELDS.values())
+        | set(SCENARIO_OVERRIDE_FIELDS.values())
+        | ADDED_TARGET_FIELDS
+    )
+    if set(target) != expected_target_fields:
+        raise RuntimeError("Experiment 05 target contains an unclassified explicit field")
+    for path in RETAINED_SOURCE_FIELDS:
+        if target[path] != source[path]:
+            raise RuntimeError(f"retained Experiment 04 field changed: {path}")
     if (
-        membership.get("bootstrap_admission_timeout_seconds") != 300.0
-        or membership.get("syncer_initial_admission_overlap_seconds") != 2.5
-        or obsolete_membership_key in membership
+        target["learner.inner_cycle_poll_interval_steps"]
+        != source["learner.inner_poll_interval_steps"]
     ):
-        raise RuntimeError("Experiment admission timeout and Syncer overlap are invalid")
-    cache_dir = current.get("data", {}).get("cache_dir")
-    if not isinstance(cache_dir, str) or not cache_dir.startswith("/work/xg24i002/"):
-        raise RuntimeError("Experiment global data cache is not on durable shared storage")
+        raise RuntimeError("Learner inner-cycle poll mapping changed")
+    if target["run.name"] != "experiment05_full_protocol":
+        raise RuntimeError("Experiment 05 run identity changed")
+    if target["scaling.enabled"] is not False:
+        raise RuntimeError("Experiment 05 must disable scheduler-driven scaling")
+    expected_cache = (
+        "/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05"
+    )
+    if target["data.cache_dir"] != expected_cache:
+        raise RuntimeError("Experiment 05 cache root changed")
+    if target["data.preprocessed_artifact_path"] != f"{expected_cache}/input_ids.safetensors":
+        raise RuntimeError("Experiment 05 data artifact path must be explicit and shared")
+    from fs_diloco.core.config import load_config
+
+    load_config(SCRIPT_DIR / "experiment.yaml")
+
+
+def _check_config_execution_record() -> None:
+    """Verify the execution CSV classifies every source field with the same decision."""
+
+    record = PROJECT_ROOT / "reports/DOING/new-design/phase8/config-migration.csv"
+    with record.open("r", encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    source_rows = {
+        str(row["source_field"]): row for row in rows if str(row.get("source_field", ""))
+    }
+    expected_source = (
+        RETAINED_SOURCE_FIELDS
+        | set(MAPPED_SOURCE_FIELDS)
+        | set(SCENARIO_OVERRIDE_FIELDS)
+        | DELETED_SOURCE_FIELDS
+    )
+    if set(source_rows) != expected_source:
+        raise RuntimeError("Phase 8 config execution record does not cover every source field")
+    expected_classes = {
+        **{path: "原值保留" for path in RETAINED_SOURCE_FIELDS},
+        **{path: "映射到新字段" for path in MAPPED_SOURCE_FIELDS},
+        **{path: "场景覆盖" for path in SCENARIO_OVERRIDE_FIELDS},
+        **{path: "按 new-design 删除" for path in DELETED_SOURCE_FIELDS},
+    }
+    for path, expected in expected_classes.items():
+        if source_rows[path]["classification"] != expected:
+            raise RuntimeError(f"Phase 8 config classification changed: {path}")
+    additions = {str(row["target_field"]) for row in rows if not str(row.get("source_field", ""))}
+    if additions != ADDED_TARGET_FIELDS:
+        raise RuntimeError("Phase 8 config execution record has incorrect target-only fields")
 
 
 def _check_product_formula() -> None:
-    """Exercise the exact four-gate product formula and strict boundaries."""
+    """Exercise every gate and prove both documented boundaries are inclusive."""
 
-    current = yaml.safe_load((SCRIPT_DIR / "experiment.yaml").read_text(encoding="utf-8"))
-    target_version = int(current["sync"]["stop_after_outer_steps"])
     gates = evaluate_product_gates(
         final_syncer_exit_zero=True,
-        global_version=target_version,
-        expected_global_version=target_version,
-        final_mean_loss=LOSS_THRESHOLD - 0.1,
-        training_time_seconds=TRAINING_TIME_THRESHOLD_SECONDS - 1.0,
-    )
-    if tuple(gates) != PRODUCT_GATE_KEYS or not all(gates.values()):
-        raise RuntimeError("four-item product gate formula changed")
-    loss_boundary = evaluate_product_gates(
-        final_syncer_exit_zero=True,
-        global_version=target_version,
-        expected_global_version=target_version,
+        run_finalized=True,
+        global_version=25,
+        expected_global_version=25,
         final_mean_loss=LOSS_THRESHOLD,
-        training_time_seconds=TRAINING_TIME_THRESHOLD_SECONDS - 1.0,
-    )
-    time_boundary = evaluate_product_gates(
-        final_syncer_exit_zero=True,
-        global_version=target_version,
-        expected_global_version=target_version,
-        final_mean_loss=LOSS_THRESHOLD - 0.1,
         training_time_seconds=TRAINING_TIME_THRESHOLD_SECONDS,
     )
-    if loss_boundary["finite_final_mean_loss_below_3_3"]:
-        raise RuntimeError("loss threshold is not strict")
-    if time_boundary["finite_canonical_training_time_below_1200"]:
-        raise RuntimeError("training-time threshold is not strict")
+    if tuple(gates) != PRODUCT_GATE_KEYS or not all(gates.values()):
+        raise RuntimeError("inclusive product gate formula changed")
+    over_loss = evaluate_product_gates(
+        final_syncer_exit_zero=True,
+        run_finalized=True,
+        global_version=25,
+        expected_global_version=25,
+        final_mean_loss=math_next(LOSS_THRESHOLD),
+        training_time_seconds=TRAINING_TIME_THRESHOLD_SECONDS,
+    )
+    over_time = evaluate_product_gates(
+        final_syncer_exit_zero=True,
+        run_finalized=True,
+        global_version=25,
+        expected_global_version=25,
+        final_mean_loss=LOSS_THRESHOLD,
+        training_time_seconds=math_next(TRAINING_TIME_THRESHOLD_SECONDS),
+    )
+    if over_loss["finite_final_mean_loss_at_most_3_3"]:
+        raise RuntimeError("loss gate accepted a value above 3.3")
+    if over_time["finite_training_time_at_most_800"]:
+        raise RuntimeError("training-time gate accepted a value above 800")
+
+
+def math_next(value: float) -> float:
+    """Return the next representable value above one finite threshold."""
+
+    import math
+
+    return math.nextafter(value, math.inf)
 
 
 def _check_immutable_publication() -> None:
-    """Exercise create-only immutable JSON publication and digest verification."""
+    """Exercise create-only JSON publication without a content-digest protocol."""
 
     with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "receipt.json"
+        path = Path(directory) / "record.json"
         published = publish_immutable_json(
             path,
             {"kind": "self_check", "nested_integer_keys": {10: "ten", 2: "two"}},
         )
         if published["nested_integer_keys"] != {"10": "ten", "2": "two"}:
             raise RuntimeError("immutable JSON publication did not normalize encoded keys")
+        if "content_sha256" in published:
+            raise RuntimeError("harness JSON reintroduced an obsolete content digest")
         if read_immutable_json(path) != published or path.stat().st_mode & 0o222:
             raise RuntimeError("immutable JSON self-check failed")
         try:
@@ -229,16 +401,56 @@ def _check_immutable_publication() -> None:
             raise RuntimeError("immutable JSON publication replaced an existing identity")
 
 
+def _check_obsolete_protocol_absent() -> None:
+    """Reject old descriptor, digest, table, summary, and run-control protocols."""
+
+    runtime_files = (
+        "allocation_runner.py",
+        "evidence.py",
+        "harness_io.py",
+        "rank_wrapper.py",
+        "submit.sh",
+        "run_experiment.pbs",
+        "README.md",
+        "RUNBOOK.md",
+        "ADR.md",
+        "GLOSSARY.md",
+    )
+    forbidden = (
+        "descriptor_sha256",
+        "content_sha256",
+        "syncer_metadata.sqlite3",
+        "learner_instances",
+        "syncer_epochs",
+        "syncer_leader",
+        "global_versions",
+        "FROM launch_requests",
+        "allocation_local_sigkill",
+        "control/data_artifact.json",
+        "experiment05_summary.csv",
+        "baseline_reference",
+    )
+    for name in runtime_files:
+        text = (SCRIPT_DIR / name).read_text(encoding="utf-8")
+        found = [token for token in forbidden if token in text]
+        if found:
+            raise RuntimeError(f"obsolete Experiment 05 protocol remains in {name}: {found}")
+    if (SCRIPT_DIR / "baseline_reference.json").exists():
+        raise RuntimeError("obsolete baseline reference file still exists")
+
+
 def run_validation() -> dict[str, Any]:
-    """Run each static check and return one bounded result."""
+    """Run every static check and return one bounded result."""
 
     checks = {
-        "python_syntax": _check_python_syntax,
-        "shell_syntax": _check_shell_syntax,
+        "python_syntax_and_docs": _check_python_syntax,
+        "shell_syntax_and_groups": _check_shell_syntax,
         "scenarios_and_topology": _check_scenarios,
-        "workload_config": _check_config,
-        "product_formula": _check_product_formula,
+        "experiment04_config_migration": _check_config_migration,
+        "config_execution_record": _check_config_execution_record,
+        "inclusive_product_formula": _check_product_formula,
         "immutable_publication": _check_immutable_publication,
+        "obsolete_protocol_absent": _check_obsolete_protocol_absent,
     }
     results: dict[str, bool] = {}
     errors: list[str] = []

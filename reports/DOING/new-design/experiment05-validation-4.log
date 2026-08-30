@@ -1,0 +1,90 @@
+HOST=mg0021 PBS_JOBID=3268787.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268787.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv PYTHON=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
+
+$ python do_experiments/full_protocol/experiment05/validate.py [latest current files]
+{
+  "checks": {
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "inclusive_product_formula": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_only",
+  "status": "PASS"
+}
+EXPERIMENT05_VALIDATE_STATUS=0
+
+$ python -m ruff format --check [latest current 12-file Experiment05 scope]
+12 files already formatted
+RUFF_FORMAT_CHECK_STATUS=0
+
+$ python -m ruff check [same latest current 12-file Experiment05 scope]
+All checks passed!
+RUFF_CHECK_STATUS=0
+
+$ python -m pytest [three latest focused owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 43 items
+
+tests/storage/test_launch_authorization.py ...F..................        [ 51%]
+tests/tools/test_launch_independent_run.py ............                  [ 79%]
+tests/tools/test_analysis.py .........                                   [100%]
+
+=================================== FAILURES ===================================
+____ test_bootstrap_creation_recovers_the_same_request_after_response_loss _____
+
+authority_database = <function authority_database.<locals>.create at 0x40014e8e65c0>
+
+    def test_bootstrap_creation_recovers_the_same_request_after_response_loss(
+        authority_database: Callable[..., Path],
+    ) -> None:
+        """A lost commit response must recover one bootstrap request without duplication."""
+
+        database = authority_database()
+        response_lost = False
+
+        def inject(point: str) -> None:
+            """Lose only the first response after the bootstrap request commits."""
+
+            nonlocal response_lost
+            if point == "after_commit" and not response_lost:
+                response_lost = True
+                raise sqlite3.OperationalError("simulated connection loss")
+
+        with LaunchAuthority(database, fault_injector=inject) as launches:
+            slot = launches.create_bootstrap_launch(
+                stream_id=0,
+                request_id="bootstrap-response-loss",
+                deadline=100.0,
+            )
+
+>           assert response_lost
+E           assert False
+
+tests/storage/test_launch_authorization.py:207: AssertionError
+=========================== short test summary info ============================
+FAILED tests/storage/test_launch_authorization.py::test_bootstrap_creation_recovers_the_same_request_after_response_loss
+========================= 1 failed, 42 passed in 1.65s =========================
+PYTEST_STATUS=1
+
+$ bash -n [latest Miyabi agent PBS scripts and Experiment05 shell scripts]
+BASH_SYNTAX_STATUS=0
+VALIDATION_SUMMARY experiment_validate=0 format_check=0 ruff_check=0 pytest=1 bash_syntax=0
+
+$ qstat allocation status after latest Experiment05 validation
+Job Id: 3268787.opbs
+    resources_used.walltime = 00:03:16
+    job_state = R
+    Resource_List.walltime = 01:00:00

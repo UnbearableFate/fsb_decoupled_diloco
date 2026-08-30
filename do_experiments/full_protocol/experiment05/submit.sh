@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Submit exactly one Experiment 05 scenario from a Miyabi login host.
+# Submit exactly one formal Experiment 05 scenario from an immutable candidate.
 
 set -eEuo pipefail
 trap 'echo "[ERROR] Experiment 05 submission failed at line $LINENO" >&2' ERR
@@ -8,6 +8,7 @@ trap 'echo "[ERROR] Experiment 05 submission failed at line $LINENO" >&2' ERR
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd -P)"
 SCENARIO="${1:-}"
+CONTROL_ROOT="${2:-}"
 
 case "$SCENARIO" in
   normal) EXPERIMENT_ID=1 ;;
@@ -18,10 +19,7 @@ case "$SCENARIO" in
   syncer_failureous) EXPERIMENT_ID=6 ;;
   dual_syncer) EXPERIMENT_ID=7 ;;
   *)
-    echo "Usage: $0 SCENARIO" >&2
-    echo "SCENARIO: normal, stagger_4_4, stagger_3_3_2," >&2
-    echo "          learner_failure_simultaneous, learner_failure_staggered," >&2
-    echo "          syncer_failureous, dual_syncer" >&2
+    echo "Usage: $0 SCENARIO CONTROL_WORKTREE" >&2
     exit 2
     ;;
 esac
@@ -29,43 +27,66 @@ esac
 case "$(hostname)" in
   miyabi-g*|miyabi-c*) ;;
   *)
-    echo "Run this script on a Miyabi login host (miyabi-g* or miyabi-c*)." >&2
+    echo "Run this script on a Miyabi login host." >&2
     exit 2
     ;;
 esac
 if [[ -n "${PBS_JOBID:-}" ]]; then
-  echo "Run this command outside a PBS allocation." >&2
+  echo "Run this submission command outside a PBS allocation." >&2
+  exit 2
+fi
+if [[ -z "$CONTROL_ROOT" ]]; then
+  echo "A separate control worktree is required." >&2
+  exit 2
+fi
+CONTROL_ROOT="$(cd -- "$CONTROL_ROOT" && pwd -P)"
+if [[ "$CONTROL_ROOT" == "$PROJECT_ROOT" ]]; then
+  echo "The candidate and control worktrees must be different." >&2
   exit 2
 fi
 
-ACTOR_PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
+CANDIDATE_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD)"
+if [[ -n "$(git -C "$PROJECT_ROOT" status --porcelain)" ]]; then
+  echo "The candidate checkout must be clean." >&2
+  exit 2
+fi
+if git -C "$PROJECT_ROOT" symbolic-ref -q HEAD >/dev/null; then
+  echo "Formal runs require a detached candidate checkout." >&2
+  exit 2
+fi
+if [[ "$(git -C "$CONTROL_ROOT" rev-parse --show-toplevel)" != "$CONTROL_ROOT" ]]; then
+  echo "CONTROL_WORKTREE must be the root of a Git worktree." >&2
+  exit 2
+fi
+
+ACTOR_PYTHON_BIN="$CONTROL_ROOT/.venv/bin/python"
 CONFIG="$SCRIPT_DIR/experiment.yaml"
 PBS_SCRIPT="$SCRIPT_DIR/run_experiment.pbs"
 QUEUE=regular-g
 WALLTIME=00:25:00
 TIMEOUT_SECONDS=1380
+CANDIDATE_SHORT="${CANDIDATE_COMMIT:0:12}"
+CACHE_ROOT="$CONTROL_ROOT/.cache/fs_diloco"
 
 test -x "$ACTOR_PYTHON_BIN"
 test -f "$CONFIG"
 test -f "$PBS_SCRIPT"
-GLOBAL_DATA_CACHE_ROOT="$PROJECT_ROOT/.cache/fs_diloco/data/spec03"
-if [[ ! -d "$GLOBAL_DATA_CACHE_ROOT/preprocessed_blocks" ]] || \
-  ! find "$GLOBAL_DATA_CACHE_ROOT/preprocessed_blocks" -type f -name manifest.json -print -quit | \
-    grep -q .; then
-  echo "Experiment 05 warm run requires the completed Experiment 04 global cache." >&2
+bash -n "$PROJECT_ROOT"/scripts/miyabi/agent/*.pbs
+bash -n "$PBS_SCRIPT" "$SCRIPT_DIR/submit.sh"
+if ! grep -Fxq '#PBS -W group_list=xg24i002' "$PBS_SCRIPT"; then
+  echo "Experiment PBS script lacks the required literal group." >&2
   exit 2
 fi
-show_quota
 
 STAMP="$(date +%Y%m%d_%H%M%S)"
 RUN_ID="experiment05_e${EXPERIMENT_ID}_${SCENARIO}_${STAMP}"
-RUN_ROOT="$PROJECT_ROOT/runs/full_protocol/$RUN_ID"
-LOG_ROOT="$PROJECT_ROOT/logs/experiment05/$RUN_ID"
-ALLOCATION_LOG="$PROJECT_ROOT/logs/experiment05/${RUN_ID}_allocation.log"
-EVIDENCE_OUTPUT="$PROJECT_ROOT/reports/DOING/spec03/artifacts/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
+RUN_ROOT="$CONTROL_ROOT/runs/full_protocol/experiment05/$CANDIDATE_SHORT/$RUN_ID"
+LOG_ROOT="$CONTROL_ROOT/logs/experiment05/$CANDIDATE_SHORT/$RUN_ID"
+ALLOCATION_LOG="$CONTROL_ROOT/logs/experiment05/$CANDIDATE_SHORT/${RUN_ID}_allocation.log"
+EVIDENCE_OUTPUT="$CONTROL_ROOT/reports/DOING/new-design/phase8/formal/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
 for value in \
-  "$PROJECT_ROOT" "$ACTOR_PYTHON_BIN" "$CONFIG" "$SCENARIO" \
-  "$RUN_ID" "$GLOBAL_DATA_CACHE_ROOT" "$RUN_ROOT" "$LOG_ROOT" "$EVIDENCE_OUTPUT"; do
+  "$PROJECT_ROOT" "$ACTOR_PYTHON_BIN" "$CONFIG" "$SCENARIO" "$RUN_ID" \
+  "$RUN_ROOT" "$LOG_ROOT" "$EVIDENCE_OUTPUT" "$CANDIDATE_COMMIT" "$CACHE_ROOT"; do
   if [[ "$value" == *","* || "$value" == *"="* || "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
     echo "PBS variable value contains an unsupported character: $value" >&2
     exit 2
@@ -76,10 +97,10 @@ if [[ -e "$RUN_ROOT" || -e "$LOG_ROOT" || -e "$EVIDENCE_OUTPUT" ]]; then
   exit 2
 fi
 mkdir -p \
-  "$PROJECT_ROOT/logs/experiment05" \
-  "$PROJECT_ROOT/reports/DOING/spec03/artifacts"
+  "$(dirname -- "$ALLOCATION_LOG")" \
+  "$(dirname -- "$EVIDENCE_OUTPUT")"
 
-PBS_VARIABLES="PROJECT_ROOT=$PROJECT_ROOT,PYTHON_BIN=$ACTOR_PYTHON_BIN,CONFIG=$CONFIG,SCENARIO=$SCENARIO,RUN_ID=$RUN_ID,RUN_ROOT=$RUN_ROOT,LOG_ROOT=$LOG_ROOT,EVIDENCE_OUTPUT=$EVIDENCE_OUTPUT,TIMEOUT_SECONDS=$TIMEOUT_SECONDS"
+PBS_VARIABLES="PROJECT_ROOT=$PROJECT_ROOT,PYTHON_BIN=$ACTOR_PYTHON_BIN,CONFIG=$CONFIG,SCENARIO=$SCENARIO,RUN_ID=$RUN_ID,RUN_ROOT=$RUN_ROOT,LOG_ROOT=$LOG_ROOT,EVIDENCE_OUTPUT=$EVIDENCE_OUTPUT,CANDIDATE_COMMIT=$CANDIDATE_COMMIT,FS_DILOCO_CACHE_ROOT=$CACHE_ROOT,TIMEOUT_SECONDS=$TIMEOUT_SECONDS"
 ALLOCATION_JOB_ID="$(
   qsub -q "$QUEUE" -l "walltime=$WALLTIME" -o "$ALLOCATION_LOG" -v "$PBS_VARIABLES" "$PBS_SCRIPT"
 )"
@@ -92,6 +113,7 @@ printf '%s\n' \
   "allocation_job_id=$ALLOCATION_JOB_ID" \
   "experiment_id=$EXPERIMENT_ID" \
   "scenario=$SCENARIO" \
+  "candidate_commit=$CANDIDATE_COMMIT" \
   "run_id=$RUN_ID" \
   "run_root=$RUN_ROOT" \
   "log_root=$LOG_ROOT" \

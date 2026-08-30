@@ -5,8 +5,8 @@
 - Recorded at: `2026-08-30T19:39:41+09:00`
 - Starting commit: `b6681c4` (`b6681c4128c63329e668d5cbabdae7b9b91c6ae7`)
 - Task branch: `work/new-design`
-- Current phase: phase 7 complete; next work item `PLAN-P8-W01`
-- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, phases 3–4 reused persistent allocation `3267352.opbs`, phases 5–6 reused persistent allocation `3268016.opbs`, and phase 7 reused persistent allocation `3268435.opbs` (`mg0005`, one `interact-g` node, `01:00:00` walltime)
+- Current phase: phase 8 Experiment 05 adaptation gate complete; immutable candidate and formal scenarios pending
+- Environment: Miyabi control-plane host `miyabi-c2`; phase 1–2 checks ran through one-node `debug-g` PBS jobs, phases 3–4 reused persistent allocation `3267352.opbs`, phases 5–6 reused persistent allocation `3268016.opbs`, phase 7 reused persistent allocation `3268435.opbs`, and the phase 8 adaptation gate reused persistent allocation `3268787.opbs` (`mg0021`, one `interact-g` node, `01:00:00` walltime)
 - Starting worktree: clean; no staged paths and no user changes observed
 - Publication policy: do not push without explicit user authorization
 
@@ -235,3 +235,16 @@ The validation subagent reused one persistent interactive allocation, `3268435.o
 The ordered scenario map is `phase7/fault-scenarios.csv`; `F13` remains the explicit digest-free trust boundary and every other entry has direct or exact mapped current evidence. The residual classes and static commands are recorded in `phase7/static-audit.md`. Earlier `p7-validation-1.log` through `p7-validation-3.log` and the non-final validation-suite artifact are correction history only; `p7-validation-4.log` and the `*-final` gate supersede them.
 
 Phase 7 implementation commit: `288de8d3` (`288de8d3e4f5fb9e4551f230e033972a0d059e39`). The next action is `PLAN-P8-W01`; no Experiment 05 file has yet changed.
+
+## Phase 8 Experiment 05 adaptation gate
+
+Evidence: `reports/DOING/new-design/phase8/config-migration.csv`, `reports/DOING/new-design/phase8/static-audit.md`, `reports/DOING/new-design/experiment05-gate-final-current.log`, and the focused production-interface tests.
+
+- `EXP05-CFG01` adaptation passed: `experiment.yaml` was rebuilt only from the exact current Experiment 04 YAML. All source leaf fields are individually classified in the Phase 8 CSV as `原值保留`, `映射到新字段`, `按 new-design 删除`, or `场景覆盖`; the only target-only inputs are the explicit external data artifact and the two current Learner polling fields. The validator checks both the source/target field sets and the execution CSV.
+- `PLAN-P8-W01` adaptation passed: allocation initialization, bootstrap release, direct Learner registration, allocation-local replacement, direct Syncer takeover/competition, finalization, production formal-reader use, and fenced cleanup now call current production interfaces.
+- `PLAN-P8-W02` passed for the active Experiment 05 path: the old run identity, dynamic control JSON, old authority queries, old admission/proposal/receipt/terminal protocols, content-digest evidence, baseline comparison, and summary output were removed. Harness files remain create-only diagnostics under `LOG_ROOT/harness/` and are not recovery inputs.
+- `PLAN-P8-W03` pre-candidate checks passed in persistent interactive allocation `3268787.opbs`: the 8-check static validator passed; Ruff format and lint passed for the 12 changed Python files; 43/43 tests passed across the three directly affected owners; and all relevant PBS/Bash syntax checks passed. Earlier expected-red logs are retained; `experiment05-gate-final-current.log` is the accepted evidence.
+- `PLAN-P8-W04` static inspection found and corrected two directly affected interface gaps: bootstrap creation moved from private Launcher SQL to `LaunchAuthority.create_bootstrap_launch`, and the finalized production reader now returns `run_id` with the five persisted formal fields. Rank polling now reuses one query-only connection per wait to avoid repeated final-root and SQLite open work. No reproducible Learner, Syncer, merge, terminal, or data-artifact algorithm defect was found before formal execution.
+- Experiment 04 remains byte-for-byte unmodified in this worktree. Formal claims remain pending: no `EXP05-S01`–`EXP05-S07` result or `EXP05-A01`–`EXP05-A03` product result is claimed by this gate.
+
+Next action: commit the complete formal candidate `C`, create a clean detached candidate worktree, record control revision `R`, and execute the seven formal scenarios sequentially.

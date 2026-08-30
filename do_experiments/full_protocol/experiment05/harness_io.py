@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import stat
@@ -27,27 +26,11 @@ def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def canonical_json_sha256(payload: Mapping[str, Any]) -> str:
-    """Hash one JSON object with the content digest field excluded."""
-
-    digest_payload = {key: value for key, value in payload.items() if key != "content_sha256"}
-    encoded = json.dumps(
-        digest_payload,
-        allow_nan=False,
-        separators=(",", ":"),
-        sort_keys=True,
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
-
-
 def publish_immutable_json(path: Path, payload: Mapping[str, Any]) -> dict[str, Any]:
     """Publish one fsync-backed JSON object without replacing an existing path."""
 
-    source = dict(payload)
-    if "content_sha256" in source:
-        raise ValueError("publish payload must not provide its own content_sha256")
     encoded = json.dumps(
-        source,
+        dict(payload),
         allow_nan=False,
         separators=(",", ":"),
         sort_keys=True,
@@ -55,7 +38,6 @@ def publish_immutable_json(path: Path, payload: Mapping[str, Any]) -> dict[str, 
     result = json.loads(encoded, object_pairs_hook=_unique_json_object)
     if not isinstance(result, dict):
         raise ValueError("publish payload must encode as a JSON object")
-    result["content_sha256"] = canonical_json_sha256(result)
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     temporary = Path(temporary_name)
@@ -80,7 +62,7 @@ def publish_immutable_json(path: Path, payload: Mapping[str, Any]) -> dict[str, 
 
 
 def read_immutable_json(path: Path) -> dict[str, Any]:
-    """Read a stable bounded immutable JSON object and verify its canonical digest."""
+    """Read one bounded immutable JSON object through a stable file identity."""
 
     descriptor = os.open(
         path,
@@ -100,26 +82,22 @@ def read_immutable_json(path: Path) -> dict[str, Any]:
         raw = os.pread(descriptor, before.st_size, 0)
         after = os.fstat(descriptor)
         named = path.lstat()
-        if (
-            len(raw) != before.st_size
-            or (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
-            or (before.st_dev, before.st_ino) != (named.st_dev, named.st_ino)
-            or before.st_mode != after.st_mode
-            or before.st_mtime_ns != after.st_mtime_ns
-            or before.st_ctime_ns != after.st_ctime_ns
-            or named.st_mode != after.st_mode
-            or named.st_size != after.st_size
-            or named.st_mtime_ns != after.st_mtime_ns
-            or named.st_ctime_ns != after.st_ctime_ns
-        ):
+        stable = (
+            len(raw) == before.st_size
+            and (before.st_dev, before.st_ino) == (after.st_dev, after.st_ino)
+            and (before.st_dev, before.st_ino) == (named.st_dev, named.st_ino)
+            and before.st_mode == after.st_mode == named.st_mode
+            and before.st_size == after.st_size == named.st_size
+            and before.st_mtime_ns == after.st_mtime_ns == named.st_mtime_ns
+            and before.st_ctime_ns == after.st_ctime_ns == named.st_ctime_ns
+        )
+        if not stable:
             raise RuntimeError(f"evidence object changed during guarded read: {path}")
     finally:
         os.close(descriptor)
     value = json.loads(raw, object_pairs_hook=_unique_json_object)
     if not isinstance(value, dict):
         raise RuntimeError(f"evidence object is not a JSON object: {path}")
-    if value.get("content_sha256") != canonical_json_sha256(value):
-        raise RuntimeError(f"evidence object digest mismatch: {path}")
     return value
 
 
@@ -130,7 +108,7 @@ def wait_until(
     description: str,
     interval_seconds: float = 0.2,
 ) -> T:
-    """Poll a lightweight filesystem probe until it succeeds or a monotonic deadline passes."""
+    """Poll one lightweight probe until it succeeds or its deadline passes."""
 
     while True:
         value = probe()
@@ -142,7 +120,7 @@ def wait_until(
 
 
 def sleep_until_wall_time(target: float) -> None:
-    """Sleep until a shared wall-clock target without applying a local time-origin offset."""
+    """Sleep until a shared wall-clock target without changing the common origin."""
 
     while True:
         remaining = target - time.time()

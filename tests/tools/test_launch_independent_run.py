@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -191,6 +192,7 @@ def test_successful_launch_persists_each_bootstrap_submission_outcome(
 
     qsub_order: list[str] = []
     transitions: list[tuple[int, str, str, str | None]] = []
+    requests: dict[int, str] = {}
 
     def qsub(command: list[str]) -> dict[str, object]:
         """Accept initializer and Syncer, accept one Learner, reject the other."""
@@ -206,41 +208,57 @@ def test_successful_launch_persists_each_bootstrap_submission_outcome(
             return {"status": "submitted", "job_id": "learner-1"}
         return {"status": "rejected", "stderr": "fixture rejection"}
 
-    def create_pending(
-        _paths: object,
-        *,
-        stream_id: int,
-        deadline: float,
-        busy_timeout_ms: int,
-    ) -> dict[str, object]:
-        """Return one deterministic planned request per tested slot."""
+    class FakeLaunchAuthority:
+        """Record launcher use of the public production launch interface."""
 
-        assert deadline > 0.0
-        assert busy_timeout_ms > 0
-        return {"request_id": f"request-{stream_id}", "revision": 0}
+        def __init__(self, _database: Path, *, busy_timeout_ms: int) -> None:
+            """Validate that the launcher preserves its configured contention bound."""
 
-    def advance_pending(
-        _paths: object,
-        *,
-        stream_id: int,
-        request_id: str,
-        revision: int,
-        expected_state: str,
-        target_state: str,
-        pbs_job_id: str | None,
-        busy_timeout_ms: int,
-    ) -> None:
-        """Record each durable state transition around qsub."""
+            assert busy_timeout_ms > 0
 
-        assert request_id == f"request-{stream_id}"
-        assert revision in {0, 1}
-        assert busy_timeout_ms > 0
-        transitions.append((stream_id, expected_state, target_state, pbs_job_id))
+        def __enter__(self) -> "FakeLaunchAuthority":
+            """Expose this fake for one launcher submission sequence."""
+
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            """Finish the fake context without external resources."""
+
+        def create_bootstrap_launch(
+            self,
+            *,
+            stream_id: int,
+            request_id: str,
+            deadline: float,
+        ) -> SimpleNamespace:
+            """Record one unique request and return its planned revision."""
+
+            assert deadline > 0.0
+            requests[stream_id] = request_id
+            return SimpleNamespace(pending_launch_revision=0)
+
+        def advance_pending_launch(
+            self,
+            *,
+            stream_id: int,
+            request_id: str,
+            revision: int,
+            current_state: str,
+            target_state: str,
+            pbs_job_id: str | None,
+            observed_at: float,
+        ) -> SimpleNamespace:
+            """Record one exact request transition and return its next revision."""
+
+            assert requests[stream_id] == request_id
+            assert revision in {0, 1}
+            assert observed_at > 0.0
+            transitions.append((stream_id, current_state, target_state, pbs_job_id))
+            return SimpleNamespace(pending_launch_revision=revision + 1)
 
     monkeypatch.setattr(launch_independent_run, "_qsub", qsub)
     monkeypatch.setattr(launch_independent_run, "validate_run_root", lambda *_a, **_k: None)
-    monkeypatch.setattr(launch_independent_run, "_create_bootstrap_pending", create_pending)
-    monkeypatch.setattr(launch_independent_run, "_advance_bootstrap_pending", advance_pending)
+    monkeypatch.setattr(launch_independent_run, "LaunchAuthority", FakeLaunchAuthority)
 
     result = launch_independent_run.launch(**_launch_kwargs(tmp_path))
 

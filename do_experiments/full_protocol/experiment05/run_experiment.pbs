@@ -16,6 +16,7 @@ trap 'echo "[ERROR] Experiment 05 allocation failed at line $LINENO" >&2' ERR
 : "${LOG_ROOT:?LOG_ROOT is required}"
 : "${EVIDENCE_OUTPUT:?EVIDENCE_OUTPUT is required}"
 : "${CONFIG:?CONFIG is required}"
+: "${CANDIDATE_COMMIT:?CANDIDATE_COMMIT is required}"
 : "${PBS_JOBID:?PBS_JOBID is required}"
 : "${PBS_NODEFILE:?PBS_NODEFILE is required}"
 
@@ -68,4 +69,5 @@ exec "$PYTHON_BIN" \
   --run-root "$RUN_ROOT" \
   --log-root "$LOG_ROOT" \
   --evidence-output "$EVIDENCE_OUTPUT" \
+  --candidate-commit "$CANDIDATE_COMMIT" \
   --timeout-seconds "$TIMEOUT_SECONDS"

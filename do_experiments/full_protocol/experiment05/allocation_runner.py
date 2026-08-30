@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +19,9 @@ PROJECT_ROOT_HINT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT_HINT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT_HINT))
 
-from evidence import build_evidence  # noqa: E402
+from evidence import build_evidence, build_failure_evidence  # noqa: E402
 from harness_io import publish_immutable_json  # noqa: E402
-from scenarios import SCENARIOS, WORLD_SIZE  # noqa: E402
+from scenarios import LEARNER_COUNT, SCENARIOS, SYNCER_RANK, WORLD_SIZE  # noqa: E402
 
 
 def _arguments() -> argparse.Namespace:
@@ -35,12 +36,13 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--run-root", type=Path, required=True)
     parser.add_argument("--log-root", type=Path, required=True)
     parser.add_argument("--evidence-output", type=Path, required=True)
+    parser.add_argument("--candidate-commit", required=True)
     parser.add_argument("--timeout-seconds", type=float, required=True)
     return parser.parse_args()
 
 
-def _source_provenance(project_root: Path) -> dict[str, Any]:
-    """Record allocation-start Git provenance without rejecting local changes."""
+def _source_provenance(project_root: Path, expected_commit: str) -> dict[str, Any]:
+    """Verify and record one clean detached immutable candidate checkout."""
 
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"],
@@ -56,7 +58,20 @@ def _source_provenance(project_root: Path) -> dict[str, Any]:
         text=True,
         check=True,
     ).stdout.strip()
-    return {"git_commit": head, "git_dirty": bool(status)}
+    symbolic = subprocess.run(
+        ["git", "symbolic-ref", "-q", "HEAD"],
+        cwd=project_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if head != expected_commit:
+        raise RuntimeError("allocation candidate commit does not match the submitted commit")
+    if status:
+        raise RuntimeError("allocation candidate checkout is not clean")
+    if symbolic.returncode == 0:
+        raise RuntimeError("formal Experiment 05 runs require a detached candidate checkout")
+    return {"git_commit": head, "detached": True, "clean": True}
 
 
 def _pbs_hosts(nodefile: Path) -> tuple[str, ...]:
@@ -81,7 +96,7 @@ def _materialize_scenario_config(
     target: Path,
     scenario_name: str,
 ) -> Path:
-    """Freeze the Experiment 04 quorum width appropriate for one exact scenario."""
+    """Create the exact per-scenario config using only the permitted quorum override."""
 
     payload = yaml.safe_load(base_config.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
@@ -90,10 +105,9 @@ def _materialize_scenario_config(
     scaling = payload.get("scaling")
     if not isinstance(sync, dict) or not isinstance(scaling, dict):
         raise RuntimeError("Experiment 05 config is missing sync or scaling")
-    if scaling != {"enabled": False}:
-        raise RuntimeError("Experiment 05 must disable scaling without scheduler settings")
-    scenario = SCENARIOS[scenario_name]
-    if scenario.learner_fault_rank is not None or scenario.syncer_fault != "none":
+    if scaling.get("enabled") is not False:
+        raise RuntimeError("Experiment 05 disables scheduler-driven scaling")
+    if SCENARIOS[scenario_name].requires_fixed_quorum:
         sync["quorum_max"] = sync["quorum_min"]
     content = yaml.safe_dump(payload, sort_keys=False).encode("utf-8")
     from fs_diloco.storage.atomic_io import publish_immutable_bytes
@@ -108,34 +122,65 @@ def _initialize_run(
     project_root: Path,
     run_id: str,
     run_root: Path,
-) -> dict[str, Any]:
-    """Resolve and initialize the immutable current Full Protocol run contract."""
+    pbs_job_id: str,
+) -> Path:
+    """Initialize a current run and authorize eight bootstrap Learner processes."""
 
     from fs_diloco.core.config import resolve_config
+    from fs_diloco.runtime.pbs_scheduler import normalize_job_id
+    from fs_diloco.storage.authority import LaunchAuthority
+    from fs_diloco.storage.paths import RunPaths
     from fs_diloco.tools.init_run import initialize_run
 
-    config = resolve_config(
+    resolved = resolve_config(
         config_path,
         run_id=run_id,
         shared_root=str(run_root),
         project_root=project_root,
     )
-    result = initialize_run(config)
-    descriptor = result.get("descriptor")
-    if not isinstance(descriptor, dict):
-        raise RuntimeError("run initialization did not return a descriptor")
-    return descriptor
+    initialize_run(resolved)
+    config = resolved.config
+    parent_job_id = normalize_job_id(pbs_job_id)
+    paths = RunPaths(run_root)
+    with LaunchAuthority(
+        paths.sqlite_db,
+        busy_timeout_ms=config.leader.business_busy_timeout_ms,
+    ) as launches:
+        for stream_id in range(LEARNER_COUNT):
+            request_id = str(uuid.uuid4())
+            planned = launches.create_bootstrap_launch(
+                stream_id=stream_id,
+                request_id=request_id,
+                deadline=time.time() + config.scaling.launch_request_ttl_seconds,
+            )
+            submitting = launches.advance_pending_launch(
+                stream_id=stream_id,
+                request_id=request_id,
+                revision=int(planned.pending_launch_revision),
+                current_state="planned",
+                target_state="submitting",
+                pbs_job_id=None,
+                observed_at=time.time(),
+            )
+            launches.advance_pending_launch(
+                stream_id=stream_id,
+                request_id=request_id,
+                revision=int(submitting.pending_launch_revision),
+                current_state="submitting",
+                target_state="submitted",
+                pbs_job_id=parent_job_id,
+                observed_at=time.time(),
+            )
+    return run_root / "config.yaml"
 
 
 def _mpi_command(
     args: argparse.Namespace,
     *,
     nodefile: Path,
-    resolved_config: Path,
-    descriptor_sha256: str,
     harness_root: Path,
 ) -> list[str]:
-    """Construct one rank-per-node MPI launch without mixed Open MPI export mechanisms."""
+    """Construct one rank-per-node MPI launch with explicit environment values."""
 
     environment = {
         "PROJECT_ROOT": str(args.project_root.resolve()),
@@ -144,17 +189,15 @@ def _mpi_command(
         "RUN_ROOT": str(args.run_root.resolve()),
         "LOG_ROOT": str(args.log_root.resolve()),
         "HARNESS_ROOT": str(harness_root.resolve()),
-        "RESOLVED_CONFIG": str(resolved_config.resolve()),
         "SCENARIO": str(args.scenario),
         "PBS_JOBID": os.environ["PBS_JOBID"],
         "TOKENIZERS_PARALLELISM": "false",
+        "PYTHONDONTWRITEBYTECODE": "1",
         "HF_HOME": os.environ.get("HF_HOME", ""),
         "HF_DATASETS_CACHE": os.environ.get("HF_DATASETS_CACHE", ""),
         "HF_HUB_CACHE": os.environ.get("HF_HUB_CACHE", ""),
-        "HF_DATASETS_OFFLINE": os.environ.get("HF_DATASETS_OFFLINE", "0"),
-        "HF_HUB_OFFLINE": os.environ.get("HF_HUB_OFFLINE", "0"),
     }
-    command = [
+    return [
         "mpirun",
         "--mca",
         "mpi_abort_print_stack",
@@ -179,16 +222,12 @@ def _mpi_command(
         str(args.project_root.resolve()),
         "--python-bin",
         str(args.python_bin.absolute()),
-        "--config",
-        str(resolved_config.resolve()),
         "--run-root",
         str(args.run_root.resolve()),
         "--log-root",
         str(args.log_root.resolve()),
         "--harness-root",
         str(harness_root.resolve()),
-        "--descriptor-sha256",
-        descriptor_sha256,
         "--run-id",
         str(args.run_id),
         "--scenario",
@@ -196,13 +235,10 @@ def _mpi_command(
         "--timeout-seconds",
         str(args.timeout_seconds),
     ]
-    if "-x" in command or "mca_base_env_list" in command:
-        raise AssertionError("MPI command mixes forbidden environment propagation mechanisms")
-    return command
 
 
 def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
-    """Run one scenario inside the current allocation and return its structured evidence."""
+    """Run one scenario inside the allocation and return its structured evidence."""
 
     pbs_job_id = os.environ.get("PBS_JOBID")
     nodefile_value = os.environ.get("PBS_NODEFILE")
@@ -211,7 +247,7 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
     if args.timeout_seconds <= 0.0:
         raise ValueError("timeout-seconds must be positive")
     project_root = args.project_root.resolve()
-    source_provenance = _source_provenance(project_root)
+    source = _source_provenance(project_root, str(args.candidate_commit))
     run_root = args.run_root.resolve()
     log_root = args.log_root.resolve()
     evidence_output = args.evidence_output.resolve()
@@ -230,16 +266,15 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
             "experiment": "experiment05",
             "scenario": str(args.scenario),
             "run_id": str(args.run_id),
-            "source": source_provenance,
+            "source": source,
             "pbs_job_id": pbs_job_id,
             "parent_hostname": socket.gethostname(),
             "parent_pid": os.getpid(),
             "hosts": list(hosts),
             "world_size": WORLD_SIZE,
             "rank_mapping": {
-                "learner_ranks": list(range(8)),
-                "syncer_rank": 8,
-                "dual_syncer_candidate_rank": 8,
+                "learner_ranks": list(range(LEARNER_COUNT)),
+                "syncer_rank": SYNCER_RANK,
             },
             "created_at": time.time(),
         },
@@ -249,19 +284,16 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
         log_root / "scenario_config.yaml",
         str(args.scenario),
     )
-    descriptor = _initialize_run(
+    _initialize_run(
         scenario_config,
         project_root=project_root,
         run_id=str(args.run_id),
         run_root=run_root,
+        pbs_job_id=pbs_job_id,
     )
-    descriptor_sha256 = str(descriptor["descriptor_sha256"])
-    resolved_config = Path(str(descriptor["resolved_config_path"]))
     command = _mpi_command(
         args,
         nodefile=Path(nodefile_value),
-        resolved_config=resolved_config,
-        descriptor_sha256=descriptor_sha256,
         harness_root=harness_root,
     )
     publish_immutable_json(
@@ -270,7 +302,6 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
             "kind": "mpi_command",
             "run_id": str(args.run_id),
             "pbs_job_id": pbs_job_id,
-            "descriptor_sha256": descriptor_sha256,
             "command": command,
             "created_at": time.time(),
         },
@@ -284,8 +315,9 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
             stderr=subprocess.STDOUT,
             check=False,
         )
+    if _source_provenance(project_root, str(args.candidate_commit)) != source:
+        raise RuntimeError("candidate provenance changed during the formal scenario")
     return build_evidence(
-        project_root=project_root,
         run_root=run_root,
         harness_root=harness_root,
         scenario_name=str(args.scenario),
@@ -297,7 +329,7 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main() -> None:
-    """Execute one allocation and publish a harness failure if orchestration aborts early."""
+    """Execute one allocation and publish a bounded failure record on abort."""
 
     args = _arguments()
     try:
@@ -305,46 +337,11 @@ def main() -> None:
     except BaseException as exc:
         output = args.evidence_output.resolve()
         if not output.exists():
-            from evidence import evaluate_product_gates
-
-            publish_immutable_json(
-                output,
-                {
-                    "format_version": 1,
-                    "experiment": "experiment05",
-                    "scenario": str(args.scenario),
-                    "run_id": str(args.run_id),
-                    "pbs_job_id": os.environ.get("PBS_JOBID"),
-                    "status": "INVALID",
-                    "classification": "harness-failure",
-                    "validity": {
-                        "valid": False,
-                        "conditions": {"allocation_runner_completed": False},
-                    },
-                    "product_gates": evaluate_product_gates(
-                        final_syncer_exit_zero=False,
-                        global_version=None,
-                        expected_global_version=None,
-                        final_mean_loss=None,
-                        training_time_seconds=None,
-                    ),
-                    "product_pass": None,
-                    "metrics": {
-                        "global_version": None,
-                        "final_mean_loss": None,
-                        "training_time_seconds": None,
-                        "scenario_elapsed_seconds": None,
-                    },
-                    "baseline_comparison": {
-                        "status": "not_evaluated",
-                        "reason": "allocation runner aborted",
-                    },
-                    "diagnostics": {
-                        "errors": [f"{type(exc).__name__}: {exc}"],
-                        "allocation_pbs_exit_status": None,
-                    },
-                    "raw_evidence_paths": [],
-                },
+            build_failure_evidence(
+                output=output,
+                scenario_name=str(args.scenario),
+                run_id=str(args.run_id),
+                error=exc,
             )
         raise
 

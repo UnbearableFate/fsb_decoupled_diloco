@@ -107,7 +107,7 @@ def test_finalized_metrics_are_copied_without_a_contribution_query(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The formal reader must return the five persisted values without another oracle."""
+    """The formal reader must return identity and five values without another oracle."""
 
     run = _finalized_run(tmp_path)
     with AnalysisAuthority(RunPaths(run).sqlite_db) as authority:
@@ -141,6 +141,7 @@ def test_finalized_metrics_are_copied_without_a_contribution_query(
     metrics = analysis.read_finalized_metrics(run)
 
     assert metrics == {
+        "run_id": "run-current",
         "created_at": 10.0,
         "finalized_at": 40.0,
         "training_time_seconds": 30.0,

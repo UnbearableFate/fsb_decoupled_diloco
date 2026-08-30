@@ -7,7 +7,6 @@ import base64
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import sys
 import time
@@ -17,6 +16,7 @@ from typing import Any
 
 from ..core.config import ResolvedConfig, resolve_config
 from ..runtime.pbs_scheduler import normalize_job_id
+from ..storage.authority import LaunchAuthority
 from ..storage.paths import RunPaths
 from ..storage.run_initializer import validate_run_root
 
@@ -255,52 +255,54 @@ def launch(
     paths = RunPaths(Path(str(resolved.config.run.shared_root)))
     learner_submissions: list[dict[str, Any]] = []
     result["learner_submissions"] = learner_submissions
-    for stream_id, template in enumerate(learner_templates):
-        request = _create_bootstrap_pending(
-            paths,
-            stream_id=stream_id,
-            deadline=time.time() + float(resolved.config.scaling.launch_request_ttl_seconds),
-            busy_timeout_ms=resolved.config.leader.business_busy_timeout_ms,
-        )
-        _advance_bootstrap_pending(
-            paths,
-            stream_id=stream_id,
-            request_id=request["request_id"],
-            revision=request["revision"],
-            expected_state="planned",
-            target_state="submitting",
-            pbs_job_id=None,
-            busy_timeout_ms=resolved.config.leader.business_busy_timeout_ms,
-        )
-        variables_index = template.index("-v") + 1
-        learner_command = list(template)
-        learner_command[variables_index] = _append_pbs_variables(
-            learner_command[variables_index],
-            {"FS_DILOCO_LAUNCH_REQUEST_ID": request["request_id"]},
-        )
-        submission = _qsub(learner_command)
-        submission["stream_id"] = stream_id
-        submission["request_id"] = request["request_id"]
-        learner_submissions.append(submission)
-        if submission["status"] == "submitted":
-            target_state = "submitted"
-            pbs_job_id = str(submission["job_id"])
-        elif submission["status"] == "rejected":
-            target_state = "planned"
-            pbs_job_id = None
-        else:
-            target_state = "uncertain"
-            pbs_job_id = None
-        _advance_bootstrap_pending(
-            paths,
-            stream_id=stream_id,
-            request_id=request["request_id"],
-            revision=request["revision"] + 1,
-            expected_state="submitting",
-            target_state=target_state,
-            pbs_job_id=pbs_job_id,
-            busy_timeout_ms=resolved.config.leader.business_busy_timeout_ms,
-        )
+    with LaunchAuthority(
+        paths.sqlite_db,
+        busy_timeout_ms=resolved.config.leader.business_busy_timeout_ms,
+    ) as launches:
+        for stream_id, template in enumerate(learner_templates):
+            request_id = str(uuid.uuid4())
+            request = launches.create_bootstrap_launch(
+                stream_id=stream_id,
+                request_id=request_id,
+                deadline=time.time() + float(resolved.config.scaling.launch_request_ttl_seconds),
+            )
+            request = launches.advance_pending_launch(
+                stream_id=stream_id,
+                request_id=request_id,
+                revision=int(request.pending_launch_revision),
+                current_state="planned",
+                target_state="submitting",
+                pbs_job_id=None,
+                observed_at=time.time(),
+            )
+            variables_index = template.index("-v") + 1
+            learner_command = list(template)
+            learner_command[variables_index] = _append_pbs_variables(
+                learner_command[variables_index],
+                {"FS_DILOCO_LAUNCH_REQUEST_ID": request_id},
+            )
+            submission = _qsub(learner_command)
+            submission["stream_id"] = stream_id
+            submission["request_id"] = request_id
+            learner_submissions.append(submission)
+            if submission["status"] == "submitted":
+                target_state = "submitted"
+                pbs_job_id = str(submission["job_id"])
+            elif submission["status"] == "rejected":
+                target_state = "planned"
+                pbs_job_id = None
+            else:
+                target_state = "uncertain"
+                pbs_job_id = None
+            launches.advance_pending_launch(
+                stream_id=stream_id,
+                request_id=request_id,
+                revision=int(request.pending_launch_revision),
+                current_state="submitting",
+                target_state=target_state,
+                pbs_job_id=pbs_job_id,
+                observed_at=time.time(),
+            )
     accepted = [
         str(submission["job_id"])
         for submission in learner_submissions
@@ -315,81 +317,6 @@ def launch(
     else:
         result["submission_status"] = "partial"
     return result
-
-
-def _create_bootstrap_pending(
-    paths: RunPaths,
-    *,
-    stream_id: int,
-    deadline: float,
-    busy_timeout_ms: int,
-) -> dict[str, Any]:
-    """Create one bootstrap planned request on an empty vacant slot."""
-
-    request_id = str(uuid.uuid4())
-    connection = _connect(paths.sqlite_db, busy_timeout_ms=busy_timeout_ms)
-    try:
-        cursor = connection.execute(
-            "UPDATE learner_slots SET "
-            "pending_launch_request_id=?, pending_launch_source='bootstrap', "
-            "pending_launch_state='planned', pending_launch_revision=0, "
-            "pending_launch_deadline=? "
-            "WHERE stream_id=? AND owner_state='vacant' "
-            "AND pending_launch_request_id IS NULL "
-            "AND EXISTS (SELECT 1 FROM run_state WHERE singleton=1 AND phase='open')",
-            (request_id, deadline, stream_id),
-        )
-        if cursor.rowcount != 1:
-            raise RuntimeError(f"bootstrap slot {stream_id} cannot accept a new pending launch")
-    finally:
-        connection.close()
-    return {"request_id": request_id, "revision": 0}
-
-
-def _advance_bootstrap_pending(
-    paths: RunPaths,
-    *,
-    stream_id: int,
-    request_id: str,
-    revision: int,
-    expected_state: str,
-    target_state: str,
-    pbs_job_id: str | None,
-    busy_timeout_ms: int,
-) -> None:
-    """Advance one exact bootstrap request and increment its revision."""
-
-    connection = _connect(paths.sqlite_db, busy_timeout_ms=busy_timeout_ms)
-    try:
-        cursor = connection.execute(
-            "UPDATE learner_slots SET pending_launch_state=?, "
-            "pending_launch_revision=pending_launch_revision+1, pending_pbs_job_id=? "
-            "WHERE stream_id=? AND pending_launch_request_id=? "
-            "AND pending_launch_source='bootstrap' AND pending_launch_state=? "
-            "AND pending_launch_revision=?",
-            (
-                target_state,
-                pbs_job_id,
-                stream_id,
-                request_id,
-                expected_state,
-                revision,
-            ),
-        )
-        if cursor.rowcount != 1:
-            raise RuntimeError(f"bootstrap pending launch changed for stream {stream_id}")
-    finally:
-        connection.close()
-
-
-def _connect(path: Path, *, busy_timeout_ms: int) -> sqlite3.Connection:
-    """Open one bounded autocommit control-plane SQLite connection."""
-
-    connection = sqlite3.connect(path, isolation_level=None)
-    connection.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)}")
-    connection.execute("PRAGMA journal_mode=DELETE")
-    connection.execute("PRAGMA synchronous=FULL")
-    return connection
 
 
 def _pbs_variables(values: dict[str, str]) -> str:

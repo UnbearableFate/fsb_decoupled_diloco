@@ -4,20 +4,17 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
-import secrets
 import signal
 import socket
-import sqlite3
 import subprocess
+import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, IO
 
 from harness_io import (
-    canonical_json_sha256,
     publish_immutable_json,
     read_immutable_json,
     sleep_until_wall_time,
@@ -35,8 +32,15 @@ from scenarios import (
     WORLD_SIZE,
 )
 
+PROJECT_ROOT_HINT = Path(__file__).resolve().parents[3]
+if str(PROJECT_ROOT_HINT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT_HINT))
+
+from fs_diloco.storage.allocation_local import LocalProcessEvidence  # noqa: E402
+from fs_diloco.storage.authority import AnalysisAuthority  # noqa: E402
+
 BARRIER_TIMEOUT_SECONDS = 120.0
-AUTHORITY_TIMEOUT_SECONDS = 120.0
+AUTHORITY_TIMEOUT_SECONDS = 180.0
 
 
 @dataclass
@@ -45,11 +49,13 @@ class ActorChild:
 
     label: str  # Unique actor label within this rank.
     role: str  # Learner or Syncer role recorded in lifecycle evidence.
-    command: tuple[str, ...]  # Exact direct Python actor command, never qsub.
-    process: subprocess.Popen[bytes]  # Child process started as a private session leader.
-    pgid: int  # Private actor process group eligible for targeted cleanup.
+    command: tuple[str, ...]  # Exact direct Python command, never a PBS command.
+    process: subprocess.Popen[bytes]  # Private-session actor process.
+    pgid: int  # Private process group eligible for targeted cleanup.
     started_at: float  # Wall time recorded immediately after process creation.
     log_handle: IO[bytes]  # Wrapper-owned output stream closed after child wait.
+    leader_owner_id: str | None = None  # Syncer owner observed for this process window.
+    leader_epoch: int | None = None  # Syncer epoch observed for this process window.
     exit_receipt: dict[str, Any] | None = field(default=None)  # Published wait evidence.
 
 
@@ -57,45 +63,90 @@ class ActorChild:
 class RankContext:
     """Bundle immutable allocation, run, rank, and evidence identities."""
 
-    project_root: Path  # Candidate source root used by every direct actor command.
-    python_bin: Path  # Exact interpreter used by wrappers and actor children.
-    config: Path  # Immutable resolved run configuration.
-    run_root: Path  # Logical Full Protocol run root.
+    project_root: Path  # Detached candidate source root.
+    python_bin: Path  # Exact interpreter used by wrappers and actors.
+    run_root: Path  # Logical Full Protocol final root.
     log_root: Path  # Allocation-owned actor and wrapper logs.
-    harness_root: Path  # Allocation-owned immutable harness evidence tree.
-    descriptor_sha256: str  # Run descriptor identity inherited by all actors.
-    run_id: str  # Logical run identity shared by receipts and authority.
-    scenario_name: str  # One of the seven exact Experiment 05 scenarios.
-    pbs_job_id: str  # Actual shared PBS allocation identity.
+    harness_root: Path  # Allocation-owned create-only harness evidence.
+    run_id: str  # Logical run identity shared by evidence and authority.
+    scenario_name: str  # One exact Experiment 05 scenario.
+    pbs_job_id: str  # Normalized parent allocation identity.
     rank: int  # Global MPI rank in the fixed world of nine.
-    hostname: str  # Current node identity bound to the rank arrival receipt.
-    wrapper_capability: str  # One-time secret committed before any actor starts.
-    deadline: float  # Monotonic wrapper deadline preserving cleanup margin.
+    hostname: str  # Current node identity bound to this rank.
+    placement_id: str  # Unique allocation placement for this rank.
+    deadline: float  # Monotonic wrapper deadline preserving teardown margin.
 
-    @property
-    def receipt_directory(self) -> Path:
-        """Return the production directory consumed by an opted-in Syncer."""
 
-        return self.run_root / "control" / "allocation_local_sigkill_receipts"
+class LearnerReplacementProcesses:
+    """Implement allocation-local process control for one faulted Learner rank."""
 
-    @property
-    def wrapper_manifest_path(self) -> Path:
-        """Return the immutable pre-actor wrapper capability manifest path."""
+    def __init__(
+        self,
+        context: RankContext,
+        old_actor: ActorChild,
+        old_learner_id: str,
+        actors: list[ActorChild],
+    ) -> None:
+        """Bind the exact fenced owner and the wrapper-owned replacement registry."""
 
-        return self.run_root / "control" / "allocation_local_wrapper_manifest.json"
+        self.context = context  # Allocation and command identity.
+        self.old_actor = old_actor  # Process that may be killed only after fencing.
+        self.old_learner_id = old_learner_id  # Authority owner expected by stop.
+        self.actors = actors  # Rank-owned children requiring final reap.
+        self.replacement: ActorChild | None = None  # Sole request-tagged successor.
+        self.signal_requested_at: float | None = None  # Old-process kill request time.
+        self.signal_observed_at: float | None = None  # Confirmed old-process exit time.
+
+    def stop_and_confirm(self, learner_id: str) -> bool:
+        """SIGKILL and reap the exact old process after the durable fence exists."""
+
+        if learner_id != self.old_learner_id:
+            raise RuntimeError("replacement controller received a different Learner owner")
+        if self.old_actor.exit_receipt is None:
+            requested_at, receipt = _sigkill_actor(self.context, self.old_actor)
+            self.signal_requested_at = requested_at
+            self.signal_observed_at = float(receipt["observed_at"])
+        return self.old_actor.process.poll() is not None
+
+    def start(self, *, request_id: str, stream_id: int) -> LocalProcessEvidence:
+        """Start the sole request-tagged successor on the same allocation placement."""
+
+        if self.replacement is not None:
+            raise RuntimeError("allocation-local replacement started twice")
+        self.replacement = _start_actor(
+            self.context,
+            label="learner_replacement",
+            role="learner",
+            command=_learner_command(
+                self.context,
+                launch_request_id=request_id,
+                stream_id=stream_id,
+            ),
+        )
+        self.actors.append(self.replacement)
+        return LocalProcessEvidence("running")
+
+    def find(self, request_id: str) -> LocalProcessEvidence:
+        """Resolve the locally recorded successor without starting another process."""
+
+        replacement = self.replacement
+        if replacement is None:
+            return LocalProcessEvidence("absent")
+        command = replacement.command
+        if request_id not in command:
+            raise RuntimeError("replacement request does not match the recorded command")
+        return LocalProcessEvidence("running" if replacement.process.poll() is None else "absent")
 
 
 def _arguments() -> argparse.Namespace:
-    """Parse the exact allocation-owned rank wrapper command line."""
+    """Parse the exact allocation-owned rank-wrapper command line."""
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, required=True)
     parser.add_argument("--python-bin", type=Path, required=True)
-    parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--run-root", type=Path, required=True)
     parser.add_argument("--log-root", type=Path, required=True)
     parser.add_argument("--harness-root", type=Path, required=True)
-    parser.add_argument("--descriptor-sha256", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--scenario", choices=tuple(SCENARIOS), required=True)
     parser.add_argument("--timeout-seconds", type=float, required=True)
@@ -108,138 +159,133 @@ def _context(args: argparse.Namespace) -> RankContext:
     rank = int(os.environ.get("OMPI_COMM_WORLD_RANK", "-1"))
     world_size = int(os.environ.get("OMPI_COMM_WORLD_SIZE", "-1"))
     local_size = int(os.environ.get("OMPI_COMM_WORLD_LOCAL_SIZE", "-1"))
-    pbs_job_id = os.environ.get("PBS_JOBID", "")
+    raw_pbs_job_id = os.environ.get("PBS_JOBID", "")
     if world_size != WORLD_SIZE or not 0 <= rank < WORLD_SIZE:
         raise RuntimeError("rank wrapper requires the exact nine-rank MPI world")
     if local_size != 1:
         raise RuntimeError("rank wrapper requires exactly one MPI rank per node")
-    if not pbs_job_id:
+    if not raw_pbs_job_id:
         raise RuntimeError("rank wrapper requires the allocation PBS_JOBID")
     if args.timeout_seconds <= 0.0:
         raise ValueError("timeout-seconds must be positive")
+    project_root = args.project_root.resolve()
+    if str(project_root) not in sys.path:
+        sys.path.insert(0, str(project_root))
+    from fs_diloco.runtime.pbs_scheduler import normalize_job_id
+
+    pbs_job_id = normalize_job_id(raw_pbs_job_id)
     return RankContext(
-        project_root=args.project_root.resolve(),
+        project_root=project_root,
         python_bin=args.python_bin.absolute(),
-        config=args.config.resolve(),
         run_root=args.run_root.resolve(),
         log_root=args.log_root.resolve(),
         harness_root=args.harness_root.resolve(),
-        descriptor_sha256=str(args.descriptor_sha256),
         run_id=str(args.run_id),
         scenario_name=str(args.scenario),
         pbs_job_id=pbs_job_id,
         rank=rank,
         hostname=socket.gethostname(),
-        wrapper_capability=secrets.token_hex(32),
+        placement_id=f"{pbs_job_id}:rank:{rank}",
         deadline=time.monotonic() + float(args.timeout_seconds),
     )
 
 
 def _remaining_deadline(context: RankContext, maximum_seconds: float) -> float:
-    """Return a bounded monotonic deadline that never exceeds the wrapper lifetime."""
+    """Return a bounded deadline that never exceeds the wrapper lifetime."""
 
     return min(context.deadline, time.monotonic() + maximum_seconds)
 
 
-def _authority_rows(
+def _analysis(context: RankContext) -> AnalysisAuthority:
+    """Open the production query-only authority with the run's configured bound."""
+
+    from fs_diloco.storage.run_initializer import load_runtime_run
+
+    runtime = load_runtime_run(context.run_root)
+    return AnalysisAuthority(
+        runtime.paths.sqlite_db,
+        busy_timeout_ms=runtime.config.leader.business_busy_timeout_ms,
+    )
+
+
+def _wait_for_active_slot(
+    context: RankContext, actor: ActorChild, stream_id: int
+) -> dict[str, Any]:
+    """Wait until the exact rank placement owns one active durable slot."""
+
+    with _analysis(context) as authority:
+
+        def probe() -> dict[str, Any] | None:
+            """Return the slot once registration consumes its pending request."""
+
+            if actor.process.poll() is not None:
+                raise RuntimeError("Learner exited before its active slot became observable")
+            slot = authority.read_slot(stream_id)
+            if (
+                slot.owner_state == "active"
+                and slot.current_learner_id is not None
+                and slot.placement_id == context.placement_id
+                and slot.pbs_job_id == context.pbs_job_id
+                and slot.pending_launch_request_id is None
+            ):
+                return asdict(slot)
+            return None
+
+        return wait_until(
+            probe,
+            deadline=_remaining_deadline(context, AUTHORITY_TIMEOUT_SECONDS),
+            description=f"active Learner slot {stream_id}",
+        )
+
+
+def _wait_for_new_leader(
     context: RankContext,
-    query: str,
-    parameters: tuple[Any, ...] = (),
-) -> tuple[dict[str, Any], ...]:
-    """Read authority rows through a query-only SQLite connection."""
+    actor: ActorChild,
+    *,
+    after_epoch: int,
+) -> dict[str, Any]:
+    """Wait for a running Syncer window to expose a fresh leader fence."""
 
-    database = context.run_root / "control" / "syncer_metadata.sqlite3"
-    connection = sqlite3.connect(
-        f"{database.resolve().as_uri()}?mode=ro",
-        uri=True,
-        timeout=5.0,
-    )
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA query_only=ON")
-    try:
-        return tuple(dict(row) for row in connection.execute(query, parameters).fetchall())
-    finally:
-        connection.close()
+    with _analysis(context) as authority:
 
+        def probe() -> dict[str, Any] | None:
+            """Return a new leased owner while the intended child remains running."""
 
-def _wait_for_admitted_instance(context: RankContext, actor: ActorChild) -> dict[str, Any]:
-    """Wait until authority admits the exact running Learner PID on this rank and allocation."""
+            if actor.process.poll() is not None:
+                raise RuntimeError("Syncer exited before acquiring a new leader fence")
+            state = authority.read_run_state()
+            if (
+                state.leader_epoch > after_epoch
+                and state.leader_owner_id is not None
+                and state.leader_lease_expires_at is not None
+                and state.leader_lease_expires_at > time.time()
+            ):
+                actor.leader_owner_id = state.leader_owner_id
+                actor.leader_epoch = state.leader_epoch
+                return {
+                    "owner_id": state.leader_owner_id,
+                    "epoch": state.leader_epoch,
+                    "lease_expires_at": state.leader_lease_expires_at,
+                    "observed_at": time.time(),
+                }
+            return None
 
-    def probe() -> dict[str, Any] | None:
-        """Return the sole matching admitted row once it becomes durable."""
-
-        if actor.process.poll() is not None:
-            raise RuntimeError("Learner exited before its admitted instance became observable")
-        rows = _authority_rows(
-            context,
-            """
-            SELECT * FROM learner_instances
-            WHERE pid=? AND hostname=? AND pbs_job_id=? AND status='admitted'
-            """,
-            (actor.process.pid, context.hostname, context.pbs_job_id),
+        return wait_until(
+            probe,
+            deadline=_remaining_deadline(context, AUTHORITY_TIMEOUT_SECONDS),
+            description=f"new leader fence for {actor.label}",
         )
-        if len(rows) > 1:
-            raise RuntimeError("Learner PID maps to multiple admitted instances")
-        return None if not rows else rows[0]
-
-    return wait_until(
-        probe,
-        deadline=_remaining_deadline(context, AUTHORITY_TIMEOUT_SECONDS),
-        description=f"admitted instance for {actor.label}",
-    )
 
 
-def _syncer_epoch(context: RankContext, actor: ActorChild) -> dict[str, Any] | None:
-    """Return the Syncer epoch whose authority PID exactly matches one child."""
+def _global_version(context: RankContext) -> int:
+    """Read the sole committed global version through the production reader."""
 
-    rows = _authority_rows(
-        context,
-        """
-        SELECT * FROM syncer_epochs
-        WHERE pid=? AND hostname=? AND pbs_job_id=? ORDER BY epoch DESC
-        """,
-        (actor.process.pid, context.hostname, context.pbs_job_id),
-    )
-    if len(rows) > 1:
-        raise RuntimeError("one Syncer child unexpectedly owns multiple authority epochs")
-    return None if not rows else rows[0]
-
-
-def _wait_for_current_syncer(context: RankContext, actor: ActorChild) -> dict[str, Any]:
-    """Wait until the exact child PID owns the active leader row in this allocation."""
-
-    def probe() -> dict[str, Any] | None:
-        """Return the current leader row only when this Syncer child owns it."""
-
-        if actor.process.poll() is not None:
-            raise RuntimeError("Syncer exited before acquiring authority")
-        rows = _authority_rows(
-            context,
-            """
-            SELECT * FROM syncer_leader
-            WHERE singleton=1 AND state='active' AND pid=? AND hostname=? AND pbs_job_id=?
-            """,
-            (actor.process.pid, context.hostname, context.pbs_job_id),
-        )
-        return None if not rows else rows[0]
-
-    return wait_until(
-        probe,
-        deadline=_remaining_deadline(context, AUTHORITY_TIMEOUT_SECONDS),
-        description=f"authority ownership for {actor.label}",
-    )
-
-
-def _latest_global_version(context: RankContext) -> int | None:
-    """Return the latest committed global version without mutating authority."""
-
-    rows = _authority_rows(context, "SELECT MAX(version) AS version FROM global_versions")
-    value = rows[0]["version"]
-    return None if value is None else int(value)
+    with _analysis(context) as authority:
+        return authority.read_global_model().version
 
 
 def _barrier(context: RankContext) -> dict[str, Any]:
-    """Publish one arrival and wait for rank 8 to release all nine unique hosts."""
+    """Publish one arrival and let rank eight release all nine unique hosts."""
 
     arrivals = context.harness_root / "barrier" / "arrivals"
     arrival_path = arrivals / f"rank_{context.rank:03d}.json"
@@ -248,14 +294,10 @@ def _barrier(context: RankContext) -> dict[str, Any]:
         {
             "kind": "rank_arrival",
             "run_id": context.run_id,
-            "descriptor_sha256": context.descriptor_sha256,
             "pbs_job_id": context.pbs_job_id,
             "rank": context.rank,
             "hostname": context.hostname,
             "wrapper_pid": os.getpid(),
-            "wrapper_capability_sha256": hashlib.sha256(
-                context.wrapper_capability.encode("ascii")
-            ).hexdigest(),
             "arrived_at": time.time(),
         },
     )
@@ -263,7 +305,7 @@ def _barrier(context: RankContext) -> dict[str, Any]:
     if context.rank == SYNCER_RANK:
 
         def collect() -> list[dict[str, Any]] | None:
-            """Read all nine immutable arrivals once every canonical path exists."""
+            """Read every arrival once all canonical paths exist."""
 
             paths = [arrivals / f"rank_{rank:03d}.json" for rank in range(WORLD_SIZE)]
             if not all(path.is_file() for path in paths):
@@ -275,45 +317,19 @@ def _barrier(context: RankContext) -> dict[str, Any]:
             deadline=_remaining_deadline(context, BARRIER_TIMEOUT_SECONDS),
             description="all nine rank arrivals",
         )
-        ranks = {int(item["rank"]) for item in observed}
-        hosts = {str(item["hostname"]) for item in observed}
-        jobs = {str(item["pbs_job_id"]) for item in observed}
-        descriptors = {str(item["descriptor_sha256"]) for item in observed}
-        runs = {str(item["run_id"]) for item in observed}
         if (
-            ranks != set(range(WORLD_SIZE))
-            or len(hosts) != WORLD_SIZE
-            or jobs != {context.pbs_job_id}
-            or descriptors != {context.descriptor_sha256}
-            or runs != {context.run_id}
+            {int(item["rank"]) for item in observed} != set(range(WORLD_SIZE))
+            or len({str(item["hostname"]) for item in observed}) != WORLD_SIZE
+            or {str(item["pbs_job_id"]) for item in observed} != {context.pbs_job_id}
+            or {str(item["run_id"]) for item in observed} != {context.run_id}
         ):
             raise RuntimeError("rank arrivals do not prove the exact nine-node allocation")
         released_at = time.time()
-        publish_immutable_json(
-            context.wrapper_manifest_path,
-            {
-                "kind": "allocation_local_wrapper_manifest",
-                "run_id": context.run_id,
-                "descriptor_sha256": context.descriptor_sha256,
-                "pbs_job_id": context.pbs_job_id,
-                "participants": [
-                    {
-                        "rank": int(item["rank"]),
-                        "hostname": str(item["hostname"]),
-                        "wrapper_pid": int(item["wrapper_pid"]),
-                        "wrapper_capability_sha256": str(item["wrapper_capability_sha256"]),
-                    }
-                    for item in sorted(observed, key=lambda value: int(value["rank"]))
-                ],
-                "created_at": released_at,
-            },
-        )
         publish_immutable_json(
             release_path,
             {
                 "kind": "rank_barrier_release",
                 "run_id": context.run_id,
-                "descriptor_sha256": context.descriptor_sha256,
                 "pbs_job_id": context.pbs_job_id,
                 "participants": [
                     {
@@ -335,7 +351,6 @@ def _barrier(context: RankContext) -> dict[str, Any]:
     if (
         release.get("run_id") != context.run_id
         or release.get("pbs_job_id") != context.pbs_job_id
-        or release.get("descriptor_sha256") != context.descriptor_sha256
         or {int(item["rank"]) for item in release.get("participants", [])} != set(range(WORLD_SIZE))
     ):
         raise RuntimeError("barrier release identity is invalid")
@@ -344,7 +359,6 @@ def _barrier(context: RankContext) -> dict[str, Any]:
         {
             "kind": "rank_barrier_observation",
             "run_id": context.run_id,
-            "descriptor_sha256": context.descriptor_sha256,
             "pbs_job_id": context.pbs_job_id,
             "rank": context.rank,
             "hostname": context.hostname,
@@ -365,6 +379,7 @@ def _actor_environment(context: RankContext) -> dict[str, str]:
             "CUDA_VISIBLE_DEVICES": "0",
             "OMP_NUM_THREADS": environment.get("OMP_NUM_THREADS", "8"),
             "TOKENIZERS_PARALLELISM": "false",
+            "PYTHONDONTWRITEBYTECODE": "1",
         }
     )
     return environment
@@ -377,12 +392,11 @@ def _start_actor(
     role: str,
     command: list[str],
 ) -> ActorChild:
-    """Start one direct actor as a private session and publish its process-group identity."""
+    """Start one direct actor as a private session and publish its identity."""
 
     if any(token in {"qsub", "qdel"} for token in command):
         raise RuntimeError("actor commands cannot invoke PBS control operations")
     log_path = context.log_root / f"rank_{context.rank:03d}_{label}.log"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
     log_handle = log_path.open("xb")
     try:
         process = subprocess.Popen(
@@ -402,14 +416,13 @@ def _start_actor(
         process.wait()
         log_handle.close()
         raise RuntimeError("actor child did not become its private process-group leader")
-    started_at = time.time()
     actor = ActorChild(
         label=label,
         role=role,
         command=tuple(command),
         process=process,
         pgid=pgid,
-        started_at=started_at,
+        started_at=time.time(),
         log_handle=log_handle,
     )
     publish_immutable_json(
@@ -417,7 +430,6 @@ def _start_actor(
         {
             "kind": "actor_start",
             "run_id": context.run_id,
-            "descriptor_sha256": context.descriptor_sha256,
             "pbs_job_id": context.pbs_job_id,
             "rank": context.rank,
             "hostname": context.hostname,
@@ -426,7 +438,8 @@ def _start_actor(
             "wrapper_pid": os.getpid(),
             "child_pid": process.pid,
             "child_pgid": pgid,
-            "started_at": started_at,
+            "placement_id": context.placement_id if role == "learner" else None,
+            "started_at": actor.started_at,
             "command": command,
         },
     )
@@ -434,7 +447,7 @@ def _start_actor(
 
 
 def _ensure_process_group_gone(pgid: int) -> tuple[bool, bool]:
-    """Kill surviving descendants in one recorded actor group and prove the group disappeared."""
+    """Kill surviving descendants and prove the recorded actor group disappeared."""
 
     try:
         os.killpg(pgid, 0)
@@ -452,7 +465,7 @@ def _ensure_process_group_gone(pgid: int) -> tuple[bool, bool]:
 
 
 def _wait_actor(context: RankContext, actor: ActorChild) -> dict[str, Any]:
-    """Wait and publish one immutable child-exit receipt, preserving signal status."""
+    """Wait and publish one child-exit record while preserving signal status."""
 
     if actor.exit_receipt is not None:
         return actor.exit_receipt
@@ -465,40 +478,29 @@ def _wait_actor(context: RankContext, actor: ActorChild) -> dict[str, Any]:
         if actor.process.poll() is not None and not actor.log_handle.closed:
             actor.log_handle.close()
     process_group_gone, post_wait_group_cleanup = _ensure_process_group_gone(actor.pgid)
-    authority_epoch = _syncer_epoch(context, actor) if actor.role == "syncer" else None
-    payload = {
-        "kind": "actor_child_exit",
-        "run_id": context.run_id,
-        "descriptor_sha256": context.descriptor_sha256,
-        "pbs_job_id": context.pbs_job_id,
-        "rank": context.rank,
-        "hostname": context.hostname,
-        "role": actor.role,
-        "label": actor.label,
-        "wrapper_pid": os.getpid(),
-        "child_pid": actor.process.pid,
-        "child_pgid": actor.pgid,
-        "started_at": actor.started_at,
-        "observed_at": time.time(),
-        "wait_returncode": returncode,
-        "exit_code": returncode if returncode >= 0 else None,
-        "termination_signal": -returncode if returncode < 0 else None,
-        "process_group_gone": process_group_gone,
-        "post_wait_group_cleanup": post_wait_group_cleanup,
-        "authority_epoch": (
-            None
-            if authority_epoch is None
-            else {
-                "epoch": int(authority_epoch["epoch"]),
-                "owner_id": str(authority_epoch["owner_id"]),
-                "hostname": str(authority_epoch["hostname"]),
-                "pid": int(authority_epoch["pid"]),
-            }
-        ),
-    }
     actor.exit_receipt = publish_immutable_json(
         context.harness_root / "actors" / f"rank_{context.rank:03d}" / actor.label / "exit.json",
-        payload,
+        {
+            "kind": "actor_child_exit",
+            "run_id": context.run_id,
+            "pbs_job_id": context.pbs_job_id,
+            "rank": context.rank,
+            "hostname": context.hostname,
+            "role": actor.role,
+            "label": actor.label,
+            "wrapper_pid": os.getpid(),
+            "child_pid": actor.process.pid,
+            "child_pgid": actor.pgid,
+            "started_at": actor.started_at,
+            "observed_at": time.time(),
+            "wait_returncode": returncode,
+            "exit_code": returncode if returncode >= 0 else None,
+            "termination_signal": -returncode if returncode < 0 else None,
+            "process_group_gone": process_group_gone,
+            "post_wait_group_cleanup": post_wait_group_cleanup,
+            "leader_owner_id": actor.leader_owner_id,
+            "leader_epoch": actor.leader_epoch,
+        },
     )
     if not process_group_gone:
         raise RuntimeError(f"actor process group survived child wait: {actor.label}")
@@ -506,7 +508,7 @@ def _wait_actor(context: RankContext, actor: ActorChild) -> dict[str, Any]:
 
 
 def _sigkill_actor(context: RankContext, actor: ActorChild) -> tuple[float, dict[str, Any]]:
-    """SIGKILL only a recorded actor process group and return its observed wait receipt."""
+    """SIGKILL only a recorded actor group and return its observed exit record."""
 
     if actor.process.poll() is not None:
         raise RuntimeError(f"actor exited before expected fault injection: {actor.label}")
@@ -518,175 +520,168 @@ def _sigkill_actor(context: RankContext, actor: ActorChild) -> tuple[float, dict
     return requested_at, exit_receipt
 
 
+def _bootstrap_request(context: RankContext, stream_id: int) -> str:
+    """Read the exact submitted bootstrap request owned by the parent allocation."""
+
+    with _analysis(context) as authority:
+        slot = authority.read_slot(stream_id)
+    if (
+        slot.owner_state != "vacant"
+        or slot.pending_launch_source != "bootstrap"
+        or slot.pending_launch_state != "submitted"
+        or slot.pending_launch_request_id is None
+        or slot.pending_pbs_job_id != context.pbs_job_id
+    ):
+        raise RuntimeError(f"stream {stream_id} lacks its submitted bootstrap request")
+    return slot.pending_launch_request_id
+
+
 def _learner_command(
     context: RankContext,
     *,
-    bootstrap_slot: int | None = None,
-    launch_request_id: str | None = None,
-    stream_id: int | None = None,
-    replace_instance_id: str | None = None,
+    launch_request_id: str,
+    stream_id: int,
 ) -> list[str]:
-    """Construct one direct Learner command using exactly one admission source."""
+    """Construct one direct Learner command using the current registration interface."""
 
-    command = [
+    return [
         str(context.python_bin),
         "-m",
         "fs_diloco.learner",
-        "--config",
-        str(context.config),
         "--shared-root",
         str(context.run_root),
+        "--launch-request-id",
+        launch_request_id,
+        "--stream-id",
+        str(stream_id),
+        "--placement-id",
+        context.placement_id,
+        "--pbs-job-id",
+        context.pbs_job_id,
     ]
-    if bootstrap_slot is not None:
-        command.extend(("--bootstrap-slot", str(bootstrap_slot)))
-    else:
-        if launch_request_id is None or stream_id is None or replace_instance_id is None:
-            raise ValueError("replacement command requires all launch authorization fields")
-        command.extend(
-            (
-                "--launch-request-id",
-                launch_request_id,
-                "--stream-id",
-                str(stream_id),
-                "--replace-instance-id",
-                replace_instance_id,
-            )
-        )
-    return command
 
 
 def _syncer_command(context: RankContext) -> list[str]:
-    """Construct one opted-in direct Syncer command with no scheduler adapter."""
+    """Construct one direct Syncer command using the current leader interface."""
 
     return [
         str(context.python_bin),
         "-m",
         "fs_diloco.syncer",
-        "--config",
-        str(context.config),
         "--shared-root",
         str(context.run_root),
-        "--allocation-local-sigkill-receipt-dir",
-        str(context.receipt_directory),
     ]
 
 
-def _authorize_killed_learner(
+def _replace_learner(
     context: RankContext,
     actor: ActorChild,
-    instance: dict[str, Any],
-) -> dict[str, Any]:
-    """Publish the confirmed SIGKILL receipt and await its fenced durable launch row."""
+    slot: dict[str, Any],
+    actors: list[ActorChild],
+) -> ActorChild:
+    """Run the production fence-stop-cleanup-start sequence and record its facts."""
 
-    requested_at, child_exit = _sigkill_actor(context, actor)
-    payload = {
-        "run_id": context.run_id,
-        "descriptor_sha256": context.descriptor_sha256,
-        "pbs_job_id": context.pbs_job_id,
-        "rank": context.rank,
-        "hostname": context.hostname,
-        "wrapper_pid": os.getpid(),
-        "wrapper_capability": context.wrapper_capability,
-        "actor_role": "learner",
-        "child_pid": actor.process.pid,
-        "instance_id": str(instance["instance_id"]),
-        "stream_id": int(instance["stream_id"]),
-        "termination_signal": int(signal.SIGKILL),
-        "signal_requested_at": requested_at,
-        "signal_observed_at": float(child_exit["observed_at"]),
-    }
-    digest = canonical_json_sha256(payload)
-    receipt_path = context.receipt_directory / f"{digest}.json"
-    receipt = publish_immutable_json(receipt_path, payload)
-    if receipt["content_sha256"] != digest:
-        raise RuntimeError("published termination receipt digest changed")
-    request_id = f"allocation-local-{digest}"
+    from fs_diloco.storage.allocation_local import AllocationLocalReplacement
+    from fs_diloco.storage.artifact_cleanup import cleanup_fenced_learner_updates
+    from fs_diloco.storage.authority import CapacityAuthority, LaunchAuthority
+    from fs_diloco.storage.run_initializer import load_runtime_run
 
-    def probe() -> dict[str, Any] | None:
-        """Return the exact durable launch only after the old owner is non-current."""
+    runtime = load_runtime_run(context.run_root)
+    learner_id = str(slot["current_learner_id"])
+    processes = LearnerReplacementProcesses(context, actor, learner_id, actors)
+    removed: tuple[str, ...] = ()
 
-        launches = _authority_rows(
-            context,
-            "SELECT * FROM launch_requests WHERE request_id=?",
-            (request_id,),
+    def cleanup(owner_id: str) -> tuple[str, ...]:
+        """Reclaim only unreferenced updates after confirmed process exit."""
+
+        nonlocal removed
+        with AnalysisAuthority(
+            runtime.paths.sqlite_db,
+            busy_timeout_ms=runtime.config.leader.business_busy_timeout_ms,
+        ) as analysis:
+            snapshot = analysis.snapshot()
+        removed = cleanup_fenced_learner_updates(runtime.paths, snapshot, owner_id)
+        return removed
+
+    with (
+        CapacityAuthority(
+            runtime.paths.sqlite_db,
+            busy_timeout_ms=runtime.config.leader.business_busy_timeout_ms,
+        ) as capacity,
+        LaunchAuthority(
+            runtime.paths.sqlite_db,
+            busy_timeout_ms=runtime.config.leader.business_busy_timeout_ms,
+        ) as launches,
+    ):
+        result = AllocationLocalReplacement(
+            capacity=capacity,
+            launches=launches,
+            processes=processes,
+            launch_request_ttl_seconds=runtime.config.scaling.launch_request_ttl_seconds,
+            cooldown_seconds=runtime.config.scaling.cooldown_seconds,
+            max_total_launch_requests=runtime.config.scaling.max_total_launch_requests,
+            cleanup_fenced_learner=cleanup,
+        ).run_once(
+            stream_id=context.rank,
+            learner_id=learner_id,
+            pbs_job_id=context.pbs_job_id,
         )
-        old_rows = _authority_rows(
-            context,
-            "SELECT * FROM learner_instances WHERE instance_id=?",
-            (instance["instance_id"],),
-        )
-        if not launches:
-            return None
-        if len(launches) != 1 or len(old_rows) != 1:
-            raise RuntimeError("replacement authorization identity is ambiguous")
-        launch = launches[0]
-        old = old_rows[0]
-        if (
-            old["status"] != "expired"
-            or old["status_reason"] != "allocation_local_sigkill"
-            or launch["authorization_source"] != "allocation_local_sigkill"
-            or launch["termination_receipt_sha256"] != digest
-            or launch["state"] != "submitted"
-            or launch["pbs_job_id"] != context.pbs_job_id
-            or int(launch["stream_id"]) != int(instance["stream_id"])
-            or launch["replace_instance_id"] != instance["instance_id"]
-            or launch["authorized_placement_id"] != instance["placement_id"]
-        ):
-            raise RuntimeError("replacement authorization durable fields do not match")
-        return launch
-
-    return wait_until(
-        probe,
-        deadline=_remaining_deadline(context, AUTHORITY_TIMEOUT_SECONDS),
-        description="allocation-local replacement authorization",
+    replacement = processes.replacement
+    if result.pending_launch_state != "started" or replacement is None:
+        raise RuntimeError("allocation-local replacement did not reach started")
+    replacement_slot = _wait_for_active_slot(context, replacement, context.rank)
+    if replacement_slot["current_learner_id"] == learner_id:
+        raise RuntimeError("replacement reused the fenced Learner identity")
+    publish_immutable_json(
+        context.harness_root / "timeline" / "learner_replacement.json",
+        {
+            "kind": "learner_replacement_timeline",
+            "run_id": context.run_id,
+            "pbs_job_id": context.pbs_job_id,
+            "stream_id": context.rank,
+            "placement_id": context.placement_id,
+            "old_learner_id": learner_id,
+            "new_learner_id": replacement_slot["current_learner_id"],
+            "request_id": result.pending_launch_request_id,
+            "signal_requested_at": processes.signal_requested_at,
+            "signal_observed_at": processes.signal_observed_at,
+            "cleanup_removed_paths": list(removed),
+            "replacement_started_at": replacement.started_at,
+            "replacement_registered_at": replacement_slot["admitted_at"],
+        },
     )
+    return replacement
 
 
 def _run_learner_rank(context: RankContext, origin: float, actors: list[ActorChild]) -> None:
-    """Run one scheduled Learner and, for fault ranks, its authorized replacement."""
+    """Run one scheduled Learner and, for fault ranks, its fenced successor."""
 
     scenario = SCENARIOS[context.scenario_name]
     sleep_until_wall_time(origin + scenario.learner_delays[context.rank])
+    request_id = _bootstrap_request(context, context.rank)
     actor = _start_actor(
         context,
         label="learner_bootstrap",
         role="learner",
-        command=_learner_command(context, bootstrap_slot=context.rank),
+        command=_learner_command(
+            context,
+            launch_request_id=request_id,
+            stream_id=context.rank,
+        ),
     )
     actors.append(actor)
+    slot = _wait_for_active_slot(context, actor, context.rank)
+    final_actor = actor
     if scenario.learner_fault_rank == context.rank:
         sleep_until_wall_time(origin + LEARNER_FAILURE_DELAY_SECONDS)
-        instance = _wait_for_admitted_instance(context, actor)
-        launch = _authorize_killed_learner(context, actor, instance)
-        replacement = _start_actor(
-            context,
-            label="learner_replacement",
-            role="learner",
-            command=_learner_command(
-                context,
-                launch_request_id=str(launch["request_id"]),
-                stream_id=int(launch["stream_id"]),
-                replace_instance_id=str(launch["replace_instance_id"]),
-            ),
-        )
-        actors.append(replacement)
-        replacement_instance = _wait_for_admitted_instance(context, replacement)
-        if (
-            replacement_instance["placement_id"] != instance["placement_id"]
-            or replacement_instance["hostname"] != instance["hostname"]
-            or replacement_instance["pbs_job_id"] != context.pbs_job_id
-            or replacement_instance["launch_request_id"] != launch["request_id"]
-        ):
-            raise RuntimeError("replacement did not preserve allocation-local placement")
-        exit_receipt = _wait_actor(context, replacement)
-    else:
-        exit_receipt = _wait_actor(context, actor)
+        final_actor = _replace_learner(context, actor, slot, actors)
+    exit_receipt = _wait_actor(context, final_actor)
     if exit_receipt["exit_code"] != 0:
         raise RuntimeError("final Learner incarnation did not drain with exit code zero")
 
 
 def _run_syncer_rank(context: RankContext, origin: float, actors: list[ActorChild]) -> None:
-    """Run the primary and any successor or candidate Syncer on fixed rank 8."""
+    """Run the primary and any successor or candidate Syncer on rank eight."""
 
     scenario = SCENARIOS[context.scenario_name]
     primary = _start_actor(
@@ -696,6 +691,7 @@ def _run_syncer_rank(context: RankContext, origin: float, actors: list[ActorChil
         command=_syncer_command(context),
     )
     actors.append(primary)
+    primary_leader = _wait_for_new_leader(context, primary, after_epoch=0)
     if context.scenario_name == "stagger_3_3_2":
         sleep_until_wall_time(origin + 29.0)
         publish_immutable_json(
@@ -705,30 +701,14 @@ def _run_syncer_rank(context: RankContext, origin: float, actors: list[ActorChil
                 "run_id": context.run_id,
                 "pbs_job_id": context.pbs_job_id,
                 "observed_at": time.time(),
-                "global_version": _latest_global_version(context),
+                "global_version": _global_version(context),
             },
         )
     final_syncer = primary
     if scenario.syncer_fault == "restart":
         sleep_until_wall_time(origin + SYNCER_FAILURE_MINIMUM_SECONDS)
-        owner = _wait_for_current_syncer(context, primary)
         requested_at, primary_exit = _sigkill_actor(context, primary)
-        observed_at = float(primary_exit["observed_at"])
-        publish_immutable_json(
-            context.harness_root / "timeline" / "syncer_restart.json",
-            {
-                "kind": "syncer_restart_timeline",
-                "run_id": context.run_id,
-                "pbs_job_id": context.pbs_job_id,
-                "scenario_time_origin": origin,
-                "authority_owner_id": str(owner["owner_id"]),
-                "primary_pid": primary.process.pid,
-                "signal_requested_at": requested_at,
-                "signal_observed_at": observed_at,
-                "successor_not_before": observed_at + SYNCER_RESTART_DELAY_SECONDS,
-            },
-        )
-        sleep_until_wall_time(observed_at + SYNCER_RESTART_DELAY_SECONDS)
+        sleep_until_wall_time(float(primary_exit["observed_at"]) + SYNCER_RESTART_DELAY_SECONDS)
         final_syncer = _start_actor(
             context,
             label="syncer_successor",
@@ -736,6 +716,23 @@ def _run_syncer_rank(context: RankContext, origin: float, actors: list[ActorChil
             command=_syncer_command(context),
         )
         actors.append(final_syncer)
+        successor = _wait_for_new_leader(
+            context,
+            final_syncer,
+            after_epoch=int(primary_leader["epoch"]),
+        )
+        publish_immutable_json(
+            context.harness_root / "timeline" / "syncer_restart.json",
+            {
+                "kind": "syncer_restart_timeline",
+                "run_id": context.run_id,
+                "pbs_job_id": context.pbs_job_id,
+                "primary": primary_leader,
+                "signal_requested_at": requested_at,
+                "signal_observed_at": primary_exit["observed_at"],
+                "successor": successor,
+            },
+        )
     elif scenario.syncer_fault == "dual":
         sleep_until_wall_time(origin + DUAL_SYNCER_START_DELAY_SECONDS)
         candidate = _start_actor(
@@ -745,37 +742,39 @@ def _run_syncer_rank(context: RankContext, origin: float, actors: list[ActorChil
             command=_syncer_command(context),
         )
         actors.append(candidate)
-        if candidate.process.poll() is not None:
-            raise RuntimeError("candidate Syncer was not running at overlap start")
         overlap_started_at = time.time()
         sleep_until_wall_time(overlap_started_at + DUAL_SYNCER_OBSERVATION_SECONDS)
-        if candidate.process.poll() is not None:
-            raise RuntimeError("candidate Syncer exited during overlap observation")
-        owner = _wait_for_current_syncer(context, primary)
+        if candidate.process.poll() is not None or primary.process.poll() is not None:
+            raise RuntimeError("both Syncer processes must remain alive during overlap")
         requested_at, primary_exit = _sigkill_actor(context, primary)
+        candidate_leader = _wait_for_new_leader(
+            context,
+            candidate,
+            after_epoch=int(primary_leader["epoch"]),
+        )
         publish_immutable_json(
             context.harness_root / "timeline" / "dual_syncer.json",
             {
                 "kind": "dual_syncer_timeline",
                 "run_id": context.run_id,
                 "pbs_job_id": context.pbs_job_id,
-                "scenario_time_origin": origin,
-                "candidate_pid": candidate.process.pid,
+                "primary": primary_leader,
+                "candidate": candidate_leader,
                 "candidate_started_at": candidate.started_at,
-                "candidate_running_confirmed_at": overlap_started_at,
+                "overlap_started_at": overlap_started_at,
                 "overlap_observed_seconds": float(primary_exit["observed_at"]) - overlap_started_at,
-                "primary_owner_id": str(owner["owner_id"]),
-                "primary_pid": primary.process.pid,
-                "primary_signal_requested_at": requested_at,
-                "primary_signal_observed_at": float(primary_exit["observed_at"]),
+                "signal_requested_at": requested_at,
+                "signal_observed_at": primary_exit["observed_at"],
             },
         )
         final_syncer = candidate
-    _wait_actor(context, final_syncer)
+    exit_receipt = _wait_actor(context, final_syncer)
+    if exit_receipt["exit_code"] != 0:
+        raise RuntimeError("final Syncer did not finalize with exit code zero")
 
 
 def _cleanup_owned_actors(context: RankContext, actors: list[ActorChild]) -> None:
-    """Reap only child process groups recorded by this rank in the current allocation."""
+    """Reap only child groups recorded by this rank in the current allocation."""
 
     for actor in reversed(actors):
         if actor.process.poll() is None:
@@ -801,7 +800,7 @@ def _publish_rank_done(
     error: BaseException | None,
     actors: list[ActorChild],
 ) -> None:
-    """Publish the wrapper's terminal status after every owned actor has been reaped."""
+    """Publish terminal rank status after every owned actor has been reaped."""
 
     live = [actor.label for actor in actors if actor.process.poll() is None]
     publish_immutable_json(
@@ -809,7 +808,6 @@ def _publish_rank_done(
         {
             "kind": "rank_done",
             "run_id": context.run_id,
-            "descriptor_sha256": context.descriptor_sha256,
             "pbs_job_id": context.pbs_job_id,
             "rank": context.rank,
             "hostname": context.hostname,
@@ -825,7 +823,7 @@ def _publish_rank_done(
 
 
 def main() -> None:
-    """Participate in the barrier, manage one rank's actors, and remain alive through cleanup."""
+    """Participate in the barrier, manage one rank's actors, and publish cleanup."""
 
     args = _arguments()
     context = _context(args)
@@ -852,8 +850,6 @@ def main() -> None:
             error=error,
             actors=actors,
         )
-    # Rank wrappers deliberately return zero after durable error publication so
-    # MPI can retain every rank until allocation-wide evidence is assembled.
 
 
 if __name__ == "__main__":

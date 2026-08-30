@@ -15,7 +15,7 @@ SYNCER_RESTART_DELAY_SECONDS = 30.0
 DUAL_SYNCER_START_DELAY_SECONDS = 30.0
 DUAL_SYNCER_OBSERVATION_SECONDS = 30.0
 LOSS_THRESHOLD = 3.3
-TRAINING_TIME_THRESHOLD_SECONDS = 1200.0
+TRAINING_TIME_THRESHOLD_SECONDS = 800.0
 
 
 @dataclass(frozen=True)
@@ -37,6 +37,12 @@ class Scenario:
             0 <= self.learner_fault_rank < LEARNER_COUNT
         ):
             raise ValueError("learner fault rank must identify one Learner")
+
+    @property
+    def requires_fixed_quorum(self) -> bool:
+        """Return whether this fault scenario must use quorum four-of-four."""
+
+        return self.learner_fault_rank is not None or self.syncer_fault != "none"
 
 
 SCENARIOS: dict[str, Scenario] = {

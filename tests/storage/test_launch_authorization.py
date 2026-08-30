@@ -154,6 +154,62 @@ def test_scale_out_creation_atomically_consumes_budget_and_throttle(
     capacity.close()
 
 
+def test_bootstrap_creation_uses_launch_authority_without_consuming_dynamic_budget(
+    authority_database: Callable[..., Path],
+) -> None:
+    """Initial capacity must get one durable request without spending scale-out budget."""
+
+    database = authority_database()
+    with LaunchAuthority(database) as launches:
+        slot = launches.create_bootstrap_launch(
+            stream_id=0,
+            request_id="bootstrap-0",
+            deadline=100.0,
+        )
+
+        assert slot.owner_state == "vacant"
+        assert slot.pending_launch_request_id == "bootstrap-0"
+        assert slot.pending_launch_source == "bootstrap"
+        assert slot.pending_launch_state == "planned"
+        assert slot.pending_launch_revision == 0
+        assert launches.read_run_state().dynamic_launches_started == 0
+        with pytest.raises(AuthorityConflictError, match="another launch request"):
+            launches.create_bootstrap_launch(
+                stream_id=0,
+                request_id="bootstrap-other",
+                deadline=100.0,
+            )
+
+
+def test_bootstrap_creation_recovers_the_same_request_after_response_loss(
+    authority_database: Callable[..., Path],
+) -> None:
+    """A lost commit response must recover one bootstrap request without duplication."""
+
+    database = authority_database()
+    response_lost = False
+
+    def inject(point: str) -> None:
+        """Lose only the first response after the bootstrap request commits."""
+
+        nonlocal response_lost
+        if point == "after_autocommit" and not response_lost:
+            response_lost = True
+            raise sqlite3.OperationalError("simulated connection loss")
+
+    with LaunchAuthority(database, fault_injector=inject) as launches:
+        slot = launches.create_bootstrap_launch(
+            stream_id=0,
+            request_id="bootstrap-response-loss",
+            deadline=100.0,
+        )
+
+        assert response_lost
+        assert slot.pending_launch_request_id == "bootstrap-response-loss"
+        assert slot.pending_launch_revision == 0
+        assert launches.read_run_state().dynamic_launches_started == 0
+
+
 @pytest.mark.parametrize("fault_point", ["after_launch_write", "after_capacity_write"])
 def test_launch_creation_fault_is_all_or_none(
     authority_database: Callable[..., Path], fault_point: str

@@ -1,0 +1,103 @@
+HOST=mg0021 PBS_JOBID=3268787.opbs PBS_NODEFILE=/var/spool/pbs/aux/3268787.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv PYTHON=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python
+
+$ python do_experiments/full_protocol/experiment05/validate.py [current files]
+{
+  "checks": {
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "inclusive_product_formula": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_only",
+  "status": "PASS"
+}
+EXPERIMENT05_VALIDATE_STATUS=0
+
+RUFF_SCOPE:
+fs_diloco/storage/authority.py
+fs_diloco/tools/launch_independent_run.py
+fs_diloco/tools/analysis.py
+tests/storage/test_launch_authorization.py
+tests/tools/test_launch_independent_run.py
+tests/tools/test_analysis.py
+do_experiments/full_protocol/experiment05/allocation_runner.py
+do_experiments/full_protocol/experiment05/evidence.py
+do_experiments/full_protocol/experiment05/harness_io.py
+do_experiments/full_protocol/experiment05/rank_wrapper.py
+do_experiments/full_protocol/experiment05/scenarios.py
+do_experiments/full_protocol/experiment05/validate.py
+RUFF_FILE_COUNT=12
+
+$ python -m ruff format --check [expanded current Experiment05 Python scope]
+Would reformat: do_experiments/full_protocol/experiment05/evidence.py
+Would reformat: do_experiments/full_protocol/experiment05/rank_wrapper.py
+Would reformat: do_experiments/full_protocol/experiment05/validate.py
+Would reformat: fs_diloco/tools/launch_independent_run.py
+4 files would be reformatted, 8 files already formatted
+RUFF_FORMAT_CHECK_STATUS=1
+
+$ python -m ruff check [same expanded current Experiment05 Python scope]
+F821 Undefined name `LocalProcessEvidence`
+   --> do_experiments/full_protocol/experiment05/rank_wrapper.py:99:61
+    |
+ 97 |         return self.old_actor.process.poll() is not None
+ 98 |
+ 99 |     def start(self, *, request_id: str, stream_id: int) -> "LocalProcessEvidence":
+    |                                                             ^^^^^^^^^^^^^^^^^^^^
+100 |         """Start the sole request-tagged successor on the same allocation placement."""
+    |
+
+F821 Undefined name `LocalProcessEvidence`
+   --> do_experiments/full_protocol/experiment05/rank_wrapper.py:119:41
+    |
+117 |         return LocalProcessEvidence("running")
+118 |
+119 |     def find(self, request_id: str) -> "LocalProcessEvidence":
+    |                                         ^^^^^^^^^^^^^^^^^^^^
+120 |         """Resolve the locally recorded successor without starting another process."""
+    |
+
+F821 Undefined name `AnalysisAuthority`
+   --> do_experiments/full_protocol/experiment05/rank_wrapper.py:191:41
+    |
+191 | def _analysis(context: RankContext) -> "AnalysisAuthority":
+    |                                         ^^^^^^^^^^^^^^^^^
+192 |     """Open the production query-only authority with the run's configured bound."""
+    |
+
+Found 3 errors.
+RUFF_CHECK_STATUS=1
+
+$ python -m pytest [three expanded focused owners]
+============================= test session starts ==============================
+platform linux -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/xg24i002/x10041/fsb_decoupled_diloco
+configfile: pyproject.toml
+plugins: timeout-2.4.0, hypothesis-6.165.2, anyio-4.14.2
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collected 42 items
+
+tests/storage/test_launch_authorization.py .....................         [ 50%]
+tests/tools/test_launch_independent_run.py ............                  [ 78%]
+tests/tools/test_analysis.py .........                                   [100%]
+
+============================== 42 passed in 1.65s ==============================
+PYTEST_STATUS=0
+
+$ bash -n [Miyabi agent PBS scripts and current Experiment05 shell scripts]
+BASH_SYNTAX_STATUS=0
+VALIDATION_SUMMARY experiment_validate=0 format_check=1 ruff_check=1 pytest=0 bash_syntax=0
+
+$ qstat allocation status after expanded Experiment05 validation
+Job Id: 3268787.opbs
+    resources_used.walltime = 00:01:15
+    job_state = R
+    Resource_List.walltime = 01:00:00

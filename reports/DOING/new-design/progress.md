@@ -127,3 +127,12 @@
 - Completed ordered `F01`–`F21` and `C01`–`C16` evidence mapping plus repository-wide residual classification. Experiment 04 and Experiment 05 remained unchanged.
 - Reused only persistent interactive allocation `3268435.opbs`. The final gate passed Ruff, all 221 affected Python tests, website lint/build/reference validation, and all 23 Node tests; the post-commit website regeneration and checks also passed in the same allocation.
 - `PLAN-P7-G04` is recorded in `execution.md` before any Experiment 05 modification. Next action: begin `PLAN-P8-W01` from committed implementation `288de8d3`.
+
+## 2026-08-31T01:22:00+09:00 — Phase 8 Experiment 05 adaptation gate complete
+
+- Rebuilt Experiment 05 from the exact Experiment 04 workload and recorded a complete source-field classification in `phase8/config-migration.csv`.
+- Replaced every active old Experiment 05 control path with current initializer, four-table authority, direct actor, allocation-local replacement, direct leader lease, cleanup, and finalized-reader interfaces.
+- Removed the old baseline, summary, parallel authority query, content-digest evidence, run-control JSON, and compatibility paths from Experiment 05.
+- Added the public bootstrap request operation to `LaunchAuthority`, migrated the independent Launcher to that interface, and included `run_id` in the production finalized reader.
+- Reused only persistent interactive allocation `3268787.opbs` for pytest and Ruff. The accepted gate passed 8 static checks, Ruff format/lint on 12 files, 43 focused tests, and PBS/Bash syntax.
+- No formal scenario has run yet. Next action: commit candidate `C`, record control revision `R`, and run `EXP05-S01` through `EXP05-S07` sequentially from one detached checkout.

@@ -1,0 +1,64 @@
+# Phase 8 Experiment 05 适配审计
+
+## 范围
+
+本轮适配覆盖：
+
+- `do_experiments/full_protocol/experiment05/` 下的配置、场景、allocation runner、rank wrapper、evidence、validator、PBS 提交脚本和文档；
+- `LaunchAuthority` 的 bootstrap request 创建接口及独立 Launcher 的调用路径；
+- finalized production reader 的 `run_id` 返回值；
+- 上述生产接口的现有测试所有者。
+
+Experiment 04 未修改，只作为 `EXP05-CFG01` 的只读配置来源。
+
+## 当前接口审计
+
+- Initializer：Experiment 05 直接调用 `initialize_run`。初始化结果不包含旧运行身份对象。Final root 只使用 `config.yaml`、`control/run.json` 和 `control/authority.sqlite3`。
+- Bootstrap：`LaunchAuthority.create_bootstrap_launch` 创建未计入 dynamic budget 的 request。Allocation runner 把 8 个 request 推进到 `submitted`，然后才启动 MPI。
+- Learner：每个 rank 传入 request ID、stream ID、唯一 placement ID 和 normalized parent PBS job ID。
+- Replacement：Learner 故障调用 `AllocationLocalReplacement`。持久化 fence 先于进程终止；确认退出先于 cleanup 和 replacement start。
+- Syncer：所有 attempt 只使用 direct leader lease。Restart 和 dual 场景通过新的 owner ID 和更大的 epoch 证明接管。
+- Formal reader：`read_finalized_metrics` 只读取 finalized `run_state`，返回 `run_id` 和 5 个持久化字段。Experiment evidence 不查询 contribution 来重算 loss 或 training time。
+- Harness：诊断 JSON 只写入 `LOG_ROOT/harness/`，不写入 run root 的 `control/`，也不参与生产恢复。
+
+## 配置迁移
+
+`phase8/config-migration.csv` 逐字段分类 Experiment 04 的全部显式 leaf field。`validate.py` 同时检查以下集合：
+
+- 原值保留字段；
+- 映射字段；
+- `sync.quorum_max` 场景覆盖；
+- 按 new-design 删除的字段；
+- 3 个 current-design target-only 字段。
+
+静态 validator 已确认分类集合与 Experiment 04 当前文件完全一致，且 Experiment 05 没有未分类显式字段。
+
+## 删除审计
+
+Experiment 05 已删除以下旧依赖：
+
+- 旧运行身份和 content-digest 字段；
+- 动态 run-control JSON 和旧 allocation-local 授权文件；
+- 旧 authority table query；
+- 旧 admission、proposal、receipt 和 terminal 路径；
+- baseline comparison 和 summary CSV；
+- `baseline_reference.json`。
+
+仓库保留的旧 Experiment 04/历史报告仅是只读历史证据，不参与 Experiment 05 当前调用路径。
+
+## 性能与正确性检查
+
+- Rank wrapper 在每个 slot wait 或 leader wait 中复用一个 query-only connection，避免 0.2 秒轮询期间反复加载 final root 和打开 SQLite。
+- Candidate 的 Hugging Face cache、run、log、harness 和 evidence 均写入 control worktree 或固定外部数据路径；candidate worktree 不接收运行输出。
+- Allocation runner 在场景开始和 MPI 结束后都验证 candidate 是相同的 clean detached commit。
+- 正式 evidence 读取 25 个 `normal_global_committed` 诊断事件来核对每个已提交版本的 selected quorum，但不使用这些事件计算正式指标。
+- 未发现需要修改 Learner、Syncer、merge、terminal 或 data-artifact 生产算法的可重现缺陷。
+
+## 交互节点验证
+
+- Persistent allocation：`3268787.opbs`，`mg0021`，`interact-g`，`select=1`，walltime `01:00:00`。
+- 复用方式：static validator、Ruff、pytest 和 Bash syntax 均在同一个交互节点中执行；没有为单项检查提交非交互 PBS 作业。
+- Accepted evidence：`reports/DOING/new-design/experiment05-gate-final-current.log`。
+- 通过范围：Experiment 05 的 8 项 static checks；12 个改动 Python 文件的 Ruff format/lint；`test_launch_authorization.py`、`test_launch_independent_run.py`、`test_analysis.py` 的 43 个测试；Miyabi agent PBS 和 Experiment 05 shell syntax。
+
+本审计不声明 7 个正式场景已经运行。`EXP05-S01`–`EXP05-S07` 和产品门槛仍等待 immutable candidate 的多节点结果。

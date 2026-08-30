@@ -32,8 +32,8 @@ def _load_current_run(shared_root: str | Path) -> RuntimeRun:
     return load_runtime_run(root)
 
 
-def _formal_metrics(state: RunState) -> dict[str, float | int]:
-    """Copy and validate the sole persisted finalized metric tuple."""
+def _formal_metrics(state: RunState) -> dict[str, float | int | str]:
+    """Copy and validate the sole persisted finalized run identity and metric tuple."""
 
     values = (
         state.created_at,
@@ -60,6 +60,7 @@ def _formal_metrics(state: RunState) -> dict[str, float | int]:
     ):
         raise RuntimeError("finalized metric values are invalid")
     return {
+        "run_id": state.run_id,
         "created_at": state.created_at,
         "finalized_at": state.finalized_at,
         "training_time_seconds": state.training_time_seconds,
@@ -68,8 +69,8 @@ def _formal_metrics(state: RunState) -> dict[str, float | int]:
     }
 
 
-def read_finalized_metrics(shared_root: str | Path) -> dict[str, float | int]:
-    """Read formal metrics only from the finalized ``run_state`` row."""
+def read_finalized_metrics(shared_root: str | Path) -> dict[str, float | int | str]:
+    """Read formal run identity and metrics only from finalized ``run_state``."""
 
     runtime = _load_current_run(shared_root)
     with AnalysisAuthority(

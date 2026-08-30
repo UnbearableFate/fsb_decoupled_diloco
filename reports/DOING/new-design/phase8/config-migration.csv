@@ -1,0 +1,89 @@
+source_field,classification,target_field,notes
+run.name,映射到新字段,run.name,Experiment 05 run identity
+model.name_or_path,原值保留,model.name_or_path,
+model.revision,原值保留,model.revision,
+model.tokenizer_revision,原值保留,model.tokenizer_revision,
+model.dtype,原值保留,model.dtype,
+data.dataset_name,原值保留,data.dataset_name,
+data.dataset_config_name,原值保留,data.dataset_config_name,
+data.revision,原值保留,data.revision,
+data.train_split,原值保留,data.train_split,
+data.block_size,原值保留,data.block_size,
+data.cache_dir,映射到新字段,data.cache_dir,new-design shared external data root
+sync.quorum_min,原值保留,sync.quorum_min,
+sync.quorum_max,场景覆盖,sync.quorum_max,4..8 normally and 4..4 for fault scenarios
+sync.quorum_collection_grace_seconds,原值保留,sync.quorum_collection_grace_seconds,
+sync.staleness_lambda,按 new-design 删除,,removed weighting model
+sync.scan_interval_seconds,原值保留,sync.scan_interval_seconds,
+sync.stop_after_outer_steps,原值保留,sync.stop_after_outer_steps,
+syncer.device,原值保留,syncer.device,
+syncer.compute_dtype,原值保留,syncer.compute_dtype,
+syncer.publish_dtype,原值保留,syncer.publish_dtype,
+syncer.quarantine_records_per_contributor,按 new-design 删除,,removed history
+membership.stream_pool_size,原值保留,membership.stream_pool_size,
+membership.bootstrap_instances,原值保留,membership.bootstrap_instances,
+membership.bootstrap_admission_timeout_seconds,按 new-design 删除,,removed admission protocol
+membership.syncer_initial_admission_overlap_seconds,按 new-design 删除,,removed admission protocol
+membership.registration_scan_interval_seconds,按 new-design 删除,,removed admission protocol
+membership.registration_request_ttl_seconds,按 new-design 删除,,removed admission protocol
+membership.heartbeat_dead_after_seconds,原值保留,membership.heartbeat_dead_after_seconds,
+scaling.enabled,映射到新字段,scaling.enabled,fixed false for allocation-local scenarios
+scaling.desired_contributors,原值保留,scaling.desired_contributors,
+scaling.low_contributor_threshold,原值保留,scaling.low_contributor_threshold,
+scaling.consecutive_low_windows,原值保留,scaling.consecutive_low_windows,
+scaling.productive_window_count,按 new-design 删除,,removed history
+scaling.startup_grace_seconds,按 new-design 删除,,removed history
+scaling.productive_upload_grace_factor,按 new-design 删除,,removed history
+scaling.productive_upload_grace_min_seconds,按 new-design 删除,,removed history
+scaling.productive_upload_grace_max_seconds,按 new-design 删除,,removed history
+scaling.cooldown_seconds,原值保留,scaling.cooldown_seconds,
+scaling.max_pending_launch_requests,按 new-design 删除,,one pending request per slot
+scaling.max_total_launch_requests,原值保留,scaling.max_total_launch_requests,
+scaling.launch_request_ttl_seconds,原值保留,scaling.launch_request_ttl_seconds,
+scaling.capacity_observation_retention_count,按 new-design 删除,,removed history
+scaling.scheduler_reconcile_interval_seconds,原值保留,scaling.scheduler_reconcile_interval_seconds,
+scaling.scheduler_uncertainty_timeout_seconds,按 new-design 删除,,current request deadline owns uncertainty
+scaling.starvation_observation_seconds,按 new-design 删除,,removed history
+scaling.learner_pbs_script,原值保留,scaling.learner_pbs_script,
+scaling.learner_walltime,原值保留,scaling.learner_walltime,
+scaling.learner_queue,原值保留,scaling.learner_queue,
+terminal.admission_close_policy,按 new-design 删除,,single post-K closing flow
+terminal.drain_ack_timeout_seconds,原值保留,terminal.drain_ack_timeout_seconds,
+terminal.registration_visibility_grace_seconds,原值保留,terminal.registration_visibility_grace_seconds,
+terminal.proposal_visibility_grace_seconds,按 new-design 删除,,removed proposal protocol
+terminal.max_terminal_merges,按 new-design 删除,,no terminal merge path
+training.inner_steps,原值保留,training.inner_steps,
+training.micro_batch_size,原值保留,training.micro_batch_size,
+training.gradient_accumulation_steps,原值保留,training.gradient_accumulation_steps,
+training.seed,原值保留,training.seed,
+training.grad_clip,原值保留,training.grad_clip,
+inner_optimizer.name,原值保留,inner_optimizer.name,
+inner_optimizer.lr,原值保留,inner_optimizer.lr,
+inner_optimizer.betas,原值保留,inner_optimizer.betas,
+inner_optimizer.eps,原值保留,inner_optimizer.eps,
+inner_optimizer.weight_decay,原值保留,inner_optimizer.weight_decay,
+inner_optimizer.scheduler,原值保留,inner_optimizer.scheduler,
+inner_optimizer.warmup_steps,原值保留,inner_optimizer.warmup_steps,
+inner_optimizer.scheduler_total_steps,原值保留,inner_optimizer.scheduler_total_steps,
+inner_optimizer.min_lr_ratio,原值保留,inner_optimizer.min_lr_ratio,
+outer_optimizer.name,原值保留,outer_optimizer.name,
+outer_optimizer.lr,原值保留,outer_optimizer.lr,
+outer_optimizer.momentum,原值保留,outer_optimizer.momentum,
+outer_optimizer.weight_decay,原值保留,outer_optimizer.weight_decay,
+io.tensor_dtype,原值保留,io.tensor_dtype,
+learner.poll_latest_during_inner_steps,按 new-design 删除,,current state machine always polls at configured boundaries
+learner.inner_poll_interval_steps,映射到新字段,learner.inner_cycle_poll_interval_steps,preserves value 2
+learner.adopt_global_after_upload,按 new-design 删除,,adoption strategy is the sole interface
+learner.global_adoption_strategy,原值保留,learner.global_adoption_strategy,
+learner.post_publish_latest_wait_seconds,原值保留,learner.post_publish_latest_wait_seconds,
+learner.post_publish_latest_poll_seconds,按 new-design 删除,,no alias for final wait polling
+leader.lease_duration_seconds,原值保留,leader.lease_duration_seconds,
+leader.renew_interval_seconds,原值保留,leader.renew_interval_seconds,
+leader.max_clock_skew_seconds,原值保留,leader.max_clock_skew_seconds,
+leader.business_busy_timeout_ms,原值保留,leader.business_busy_timeout_ms,
+leader.candidate_acquire_poll_seconds,原值保留,leader.candidate_acquire_poll_seconds,
+leader.candidate_wait_seconds,原值保留,leader.candidate_wait_seconds,
+leader.learner_recovery_wait_seconds,原值保留,leader.learner_recovery_wait_seconds,
+,映射到新字段,data.preprocessed_artifact_path,current-design required explicit external input
+,映射到新字段,learner.local_continue_poll_interval,current-design state-2 and state-3 polling
+,映射到新字段,learner.final_wait_poll_seconds,current-design FINAL_WAIT polling

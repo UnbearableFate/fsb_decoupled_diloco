@@ -1,93 +1,61 @@
-# Experiment 05 术语表
+# Experiment 05 术语
 
-## allocation
+## Actor
 
-PBS 一次调度并授予的资源集合。Experiment 05 的一个场景只使用一个包含九个唯一节点的 allocation。所有 rank 共享同一个实际 `PBS_JOBID`。
+一个直接运行的 Learner 或 Syncer 进程。Actor 不是独立 PBS 作业；9 个 resident MPI rank 在同一个 allocation 中启动并管理 actor。
 
-## rank wrapper
+## Allocation-local replacement
 
-由 MPI 启动并在整个场景期间常驻的包装器进程。rank wrapper 参与统一屏障、启动和回收 actor child、发布生命周期回执，并执行只属于自身 actor 的故障注入或清理。
+在现有 PBS allocation 内替换一个 Learner 的生产流程。`AllocationLocalReplacement` 先持久化 fence 和 request，再要求 process controller 确认旧进程退出。确认后，流程清理无引用 update，并在相同 placement 上启动新 Learner。
 
-## actor child
+## Authority
 
-rank wrapper 在独立进程组中启动的 Learner 或 Syncer 子进程。actor child 不是 PBS 作业，不能用 allocation 的 `Exit_status` 代替其退出证据。
+`control/authority.sqlite3` 中的四张生产表及其 role-scoped Python API。Authority 是 run control state 的唯一事实来源。
 
-## incarnation
+## Bootstrap request
 
-一个逻辑 stream 在某次 admission 后对应的具体 Learner 进程身份。每次 replacement 创建新的 `instance_id`；旧 incarnation 不得恢复为 current。
+初始化后由 `LaunchAuthority.create_bootstrap_launch` 为固定 stream 创建的未计入 dynamic launch budget 的 pending request。Allocation runner 在启动 MPI 前把 8 个 bootstrap request 推进到 `submitted`。
 
-## placement
+## Candidate `C`
 
-一个 stream 的稳定运行位置身份。Learner replacement 继承旧 incarnation 的 `placement_id`，并在原 rank 和原节点启动。
+7 个正式场景共同使用的完整 Git commit ID。正式 source worktree 必须 clean、detached，并保持在 `C`。
 
-## launch authorization
+## Control revision `R`
 
-authority 中 durable 的 `launch_request`。它授权一个具体 Learner incarnation 通过 admission。allocation-local replacement authorization 还绑定当前 allocation `PBS_JOBID`、原 `stream_id`、原 `placement_id` 和旧 `instance_id`。
+在独立 control worktree 中、首次正式提交之前创建的 Git revision。`R` 记录 candidate `C`、验证结果和正式运行准备状态。
 
-## termination receipt
+## Final root
 
-rank wrapper 在 `wait` 确认 actor child 由 `SIGKILL` 结束后发布的 immutable、fsync-backed JSON 回执。回执绑定 run、descriptor、allocation、rank、host、wrapper PID、预注册一次性 capability、actor PID、instance、stream、时间、信号和内容摘要。
+由 initializer 原子发布的 run 目录。当前不可变输入是 `config.yaml` 和 `control/run.json`；当前可变 authority 是 `control/authority.sqlite3`。
 
-## authority-owning Syncer
+## Formal metrics
 
-持有当前 leader token，并拥有当前 `syncer_epochs` epoch 的 Syncer 子进程。只有它可以在 leader fencing 下验证 allocation-local termination receipt 并修改 authority。
+Finalized `run_state` 中的 `run_id`、`created_at`、`finalized_at`、`training_time_seconds`、`final_mean_loss` 和 `final_report_count`。Experiment 05 通过 `read_finalized_metrics` 读取这些值，不从其他表或 telemetry 推导。
 
-## unified barrier
+## Harness evidence
 
-九个常驻 rank 在 actor 启动前共同参与的共享文件系统屏障。屏障证据记录每个 rank 的 host、到达时间和共同 release 时间。
+位于 `LOG_ROOT/harness/` 的 create-only JSON。内容包括 rank barrier、actor command、PID、process group、exit status、故障时间线和 observed leader fence。Harness evidence 是实验诊断材料，不是生产恢复协议。
 
-## scenario time origin
+## Leader fence
 
-统一屏障成功后，由 rank 8 以一个 immutable release 对象发布的共同时间原点。stagger 和故障时序均相对此原点计算。
+`run_state` 中由 `owner_id` 和单调递增 `epoch` 组成的 Syncer 写入权限。Syncer candidate 只有在取得新 fence 后才能提交受保护的写入。
 
-## global data cache
+## Placement ID
 
-`data.cache_dir` 下跨 run 共享的内容寻址预处理制品根目录。相同 dataset、tokenizer、split、block size 和预处理合同对应同一 recipe SHA。当前设计不自动 GC。
+一个 allocation 内的唯一 Learner placement，格式为 `<normalized-pbs-job-id>:rank:<rank>`。Allocation-local replacement 保留同一个 placement ID，但使用新的 Learner ID 和 request ID。
 
-## run-local data binding
+## Product gate
 
-`control/data_artifact.json`。该不可变文件把 run ID 和 descriptor SHA 绑定到一个精确 manifest、payload SHA、大小、block count 和 cache root。Learner 不扫描「最新 cache」。
+判断场景是否满足正式目标的条件：最终 Syncer 正常退出、run finalized、global version 等于 25、训练时间不超过 800.0 秒、final mean loss 不超过 3.3。两个数值上界都包含边界值。
 
-## warm hit
+## Query-only reader
 
-Syncer 在加载 tokenizer 或调用 `load_dataset` 前严格验证已完成 manifest 和 payload。Experiment 05 要求每个 Syncer attempt 都是 warm hit，且没有 build event。
+以 SQLite read-only 和 query-only 模式打开 authority 的 `AnalysisAuthority`。Experiment evidence 使用该接口读取 global、run state 和 slot，不直接修改数据库。
 
-## bootstrap admission timeout
+## Resident rank
 
-Bootstrap Learner 等待 admission 的上限。Experiment 05 固定为 300 秒，不叠加 leader recovery wait。
+在单个 PBS allocation 中持续存在的 MPI wrapper 进程。rank 0 到 7 分别管理一个 Learner placement；rank 8 管理初始 Syncer 及场景需要的 successor 或 candidate。
 
-## Syncer initial-admission overlap
+## Scenario time origin
 
-Leader Syncer 在导入训练 runtime 前处理初始 admission request 的 bounded overlap window。Experiment 05 固定为 2.5 秒。它不是 unified barrier，也不要求 8 个 Learner 全部到齐。
-
-## current instance
-
-当前状态为 admitted 或 draining，并拥有对应 stream 的 Learner incarnation。成功处理 termination receipt 后，旧 instance 必须进入明确的非 current 状态。
-
-## replacement
-
-旧 Learner incarnation 被确认终止后，在相同 stream、placement、rank、host 和 allocation 中，经新 `launch_request` admission 的新 incarnation。
-
-## 有效运行
-
-harness 和目标条件均可证实的场景运行，包括九节点唯一映射、统一屏障、正确故障时序、适用场景的同节点 replacement、无 actor `qsub`、无 `qdel`、最终 actor 清理和完整证据。无效运行分类为 `harness-failure`、`target-invalid` 或 `infra-invalid`，不能计算产品 FAIL。
-
-## 产品 PASS
-
-对有效运行计算的四项逻辑与：最终 authority-owning Syncer child 退出码为 `0`、`global_version == 25`、finite `final_mean_loss < 3.3`、finite canonical `training_time_seconds < 1200.0`。
-
-## canonical training time
-
-`control/summary.json.finalized_at - control/run_descriptor.json.created_at`。这是 `tools/summarize_runs.py` 的 Full Protocol 计时口径。
-
-## scenario elapsed time
-
-从统一屏障 release 到终态的诊断时间。该值不替代或修正 canonical training time。
-
-## Baseline comparison
-
-场景结果与 `baseline_reference.json` 中固定 DDP 和 periodic-average 结果的诊断比较。比较完整性不进入产品 PASS 公式。
-
-## source provenance
-
-allocation 启动时记录的 Git commit 和 dirty 状态。该字段只用于诊断和复现实验上下文，不绑定提交时源码，也不参与有效性或产品 PASS 判定。
+9 个 rank 到达共享 barrier 后，由 rank 8 发布的 wall-clock 时间。Stagger 和故障延迟都相对这个时间计算。正式训练时间仍以 `run_state.created_at` 和 `run_state.finalized_at` 为准。

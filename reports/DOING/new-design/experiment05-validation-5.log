@@ -1,0 +1,27 @@
+HOST=mg0021 PBS_JOBID=3268787.opbs PWD=/work/xg24i002/x10041/fsb_decoupled_diloco VIRTUAL_ENV=/work/xg24i002/x10041/fsb_decoupled_diloco/.venv
+
+$ python do_experiments/full_protocol/experiment05/validate.py [latest eight-check validator]
+{
+  "checks": {
+    "config_execution_record": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "inclusive_product_formula": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_only",
+  "status": "PASS"
+}
+EXPERIMENT05_VALIDATE_STATUS=0
+
+$ qstat allocation status after eight-check static validation
+Job Id: 3268787.opbs
+    resources_used.walltime = 00:04:09
+    job_state = R
+    Resource_List.walltime = 01:00:00

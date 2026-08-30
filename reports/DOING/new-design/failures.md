@@ -69,3 +69,12 @@ No production failure, scheduler failure, assertion weakening, timeout increase,
 - The first formal validation artifact predated that F17 correction. It is retained as correction history and is not gate evidence; the create-only `validation-suite-final.json` supersedes it and passed Ruff, 221/221 affected Python tests, website lint/build/reference validation, and 23/23 Node tests. Post-commit website regeneration and the same checks also passed.
 
 No assertion was weakened, no timeout or retry rule was broadened, and no product failure was hidden. Every Phase 7 pytest/Ruff run reused interactive allocation `3268435.opbs`; no per-check non-interactive PBS job was submitted.
+
+## 2026-08-31T01:22:00+09:00 — Phase 8 adaptation validation corrections
+
+- The first `qsub -I` attempt targeted `regular-g` and PBS rejected the interactive request with exit status 32 before creating a job. Classification: queue/interface-invalid, not a product result. The test subagent then used the supported `interact-g` queue and retained allocation `3268787.opbs` for every check.
+- The first Ruff pass reported four formatting changes and three unresolved annotation names in `rank_wrapper.py`. Classification: expected-red formatting and source lint failures. Production types were imported through the candidate project root; the same interactive allocation applied the mechanical format and later passed Ruff.
+- The first bootstrap response-loss regression used transaction fault point `after_commit`, while the new operation is a single-statement autocommit. Classification: test fault-injection error. The test now injects `after_autocommit`; all 43 focused tests pass.
+- Adding the config execution-record check required one further `validate.py` format pass. The superseding gate passed all checks in the same allocation.
+
+No failed check was converted into a product claim. No assertion, timeout, retry policy, or production precondition was weakened. No non-interactive PBS test job was submitted.

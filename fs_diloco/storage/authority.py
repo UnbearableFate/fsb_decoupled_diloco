@@ -1740,6 +1740,53 @@ class CapacityAuthority(_AuthorityRole):
 class LaunchAuthority(_AuthorityRole):
     """Advance, resolve, or clear the sole pending request on a stream."""
 
+    def create_bootstrap_launch(
+        self,
+        *,
+        stream_id: int,
+        request_id: str,
+        deadline: float,
+    ) -> LearnerSlot:
+        """Create one unbudgeted bootstrap request on an empty vacant stream."""
+
+        request = _nonempty(request_id, "request_id")
+        request_deadline = _time(deadline, "deadline")
+
+        def recover() -> LearnerSlot | object:
+            """Recognize the exact request after an uncertain commit response."""
+
+            slot = self.read_slot(stream_id)
+            if (
+                slot.owner_state == "vacant"
+                and slot.pending_launch_request_id == request
+                and slot.pending_launch_source == "bootstrap"
+                and slot.pending_launch_state == "planned"
+                and slot.pending_launch_revision == 0
+                and slot.pending_launch_deadline == request_deadline
+            ):
+                return slot
+            if slot.owner_state == "vacant" and slot.pending_launch_request_id is None:
+                return _RETRY
+            raise AuthorityConflictError("another launch request owns this stream")
+
+        return self._autocommit(
+            """
+            UPDATE learner_slots
+            SET pending_launch_request_id=?, pending_launch_source='bootstrap',
+                pending_launch_state='planned', pending_launch_revision=0,
+                pending_launch_deadline=?
+            WHERE stream_id=? AND owner_state='vacant'
+              AND current_learner_id IS NULL
+              AND pending_launch_request_id IS NULL
+              AND EXISTS (
+                    SELECT 1 FROM run_state
+                    WHERE singleton=1 AND phase='open'
+              )
+            """,
+            (request, request_deadline, stream_id),
+            recover,
+        )
+
     def advance_pending_launch(
         self,
         *,
