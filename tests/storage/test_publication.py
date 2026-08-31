@@ -143,8 +143,12 @@ def test_fenced_learner_cleanup_preserves_every_published_update(
     protected = paths.update_path(0, "learner-0", "published")
     orphan = paths.update_path(1, "learner-0", "orphan")
     other_owner = paths.update_path(1, "learner-1", "unrelated")
+    temporary = orphan.with_name(f".{orphan.name}.temporary.create-only")
+    unknown = orphan.with_name(f".{orphan.name}.temporary.unknown")
     for path in (protected, orphan, other_owner):
         publish_create_only_bytes(path, path.name.encode())
+    temporary.write_bytes(b"unpublished")
+    unknown.write_bytes(b"unknown")
     with sqlite3.connect(database) as connection:
         connection.execute(
             """
@@ -168,7 +172,21 @@ def test_fenced_learner_cleanup_preserves_every_published_update(
 
     removed = cleanup_fenced_learner_updates(paths, snapshot, "learner-0")
 
-    assert removed == (paths.relative(orphan),)
+    assert removed == (paths.relative(temporary), paths.relative(orphan))
     assert protected.is_file()
     assert not orphan.exists()
+    assert not temporary.exists()
+    assert unknown.is_file()
+    assert other_owner.is_file()
+
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"must survive")
+    link = orphan.with_name("linked")
+    link.symlink_to(outside)
+    with pytest.raises(RuntimeError, match="non-regular"):
+        cleanup_fenced_learner_updates(paths, snapshot, "learner-0")
+    with pytest.raises(RuntimeError, match="exact fenced owner"):
+        cleanup_fenced_learner_updates(paths, snapshot, "learner-1")
+    assert link.is_symlink()
+    assert outside.read_bytes() == b"must survive"
     assert other_owner.is_file()

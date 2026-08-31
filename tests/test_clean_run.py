@@ -180,6 +180,29 @@ def test_dry_run_retains_every_sql_reference_and_selects_only_attempts(
     assert diagnostic.exists()
 
 
+def test_genesis_sidecar_is_always_retained_and_required(tmp_path: Path) -> None:
+    """Version-zero cleanup must protect and validate both halves of the checkpoint."""
+
+    run = _terminal_run(tmp_path)
+    paths = RunPaths(run)
+    current = paths.genesis_path("origin")
+    _write(current, b"genesis")
+    _write(paths.outer_path(current), b"outer")
+    with sqlite3.connect(paths.sqlite_db) as connection:
+        connection.execute(
+            "UPDATE global_model SET version=0, weight_relative_path=?",
+            (paths.relative(current),),
+        )
+
+    plan = build_cleanup_plan(run, scheduler=Scheduler())
+
+    assert paths.relative(current) in plan.retained_relative_paths
+    assert paths.relative(paths.outer_path(current)) in plan.retained_relative_paths
+    paths.outer_path(current).unlink()
+    with pytest.raises(CleanupRefusedError, match="referenced artifact"):
+        build_cleanup_plan(run, scheduler=Scheduler())
+
+
 @pytest.mark.parametrize("phase", ["open", "error"])
 def test_cleanup_requires_terminal_phase_and_terminal_actor_evidence(
     tmp_path: Path,

@@ -11,9 +11,11 @@ from typing import Any
 
 from harness_io import publish_immutable_json, read_immutable_json
 from scenarios import (
+    BATCH_DELAY_SECONDS,
     LEARNER_COUNT,
     LOSS_THRESHOLD,
     SCENARIOS,
+    SCHEDULE_LATE_TOLERANCE_SECONDS,
     SYNCER_RESTART_DELAY_SECONDS,
     TRAINING_TIME_THRESHOLD_SECONDS,
     WORLD_SIZE,
@@ -71,6 +73,17 @@ def expected_actor_attempt_count(scenario_name: str) -> int:
     )
 
 
+def resolved_runtime_facts(config: Any) -> dict[str, int | float]:
+    """Return the sole runtime-owned target, quorum, and schedule-skew facts."""
+
+    return {
+        "target_global_version": int(config.sync.stop_after_outer_steps),
+        "quorum_min": int(config.sync.quorum_min),
+        "quorum_max": int(config.sync.quorum_max),
+        "max_clock_skew_seconds": float(config.leader.max_clock_skew_seconds),
+    }
+
+
 def _read_actor_records(harness_root: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Read every actor start and exit object from canonical harness paths."""
 
@@ -126,7 +139,7 @@ def _read_syncer_commits(run_root: Path) -> list[dict[str, Any]]:
 def _runtime_facts(
     run_root: Path,
     scenario_config: Path,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], bool]:
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, int | float], bool]:
     """Read formal metrics and current authority facts through production readers."""
 
     from fs_diloco.core.config import config_to_dict, load_config
@@ -162,6 +175,7 @@ def _runtime_facts(
             "learner_slots": [asdict(slot) for slot in slots],
         },
         runtime.run_record,
+        resolved_runtime_facts(runtime.config),
         config_matches,
     )
 
@@ -233,12 +247,71 @@ def _actor_conditions(
     )
 
 
+def schedule_conditions(
+    scenario_name: str,
+    starts: list[dict[str, Any]],
+    *,
+    origin: float,
+    max_clock_skew_seconds: float,
+    pre_quorum: dict[str, Any] | None = None,
+) -> dict[str, bool]:
+    """Validate configured bootstrap windows, batch separation, and pre-quorum timing."""
+
+    scenario = SCENARIOS[scenario_name]
+    start_index = _record_index(starts)
+    skew = float(max_clock_skew_seconds)
+    if not math.isfinite(skew) or skew < 0.0:
+        raise ValueError("schedule clock skew must be finite and nonnegative")
+    started = {
+        rank: float(start_index[(rank, "learner_bootstrap")]["started_at"])
+        for rank in range(LEARNER_COUNT)
+    }
+    tolerance = SCHEDULE_LATE_TOLERANCE_SECONDS
+    conditions = {
+        "learner_start_schedule_observed": all(
+            origin + scenario.learner_delays[rank] - skew
+            <= started[rank]
+            <= origin + scenario.learner_delays[rank] + tolerance + skew
+            for rank in range(LEARNER_COUNT)
+        )
+    }
+    batches = [
+        [started[rank] for rank, delay in enumerate(scenario.learner_delays) if delay == batch]
+        for batch in sorted(set(scenario.learner_delays))
+    ]
+    if len(batches) == 1:
+        conditions["simultaneous_start_dispersion_bounded"] = max(batches[0]) - min(
+            batches[0]
+        ) <= 2.0 * (tolerance + skew)
+    else:
+        adjacent = tuple(zip(batches, batches[1:], strict=False))
+        conditions["staggered_batches_ordered"] = all(
+            max(previous) < min(following) for previous, following in adjacent
+        )
+        conditions["staggered_batch_gaps_observed"] = all(
+            min(following) - max(previous) >= BATCH_DELAY_SECONDS - 2.0 * (tolerance + skew)
+            for previous, following in adjacent
+        )
+    if scenario_name == "stagger_3_3_2":
+        if pre_quorum is None:
+            raise RuntimeError("stagger_3_3_2 requires pre-quorum evidence")
+        observed_at = float(pre_quorum["observed_at"])
+        conditions["first_three_learners_do_not_form_quorum"] = (
+            pre_quorum.get("global_version") == 0
+            and all(started[rank] <= observed_at for rank in range(3))
+            and all(started[rank] > observed_at for rank in range(3, LEARNER_COUNT))
+        )
+    return conditions
+
+
 def _scenario_conditions(
     scenario_name: str,
     harness_root: Path,
     starts: list[dict[str, Any]],
     exits: list[dict[str, Any]],
     snapshot: dict[str, Any],
+    *,
+    max_clock_skew_seconds: float,
 ) -> dict[str, bool]:
     """Validate the schedule or fault invariant unique to one scenario."""
 
@@ -247,12 +320,18 @@ def _scenario_conditions(
     exit_index = _record_index(exits)
     release = read_immutable_json(harness_root / "barrier" / "release.json")
     origin = float(release["scenario_time_origin"])
-    schedule_ok = all(
-        float(start_index[(rank, "learner_bootstrap")]["started_at"])
-        >= origin + scenario.learner_delays[rank] - 0.2
-        for rank in range(LEARNER_COUNT)
+    pre_quorum = (
+        read_immutable_json(harness_root / "timeline" / "pre_quorum.json")
+        if scenario_name == "stagger_3_3_2"
+        else None
     )
-    conditions = {"learner_start_schedule_observed": schedule_ok}
+    conditions = schedule_conditions(
+        scenario_name,
+        starts,
+        origin=origin,
+        max_clock_skew_seconds=max_clock_skew_seconds,
+        pre_quorum=pre_quorum,
+    )
     dynamic_launches = int(snapshot["run_state"]["dynamic_launches_started"])
     if scenario.learner_fault_rank is not None:
         timeline = read_immutable_json(harness_root / "timeline" / "learner_replacement.json")
@@ -267,11 +346,6 @@ def _scenario_conditions(
         )
     else:
         conditions["no_unrequested_dynamic_launch"] = dynamic_launches == 0
-    if scenario_name == "stagger_3_3_2":
-        pre_quorum = read_immutable_json(harness_root / "timeline" / "pre_quorum.json")
-        conditions["first_three_learners_do_not_form_quorum"] = (
-            pre_quorum.get("global_version") == 0
-        )
     if scenario.syncer_fault == "restart":
         timeline = read_immutable_json(harness_root / "timeline" / "syncer_restart.json")
         primary = exit_index[(8, "syncer_primary")]
@@ -331,15 +405,14 @@ def build_evidence(
     allocation = read_immutable_json(allocation_manifest)
     starts, exits = _read_actor_records(harness_root)
     rank_records = _read_rank_records(harness_root)
-    formal_metrics, snapshot, run_record, config_matches = _runtime_facts(
+    formal_metrics, snapshot, run_record, runtime_facts, config_matches = _runtime_facts(
         run_root,
         scenario_config,
     )
     starts_index = _record_index(starts)
-    scenario = SCENARIOS[scenario_name]
-    target = 25
-    quorum_min = 4
-    quorum_max = 4 if scenario.requires_fixed_quorum else 8
+    target = int(runtime_facts["target_global_version"])
+    quorum_min = int(runtime_facts["quorum_min"])
+    quorum_max = int(runtime_facts["quorum_max"])
     actor_conditions, final_syncer_zero = _actor_conditions(
         scenario_name,
         starts,
@@ -373,7 +446,14 @@ def build_evidence(
             )
         ),
         **actor_conditions,
-        **_scenario_conditions(scenario_name, harness_root, starts, exits, snapshot),
+        **_scenario_conditions(
+            scenario_name,
+            harness_root,
+            starts,
+            exits,
+            snapshot,
+            max_clock_skew_seconds=float(runtime_facts["max_clock_skew_seconds"]),
+        ),
         **_commit_conditions(
             commits,
             target=target,
@@ -458,7 +538,7 @@ def build_failure_evidence(
         final_syncer_exit_zero=False,
         run_finalized=False,
         global_version=None,
-        expected_global_version=25,
+        expected_global_version=None,
         final_mean_loss=None,
         training_time_seconds=None,
     )

@@ -6,10 +6,19 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Callable
 
+import pytest
+
 from fs_diloco.core.config import MembershipSection, ScalingSection
 from fs_diloco.runtime.pbs_scheduler import PBSJobObservation, SchedulerRequestSearch
 from fs_diloco.runtime.services.dynamic_capacity import DynamicCapacityService
-from fs_diloco.storage.authority import CapacityAuthority, LaunchAuthority, SyncerAuthority
+from fs_diloco.storage.authority import (
+    AuthorityBusyError,
+    AuthorityFenceError,
+    AuthorityStorageError,
+    CapacityAuthority,
+    LaunchAuthority,
+    SyncerAuthority,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,6 +50,7 @@ class FakeScheduler:
             "job_id_normalized": "job-new",
         }  # Next qsub result.
         self.search = SchedulerRequestSearch(True, ())  # Request-id evidence.
+        self.search_budgets: list[float] = []  # Shared budgets passed by reconciliation.
         self.queries: dict[tuple[str, bool], PBSJobObservation] = {}  # Known-job evidence.
         self.before_submit: Callable[[], None] | None = None  # Fence-order assertion hook.
 
@@ -60,9 +70,15 @@ class FakeScheduler:
             PBSJobObservation(job_id, "no_record", {}, 0, ""),
         )
 
-    def search_launch_request(self, _request_id: str) -> SchedulerRequestSearch:
+    def search_launch_request(
+        self,
+        _request_id: str,
+        *,
+        timeout_seconds: float,
+    ) -> SchedulerRequestSearch:
         """Return the currently queued combined live/history search."""
 
+        self.search_budgets.append(timeout_seconds)
         return self.search
 
 
@@ -97,6 +113,7 @@ def _service(
     clock: Clock,
     scheduler: FakeScheduler,
     *,
+    enabled: bool = True,
     max_clock_skew_seconds: float = 0.0,
     cleanup_fenced_learner: Callable[[str], tuple[str, ...]] = lambda _learner_id: (),
 ) -> tuple[CapacityAuthority, LaunchAuthority, DynamicCapacityService]:
@@ -105,7 +122,7 @@ def _service(
     capacity = CapacityAuthority(database, wall_clock=clock)
     launches = LaunchAuthority(database, wall_clock=clock)
     scaling = ScalingSection(
-        enabled=True,
+        enabled=enabled,
         desired_contributors=2,
         low_contributor_threshold=1,
         consecutive_low_windows=2,
@@ -236,6 +253,250 @@ def test_preclosing_reconciles_only_the_existing_launch_request(tmp_path: Path) 
         assert len(scheduler.submissions) == 1
     finally:
         syncer.close()
+        capacity.close()
+        launches.close()
+
+
+def test_disabled_preclosing_reconciles_every_central_request_state(
+    tmp_path: Path,
+) -> None:
+    """Disabling scale-out must retain existing evidence work without issuing qsub."""
+
+    database = _database(tmp_path, slots=5)
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute(
+            "UPDATE learner_slots SET owner_state='active', current_learner_id='local-old', "
+            "placement_id='placement', pbs_job_id='allocation', admitted_at=90.0, "
+            "last_progress_at=100.0 WHERE stream_id=4"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    clock = Clock()
+    scheduler = FakeScheduler()
+    scheduler.search = SchedulerRequestSearch(False, ())
+    scheduler.queries[("job-submitted", False)] = PBSJobObservation(
+        "job-submitted", "finished", {}, 0, ""
+    )
+    capacity, launches, service = _service(
+        database,
+        clock,
+        scheduler,
+        enabled=False,
+    )
+    service.scaling.max_total_launch_requests = 10
+    syncer = SyncerAuthority(database, wall_clock=clock)
+    try:
+        capacity.create_scale_out_launch(
+            stream_id=0,
+            request_id="planned",
+            deadline=110.0,
+            observed_at=100.0,
+            next_dynamic_launch_at=100.0,
+            max_total_launch_requests=10,
+        )
+        submitted = capacity.create_scale_out_launch(
+            stream_id=1,
+            request_id="submitted",
+            deadline=110.0,
+            observed_at=100.0,
+            next_dynamic_launch_at=100.0,
+            max_total_launch_requests=10,
+        )
+        submitted = launches.advance_pending_launch(
+            stream_id=1,
+            request_id="submitted",
+            revision=int(submitted.pending_launch_revision),
+            current_state="planned",
+            target_state="submitting",
+            pbs_job_id=None,
+            observed_at=100.0,
+        )
+        launches.advance_pending_launch(
+            stream_id=1,
+            request_id="submitted",
+            revision=int(submitted.pending_launch_revision),
+            current_state="submitting",
+            target_state="submitted",
+            pbs_job_id="job-submitted",
+            observed_at=100.0,
+        )
+        uncertain = capacity.create_scale_out_launch(
+            stream_id=2,
+            request_id="uncertain",
+            deadline=110.0,
+            observed_at=100.0,
+            next_dynamic_launch_at=100.0,
+            max_total_launch_requests=10,
+        )
+        uncertain = launches.advance_pending_launch(
+            stream_id=2,
+            request_id="uncertain",
+            revision=int(uncertain.pending_launch_revision),
+            current_state="planned",
+            target_state="submitting",
+            pbs_job_id=None,
+            observed_at=100.0,
+        )
+        launches.advance_pending_launch(
+            stream_id=2,
+            request_id="uncertain",
+            revision=int(uncertain.pending_launch_revision),
+            current_state="submitting",
+            target_state="uncertain",
+            pbs_job_id=None,
+            observed_at=100.0,
+        )
+        review = capacity.create_scale_out_launch(
+            stream_id=3,
+            request_id="review",
+            deadline=110.0,
+            observed_at=100.0,
+            next_dynamic_launch_at=100.0,
+            max_total_launch_requests=10,
+        )
+        for current_state, target_state in (
+            ("planned", "submitting"),
+            ("submitting", "uncertain"),
+            ("uncertain", "manual_review"),
+        ):
+            review = launches.advance_pending_launch(
+                stream_id=3,
+                request_id="review",
+                revision=int(review.pending_launch_revision),
+                current_state=current_state,
+                target_state=target_state,
+                pbs_job_id=None,
+                observed_at=100.0,
+            )
+        capacity.create_allocation_replacement(
+            stream_id=4,
+            learner_id="local-old",
+            request_id="allocation-local",
+            pbs_job_id="allocation",
+            deadline=110.0,
+            observed_at=100.0,
+            next_dynamic_launch_at=100.0,
+            max_total_launch_requests=10,
+        )
+        lease = syncer.acquire_leadership(
+            owner_id="syncer-0",
+            lease_duration_seconds=100.0,
+            max_clock_skew_seconds=0.0,
+            observed_at=100.0,
+        )
+        syncer.commit_normal_global(
+            lease.fence,
+            base_global_version=0,
+            weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+            max_clock_skew_seconds=0.0,
+            observed_at=100.0,
+        )
+        syncer.begin_preclosing(
+            lease.fence,
+            target_global_version=1,
+            close_reason="target reached",
+            close_requested_at=100.0,
+            registration_deadline=110.0,
+            max_clock_skew_seconds=0.0,
+        )
+
+        assert service.tick() == (
+            "planned",
+            "terminal_cleared",
+            "uncertain",
+            "manual_review",
+        )
+        assert scheduler.submissions == []
+        assert capacity.read_slot(4).pending_launch_request_id == "allocation-local"
+
+        clock.now = 111.0
+        assert service.tick() == (
+            "deadline_cleared",
+            "manual_review",
+            "manual_review",
+        )
+        assert capacity.read_slot(0).pending_launch_request_id is None
+        assert capacity.read_slot(2).pending_launch_state == "manual_review"
+        assert capacity.read_slot(3).pending_launch_state == "manual_review"
+        assert capacity.read_slot(4).pending_launch_request_id == "allocation-local"
+        assert scheduler.search_budgets == [1.0, 0.0]
+        assert scheduler.submissions == []
+    finally:
+        syncer.close()
+        capacity.close()
+        launches.close()
+
+
+def test_capacity_busy_is_deferred_in_normal_and_preclosing_ticks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Retryable Authority contention must become one diagnostic action in both phases."""
+
+    database = _database(tmp_path)
+    clock = Clock()
+    scheduler = FakeScheduler()
+    capacity, launches, service = _service(database, clock, scheduler)
+    try:
+        monkeypatch.setattr(
+            capacity,
+            "read_run_state",
+            lambda: (_ for _ in ()).throw(AuthorityBusyError("busy")),
+        )
+        assert service.tick() == ("authority_busy",)
+        monkeypatch.undo()
+
+        connection = sqlite3.connect(database)
+        try:
+            connection.execute(
+                "UPDATE run_state SET phase='preclosing', terminal_generation=1, "
+                "close_reason='test', close_requested_at=100.0, registration_deadline=110.0"
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        monkeypatch.setattr(
+            launches,
+            "list_slots",
+            lambda: (_ for _ in ()).throw(AuthorityBusyError("busy")),
+        )
+        assert service.tick() == ("authority_busy",)
+    finally:
+        capacity.close()
+        launches.close()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        AuthorityFenceError("fenced"),
+        AuthorityStorageError("storage"),
+        ValueError("invalid"),
+        RuntimeError("programmer"),
+    ],
+)
+def test_capacity_nonbusy_failures_propagate(
+    failure: Exception,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fence, storage, input, and programmer failures must not look like contention."""
+
+    database = _database(tmp_path)
+    clock = Clock()
+    scheduler = FakeScheduler()
+    capacity, launches, service = _service(database, clock, scheduler)
+    try:
+        monkeypatch.setattr(
+            capacity,
+            "read_run_state",
+            lambda: (_ for _ in ()).throw(failure),
+        )
+        with pytest.raises(type(failure), match=str(failure)):
+            service.tick()
+    finally:
         capacity.close()
         launches.close()
 

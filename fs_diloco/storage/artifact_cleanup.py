@@ -12,6 +12,7 @@ from .paths import RunPaths
 
 
 _BASE_DIRECTORY = re.compile(r"g(?:0|[1-9][0-9]*)\Z")
+_CREATE_ONLY_TEMPORARY = re.compile(r"\.[^.]+\.safetensors\.[^.]+\.create-only\Z")
 
 
 def cleanup_fenced_learner_updates(
@@ -72,7 +73,10 @@ def cleanup_fenced_learner_updates(
                             raise RuntimeError(
                                 "fenced Learner update namespace contains a non-regular object"
                             )
-                        if not name.endswith(".safetensors"):
+                        if not (
+                            name.endswith(".safetensors")
+                            or _CREATE_ONLY_TEMPORARY.fullmatch(name) is not None
+                        ):
                             continue
                         relative_path = f"updates/{base_name}/{learner_id}/{name}"
                         if relative_path in protected:

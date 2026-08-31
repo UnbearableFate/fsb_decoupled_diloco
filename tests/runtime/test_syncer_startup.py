@@ -42,6 +42,7 @@ def _runtime_run(tmp_path: Path) -> SimpleNamespace:
         ),
         config=SimpleNamespace(
             scaling=SimpleNamespace(enabled=False),
+            membership=SimpleNamespace(),
             leader=SimpleNamespace(
                 business_busy_timeout_ms=123,
                 candidate_wait_seconds=10.0,
@@ -63,11 +64,13 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     runtime_run = _runtime_run(tmp_path)
     events: list[str] = []
     scheduler = object()
+    capacity_service = object()
     runtime_module = ModuleType("fs_diloco.runtime.syncer")
 
-    def run_normal_syncer(*_args: object) -> bool:
+    def run_normal_syncer(*args: object) -> bool:
         """Report the committed horizon after the tensor runtime boundary."""
 
+        assert args[5] is capacity_service
         events.append("runtime")
         return True
 
@@ -130,7 +133,7 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
 
             assert kwargs["runtime_run"] is runtime_run
             assert kwargs["scheduler"] is scheduler
-            assert kwargs["pending_launch_service"] is None
+            assert kwargs["pending_launch_service"] is capacity_service
             events.append("terminal_ready")
 
         def run(self) -> None:
@@ -141,9 +144,23 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
     monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
     monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)
+    monkeypatch.setattr(
+        syncer_entrypoint,
+        "CapacityAuthority",
+        lambda *_args, **_kwargs: SimpleNamespace(close=lambda: None),
+    )
+    monkeypatch.setattr(
+        syncer_entrypoint,
+        "LaunchAuthority",
+        lambda *_args, **_kwargs: SimpleNamespace(close=lambda: None),
+    )
     monkeypatch.setattr(syncer_entrypoint, "LeaseRenewer", FakeRenewer)
     monkeypatch.setattr(syncer_entrypoint, "PBSScheduler", lambda: scheduler)
     monkeypatch.setattr(syncer_entrypoint, "TerminalService", FakeTerminal)
+    monkeypatch.setattr(
+        "fs_diloco.runtime.services.dynamic_capacity.DynamicCapacityService",
+        lambda **_kwargs: capacity_service,
+    )
     monkeypatch.setattr(
         syncer_entrypoint,
         "ActorTelemetryWriter",

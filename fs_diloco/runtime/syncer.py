@@ -27,7 +27,7 @@ from ..storage.tensor_codec import (
     load_global_weights_flat,
     load_outer_state,
 )
-from .services.merge import MergeService, NormalMergeError
+from .services.merge import MergeResult, MergeService, NormalMergeError, RetryableMergeError
 
 
 _EPOCH_DIRECTORY = re.compile(r"e([0-9]+)\Z")
@@ -48,6 +48,17 @@ class CandidateFreeze:
 
     candidates: tuple[SyncerContribution, ...]  # At most quorum_max published rows.
     excluded_learner_ids: tuple[str, ...]  # Sorted published rows beyond quorum_max.
+
+
+@dataclass(frozen=True)
+class PreparedLeaderState:
+    """Hold the validated current checkpoint reconstructed for one fresh epoch."""
+
+    control: SyncerControlObservation  # Fresh authority state before preparation.
+    theta: torch.Tensor  # Finite current global in compute dtype.
+    outer_state: dict[str, torch.Tensor]  # Exact state matching the current version.
+    param_index: dict[str, Any]  # Deterministic current model parameter structure.
+    device: torch.device  # Device owning the prepared tensors.
 
 
 class GraceInterrupted(RuntimeError):
@@ -313,64 +324,28 @@ def run_normal_syncer(
 
     config = runtime_run.config
     target = config.sync.stop_after_outer_steps
-    control = authority.observe_control()
-    if control.global_model.version > target:
-        reason = "authority global version exceeds configured horizon"
-        authority.transition_to_error(
-            fence,
-            reason=reason,
-            observed_at=time.time(),
-            max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
-        )
-        telemetry.event(
-            "normal_horizon_error",
-            current_global_version=control.global_model.version,
-            target_global_version=target,
-        )
-        raise RuntimeError(reason)
+    prepared = prepare_fresh_leader(runtime_run, authority, fence, renewer, telemetry)
+    control = prepared.control
     if control.global_model.version == target:
         telemetry.event("normal_horizon_already_committed", version=target)
         return True
+    control = authority.observe_control()
     require_open_leader(
         control,
         fence,
-        expected_version=control.global_model.version,
+        expected_version=prepared.control.global_model.version,
         max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
         observed_at=time.time(),
     )
-    cleanup_stale_global_epochs(runtime_run.paths, fence, control.global_model, telemetry)
-
-    device = _syncer_device(config)
-    model = load_causal_lm(config.model)
-    model.to(device)
-    param_index = build_param_index(model, model_name_or_path=config.model.name_or_path)
-    del model
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-    try:
-        theta, outer_state = _load_committed_state(
-            runtime_run,
-            control.global_model,
-            param_index,
-            device,
-        )
-    except (OSError, RuntimeError, ValueError) as exc:
-        authority.transition_to_error(
-            fence,
-            reason=f"committed global load failed: {exc}",
-            observed_at=time.time(),
-            max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
-        )
-        raise
     merge_service = MergeService(
         runtime_run=runtime_run,
         authority=authority,
         fence=fence,
         telemetry=telemetry,
-        theta=theta,
-        outer_state=outer_state,
-        param_index=param_index,
-        device=device,
+        theta=prepared.theta,
+        outer_state=prepared.outer_state,
+        param_index=prepared.param_index,
+        device=prepared.device,
     )
     waiter = ControlWaiter(runtime_run, authority, fence, renewer)
 
@@ -462,7 +437,13 @@ def run_normal_syncer(
             excluded_learner_ids=frozen.excluded_learner_ids,
         )
         try:
-            result = merge_service.merge_once(
+            result = merge_frozen_with_recovery(
+                runtime_run,
+                authority,
+                fence,
+                renewer,
+                telemetry,
+                merge_service,
                 base_global_version=base_version,
                 candidates=frozen.candidates,
             )
@@ -482,6 +463,135 @@ def run_normal_syncer(
             raise RuntimeError("normal merge committed beyond the configured horizon")
     telemetry.event("normal_horizon_committed", version=base_version)
     return True
+
+
+def merge_frozen_with_recovery(
+    runtime_run: RuntimeRun,
+    authority: SyncerAuthority,
+    fence: LeaderFence,
+    renewer: Any,
+    telemetry: Any,
+    merge_service: MergeService,
+    *,
+    base_global_version: int,
+    candidates: tuple[SyncerContribution, ...],
+) -> MergeResult:
+    """Retry only resource failures against one immutable candidate freeze."""
+
+    deadline: float | None = None
+    while True:
+        renewer.raise_if_failed()
+        require_open_leader(
+            authority.observe_control(),
+            fence,
+            expected_version=base_global_version,
+            max_clock_skew_seconds=runtime_run.config.leader.max_clock_skew_seconds,
+            observed_at=merge_service.wall_clock(),
+        )
+        try:
+            return merge_service.merge_once(
+                base_global_version=base_global_version,
+                candidates=candidates,
+            )
+        except RetryableMergeError as exc:
+            if deadline is None:
+                deadline = (
+                    merge_service.monotonic()
+                    + runtime_run.config.leader.learner_recovery_wait_seconds
+                )
+            remaining = deadline - merge_service.monotonic()
+            telemetry.event(
+                "normal_merge_resource_retry",
+                category=exc.category,
+                stage=exc.stage,
+                remaining_seconds=max(0.0, remaining),
+            )
+            if remaining <= 0.0:
+                raise NormalMergeError(
+                    "resource recovery exhausted: "
+                    f"category={exc.category}, stage={exc.stage}, error={exc}"
+                ) from exc
+            if exc.category == "torch_out_of_memory" and torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            delay = min(runtime_run.config.sync.scan_interval_seconds, remaining)
+            wait = getattr(renewer, "wait", None)
+            if wait is None:
+                merge_service.sleep(delay)
+            elif wait(delay):
+                renewer.raise_if_failed()
+                raise AuthorityFenceError("normal merge recovery was interrupted") from exc
+
+
+def prepare_fresh_leader(
+    runtime_run: RuntimeRun,
+    authority: SyncerAuthority,
+    fence: LeaderFence,
+    renewer: Any,
+    telemetry: Any,
+) -> PreparedLeaderState:
+    """Clean stale epochs and validate the current pair before fenced business work."""
+
+    config = runtime_run.config
+    renewer.raise_if_failed()
+    control = authority.observe_control()
+    state = control.run_state
+    if (
+        state.phase not in {"open", "preclosing", "draining"}
+        or state.leader_owner_id != fence.owner_id
+        or state.leader_epoch != fence.epoch
+        or state.leader_lease_expires_at is None
+        or state.leader_lease_expires_at <= time.time() + config.leader.max_clock_skew_seconds
+    ):
+        raise AuthorityFenceError("fresh leader preparation lost its mutable leader fence")
+    removed = cleanup_stale_global_epochs(
+        runtime_run.paths,
+        fence,
+        control.global_model,
+        telemetry,
+    )
+    if removed:
+        telemetry.event("stale_epoch_cleanup_completed", removed_paths=removed)
+    target = config.sync.stop_after_outer_steps
+    if control.global_model.version > target:
+        reason = "authority global version exceeds configured horizon"
+        authority.transition_to_error(
+            fence,
+            reason=reason,
+            observed_at=time.time(),
+            max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
+        )
+        telemetry.event(
+            "normal_horizon_error",
+            current_global_version=control.global_model.version,
+            target_global_version=target,
+        )
+        raise RuntimeError(reason)
+
+    renewer.raise_if_failed()
+    device = _syncer_device(config)
+    model = load_causal_lm(config.model)
+    model.to(device)
+    param_index = build_param_index(model, model_name_or_path=config.model.name_or_path)
+    del model
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    try:
+        theta, outer_state = _load_committed_state(
+            runtime_run,
+            control.global_model,
+            param_index,
+            device,
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        authority.transition_to_error(
+            fence,
+            reason=f"committed global load failed: {exc}",
+            observed_at=time.time(),
+            max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
+        )
+        raise
+    renewer.raise_if_failed()
+    return PreparedLeaderState(control, theta, outer_state, param_index, device)
 
 
 def _scan_authority(authority: SyncerAuthority, base_version: int) -> ContributionScan:
@@ -512,6 +622,9 @@ def _load_committed_state(
             outer_state = load_outer_state(
                 runtime_run.paths.shared_root,
                 f"{global_model.weight_relative_path}.outer",
+                runtime_run.config.outer_optimizer,
+                int(param_index["total_numel"]),
+                global_model.version,
                 device=device,
                 dtype=dtype,
             )

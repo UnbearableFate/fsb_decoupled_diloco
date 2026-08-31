@@ -1,4 +1,7 @@
+"""Verify the explicit current outer-optimizer state contract."""
+
 import torch
+import pytest
 
 from fs_diloco.core.config import OuterOptimizerSection
 from fs_diloco.modeling.outer_optim import init_outer_state, outer_optimizer_step
@@ -45,3 +48,23 @@ def test_nesterov_step_preserves_bfloat16_compute_dtype_on_cpu():
     assert updated.dtype == torch.bfloat16
     assert updated_state["momentum"].dtype == torch.bfloat16
     assert updated_state["step"].dtype == torch.int64
+
+
+@pytest.mark.parametrize(
+    ("config", "state"),
+    [
+        (OuterOptimizerSection(name="nesterov"), {"step": torch.tensor(0)}),
+        (
+            OuterOptimizerSection(name="adamw"),
+            {"step": torch.tensor(0), "exp_avg": torch.zeros(1)},
+        ),
+    ],
+)
+def test_outer_step_never_initializes_missing_moments(
+    config: OuterOptimizerSection,
+    state: dict[str, torch.Tensor],
+) -> None:
+    """Only genesis initialization may create optimizer moment tensors."""
+
+    with pytest.raises(KeyError):
+        outer_optimizer_step(torch.zeros(1), torch.ones(1), state, config)

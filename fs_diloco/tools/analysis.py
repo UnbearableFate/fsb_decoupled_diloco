@@ -89,8 +89,7 @@ def _referenced_artifacts(
     """Validate every artifact referenced by the four authoritative tables."""
 
     paths = [runtime.paths.resolve_relative(global_relative_path)]
-    if not global_relative_path.startswith("globals/genesis/"):
-        paths.append(runtime.paths.outer_path(paths[0]))
+    paths.append(runtime.paths.outer_path(paths[0]))
     paths.extend(
         runtime.paths.resolve_relative(relative_path)
         for relative_path in contribution_relative_paths

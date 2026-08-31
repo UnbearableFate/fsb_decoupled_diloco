@@ -492,6 +492,7 @@ class LearnerLoop:
         )
         outer_state = self._load_outer(
             f"{observation.global_model.weight_relative_path}.outer",
+            expected_version=observation.global_model.version,
             dtype=dtype,
         )
         predicted = prepare_predicted_successor(
@@ -617,13 +618,22 @@ class LearnerLoop:
             )
         )
 
-    def _load_outer(self, relative_path: str, *, dtype: torch.dtype) -> dict[str, torch.Tensor]:
+    def _load_outer(
+        self,
+        relative_path: str,
+        *,
+        expected_version: int,
+        dtype: torch.dtype,
+    ) -> dict[str, torch.Tensor]:
         """Load one committed outer sidecar with bounded missing-file recovery."""
 
         return self._retry_missing_artifact(
             lambda: load_outer_state(
                 self.paths.shared_root,
                 relative_path,
+                self.config.outer_optimizer,
+                int(self.param_index["total_numel"]),
+                expected_version,
                 device=self.device,
                 dtype=dtype,
             )

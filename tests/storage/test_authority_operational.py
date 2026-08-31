@@ -166,6 +166,35 @@ def test_commit_response_loss_recovers_without_replaying_transaction_body(
     assert slot.resume_cursor == 8
 
 
+def test_repeated_declaration_returns_the_database_first_timestamp(
+    authority_database: Callable[..., Path],
+) -> None:
+    """A later retry must recover the first durable declaration time unchanged."""
+
+    database = authority_database()
+    _active_owner(database)
+    with LearnerAuthority(database) as learner:
+        first = learner.declare_inner_cycle(
+            stream_id=0,
+            learner_id="learner-0",
+            base_global_version=0,
+            resume_cursor=8,
+            completed_local_optimizer_steps=2,
+            declared_at=20.0,
+        )
+        recovered = learner.declare_inner_cycle(
+            stream_id=0,
+            learner_id="learner-0",
+            base_global_version=0,
+            resume_cursor=7,
+            completed_local_optimizer_steps=1,
+            declared_at=30.0,
+        )
+
+    assert first.inner_cycle_declared_at == 20.0
+    assert recovered.inner_cycle_declared_at == 20.0
+
+
 def test_connection_loss_before_commit_rolls_back_and_retries_transaction(
     authority_database: Callable[..., Path],
 ) -> None:

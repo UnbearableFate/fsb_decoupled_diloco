@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 import torch
+from safetensors.torch import save
 
 from fs_diloco.core.config import Config
 from fs_diloco.runtime.services.merge import NormalMergeError
@@ -155,6 +156,10 @@ def test_stable_referenced_payload_failure_moves_run_to_error(
         def __init__(self, **_kwargs: object) -> None:
             """Accept the normal service composition inputs."""
 
+            self.wall_clock = lambda: 0.0  # Safe deterministic lease observation.
+            self.monotonic = lambda: 0.0  # Unused stable-failure recovery clock.
+            self.sleep = lambda _seconds: None  # Unused stable-failure wait.
+
         def merge_once(self, **_kwargs: object) -> None:
             """Represent a payload that remains invalid after bounded reread."""
 
@@ -190,7 +195,7 @@ def test_global_beyond_horizon_moves_run_to_error_before_tensor_setup(
     config.sync.stop_after_outer_steps = 1
     config.leader.max_clock_skew_seconds = 0.0
     runtime_run = SimpleNamespace(config=config, paths=RunPaths(tmp_path))
-    transitions: list[str] = []
+    events: list[str] = []
     authority = SimpleNamespace(
         observe_control=lambda: SimpleNamespace(
             global_model=GlobalModel(2, "globals/e1/owner/g2/attempt.safetensors"),
@@ -202,7 +207,11 @@ def test_global_beyond_horizon_moves_run_to_error_before_tensor_setup(
                 leader_lease_expires_at=10_000_000_000.0,
             ),
         ),
-        transition_to_error=lambda _fence, **kwargs: transitions.append(str(kwargs["reason"])),
+        transition_to_error=lambda _fence, **kwargs: events.append(f"error:{kwargs['reason']}"),
+    )
+    monkeypatch.setattr(
+        "fs_diloco.runtime.syncer.cleanup_stale_global_epochs",
+        lambda *_args, **_kwargs: events.append("cleanup") or (),
     )
     monkeypatch.setattr(
         "fs_diloco.runtime.syncer.load_causal_lm",
@@ -218,7 +227,7 @@ def test_global_beyond_horizon_moves_run_to_error_before_tensor_setup(
             SimpleNamespace(event=lambda *_a, **_k: None),
         )
 
-    assert transitions == ["authority global version exceeds configured horizon"]
+    assert events == ["cleanup", "error:authority global version exceeds configured horizon"]
 
 
 def test_stable_current_sidecar_failure_moves_run_to_error(
@@ -271,3 +280,159 @@ def test_stable_current_sidecar_failure_moves_run_to_error(
         )
 
     assert transitions == ["committed global load failed: missing outer sidecar"]
+
+
+def test_preclosing_horizon_takeover_cleans_and_loads_before_terminal_handoff(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A fresh G==K leader must prepare the checkpoint before any terminal mutation."""
+
+    config = Config()
+    config.sync.stop_after_outer_steps = 1
+    config.syncer.device = "cpu"
+    config.leader.max_clock_skew_seconds = 0.0
+    runtime_run = SimpleNamespace(config=config, paths=RunPaths(tmp_path))
+    control = SimpleNamespace(
+        global_model=GlobalModel(1, "globals/e1/old/g1/current.safetensors"),
+        run_state=SimpleNamespace(
+            phase="preclosing",
+            close_reason="target reached",
+            leader_owner_id="owner",
+            leader_epoch=2,
+            leader_lease_expires_at=10_000_000_000.0,
+        ),
+    )
+    events: list[str] = []
+    authority = SimpleNamespace(observe_control=lambda: control)
+
+    class FakeModel:
+        """Provide the parameter-index setup boundary without loading a real model."""
+
+        def to(self, _device: torch.device) -> None:
+            """Accept deterministic CPU placement."""
+
+    monkeypatch.setattr("fs_diloco.runtime.syncer.load_causal_lm", lambda _config: FakeModel())
+    monkeypatch.setattr("fs_diloco.runtime.syncer.build_param_index", lambda *_a, **_k: {})
+    monkeypatch.setattr(
+        "fs_diloco.runtime.syncer.cleanup_stale_global_epochs",
+        lambda *_args, **_kwargs: events.append("cleanup") or (),
+    )
+    monkeypatch.setattr(
+        "fs_diloco.runtime.syncer._load_committed_state",
+        lambda *_args, **_kwargs: (
+            events.append("load") or (torch.zeros(1), {"step": torch.tensor(1)})
+        ),
+    )
+
+    reached = run_normal_syncer(
+        runtime_run,
+        authority,
+        LeaderFence("owner", 2),
+        SimpleNamespace(raise_if_failed=lambda: None),
+        SimpleNamespace(event=lambda *_a, **_k: None),
+    )
+
+    assert reached is True
+    assert events == ["cleanup", "load"]
+
+
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        "missing_weights",
+        "missing_outer",
+        "outer_keys",
+        "outer_shape",
+        "outer_step",
+        "outer_nan",
+        "outer_positive_inf",
+        "outer_negative_inf",
+        "weights_nan",
+        "weights_positive_inf",
+        "weights_negative_inf",
+    ],
+)
+def test_corrupt_horizon_checkpoint_enters_error_before_terminal_mutation(
+    corruption: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every stable current-pair corruption must fail closed at fresh-epoch preparation."""
+
+    config = Config()
+    config.sync.stop_after_outer_steps = 1
+    config.syncer.device = "cpu"
+    config.leader.max_clock_skew_seconds = 0.0
+    config.leader.learner_recovery_wait_seconds = 0.0
+    paths = RunPaths(tmp_path)
+    weight_path = paths.global_path(1, "old", 1, "current")
+    index = {
+        "total_numel": 1,
+        "params": [{"name": "parameter", "shape": [1], "numel": 1, "offset": 0}],
+    }
+    if corruption != "missing_weights":
+        value = {
+            "weights_nan": float("nan"),
+            "weights_positive_inf": float("inf"),
+            "weights_negative_inf": float("-inf"),
+        }.get(corruption, 0.0)
+        publish_create_only_bytes(weight_path, save({"parameter": torch.tensor([value])}))
+    outer_state = {
+        "step": torch.tensor(1, dtype=torch.int64),
+        "momentum": torch.zeros(1),
+    }
+    if corruption == "outer_keys":
+        outer_state["obsolete"] = torch.zeros(1)
+    elif corruption == "outer_shape":
+        outer_state["momentum"] = torch.zeros(2)
+    elif corruption == "outer_step":
+        outer_state["step"] = torch.tensor(0, dtype=torch.int64)
+    elif corruption.startswith("outer_") and corruption != "missing_outer":
+        outer_state["momentum"][0] = {
+            "outer_nan": float("nan"),
+            "outer_positive_inf": float("inf"),
+            "outer_negative_inf": float("-inf"),
+        }[corruption]
+    if corruption not in {"missing_weights", "missing_outer"}:
+        publish_create_only_bytes(paths.outer_path(weight_path), save(outer_state))
+    elif corruption == "missing_weights":
+        publish_create_only_bytes(paths.outer_path(weight_path), save(outer_state))
+
+    runtime_run = SimpleNamespace(config=config, paths=paths)
+    control = SimpleNamespace(
+        global_model=GlobalModel(1, paths.relative(weight_path)),
+        run_state=SimpleNamespace(
+            phase="preclosing",
+            close_reason="target reached",
+            leader_owner_id="owner",
+            leader_epoch=2,
+            leader_lease_expires_at=10_000_000_000.0,
+        ),
+    )
+    transitions: list[str] = []
+    authority = SimpleNamespace(
+        observe_control=lambda: control,
+        transition_to_error=lambda _fence, **kwargs: transitions.append(str(kwargs["reason"])),
+    )
+
+    class FakeModel:
+        """Provide the exact one-vector parameter index used by the malformed fixtures."""
+
+        def to(self, _device: torch.device) -> None:
+            """Accept deterministic CPU placement."""
+
+    monkeypatch.setattr("fs_diloco.runtime.syncer.load_causal_lm", lambda _config: FakeModel())
+    monkeypatch.setattr("fs_diloco.runtime.syncer.build_param_index", lambda *_a, **_k: index)
+
+    with pytest.raises((FileNotFoundError, ValueError)):
+        run_normal_syncer(
+            runtime_run,
+            authority,
+            LeaderFence("owner", 2),
+            SimpleNamespace(raise_if_failed=lambda: None),
+            SimpleNamespace(event=lambda *_a, **_k: None),
+        )
+
+    assert len(transitions) == 1
+    assert transitions[0].startswith("committed global load failed:")

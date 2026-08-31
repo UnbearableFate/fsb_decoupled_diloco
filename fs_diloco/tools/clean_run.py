@@ -123,9 +123,10 @@ def _assert_quiescent(snapshot: AuthoritySnapshot, scheduler: SchedulerAdapter) 
 def _retained_paths(runtime: RuntimeRun, snapshot: AuthoritySnapshot) -> tuple[str, ...]:
     """Materialize and validate the complete four-table artifact reference set."""
 
-    retained = {snapshot.global_model.weight_relative_path}
-    if not snapshot.global_model.weight_relative_path.startswith("globals/genesis/"):
-        retained.add(f"{snapshot.global_model.weight_relative_path}.outer")
+    retained = {
+        snapshot.global_model.weight_relative_path,
+        f"{snapshot.global_model.weight_relative_path}.outer",
+    }
     retained.update(
         contribution.payload_relative_path
         for contribution in snapshot.contributions

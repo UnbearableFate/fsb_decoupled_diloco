@@ -1,0 +1,38 @@
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ git diff --name-only -- '*.py' | xargs python -m py_compile
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ bash -n scripts/miyabi/agent/*.pbs do_experiments/full_protocol/experiment05/run_experiment.pbs do_experiments/full_protocol/experiment05/submit.sh
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ python do_experiments/full_protocol/experiment05/validate.py
+[?2004l{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ git diff --name-only -- '*.py' | xargs ruff format --check
+[?2004l32 files already formatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ git diff --name-only -- '*.py' | xargs ruff check
+[?2004lAll checks passed!
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ pytest -q tests/runtime/test_syncer_fault_boundary.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/runtime/test_dynamic_capacity_service.py tests/runtime/test_pbs_scheduler.py tests/test_merge.py tests/test_tensor_codec.py tests/test_outer_optim.py tests/test_clean_run.py tests/tools/test_analysis.py tests/tools/test_request_terminal_close.py tests/storage/test_authority_operational.py tests/storage/test_publication.py
+[?2004l........................................................................ [ 46%]
+........................................................................ [ 93%]
+..........                                                               [100%]
+154 passed in 2.73s
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n 'genesis' fs_diloco/tools/clean_run.py fs_diloco/tools/analysis.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n '\.get\("(momentum|exp_avg|exp_avg_sq)"' fs_diloco/modeling/outer_optim.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n 'target = 25|quorum_min = 4' do_experiments/full_protocol/experiment05/evidence.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n '29\.0' do_experiments/full_protocol/experiment05/rank_wrapper.py do_experiments/full_protocol/experiment05/scenarios.py do_experiments/full_protocol/experiment05/evidence.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n 'pending_launch_service: PendingLaunchService \| None|pending_launch_service=None' fs_diloco/runtime/services/terminal.py fs_diloco/runtime/syncer_entrypoint.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ git diff --check
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ exit
+[?2004llogout

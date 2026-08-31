@@ -1,6 +1,6 @@
 # Experiment 05 正式运行手册
 
-本手册用于创建 candidate、记录 control revision，并按固定顺序提交 7 个正式场景。pytest 和 Ruff 验证必须在一个持续复用的 `qsub -I` 交互节点中执行；不要为每条检查单独提交 PBS 作业。7 个正式多节点实验仍使用 `run_experiment.pbs`，因为它们是需要留存 scheduler 身份和 allocation 证据的长时 workload。
+本手册用于创建 candidate、记录 control revision，并提交 Experiment 05 正式场景。pytest 和 Ruff 验证必须在一个持续复用的 `qsub -I` 交互节点中执行；不要为每条检查单独提交 PBS 作业。正式多节点实验使用 `run_experiment.pbs`，因为这些实验需要保留 scheduler 身份和 allocation 证据。
 
 ## 前置条件
 
@@ -90,7 +90,12 @@ mkdir -p "$REPORT_ROOT/preflight"
 
 提交执行记录，并把生成的 commit ID 作为 control revision `R`。在 `R` 存在前，不要提交第一个正式场景。
 
-## 5. 按固定顺序提交正式场景
+## 5. 按修复验证顺序提交正式场景
+
+本次 `new-design-review-repair` 只重新运行 `stagger_3_3_2` 和
+`syncer_failureous`。必须先确认 `stagger_3_3_2` 有效且产品检查通过，再提交
+`syncer_failureous`。不得并行提交，也不得仅因 candidate commit 改变而重新运行
+其余五个场景。
 
 在 candidate worktree 中执行 `submit.sh`。第二个参数是 control worktree 根目录，第三个参数是当前任务的活动报告根目录：
 
@@ -99,16 +104,16 @@ CANDIDATE=/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate
 CONTROL=/work/xg24i002/x10041/fsb_decoupled_diloco
 REPORT_ROOT="$CONTROL/reports/DOING/<work-id>"
 
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" normal "$CONTROL" "$REPORT_ROOT"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_4_4 "$CONTROL" "$REPORT_ROOT"
 "$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_3_3_2 "$CONTROL" "$REPORT_ROOT"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" learner_failure_simultaneous "$CONTROL" "$REPORT_ROOT"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" learner_failure_staggered "$CONTROL" "$REPORT_ROOT"
 "$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" syncer_failureous "$CONTROL" "$REPORT_ROOT"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" dual_syncer "$CONTROL" "$REPORT_ROOT"
 ```
 
 每次提交后保存输出中的 `allocation_job_id`、`run_root`、`log_root` 和 `evidence_output`。按顺序等待当前场景结束并检查 evidence，再提交下一个场景。不要并行提交正式场景。
+
+对 `normal`、`stagger_4_4`、`learner_failure_simultaneous`、
+`learner_failure_staggered` 和 `dual_syncer`，分别检查既有 evidence 的 source
+behavior、配置、输入、环境、acceptance 和场景语义是否仍适用。逐项记录复用或
+失效决定。任一维度受影响时，不得复用对应 evidence。
 
 ## 6. 检查单个场景
 
@@ -124,21 +129,41 @@ sed -n '1,260p' EVIDENCE_OUTPUT
 - 顶层 `status` 为 `PASS`。
 - `validity.valid` 为 `true`。
 - `product_pass` 为 `true`。
-- `metrics.global_version` 为 `25`。
+- `metrics.global_version` 等于 `configuration.target_global_version`。该值来自
+  final run 的 resolved config。
 - `metrics.training_time_seconds` 严格小于 `1200.0`。
 - `metrics.final_mean_loss` 严格小于 `3.15`。
 - `candidate_commit` 等于 `C`。
 
 如果状态不是 `PASS`，停止后续提交。保留 run、log、harness 和 evidence，不要修改失败 run 的 authority 或补写证据。先根据 `validity.conditions`、`diagnostics.errors`、allocation log 和 actor log 分类问题。
 
+启动时间证据必须同时满足以下条件：
+
+- 每个 bootstrap Learner 的 `started_at` 位于配置延迟的上下界内。下界减去
+  `max_clock_skew_seconds`；上界加上 `5.0` 秒 tolerance 和
+  `max_clock_skew_seconds`。
+- 同时启动场景的时间跨度不超过 `2 * (tolerance + skew)`。
+- 分批场景的批次顺序正确；相邻批实际间隔不小于
+  `BATCH_DELAY_SECONDS - 2 * (tolerance + skew)`。
+- `stagger_3_3_2` 的 pre-quorum probe 发生在
+  `origin + BATCH_DELAY_SECONDS - PRE_QUORUM_MARGIN_SECONDS`。Probe 时 rank 0 至
+  2 已启动，rank 3 至 7 尚未启动，并且 `global_version == 0`。
+
+强制终止 Syncer 可能发生在 global CAS 成功与
+`normal_global_committed` telemetry fsync 之间。如果 commit 事件缺失或 JSONL
+尾部不完整，将该 run 分类为 `harness-failure`。该 run 不得进入正式 summary。
+保留全部证据，在 workflow 的 `failures.md` 和 job ledger 中记录分类，然后重新
+运行受影响场景。不得根据 current global version 或 contribution 补写事件。
+
 时间优化尝试按实施计划 11.3 的共享训练路径干预计数；不把未改代码的随机重跑算作新尝试。至少三次有测量证据且 loss 合格的尝试已经完成后，低于 1200 秒的场景可以进入下一项。若有效场景仍超时，继续优化到最多五次；五次后保留最短且 `final_mean_loss < 3.15` 的有效结果，明确记录用户接受的时间限制，再继续下一项。
 
 ## 7. 完成正式审计
 
-7 个场景全部通过后：
+两个 required rerun 均通过，并且其余五个场景都有复用或失效决定后：
 
-1. 在 control worktree 记录每个场景的 job ID、run ID、evidence 路径和产品指标。
-2. 确认 7 份 evidence 使用相同的 candidate commit `C`。
+1. 在 control worktree 记录两个新场景的 job ID、run ID、evidence 路径和产品指标。
+2. 记录其余五个场景的 evidence 路径、适用性检查和复用或失效决定。复用的 evidence
+   可以来自较早 candidate；不得为了统一 candidate identity 改写历史 evidence。
 3. 确认 candidate worktree 仍然 clean、detached，并保持在 `C`。
 4. 更新 Phase 8 requirements、execution、progress、failure 和 experiment report。
 5. 仅在所有 requirements 行均为 `PASS` 或存在用户明确接受的限制时，将 new-design 计划移入 `plans/DONE/new-design`，并将报告移入 `reports/checked/new-design`。

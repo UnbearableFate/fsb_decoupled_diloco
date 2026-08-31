@@ -12,8 +12,13 @@ import torch
 
 from fs_diloco.core.config import Config
 from fs_diloco.protocol.merge import normalized_update_weights, weighted_average_tensors
-from fs_diloco.runtime.services.merge import MergeService, NormalMergeError
+from fs_diloco.runtime.services.merge import (
+    MergeService,
+    NormalMergeError,
+    RetryableMergeError,
+)
 from fs_diloco.runtime.services import merge as merge_module
+from fs_diloco.runtime.syncer import merge_frozen_with_recovery
 from fs_diloco.storage.authority import (
     AuthorityFenceError,
     GlobalModel,
@@ -181,6 +186,39 @@ def test_invalid_referenced_payload_never_publishes_or_commits_global(tmp_path: 
     assert list((tmp_path / "globals").rglob("*.safetensors")) == []
 
 
+@pytest.mark.parametrize("invalid_output", ["weights", "outer"])
+def test_invalid_merge_output_is_rejected_before_any_global_attempt(
+    invalid_output: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Non-finite weights or malformed outer state must precede file creation and CAS."""
+
+    candidate = _candidate(tmp_path, "learner-a", 1.0, steps=1, tokens=1)
+    authority = _Authority(tmp_path)
+
+    def invalid_step(*_args: object) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        """Return one deliberately invalid post-merge checkpoint pair."""
+
+        if invalid_output == "weights":
+            return torch.tensor([float("nan")]), {
+                "step": torch.tensor(1),
+                "momentum": torch.zeros(1),
+            }
+        return torch.zeros(1), {"step": torch.tensor(1)}
+
+    monkeypatch.setattr(merge_module, "outer_optimizer_step", invalid_step)
+
+    with pytest.raises(NormalMergeError):
+        _service(tmp_path, authority, (candidate,)).merge_once(
+            base_global_version=0,
+            candidates=(candidate,),
+        )
+
+    assert authority.commit_calls == []
+    assert not (tmp_path / "globals").exists()
+
+
 def test_leader_change_after_file_publication_leaves_only_orphans(tmp_path: Path) -> None:
     """A post-publication lease race must not let the stale epoch commit SQL."""
 
@@ -231,11 +269,231 @@ def test_uuid_collision_retries_with_a_fresh_global_attempt(
     identities = iter((first_uuid, second_uuid))
     monkeypatch.setattr(merge_module.uuid, "uuid4", lambda: next(identities))
     authority = _Authority(tmp_path)
+    service = _service(tmp_path, authority, (candidate,))
+    service.runtime_run.config.leader.learner_recovery_wait_seconds = 1.0
+    service.monotonic = lambda: 0.0
 
-    result = _service(tmp_path, authority, (candidate,)).merge_once(
+    result = merge_frozen_with_recovery(
+        service.runtime_run,
+        authority,
+        service.fence,
+        SimpleNamespace(
+            raise_if_failed=lambda: None,
+            wait=lambda _seconds: False,
+        ),
+        service.telemetry,
+        service,
         base_global_version=0,
         candidates=(candidate,),
     )
 
     assert str(second_uuid) in result.global_model.weight_relative_path
     assert collision.read_bytes() == b"untrusted"
+
+
+def test_publication_os_error_retries_same_freeze_with_a_fresh_attempt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unreferenced output failure may retry one freeze with a new UUID."""
+
+    candidate = _candidate(tmp_path, "learner-a", 1.0, steps=1, tokens=1)
+    authority = _Authority(tmp_path)
+    service = _service(tmp_path, authority, (candidate,))
+    service.runtime_run.config.leader.learner_recovery_wait_seconds = 1.0
+    service.runtime_run.config.sync.scan_interval_seconds = 0.1
+    service.monotonic = lambda: 0.0
+    first_uuid = uuid.UUID(int=1)
+    second_uuid = uuid.UUID(int=2)
+    identities = iter((first_uuid, second_uuid))
+    monkeypatch.setattr(merge_module.uuid, "uuid4", lambda: next(identities))
+    publish = merge_module.publish_create_only_bytes
+    failures = 0
+
+    def fail_once(path: Path, payload: bytes) -> None:
+        """Fail the first weight publication before delegating all later writes."""
+
+        nonlocal failures
+        if failures == 0:
+            failures += 1
+            raise OSError("transient publication failure")
+        publish(path, payload)
+
+    monkeypatch.setattr(merge_module, "publish_create_only_bytes", fail_once)
+    renewer = SimpleNamespace(
+        raise_if_failed=lambda: None,
+        wait=lambda _seconds: False,
+    )
+
+    result = merge_frozen_with_recovery(
+        service.runtime_run,
+        authority,
+        service.fence,
+        renewer,
+        service.telemetry,
+        service,
+        base_global_version=0,
+        candidates=(candidate,),
+    )
+
+    assert failures == 1
+    assert str(second_uuid) in result.global_model.weight_relative_path
+    assert str(first_uuid) not in result.global_model.weight_relative_path
+    assert len(authority.commit_calls) == 1
+
+
+def test_torch_oom_retries_the_same_frozen_candidate_set(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A pre-CAS Torch OOM may recompute only the already frozen candidates."""
+
+    candidate = _candidate(tmp_path, "learner-a", 1.0, steps=1, tokens=1)
+    authority = _Authority(tmp_path)
+    service = _service(tmp_path, authority, (candidate,))
+    service.runtime_run.config.leader.learner_recovery_wait_seconds = 1.0
+    service.monotonic = lambda: 0.0
+    step = merge_module.outer_optimizer_step
+    calls = 0
+
+    def oom_once(
+        *args: object,
+        **kwargs: object,
+    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        """Raise one resource OOM, then execute the unchanged optimizer step."""
+
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise torch.OutOfMemoryError("transient oom")
+        return step(*args, **kwargs)
+
+    monkeypatch.setattr(merge_module, "outer_optimizer_step", oom_once)
+    renewer = SimpleNamespace(
+        raise_if_failed=lambda: None,
+        wait=lambda _seconds: False,
+    )
+
+    result = merge_frozen_with_recovery(
+        service.runtime_run,
+        authority,
+        service.fence,
+        renewer,
+        service.telemetry,
+        service,
+        base_global_version=0,
+        candidates=(candidate,),
+    )
+
+    assert calls == 2
+    assert result.selected_learner_ids == ("learner-a",)
+
+
+def test_stable_payload_error_is_not_classified_as_resource_retry(tmp_path: Path) -> None:
+    """Referenced payload exhaustion must remain a stable frozen-input failure."""
+
+    missing = SyncerContribution(0, "learner-a", "updates/g0/learner-a/missing", 1, 1)
+    authority = _Authority(tmp_path)
+    service = _service(tmp_path, authority, (missing,))
+    service.runtime_run.config.leader.learner_recovery_wait_seconds = 0.0
+
+    with pytest.raises(NormalMergeError) as caught:
+        service.merge_once(base_global_version=0, candidates=(missing,))
+
+    assert not isinstance(caught.value, RetryableMergeError)
+
+
+def test_resource_retry_deadline_preserves_original_category_and_stage(tmp_path: Path) -> None:
+    """Recovery exhaustion must become one stable reason with its original classification."""
+
+    candidate = _candidate(tmp_path, "learner-a", 1.0, steps=1, tokens=1)
+    authority = _Authority(tmp_path)
+    service = _service(tmp_path, authority, (candidate,))
+    service.runtime_run.config.leader.learner_recovery_wait_seconds = 0.0
+    service.monotonic = lambda: 5.0
+
+    def fail_resource(**_kwargs: object):
+        """Represent one publication failure that persists through the zero window."""
+
+        raise RetryableMergeError(
+            category="publication_os_error",
+            stage="outer_publication",
+            cause=OSError("disk unavailable"),
+        )
+
+    service.merge_once = fail_resource  # type: ignore[method-assign]
+
+    with pytest.raises(
+        NormalMergeError,
+        match="category=publication_os_error, stage=outer_publication",
+    ):
+        merge_frozen_with_recovery(
+            service.runtime_run,
+            authority,
+            service.fence,
+            SimpleNamespace(raise_if_failed=lambda: None),
+            service.telemetry,
+            service,
+            base_global_version=0,
+            candidates=(candidate,),
+        )
+
+
+def test_fence_loss_stops_resource_retry_before_a_second_merge(tmp_path: Path) -> None:
+    """Every resource retry must revalidate control before recomputing the freeze."""
+
+    candidate = _candidate(tmp_path, "learner-a", 1.0, steps=1, tokens=1)
+
+    class LosingAuthority(_Authority):
+        """Lose the leader fence on the second recovery control observation."""
+
+        def __init__(self, root: Path) -> None:
+            """Start before the initial safe observation."""
+
+            super().__init__(root)
+            self.observations = 0  # Number of recovery control reads.
+
+        def observe_control(self):
+            """Return a successor owner beginning with the second observation."""
+
+            self.observations += 1
+            observation = super().observe_control()
+            if self.observations > 1:
+                observation.run_state.leader_owner_id = "successor"
+            return observation
+
+    authority = LosingAuthority(tmp_path)
+    service = _service(tmp_path, authority, (candidate,))
+    service.runtime_run.config.leader.learner_recovery_wait_seconds = 1.0
+    service.monotonic = lambda: 0.0
+    calls = 0
+
+    def fail_resource(**_kwargs: object):
+        """Raise one retryable failure while retaining the merge call count."""
+
+        nonlocal calls
+        calls += 1
+        raise RetryableMergeError(
+            category="publication_os_error",
+            stage="weight_publication",
+            cause=OSError("transient"),
+        )
+
+    service.merge_once = fail_resource  # type: ignore[method-assign]
+
+    with pytest.raises(AuthorityFenceError):
+        merge_frozen_with_recovery(
+            service.runtime_run,
+            authority,
+            service.fence,
+            SimpleNamespace(
+                raise_if_failed=lambda: None,
+                wait=lambda _seconds: False,
+            ),
+            service.telemetry,
+            service,
+            base_global_version=0,
+            candidates=(candidate,),
+        )
+
+    assert calls == 1

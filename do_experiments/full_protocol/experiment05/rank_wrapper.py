@@ -21,10 +21,12 @@ from harness_io import (
     wait_until,
 )
 from scenarios import (
+    BATCH_DELAY_SECONDS,
     DUAL_SYNCER_OBSERVATION_SECONDS,
     DUAL_SYNCER_START_DELAY_SECONDS,
     LEARNER_COUNT,
     LEARNER_FAILURE_DELAY_SECONDS,
+    PRE_QUORUM_MARGIN_SECONDS,
     SCENARIOS,
     SYNCER_FAILURE_MINIMUM_SECONDS,
     SYNCER_RANK,
@@ -693,7 +695,7 @@ def _run_syncer_rank(context: RankContext, origin: float, actors: list[ActorChil
     actors.append(primary)
     primary_leader = _wait_for_new_leader(context, primary, after_epoch=0)
     if context.scenario_name == "stagger_3_3_2":
-        sleep_until_wall_time(origin + 29.0)
+        sleep_until_wall_time(origin + BATCH_DELAY_SECONDS - PRE_QUORUM_MARGIN_SECONDS)
         publish_immutable_json(
             context.harness_root / "timeline" / "pre_quorum.json",
             {

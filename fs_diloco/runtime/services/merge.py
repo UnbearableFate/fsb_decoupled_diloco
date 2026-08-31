@@ -32,6 +32,17 @@ class NormalMergeError(RuntimeError):
     """Report a stable input, computation, or artifact-publication failure."""
 
 
+class RetryableMergeError(RuntimeError):
+    """Report one bounded resource failure before global CAS begins."""
+
+    def __init__(self, *, category: str, stage: str, cause: BaseException) -> None:
+        """Retain the original resource category and failed pre-CAS stage."""
+
+        self.category = category  # Stable recovery classification.
+        self.stage = stage  # Exact pre-CAS operation that failed.
+        super().__init__(f"{category} during {stage}: {cause}")
+
+
 @dataclass(frozen=True)
 class MergeResult:
     """Return the committed pointer and deterministic selected identities."""
@@ -82,6 +93,7 @@ class MergeService:
 
         selected = tuple(sorted(candidates, key=lambda item: item.learner_id))
         self._validate_candidates(base_global_version, selected)
+        stage = "candidate_reduction"
         try:
             weights = normalized_update_weights(
                 (
@@ -101,70 +113,93 @@ class MergeService:
                 vectors,
                 (weights[candidate.learner_id] for candidate in selected),
             )
+            stage = "outer_optimizer"
             next_theta, next_outer = outer_optimizer_step(
                 self.theta,
                 self.theta - averaged,
                 self.outer_state,
                 self.runtime_run.config.outer_optimizer,
             )
+            stage = "output_encoding"
             publish_dtype = dtype_from_name(self.runtime_run.config.syncer.publish_dtype)
             weight_payload = encode_global_weights(
                 next_theta,
                 self.param_index,
                 dtype=publish_dtype,
             )
-            outer_payload = encode_outer_state(next_outer, dtype=publish_dtype)
             target_version = base_global_version + 1
-            paths = self.runtime_run.paths
-            while True:
-                self._require_current_open(base_global_version)
-                attempt_uuid = str(uuid.uuid4())
-                weight_path = paths.global_path(
-                    self.fence.epoch,
-                    self.fence.owner_id,
-                    target_version,
-                    attempt_uuid,
-                )
-                outer_path = paths.outer_path(weight_path)
-                try:
-                    publish_create_only_bytes(weight_path, weight_payload)
-                    publish_create_only_bytes(outer_path, outer_payload)
-                except FileExistsError:
-                    self.telemetry.event(
-                        "normal_publication_uuid_collision",
-                        weight_relative_path=paths.relative(weight_path),
-                    )
-                    continue
-                break
-            self._require_current_open(base_global_version)
-            committed = self.authority.commit_normal_global(
-                self.fence,
-                base_global_version=base_global_version,
-                weight_relative_path=paths.relative(weight_path),
-                max_clock_skew_seconds=(self.runtime_run.config.leader.max_clock_skew_seconds),
+            outer_payload = encode_outer_state(
+                next_outer,
+                self.runtime_run.config.outer_optimizer,
+                expected_numel=int(self.param_index["total_numel"]),
+                expected_version=target_version,
+                dtype=publish_dtype,
             )
-        except AuthorityFenceError:
-            raise
+            stage = "retained_state"
+            retained_theta = (
+                next_theta.detach()
+                .to(dtype=publish_dtype)
+                .to(device=self.device, dtype=compute_dtype)
+            )
+            retained_outer = {
+                name: value.detach()
+                .to(dtype=publish_dtype if value.is_floating_point() else value.dtype)
+                .to(
+                    device=self.device,
+                    dtype=compute_dtype if value.is_floating_point() else value.dtype,
+                )
+                for name, value in next_outer.items()
+            }
+        except torch.OutOfMemoryError as exc:
+            raise RetryableMergeError(
+                category="torch_out_of_memory",
+                stage=stage,
+                cause=exc,
+            ) from exc
         except (OSError, RuntimeError, ValueError) as exc:
             raise NormalMergeError(str(exc)) from exc
 
-        self.theta = (
-            next_theta.detach()
-            .to(dtype=publish_dtype)
-            .to(
-                device=self.device,
-                dtype=compute_dtype,
-            )
+        paths = self.runtime_run.paths
+        self._require_current_open(base_global_version)
+        attempt_uuid = str(uuid.uuid4())
+        weight_path = paths.global_path(
+            self.fence.epoch,
+            self.fence.owner_id,
+            target_version,
+            attempt_uuid,
         )
-        self.outer_state = {
-            name: value.detach()
-            .to(dtype=publish_dtype if value.is_floating_point() else value.dtype)
-            .to(
-                device=self.device,
-                dtype=compute_dtype if value.is_floating_point() else value.dtype,
+        outer_path = paths.outer_path(weight_path)
+        stage = "weight_publication"
+        try:
+            publish_create_only_bytes(weight_path, weight_payload)
+            stage = "outer_publication"
+            publish_create_only_bytes(outer_path, outer_payload)
+        except FileExistsError as exc:
+            self.telemetry.event(
+                "normal_publication_uuid_collision",
+                weight_relative_path=paths.relative(weight_path),
             )
-            for name, value in next_outer.items()
-        }
+            raise RetryableMergeError(
+                category="publication_os_error",
+                stage=stage,
+                cause=exc,
+            ) from exc
+        except OSError as exc:
+            raise RetryableMergeError(
+                category="publication_os_error",
+                stage=stage,
+                cause=exc,
+            ) from exc
+        self._require_current_open(base_global_version)
+        committed = self.authority.commit_normal_global(
+            self.fence,
+            base_global_version=base_global_version,
+            weight_relative_path=paths.relative(weight_path),
+            max_clock_skew_seconds=(self.runtime_run.config.leader.max_clock_skew_seconds),
+        )
+
+        self.theta = retained_theta
+        self.outer_state = retained_outer
         identities = tuple(candidate.learner_id for candidate in selected)
         self.telemetry.event(
             "normal_global_committed",
@@ -218,6 +253,8 @@ class MergeService:
                     device=self.device,
                     dtype=dtype,
                 )
+            except torch.OutOfMemoryError:
+                raise
             except (OSError, RuntimeError, ValueError):
                 remaining = deadline - self.monotonic()
                 if remaining <= 0.0:

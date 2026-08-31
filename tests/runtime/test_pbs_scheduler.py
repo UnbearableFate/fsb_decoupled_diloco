@@ -111,6 +111,69 @@ def test_request_scan_limit_marks_uninspected_jobs_as_incomplete(
     assert tuple(match.job_id for match in search.matches) == ("2",)
 
 
+def test_request_search_uses_one_deadline_and_fails_closed_when_it_expires(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Listings and details must consume one shrinking budget without absence evidence."""
+
+    now = 0.0
+    timeouts: list[float] = []
+
+    def monotonic() -> float:
+        """Return time advanced only by completed fake subprocess calls."""
+
+        return now
+
+    def run(command, **kwargs):
+        """Consume the budget in a listing and first detail read."""
+
+        nonlocal now
+        timeouts.append(float(kwargs["timeout"]))
+        if command == ["qstat-safe"]:
+            now += 1.0
+            return subprocess.CompletedProcess(command, 0, stdout="1 job Q\n2 job Q\n", stderr="")
+        assert command == ["qstat-safe", "-f", "2"]
+        now += 2.0
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=(
+                "Job Id: 2.opbs\n"
+                "    job_state = Q\n"
+                "    Variable_List = FS_DILOCO_LAUNCH_REQUEST_ID=launch-exact\n"
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(subprocess, "run", run)
+    search = PBSScheduler(
+        qstat_binary="qstat-safe",
+        timeout_seconds=10.0,
+        monotonic=monotonic,
+    ).search_launch_request("launch-exact", timeout_seconds=3.0)
+
+    assert timeouts == [3.0, 2.0]
+    assert not search.complete
+    assert tuple(match.job_id for match in search.matches) == ("2",)
+
+
+def test_exhausted_request_search_budget_starts_no_subprocess(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A zero caller budget must be incomplete without invoking PBS."""
+
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_args, **_kwargs: pytest.fail("subprocess started with no search budget"),
+    )
+
+    search = PBSScheduler().search_launch_request("launch-exact", timeout_seconds=0.0)
+
+    assert not search.complete
+    assert search.matches == ()
+
+
 def test_submit_passes_exact_environment_as_one_argument_and_rejects_unsafe_values(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -19,17 +19,56 @@ Experiment 05 在一个 9 节点 PBS allocation 中运行 8 个 Learner 和 1 �
 每个场景必须同时满足有效性检查和产品门槛：
 
 - `run_state.phase` 为 `finalized`。
-- `global_model.version` 等于 `25`。
+- `global_model.version` 等于 final run 的 resolved config 中
+  `sync.stop_after_outer_steps` 的值。当前配置值为 `25`。
 - 最终 Syncer 的退出码为 `0`。
 - `run_state.training_time_seconds` 是有限值，且严格小于 `1200.0` 秒。
 - `run_state.final_mean_loss` 是有限值，且严格小于 `3.15`。
 - 9 个 rank wrapper 全部完成，并且所有已记录的 actor 进程组均已回收。
-- 每个已提交 global version 的诊断事件都使用配置允许的 quorum。
+- 每个已提交 global version 的诊断事件都使用 final run 的 resolved config
+  允许的 quorum。
 - 场景专属的启动、终止、替换或 leader 接管证据完整。
 
 共享训练路径至少需要三次独立测量的时间优化尝试；当前批量 loss/去除逐 step I/O、cache-free forward 和 pre-index compile 已满足该条件，fused AdamW 的无收益结果也保留为负证据。若某个有效场景在最多五次优化后仍无法低于 1200 秒，保留其最短且 loss 合格的结果并记录用户接受的时间限制；不得以 `final_mean_loss >= 3.15` 换取更短时间。
 
 正式指标只通过 `fs_diloco.tools.analysis.read_finalized_metrics` 读取 finalized `run_state`。Harness 不从 Learner contribution 重新计算时间或 loss，也不生成第二份 summary 数据模型。
+
+## 启动时间有效性
+
+Harness 以 barrier release 中的 `scenario_time_origin` 作为统一时间原点。对每个
+bootstrap Learner，`started_at` 必须满足：
+
+```text
+origin + configured_delay - max_clock_skew_seconds
+<= started_at
+<= origin + configured_delay
+   + SCHEDULE_LATE_TOLERANCE_SECONDS
+   + max_clock_skew_seconds
+```
+
+`SCHEDULE_LATE_TOLERANCE_SECONDS` 固定为 `5.0` 秒。`normal` 和同时启动场景的
+启动时间跨度不得超过 `2 * (tolerance + skew)`。对分批启动场景，前一批最晚的
+`started_at` 必须早于后一批最早的 `started_at`；相邻批的实际间隔不得小于
+`BATCH_DELAY_SECONDS - 2 * (tolerance + skew)`。
+
+`stagger_3_3_2` 的 pre-quorum probe 时间只由常量计算：
+
+```text
+origin + BATCH_DELAY_SECONDS - PRE_QUORUM_MARGIN_SECONDS
+```
+
+`PRE_QUORUM_MARGIN_SECONDS` 为 `1.0` 秒，并且必须大于 `0`、小于
+`BATCH_DELAY_SECONDS`。Probe 发生时，rank 0 至 2 必须已经启动，rank 3 至 7
+必须尚未启动，并且 `global_version` 必须为 `0`。这些时间条件只判定场景是否
+有效，不替代 `run_state.training_time_seconds`。
+
+## Syncer telemetry 完整性
+
+每个 global version 必须存在且只能存在一个 `normal_global_committed` 事件。
+强制终止 Syncer 可能发生在 global CAS 成功之后、对应 telemetry 完成 fsync
+之前。如果事件缺失或 JSONL 尾部不完整，将该 run 分类为 `harness-failure`。
+保留 run、log、harness 和 evidence，按 workflow 记录失败，并重新运行受影响的
+场景。不得根据 current global version 或 contribution 补写、推导缺失事件。
 
 ## 当前接口边界
 

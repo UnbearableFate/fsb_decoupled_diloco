@@ -182,7 +182,7 @@ def _service(
         fence=fence,
         scheduler=scheduler or Scheduler(),
         telemetry=Telemetry(),
-        pending_launch_service=pending,
+        pending_launch_service=pending or PendingService(),
         wall_clock=clock,
         sleep=lambda _seconds: None,
     )

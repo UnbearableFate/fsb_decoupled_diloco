@@ -31,16 +31,13 @@ def outer_optimizer_step(
     name = config.name
     theta = theta.detach().clone()
     grad = grad.detach().to(theta.dtype).clone()
-    state_step = state.get("step")
-    step = int(state_step.item()) + 1 if state_step is not None else 1
+    step = int(state["step"].item()) + 1
     step_tensor = torch.tensor(step, dtype=torch.int64, device=theta.device)
 
     if name in {"sgd", "momentum", "nesterov"}:
         if config.weight_decay:
             grad.add_(theta, alpha=config.weight_decay)
-        momentum_buffer = state.get("momentum")
-        if momentum_buffer is None:
-            momentum_buffer = torch.zeros_like(theta)
+        momentum_buffer = state["momentum"]
         if name == "sgd" or config.momentum == 0.0:
             update = grad
             momentum_buffer = torch.zeros_like(theta)
@@ -56,12 +53,8 @@ def outer_optimizer_step(
 
     if name == "adamw":
         beta1, beta2 = config.betas
-        exp_avg = state.get("exp_avg")
-        exp_avg_sq = state.get("exp_avg_sq")
-        if exp_avg is None:
-            exp_avg = torch.zeros_like(theta)
-        if exp_avg_sq is None:
-            exp_avg_sq = torch.zeros_like(theta)
+        exp_avg = state["exp_avg"]
+        exp_avg_sq = state["exp_avg_sq"]
         if config.weight_decay:
             theta.mul_(1.0 - config.lr * config.weight_decay)
         exp_avg = exp_avg.mul(beta1).add(grad, alpha=1.0 - beta1)
@@ -104,16 +97,21 @@ def state_to_tensors(
 
 def state_from_tensors(
     tensors: dict[str, torch.Tensor],
+    config: OuterOptimizerSection,
     *,
+    expected_numel: int,
+    expected_version: int,
     device: torch.device | str = "cpu",
     dtype: torch.dtype | None = None,
 ) -> dict[str, torch.Tensor]:
-    """Restore optimizer-only tensors while rejecting obsolete theta copies."""
+    """Validate raw optimizer tensors before copying them to the compute device."""
 
-    if "theta" in tensors:
-        raise ValueError("outer optimizer checkpoint must not contain theta")
-    if "step" not in tensors:
-        raise ValueError("outer optimizer checkpoint must contain step")
+    validate_outer_state(
+        tensors,
+        config,
+        expected_numel=expected_numel,
+        expected_version=expected_version,
+    )
     state: dict[str, torch.Tensor] = {}
     for key, value in tensors.items():
         target = value.detach().to(
@@ -122,3 +120,39 @@ def state_from_tensors(
         )
         state[key] = target
     return state
+
+
+def validate_outer_state(
+    state: dict[str, torch.Tensor],
+    config: OuterOptimizerSection,
+    *,
+    expected_numel: int,
+    expected_version: int,
+) -> None:
+    """Enforce the exact current optimizer-state schema and finite tensor values."""
+
+    if config.name == "adamw":
+        expected_keys = {"step", "exp_avg", "exp_avg_sq"}
+    elif config.name in {"sgd", "momentum", "nesterov"}:
+        expected_keys = {"step", "momentum"}
+    else:
+        raise ValueError(f"unsupported outer optimizer: {config.name}")
+    if set(state) != expected_keys:
+        raise ValueError("outer optimizer state tensor set is invalid")
+    step = state["step"]
+    if step.shape != torch.Size([]) or step.dtype != torch.int64:
+        raise ValueError("outer optimizer step must be a scalar int64 tensor")
+    if int(step.item()) < 0 or int(step.item()) != expected_version:
+        raise ValueError("outer optimizer step does not match the global version")
+    moment_dtype: torch.dtype | None = None
+    for name in expected_keys - {"step"}:
+        moment = state[name]
+        if moment.ndim != 1 or int(moment.numel()) != expected_numel:
+            raise ValueError("outer optimizer moment size is invalid")
+        if moment.dtype not in {torch.float32, torch.bfloat16}:
+            raise ValueError("outer optimizer moment dtype is not supported")
+        if moment_dtype is not None and moment.dtype != moment_dtype:
+            raise ValueError("outer optimizer state contains mixed moment dtypes")
+        if not bool(torch.isfinite(moment).all().item()):
+            raise ValueError("outer optimizer state contains non-finite values")
+        moment_dtype = moment.dtype

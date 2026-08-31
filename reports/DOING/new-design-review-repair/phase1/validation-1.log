@@ -1,0 +1,516 @@
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ hostname
+[?2004lmg0002
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ printf 'PBS_JOBID=%s\nPBS_NODEFILE=%s\n' "${PBS_JOBID:-}" "${PBS_NODEFILE:-}"
+[?2004lPBS_JOBID=3270766.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3270766.opbs
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ pwd
+[?2004l/work/xg24i002/x10041/fsb_decoupled_diloco
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ export PAGER=cat
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ export MODULES_PAGER=cat
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ export LMOD_PAGER=cat
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ module list
+[?2004lCurrently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9  
+
+Key:
+(symbolic-version)  
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ qstat -f "$PBS_JOBID"
+[?2004lMiyabi scheduled stop time: 0000/00/00(week) 00:00:00 (Remain: 00:00:00)
+
+Job Id: 3270766.opbs
+    Job_Name = STDIN
+    Job_Owner = x10041@miyabi-c2
+    resources_used.cpupercent = 0
+    resources_used.cput = 00:00:00
+    resources_used.mem = 0b
+    resources_used.ncpus = 72
+    resources_used.vmem = 0b
+    resources_used.walltime = 00:00:16
+    job_state = R
+    queue = interact-g_n1
+    server = opbs
+    Checkpoint = u
+    ctime = Mon Aug 31 09:58:47 2026
+    Error_Path = /dev/pts/0
+    exec_host = mg0002/0*72
+    exec_vnode = (mg0002:mem=104857600kb:ncpus=72:ngpus=1:nvnodes-g=1)
+    group_list = xg24i002
+    Hold_Types = n
+    interactive = True
+    Join_Path = n
+    Keep_Files = oed
+    Mail_Points = ae
+    mtime = Mon Aug 31 09:59:09 2026
+    Output_Path = /dev/pts/0
+    Priority = 0
+    qtime = Mon Aug 31 09:58:47 2026
+    Rerunable = False
+    Resource_List.mem = 100gb
+    Resource_List.ncpus = 72
+    Resource_List.ngpus = 1
+    Resource_List.nodect = 1
+    Resource_List.place = free
+    Resource_List.select = 1
+    Resource_List.walltime = 01:00:00
+    stime = Mon Aug 31 09:58:49 2026
+    session_id = 3531088
+    jobdir = /home/x10041
+    substate = 42
+    Variable_List = PBS_O_HOME=/home/x10041,PBS_O_LANG=en_US.UTF-8,
+	PBS_O_LOGNAME=x10041,
+	PBS_O_PATH=/work/xg24i002/x10041/.codex/packages/standalone/releases/0
+	.151.0-x86_64-unknown-linux-musl/codex-path:/home/x10041/.opencode/bin:
+	/home/x10041/.opencode/bin:/home/x10041/.codex/tmp/arg0/codex-arg0ScL13
+	G:/work/xg24i002/x10041/.codex/packages/standalone/releases/0.151.0-x86
+	_64-unknown-linux-musl/codex-path:/home/x10041/.opencode/bin:/home/x100
+	41/.nvm/versions/node/v24.18.1/bin:/home/x10041/.opencode/bin:/home/x10
+	041/.local/bin:/home/x10041/bin:/work/opt/local/x86_64/cores/intel/2023
+	.2.0/mpi/2021.10.0/libfabric/bin:/work/opt/local/x86_64/cores/intel/202
+	3.2.0/mpi/2021.10.0/bin:/work/opt/local/x86_64/cores/intel/2023.2.0/vtu
+	ne/latest/bin64:/work/opt/local/x86_64/cores/intel/2023.2.0/mkl/latest/
+	bin/intel64:/work/opt/local/x86_64/cores/intel/2023.2.0/itac/latest/bin
+	:/work/opt/local/x86_64/cores/intel/2023.2.0/intelpython/latest/bin:/wo
+	rk/opt/local/x86_64/cores/intel/2023.2.0/intelpython/latest/condabin:/w
+	ork/opt/local/x86_64/cores/intel/2023.2.0/inspector/latest/bin64:/work/
+	opt/local/x86_64/cores/intel/2023.2.0/dpcpp-ct/latest/bin:/work/opt/loc
+	al/x86_64/cores/intel/2023.2.0/dev-utilities/latest/bin:/work/opt/local
+	/x86_64/cores/intel/2023.2.0/compiler/latest/linux/bin/intel64:/work/op
+	t/local/x86_64/cores/intel/2023.2.0/compiler/latest/linux/bin:/work/opt
+	/local/x86_64/cores/intel/2023.2.0/compiler/latest/linux/lib/oclfpga/ll
+	vm/aocl-bin:/work/opt/local/x86_64/cores/intel/2023.2.0/compiler/latest
+	/linux/lib/oclfpga/bin:/work/opt/local/x86_64/cores/intel/2023.2.0/debu
+	gger/latest/gdb/intel64/bin:/work/opt/local/x86_64/cores/intel/2023.2.0
+	/advisor/latest/bin64:/usr/share/Modules/bin:/usr/local/bin:/usr/bin:/u
+	sr/local/sbin:/usr/sbin:/opt/pbs/bin:/opt/pbs/bin:/opt/pbs/bin,
+	PBS_O_MAIL=/var/spool/mail/x10041,PBS_O_SHELL=/bin/bash,
+	PBS_O_INTERACTIVE_AUTH_METHOD=resvport,PBS_O_HOST=miyabi-c2,
+	PBS_O_WORKDIR=/work/xg24i002/x10041/fsb_decoupled_diloco,
+	PBS_O_SYSTEM=Linux,PBS_MAIL_EVENTS=a,PBS_O_QUEUE=interact-g_n1,
+	PBS_JOB_CORE_LIMIT=0,CALC_TMPDIR=/tmp/3270766.5930,
+	LOCALDIR=/local/3270766.5930
+    comment = Job run at Mon Aug 31 at 09:58 on (mg0002:mem=104857600kb:ncpus=7
+	2:ngpus=1:nvnodes-g=1)
+    etime = Mon Aug 31 09:58:47 2026
+    run_count = 1
+    eligible_time = 00:00:06
+    Submit_arguments = -I -q interact-g -W group_list=xg24i002 -l select=1 -l w
+	alltime=01:00:00
+    project = _pbs_project_default
+    Submit_Host = miyabi-c2
+    TOKEN = -
+
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ date --iso-8601=seconds
+[?2004l2026-08-31T09:59:19+09:00
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ ls -ld .venv eval-env 2>/dev/null
+[?2004ldrwxr-s--- 5 x10041 xg24i002 4096 Jul 16 16:38 .venv
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0002 fsb_decoupled_diloco]$ source .venv/bin/activate
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ python --version
+[?2004lPython 3.13.13
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff format --check fs_diloco/modeling/outer_optim.py fs_diloco/runtime/learner.py fs_diloco/runtime/services/merge.py fs_diloco/runtime/syncer.py fs_diloco/storage/artifact_cleanup.py fs_diloco/storage/tensor_codec.py fs_diloco/tools/analysis.py fs_diloco/tools/clean_run.py fs_diloco/tools/request_terminal_close.py tests/runtime/test_syncer_fault_boundary.py tests/tools/test_request_terminal_close.py tests/test_tensor_codec.py tests/test_outer_optim.py tests/test_merge.py tests/test_clean_run.py tests/tools/test_analysis.py tests/storage/test_publication.py
+[?2004lWould reformat: fs_diloco/runtime/syncer.py
+Would reformat: fs_diloco/storage/artifact_cleanup.py
+Would reformat: tests/runtime/test_syncer_fault_boundary.py
+3 files would be reformatted, 14 files already formatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff check fs_diloco/modeling/outer_optim.py fs_diloco/runtime/learner.py fs_diloco/runtime/services/merge.py fs_diloco/runtime/syncer.py fs_diloco/storage/artifact_cleanup.py fs_diloco/storage/tensor_codec.py fs_diloco/tools/analysis.py fs_diloco/tools/clean_run.py fs_diloco/tools/request_terminal_close.py tests/runtime/test_syncer_fault_boundary.py tests/tools/test_request_terminal_close.py tests/test_tensor_codec.py tests/test_outer_optim.py tests/test_merge.py tests/test_clean_run.py tests/tools/test_analysis.py tests/storage/test_publication.py
+[?2004lAll checks passed!
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ pytest -q tests/runtime/test_syncer_fault_boundary.py tests/runtime/test_syncer_startup.py tests/tools/test_request_terminal_close.py tests/test_tensor_codec.py tests/test_outer_optim.py tests/test_merge.py tests/test_clean_run.py tests/tools/test_analysis.py tests/storage/test_publication.py
+[?2004l........................................................................ [ 83%]
+..............                                                           [100%]
+86 passed in 4.54s
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff format fs_diloco/runtime/syncer.py fs_diloco/storage/artifact_cleanup.py tests/runtime/test_syncer_fault_boundary.py
+[?2004l3 files reformatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff format --check fs_diloco/modeling/outer_optim.py fs_diloco/runtime/learner.py fs_diloco/runtime/services/merge.py fs_diloco/runtime/syncer.py fs_diloco/storage/artifact_cleanup.py fs_diloco/storage/tensor_codec.py fs_diloco/tools/analysis.py fs_diloco/tools/clean_run.py fs_diloco/tools/request_terminal_close.py tests/runtime/test_syncer_fault_boundary.py tests/tools/test_request_terminal_close.py tests/test_tensor_codec.py tests/test_outer_optim.py tests/test_merge.py tests/test_clean_run.py tests/tools/test_analysis.py tests/storage/test_publication.py
+[?2004l17 files already formatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff check fs_diloco/modeling/outer_optim.py fs_diloco/runtime/learner.py fs_diloco/runtime/services/merge.py fs_diloco/runtime/syncer.py fs_diloco/storage/artifact_cleanup.py fs_diloco/storage/tensor_codec.py fs_diloco/tools/analysis.py fs_diloco/tools/clean_run.py fs_diloco/tools/request_terminal_close.py tests/runtime/test_syncer_fault_boundary.py tests/tools/test_request_terminal_close.py tests/test_tensor_codec.py tests/test_outer_optim.py tests/test_merge.py tests/test_clean_run.py tests/tools/test_analysis.py tests/storage/test_publication.py
+[?2004lAll checks passed!
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ date --iso-8601=seconds [A[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[Ks
+[?2004l2026-08-31T10:00:36+09:00
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ mkdir -p reports/DOING/new-design-review-repair/phase2
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ exec > >(tee -a reports/DOING/new-design-review-repair/phase2/validation-1.log) 2>&1
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ pytest -q tests/runtime/test_pbs_scheduler.py tests/runtime/test_dynamic_capacity_service.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/storage/test_authority_operational.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_fault_boundary.py tests/test_merge.py
+[?2004l.........FF...........................................................F. [ 69%]
+...............................                                          [100%]
+=================================== FAILURES ===================================
+_______ test_disabled_preclosing_reconciles_every_central_request_state ________
+
+tmp_path = PosixPath('/tmp/3270766.5930/pytest-of-x10041/pytest-1/test_disabled_preclosing_recon0')
+
+    def test_disabled_preclosing_reconciles_every_central_request_state(
+        tmp_path: Path,
+    ) -> None:
+        """Disabling scale-out must retain existing evidence work without issuing qsub."""
+    
+        database = _database(tmp_path, slots=5)
+        connection = sqlite3.connect(database)
+        try:
+            connection.execute(
+                "UPDATE learner_slots SET owner_state='active', current_learner_id='local-old', "
+                "placement_id='placement', pbs_job_id='allocation', admitted_at=90.0, "
+                "last_progress_at=100.0 WHERE stream_id=4"
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        clock = Clock()
+        scheduler = FakeScheduler()
+        scheduler.search = SchedulerRequestSearch(False, ())
+        scheduler.queries[("job-submitted", False)] = PBSJobObservation(
+            "job-submitted", "finished", {}, 0, ""
+        )
+        capacity, launches, service = _service(
+            database,
+            clock,
+            scheduler,
+            enabled=False,
+        )
+        service.scaling.max_total_launch_requests = 10
+        syncer = SyncerAuthority(database, wall_clock=clock)
+        try:
+            capacity.create_scale_out_launch(
+                stream_id=0,
+                request_id="planned",
+                deadline=110.0,
+                observed_at=100.0,
+                next_dynamic_launch_at=101.0,
+                max_total_launch_requests=10,
+            )
+>           submitted = capacity.create_scale_out_launch(
+                stream_id=1,
+                request_id="submitted",
+                deadline=110.0,
+                observed_at=100.0,
+                next_dynamic_launch_at=101.0,
+                max_total_launch_requests=10,
+            )
+
+tests/runtime/test_dynamic_capacity_service.py:299: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+fs_diloco/storage/authority.py:1530: in create_scale_out_launch
+    return self._create_dynamic_launch(
+fs_diloco/storage/authority.py:1737: in _create_dynamic_launch
+    return self._transaction(body, recover)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fs_diloco/storage/authority.py:596: in _transaction
+    result = body(connection)
+             ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+connection = <sqlite3.Connection object at 0x40014ed27790>
+
+    def body(connection: sqlite3.Connection) -> LearnerSlot:
+        """Recheck slot and budget before persisting both rows."""
+    
+        run_rows = _materialize(
+            connection,
+            """
+            SELECT 1 FROM run_state
+            WHERE singleton=1 AND phase='open'
+              AND next_dynamic_launch_at <= ?
+              AND dynamic_launches_started < ?
+            """,
+            (now, limit),
+        )
+        if len(run_rows) != 1:
+>           raise AuthorityConflictError("dynamic launch budget or throttle is unavailable")
+E           fs_diloco.storage.authority.AuthorityConflictError: dynamic launch budget or throttle is unavailable
+
+fs_diloco/storage/authority.py:1682: AuthorityConflictError
+________ test_capacity_busy_is_deferred_in_normal_and_preclosing_ticks _________
+
+tmp_path = PosixPath('/tmp/3270766.5930/pytest-of-x10041/pytest-1/test_capacity_busy_is_deferred0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x40014e9e3b50>
+
+    def test_capacity_busy_is_deferred_in_normal_and_preclosing_ticks(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Retryable Authority contention must become one diagnostic action in both phases."""
+    
+        database = _database(tmp_path)
+        clock = Clock()
+        scheduler = FakeScheduler()
+        capacity, launches, service = _service(database, clock, scheduler)
+        try:
+            monkeypatch.setattr(
+                capacity,
+                "read_run_state",
+                lambda: (_ for _ in ()).throw(AuthorityBusyError("busy")),
+            )
+            assert service.tick() == ("authority_busy",)
+            monkeypatch.undo()
+    
+            connection = sqlite3.connect(database)
+            try:
+>               connection.execute("UPDATE run_state SET phase='preclosing'")
+E               sqlite3.IntegrityError: CHECK constraint failed: (
+E                           phase = 'open'
+E                           AND terminal_generation = 0
+E                           AND close_reason IS NULL
+E                           AND finalized_at IS NULL
+E                           AND training_time_seconds IS NULL
+E                           AND final_mean_loss IS NULL
+E                           AND final_report_count IS NULL
+E                       )
+E                       OR
+E                       (
+E                           phase = 'preclosing'
+E                           AND terminal_generation >= 1
+E                           AND drain_deadline IS NULL
+E                           AND finalized_at IS NULL
+E                           AND training_time_seconds IS NULL
+E                           AND final_mean_loss IS NULL
+E                           AND final_report_count IS NULL
+E                       )
+E                       OR
+E                       (
+E                           phase = 'draining'
+E                           AND terminal_generation >= 1
+E                           AND drain_deadline IS NOT NULL
+E                           AND finalized_at IS NULL
+E                           AND training_time_seconds IS NULL
+E                           AND final_mean_loss IS NULL
+E                           AND final_report_count IS NULL
+E                       )
+E                       OR
+E                       (
+E                           phase = 'finalized'
+E                           AND terminal_generation >= 1
+E                           AND drain_deadline IS NOT NULL
+E                           AND finalized_at IS NOT NULL
+E                           AND training_time_seconds IS NOT NULL
+E                           AND training_time_seconds = finalized_at - created_at
+E                           AND final_mean_loss IS NOT NULL
+E                           AND final_report_count IS NOT NULL
+E                       )
+E                       OR
+E                       (
+E                           phase = 'error'
+E                           AND close_reason IS NOT NULL
+E                           AND finalized_at IS NULL
+E                           AND training_time_seconds IS NULL
+E                           AND final_mean_loss IS NULL
+E                           AND final_report_count IS NULL
+E                       )
+
+tests/runtime/test_dynamic_capacity_service.py:453: IntegrityError
+__________ test_stable_referenced_payload_failure_moves_run_to_error ___________
+
+tmp_path = PosixPath('/tmp/3270766.5930/pytest-of-x10041/pytest-1/test_stable_referenced_payload0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x40014eceb9d0>
+
+    def test_stable_referenced_payload_failure_moves_run_to_error(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Normal Syncer must not skip a bad frozen candidate and select another set."""
+    
+        config = Config()
+        config.sync.quorum_min = 1
+        config.sync.quorum_max = 1
+        config.sync.stop_after_outer_steps = 1
+        config.syncer.device = "cpu"
+        config.leader.max_clock_skew_seconds = 0.0
+        runtime_run = SimpleNamespace(config=config, paths=RunPaths(tmp_path))
+        control = SimpleNamespace(
+            global_model=GlobalModel(0, "globals/genesis/g0/origin.safetensors"),
+            run_state=SimpleNamespace(
+                phase="open",
+                close_reason=None,
+                leader_owner_id="owner",
+                leader_epoch=1,
+                leader_lease_expires_at=10_000_000_000.0,
+            ),
+        )
+        transitions: list[str] = []
+        authority = SimpleNamespace(
+            observe_control=lambda: control,
+            list_base_contributions=lambda _base: (
+                SyncerContribution(0, "learner", "updates/g0/learner/bad", 1, 1),
+            ),
+            transition_to_error=lambda _fence, **kwargs: transitions.append(str(kwargs["reason"])),
+        )
+    
+        class FakeModel:
+            """Provide the minimal model surface before the injected merge failure."""
+    
+            def to(self, _device: torch.device) -> None:
+                """Accept deterministic CPU placement."""
+    
+        class FailingMerge:
+            """Raise the stable referenced-artifact classification at freeze."""
+    
+            def __init__(self, **_kwargs: object) -> None:
+                """Accept the normal service composition inputs."""
+    
+            def merge_once(self, **_kwargs: object) -> None:
+                """Represent a payload that remains invalid after bounded reread."""
+    
+                raise NormalMergeError("stable invalid payload")
+    
+        monkeypatch.setattr("fs_diloco.runtime.syncer.load_causal_lm", lambda _config: FakeModel())
+        monkeypatch.setattr("fs_diloco.runtime.syncer.build_param_index", lambda *_a, **_k: {})
+        monkeypatch.setattr(
+            "fs_diloco.runtime.syncer._load_committed_state",
+            lambda *_a, **_k: (torch.zeros(1), {"step": torch.tensor(0)}),
+        )
+        monkeypatch.setattr("fs_diloco.runtime.syncer.MergeService", FailingMerge)
+    
+        with pytest.raises(NormalMergeError, match="stable invalid payload"):
+>           run_normal_syncer(
+                runtime_run,
+                authority,
+                LeaderFence("owner", 1),
+                SimpleNamespace(raise_if_failed=lambda: None),
+                SimpleNamespace(event=lambda *_a, **_k: None),
+            )
+
+tests/runtime/test_syncer_fault_boundary.py:173: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+fs_diloco/runtime/syncer.py:440: in run_normal_syncer
+    result = merge_frozen_with_recovery(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+runtime_run = namespace(config=Config(run=RunSection(name='full_protocol', run_id=None, shared_root=None), model=ModelSection(name_o..., paths=RunPaths(shared_root=PosixPath('/tmp/3270766.5930/pytest-of-x10041/pytest-1/test_stable_referenced_payload0')))
+authority = namespace(observe_control=<function test_stable_referenced_payload_failure_moves_run_to_error.<locals>.<lambda> at 0x4...tion_to_error=<function test_stable_referenced_payload_failure_moves_run_to_error.<locals>.<lambda> at 0x40014ecebb00>)
+fence = LeaderFence(owner_id='owner', epoch=1)
+renewer = namespace(raise_if_failed=<function test_stable_referenced_payload_failure_moves_run_to_error.<locals>.<lambda> at 0x40014ecebf60>)
+telemetry = namespace(event=<function test_stable_referenced_payload_failure_moves_run_to_error.<locals>.<lambda> at 0x40014ed0c040>)
+merge_service = <test_syncer_fault_boundary.test_stable_referenced_payload_failure_moves_run_to_error.<locals>.FailingMerge object at 0x40014e9c34d0>
+base_global_version = 0
+candidates = (SyncerContribution(base_global_version=0, learner_id='learner', payload_relative_path='updates/g0/learner/bad', steps_since_base_at_snapshot=1, token_from_base_at_snapshot=1),)
+
+    def merge_frozen_with_recovery(
+        runtime_run: RuntimeRun,
+        authority: SyncerAuthority,
+        fence: LeaderFence,
+        renewer: Any,
+        telemetry: Any,
+        merge_service: MergeService,
+        *,
+        base_global_version: int,
+        candidates: tuple[SyncerContribution, ...],
+    ) -> MergeResult:
+        """Retry only resource failures against one immutable candidate freeze."""
+    
+        deadline: float | None = None
+        while True:
+            renewer.raise_if_failed()
+            require_open_leader(
+                authority.observe_control(),
+                fence,
+                expected_version=base_global_version,
+                max_clock_skew_seconds=runtime_run.config.leader.max_clock_skew_seconds,
+>               observed_at=merge_service.wall_clock(),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^
+            )
+E           AttributeError: 'FailingMerge' object has no attribute 'wall_clock'
+
+fs_diloco/runtime/syncer.py:489: AttributeError
+=========================== short test summary info ============================
+FAILED tests/runtime/test_dynamic_capacity_service.py::test_disabled_preclosing_reconciles_every_central_request_state
+FAILED tests/runtime/test_dynamic_capacity_service.py::test_capacity_busy_is_deferred_in_normal_and_preclosing_ticks
+FAILED tests/runtime/test_syncer_fault_boundary.py::test_stable_referenced_payload_failure_moves_run_to_error
+3 failed, 100 passed in 4.55s
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ pytest -q tests/runtime/test_dynamic_capacity_service.py::test_disabled_preclosing_reconciles_every_central_request_state tests/runtime/test_dynamic_capacity_service.py::test_capacity_busy_is_deferred_in_normal_and_preclosing_ticks tests/runtime/test_syncer_fault_boundary.py::test_stable_referenced_payload_failure_moves_run_to_error
+[?2004l...                                                                      [100%]
+3 passed in 1.71s
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ pytest -q tests/runtime/test_pbs_scheduler.py tests/runtime/test_dynamic_capacity_service.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/storage/test_authority_operational.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_fault_boundary.py tests/test_merge.py
+[?2004l........................................................................ [ 69%]
+...............................                                          [100%]
+103 passed in 1.96s
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff format --check fs_diloco/runtime/pbs_scheduler.py fs_diloco/runtime/services/dynamic_capacity.py fs_diloco/runtime/services/merge.py fs_diloco/runtime/services/terminal.py fs_diloco/runtime/syncer.py fs_diloco/runtime/syncer_entrypoint.py fs_diloco/storage/authority.py tests/runtime/test_pbs_scheduler.py tests/runtime/test_dynamic_capacity_service.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/storage/test_authority_operational.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_fault_boundary.py tests/test_merge.py
+[?2004l15 files already formatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff check fs_diloco/runtime/pbs_scheduler.py fs_diloco/runtime/services/dynamic_capacity.py fs_diloco/runtime/services/merge.py fs_diloco/runtime/services/terminal.py fs_diloco/runtime/syncer.py fs_diloco/runtime/syncer_entrypoint.py fs_diloco/storage/authority.py tests/runtime/test_pbs_scheduler.py tests/runtime/test_dynamic_capacity_service.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/storage/test_authority_operational.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_fault_boundary.py tests/test_merge.py
+[?2004lAll checks passed!
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ mkdir -p reports/DOING/new-design-review-repair/phase3
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ exec > >(tee -a reports/DOING/new-design-review-repair/phase3/validation-1.log) 2>&1
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ python do_experiments/full_protocol/experiment05/validate.py
+[?2004l{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff format --check do_experiments/full_protocol/experiment05/evidence.py do_experiments/full_protocol/experiment05/rank_wrapper.py do_experiments/full_protocol/experiment05/scenarios.py do_experiments/full_protocol/experiment05/validate.py
+[?2004lWould reformat: do_experiments/full_protocol/experiment05/evidence.py
+Would reformat: do_experiments/full_protocol/experiment05/rank_wrapper.py
+2 files would be reformatted, 2 files already formatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff check do_experiments/full_protocol/experiment05/evidence.py do_experiments/full_protocol/experiment05/rank_wrapper.py do_experiments/full_protocol/experiment05/scenarios.py do_experiments/full_protocol/experiment05/validate.py
+[?2004lAll checks passed!
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff format do_experiments/full_protocol/experiment05/evidence.py do_experiments/full_protocol/experiment05/rank_wrapper.py
+[?2004l2 files reformatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff format --check do_experiments/full_protocol/experiment05/evidence.py do_experiments/full_protocol/experiment05/rank_wrapper.py do_experiments/full_protocol/experiment05/scenarios.py do_experiments/full_protocol/experiment05/validate.py
+[?2004l4 files already formatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ ruff check do_experiments/full_protocol/experiment05/evidence.py do_experiments/full_protocol/experiment05/rank_wrapper.py do_experiments/full_protocol/experiment05/scenarios.py do_experiments/full_protocol/experiment05/validate.py
+[?2004lAll checks passed!
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ python do_experiments/full_protocol/experiment05/validate.py
+[?2004l{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ mkdir -p reports/DOING/new-design-review-repair/phase4
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ exec > >(tee -a reports/DOING/new-design-review-repair/phase4/validation-1.log) 2>&1
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ git diff --name-only -- '*.py' | xargs python -m py_compile
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ bash -n scripts/miyabi/agent/*.pbs do_experiments/full_protocol/experiment05/run_experiment.pbs do_experiments/full_protocol/experiment05/submit.sh
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ python do_experiments/full_protocol/experiment05/validate.py
+[?2004l{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ git diff --name-only -- '*.py' | xargs ruff format --check
+[?2004l32 files already formatted
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ git diff --name-only -- '*.py' | xargs ruff check
+[?2004lAll checks passed!
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ pytest -q tests/runtime/test_syncer_fault_boundary.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/runtime/test_dynamic_capacity_service.py tests/runtime/test_pbs_scheduler.py tests/test_merge.py tests/test_tensor_codec.py tests/test_outer_optim.py tests/test_clean_run.py tests/tools/test_analysis.py tests/tools/test_request_terminal_close.py tests/storage/test_authority_operational.py tests/storage/test_publication.py
+[?2004l........................................................................ [ 46%]
+........................................................................ [ 93%]
+..........                                                               [100%]
+154 passed in 2.73s
+]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n 'genesis' fs_diloco/tools/clean_run.py fs_diloco/tools/analysis.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n '\.get\("(momentum|exp_avg|exp_avg_sq)"' fs_diloco/modeling/outer_optim.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n 'target = 25|quorum_min = 4' do_experiments/full_protocol/experiment05/evidence.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n '29\.0' do_experiments/full_protocol/experiment05/rank_wrapper.py do_experiments/full_protocol/experiment05/scenarios.py do_experiments/full_protocol/experiment05/evidence.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ rg -n 'pending_launch_service: PendingLaunchService \| None|pending_launch_service=None' fs_diloco/runtime/services/terminal.py fs_diloco/runtime/syncer_entrypoint.py
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ git diff --check
+[?2004l]0;x10041@mg0002:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0002 fsb_decoupled_diloco]$ exit
+[?2004llogout

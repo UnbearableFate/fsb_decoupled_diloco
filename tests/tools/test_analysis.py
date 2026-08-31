@@ -178,6 +178,32 @@ def test_summary_reads_current_control_and_validates_referenced_artifacts(
     )
 
 
+def test_summary_always_validates_the_genesis_outer_sidecar(tmp_path: Path) -> None:
+    """Version-zero analysis must report both current files and reject a missing sidecar."""
+
+    run = _finalized_run(tmp_path)
+    paths = RunPaths(run)
+    current = paths.genesis_path("origin")
+    current.parent.mkdir(parents=True)
+    current.write_bytes(b"genesis")
+    paths.outer_path(current).write_bytes(b"outer")
+    with sqlite3.connect(paths.sqlite_db) as connection:
+        connection.execute(
+            "UPDATE global_model SET version=0, weight_relative_path=?",
+            (paths.relative(current),),
+        )
+
+    summary = analysis.summarize_run(run)
+
+    assert summary["referenced_artifacts"][:2] == [
+        paths.relative(current),
+        paths.relative(paths.outer_path(current)),
+    ]
+    paths.outer_path(current).unlink()
+    with pytest.raises(RuntimeError, match="referenced artifact is missing"):
+        analysis.summarize_run(run)
+
+
 @pytest.mark.parametrize("corruption", ["phase", "missing", "inconsistent"])
 def test_formal_reader_rejects_nonfinal_or_invalid_persisted_fields(
     tmp_path: Path,

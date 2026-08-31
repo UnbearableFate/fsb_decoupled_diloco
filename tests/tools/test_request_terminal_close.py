@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -16,13 +17,17 @@ def _runtime(tmp_path: Path) -> SimpleNamespace:
     """Build the immutable runtime fields used by the operator path."""
 
     return SimpleNamespace(
-        paths=SimpleNamespace(sqlite_db=tmp_path / "control/authority.sqlite3"),
+        paths=SimpleNamespace(
+            sqlite_db=tmp_path / "control/authority.sqlite3",
+            metrics=tmp_path / "metrics",
+        ),
         config=SimpleNamespace(
             sync=SimpleNamespace(stop_after_outer_steps=3),
             terminal=SimpleNamespace(registration_visibility_grace_seconds=4.0),
             leader=SimpleNamespace(
                 business_busy_timeout_ms=123,
                 max_clock_skew_seconds=1.5,
+                renew_interval_seconds=5.0,
             ),
         ),
     )
@@ -117,6 +122,7 @@ def test_main_acquires_fresh_candidate_before_request_and_prints_state(
         terminal_generation=1,
         close_reason="operator stop",
     )
+    runtime_module = ModuleType("fs_diloco.runtime.syncer")
 
     class Authority:
         """Provide one context-managed operator connection."""
@@ -141,10 +147,34 @@ def test_main_acquires_fresh_candidate_before_request_and_prints_state(
         events.append("acquired")
         return LeaderFence("operator", 4)
 
+    def prepare(*_args: object, **_kwargs: object) -> None:
+        """Require renewal before shared leader preparation."""
+
+        assert events == ["acquired", "renewing"]
+        events.append("prepared")
+
+    runtime_module.prepare_fresh_leader = prepare  # type: ignore[attr-defined]
+
+    class Renewer:
+        """Record the bounded operator takeover lease lifecycle."""
+
+        def __init__(self, *_args: object) -> None:
+            """Accept the acquired runtime and fence."""
+
+        def start(self) -> None:
+            """Start renewal before checkpoint validation."""
+
+            events.append("renewing")
+
+        def stop(self) -> None:
+            """Stop renewal after the close transaction."""
+
+            events.append("stopped")
+
     def close(*_args: object, **_kwargs: object) -> object:
         """Require the acquired fence at the mutation boundary."""
 
-        assert events == ["acquired"]
+        assert events == ["acquired", "renewing", "prepared"]
         assert _args[2] == LeaderFence("operator", 4)
         events.append("requested")
         return state
@@ -152,11 +182,13 @@ def test_main_acquires_fresh_candidate_before_request_and_prints_state(
     monkeypatch.setattr(request_terminal_close, "load_runtime_run", lambda _path: runtime)
     monkeypatch.setattr(request_terminal_close, "SyncerAuthority", Authority)
     monkeypatch.setattr(request_terminal_close, "acquire_candidate", acquire)
+    monkeypatch.setattr(request_terminal_close, "LeaseRenewer", Renewer)
     monkeypatch.setattr(request_terminal_close, "request_close", close)
+    monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
 
     request_terminal_close.main(["--shared-root", str(tmp_path), "--reason", "operator stop"])
 
-    assert events == ["acquired", "requested"]
+    assert events == ["acquired", "renewing", "prepared", "requested", "stopped"]
     assert json.loads(capsys.readouterr().out) == {
         "close_reason": "operator stop",
         "phase": "preclosing",
@@ -168,10 +200,17 @@ def test_main_acquires_fresh_candidate_before_request_and_prints_state(
 def test_main_does_not_bypass_an_existing_live_leader(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Candidate timeout must stop the operator before any closing transaction."""
+    """Candidate timeout must print current state without mutation or traceback."""
 
     runtime = _runtime(tmp_path)
+    state = SimpleNamespace(
+        run_id="run-1",
+        phase="open",
+        terminal_generation=0,
+        close_reason=None,
+    )
 
     class Authority:
         """Provide only the context lifecycle because acquisition never succeeds."""
@@ -189,6 +228,11 @@ def test_main_does_not_bypass_an_existing_live_leader(
         def __exit__(self, *_args: object) -> None:
             """Close the fake role context."""
 
+        def read_run_state(self) -> object:
+            """Return the state owned by the still-healthy leader."""
+
+            return state
+
     monkeypatch.setattr(request_terminal_close, "load_runtime_run", lambda _path: runtime)
     monkeypatch.setattr(request_terminal_close, "SyncerAuthority", Authority)
     monkeypatch.setattr(
@@ -202,5 +246,11 @@ def test_main_does_not_bypass_an_existing_live_leader(
         lambda *_args, **_kwargs: pytest.fail("request bypassed live leader"),
     )
 
-    with pytest.raises(TimeoutError, match="live leader"):
-        request_terminal_close.main(["--shared-root", str(tmp_path), "--reason", "operator stop"])
+    request_terminal_close.main(["--shared-root", str(tmp_path), "--reason", "operator stop"])
+
+    assert json.loads(capsys.readouterr().out) == {
+        "close_reason": None,
+        "phase": "open",
+        "run_id": "run-1",
+        "terminal_generation": 0,
+    }

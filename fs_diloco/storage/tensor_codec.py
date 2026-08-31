@@ -10,7 +10,8 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save
 
-from ..modeling.outer_optim import state_from_tensors, state_to_tensors
+from ..core.config import OuterOptimizerSection
+from ..modeling.outer_optim import state_from_tensors, state_to_tensors, validate_outer_state
 from ..modeling.param_index import flat_to_named_tensors, load_flat_into_model
 from .atomic_io import CreateOnlyPublication, publish_create_only_bytes
 
@@ -32,6 +33,12 @@ def encode_global_weights(
 ) -> bytes:
     """Serialize deterministic named weights in the in-memory index order."""
 
+    if theta.ndim != 1 or int(theta.numel()) != int(param_index["total_numel"]):
+        raise ValueError("global weights must match the flat parameter index")
+    if theta.dtype not in {torch.float32, torch.bfloat16}:
+        raise ValueError("global weights dtype is not supported")
+    if not bool(torch.isfinite(theta).all().item()):
+        raise ValueError("global weights contain non-finite values")
     published = theta.detach().cpu().contiguous()
     if dtype is not None:
         published = published.to(dtype=dtype)
@@ -40,11 +47,20 @@ def encode_global_weights(
 
 def encode_outer_state(
     state: dict[str, torch.Tensor],
+    config: OuterOptimizerSection,
     *,
+    expected_numel: int,
+    expected_version: int,
     dtype: torch.dtype | None = None,
 ) -> bytes:
-    """Serialize optimizer-only state without weight identity metadata."""
+    """Validate and serialize the exact optimizer state for one global version."""
 
+    validate_outer_state(
+        state,
+        config,
+        expected_numel=expected_numel,
+        expected_version=expected_version,
+    )
     return save(state_to_tensors(state, dtype=dtype))
 
 
@@ -131,6 +147,9 @@ def load_global_weights_into_model(
 def load_outer_state(
     run_root: str | Path,
     relative_path: str,
+    config: OuterOptimizerSection,
+    expected_numel: int,
+    expected_version: int,
     *,
     device: str | torch.device = "cpu",
     dtype: torch.dtype | None = None,
@@ -138,7 +157,14 @@ def load_outer_state(
     """Load the optimizer sidecar deterministically derived from a global path."""
 
     tensors = _load_tensors(_resolve_artifact(run_root, relative_path))
-    return state_from_tensors(tensors, device=device, dtype=dtype)
+    return state_from_tensors(
+        tensors,
+        config,
+        expected_numel=expected_numel,
+        expected_version=expected_version,
+        device=device,
+        dtype=dtype,
+    )
 
 
 def _resolve_artifact(run_root: str | Path, relative_path: str) -> Path:

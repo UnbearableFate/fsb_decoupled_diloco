@@ -2094,7 +2094,7 @@ class LearnerAuthority(_LearnerProgressRole):
             if (
                 contribution is not None
                 and contribution.payload_relative_path is None
-                and contribution.inner_cycle_declared_at == now
+                and contribution.inner_cycle_declared_at is not None
                 and slot.current_learner_id == learner_id
                 and slot.resume_cursor >= cursor_value
                 and slot.completed_local_optimizer_steps >= step_value
@@ -2151,6 +2151,9 @@ class LearnerAuthority(_LearnerProgressRole):
                 base_global_version, learner_id, None, None, None, None, now, None
             )
 
+        existing = recover()
+        if existing is not _RETRY:
+            return cast(LearnerContribution, existing)
         return self._transaction(body, recover)
 
     def publish_local_update(

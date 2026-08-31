@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import math
 import re
 import subprocess
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -108,12 +111,15 @@ class PBSScheduler:
         qstat_binary: str = "qstat",
         timeout_seconds: float = 30.0,
         request_scan_limit: int = 256,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """Configure PBS binaries, command timeout, and bounded history scan size."""
 
         self.qsub_binary = qsub_binary
         self.qstat_binary = qstat_binary
         self.timeout_seconds = float(timeout_seconds)
+        if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0.0:
+            raise ValueError("timeout_seconds must be finite and positive")
         if (
             isinstance(request_scan_limit, bool)
             or not isinstance(request_scan_limit, int)
@@ -121,19 +127,44 @@ class PBSScheduler:
         ):
             raise ValueError("request_scan_limit must be a positive integer")
         self.request_scan_limit = request_scan_limit
+        self.monotonic = monotonic
 
     def query(self, job_id: str, *, historical: bool = False) -> PBSJobObservation:
+        """Read one job with the scheduler's ordinary per-command timeout."""
+
+        return self._query(job_id, historical=historical)
+
+    def _query(
+        self,
+        job_id: str,
+        *,
+        historical: bool,
+        deadline: float | None = None,
+    ) -> PBSJobObservation:
+        """Read one job while optionally sharing an absolute search deadline."""
+
         command = [self.qstat_binary]
         if historical:
             command.append("-H")
         command.extend(("-f", job_id))
+        timeout = self.timeout_seconds
+        if deadline is not None:
+            timeout = min(timeout, max(0.0, deadline - self.monotonic()))
+            if timeout <= 0.0:
+                return PBSJobObservation(
+                    job_id=normalize_job_id(job_id),
+                    classification="query_failed",
+                    fields=None,
+                    returncode=-1,
+                    stderr="request search budget exhausted",
+                )
         try:
             completed = subprocess.run(
                 command,
                 check=False,
                 capture_output=True,
                 text=True,
-                timeout=self.timeout_seconds,
+                timeout=timeout,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             return PBSJobObservation(
@@ -225,19 +256,29 @@ class PBSScheduler:
             result["job_id_normalized"] = normalize_job_id(raw)
         return result
 
-    def search_launch_request(self, launch_request_id: str) -> SchedulerRequestSearch:
+    def search_launch_request(
+        self,
+        launch_request_id: str,
+        *,
+        timeout_seconds: float | None = None,
+    ) -> SchedulerRequestSearch:
         """Search both PBS views and retain every exact request-id match."""
 
         launch_request_id = _pbs_variable_value(
             launch_request_id,
             name="launch_request_id",
         )
+        budget = self.timeout_seconds if timeout_seconds is None else float(timeout_seconds)
+        if not math.isfinite(budget) or budget < 0.0:
+            raise ValueError("request search timeout must be finite and nonnegative")
+        deadline = self.monotonic() + budget
         complete = True
         matches: dict[str, PBSJobObservation] = {}
         for historical in (False, True):
             available, observations = self._request_matches(
                 launch_request_id,
                 historical=historical,
+                deadline=deadline,
             )
             complete = complete and available
             for observation in observations:
@@ -254,19 +295,23 @@ class PBSScheduler:
         launch_request_id: str,
         *,
         historical: bool,
+        deadline: float,
     ) -> tuple[bool, tuple[PBSJobObservation, ...]]:
         """Return one scheduler view's exact matches and whether the scan was complete."""
 
         listing_command = [self.qstat_binary]
         if historical:
             listing_command.append("-H")
+        timeout = min(self.timeout_seconds, max(0.0, deadline - self.monotonic()))
+        if timeout <= 0.0:
+            return False, ()
         try:
             completed = subprocess.run(
                 listing_command,
                 check=False,
                 capture_output=True,
                 text=True,
-                timeout=self.timeout_seconds,
+                timeout=timeout,
             )
         except (OSError, subprocess.TimeoutExpired):
             return False, ()
@@ -276,7 +321,7 @@ class PBSScheduler:
         complete = len(job_ids) <= self.request_scan_limit
         matches: list[PBSJobObservation] = []
         for job_id in reversed(job_ids[-self.request_scan_limit :]):
-            observation = self.query(job_id, historical=historical)
+            observation = self._query(job_id, historical=historical, deadline=deadline)
             fields = observation.fields
             if fields is None:
                 return False, tuple(matches)

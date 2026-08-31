@@ -49,7 +49,7 @@ class TerminalService:
         fence: LeaderFence,
         scheduler: SchedulerAdapter,
         telemetry: Any,
-        pending_launch_service: PendingLaunchService | None = None,
+        pending_launch_service: PendingLaunchService,
         renewer: Any | None = None,
         wall_clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
@@ -210,10 +210,8 @@ class TerminalService:
         return metrics
 
     def _reconcile_pending_launches(self) -> None:
-        """Run one optional existing-request pass and record only diagnostics."""
+        """Run one existing-request pass and record only diagnostics."""
 
-        if self.pending_launch_service is None:
-            return
         for action in self.pending_launch_service.tick():
             self.telemetry.event("terminal_pending_launch_action", action=action)
 

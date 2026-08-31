@@ -1,10 +1,11 @@
 # New Design Review Repair Execution
 
-- Updated: `2026-08-31T09:48:01+09:00`
-- Relevant commit: `af3fa723`
-- Current phase: Gate P0 ready; Phase 1 next
+- Updated: `2026-08-31T10:27:55+09:00`
+- Relevant commit: `f2d2474`
+- Current phase: Gate P4 passed; candidate establishment next
 - Task branch: `work/new-design-review-repair`
-- Environment: Miyabi control plane `miyabi-c2`; no PBS allocation active
+- Environment: Miyabi control plane `miyabi-c2`; interactive allocation
+  `3270873.opbs` active on `mg0048` for candidate preflight
 - Candidate commit `C`: pending
 - Record commit `R`: pending
 - Finalization commit `F`: pending
@@ -110,3 +111,57 @@ finalization commit `F`.
 
 None active. Any trigger will be recorded in `progress.md` and applied to the
 contract-owning Spec before affected implementation.
+
+## Phase 1 gate
+
+At `2026-08-31T10:00:36+09:00` against `f2d2474+worktree`, persistent
+interactive allocation `3270766.opbs` on `mg0002` passed all 86 tests from the
+nine directly affected owners. Ruff lint passed on all 17 changed Phase 1
+Python paths; its first format check named three files, the same allocation
+applied only that mechanical formatting, and the final format and lint checks
+passed. Exact environment, commands, and results are retained in
+`phase1/validation-1.log`. The allocation remains live for Phase 2 validation.
+
+## Phase 2 gate
+
+At `2026-08-31T10:15:37+09:00` against `f2d2474+worktree`, the same
+allocation passed all 103 tests from the eight directly affected Phase 2
+owners. The final Ruff format and lint checks passed on all 15 changed Phase 2
+Python paths. Exact commands, the initial three expected-red test failures,
+their focused correction run, and final results are retained in
+`phase2/validation-1.log`. The allocation remains live for Phase 3 and
+candidate validation.
+
+## Phase 3 gate
+
+At `2026-08-31T10:23:30+09:00` against `f2d2474+worktree`, the Experiment 05
+dependency-light validator passed all nine definition, counterexample,
+boundary, syntax, and runtime-wiring checks. The final Ruff format and lint
+checks passed on all four changed Experiment Python paths. Runtime target,
+quorum, and skew now come from the production-loaded final config; schedule
+receipts enforce both bounds and batch structure; the pre-quorum probe is
+constant-derived. README and RUNBOOK record the validity and telemetry
+failure contracts. Evidence is retained in `phase3/validation-1.log`.
+`RPR-EXP-005` remains explicitly deferred to Gate P5 because only ordered PBS
+execution can close it.
+
+## Phase 4 gate
+
+At `2026-08-31T10:25:22+09:00` against `f2d2474+worktree`, persistent
+allocation `3270766.opbs` passed Python compilation, PBS/Bash syntax, the
+nine-check Experiment validator, Ruff format and lint on all 32 changed Python
+paths, all 154 tests from the 14 authorized affected owners, five scoped
+residual searches, and `git diff --check`. Evidence is retained in
+`phase4/validation-1.log`.
+
+The allocation exited cleanly at `2026-08-31T10:25:15+09:00`. Historical PBS
+readback reports state `F`, exit status `0`, no abnormal nodes, and used
+walltime `00:26:19`. Gate P4 is closed; no task-owned validation allocation is
+left running from that validation window.
+
+A final pre-candidate review removed the remaining unbounded UUID-collision
+loop by routing every publication `OSError` through the same caller-owned
+recovery deadline. Replacement allocation `3270873.opbs` passed the 18 merge
+tests, Ruff format/lint, and `git diff --check`; evidence is retained in
+`phase4/validation-2.log`. That allocation remains live only for detached
+candidate preflight.

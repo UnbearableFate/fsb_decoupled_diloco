@@ -11,8 +11,8 @@ from typing import Any, Protocol
 
 from ...core.config import MembershipSection, ScalingSection
 from ...storage.authority import (
+    AuthorityBusyError,
     AuthorityConflictError,
-    AuthorityFenceError,
     CapacityAuthority,
     LaunchAuthority,
     LearnerSlot,
@@ -38,7 +38,12 @@ class SchedulerAdapter(Protocol):
     def query(self, job_id: str, *, historical: bool = False) -> PBSJobObservation:
         """Read one known scheduler job."""
 
-    def search_launch_request(self, launch_request_id: str) -> SchedulerRequestSearch:
+    def search_launch_request(
+        self,
+        launch_request_id: str,
+        *,
+        timeout_seconds: float,
+    ) -> SchedulerRequestSearch:
         """Search live and historical scheduler views for one request."""
 
 
@@ -74,6 +79,14 @@ class DynamicCapacityService:
         self.wall_clock = wall_clock  # Deterministic observation clock.
 
     def tick(self) -> tuple[str, ...]:
+        """Defer one retryable Authority contention without hiding other failures."""
+
+        try:
+            return self._tick()
+        except AuthorityBusyError:
+            return ("authority_busy",)
+
+    def _tick(self) -> tuple[str, ...]:
         """Run one due observation, reconciliation, replacement, and scale-out pass."""
 
         now = float(self.wall_clock())
@@ -133,7 +146,7 @@ class DynamicCapacityService:
                         next_dynamic_launch_at=now + self.scaling.cooldown_seconds,
                         max_total_launch_requests=self.scaling.max_total_launch_requests,
                     )
-            except (AuthorityConflictError, AuthorityFenceError):
+            except AuthorityConflictError:
                 actions.append("replacement_conflict")
             else:
                 actions.append("replacement_planned")
@@ -180,7 +193,7 @@ class DynamicCapacityService:
                         next_dynamic_launch_at=now + self.scaling.cooldown_seconds,
                         max_total_launch_requests=self.scaling.max_total_launch_requests,
                     )
-                except (AuthorityConflictError, AuthorityFenceError):
+                except AuthorityConflictError:
                     actions.append("scale_out_conflict")
                 else:
                     actions.append("scale_out_planned")
@@ -249,7 +262,7 @@ class DynamicCapacityService:
                 cleanup_actions = ("replacement_cleanup_completed",)
         try:
             return (*cleanup_actions, *self._reconcile_slot(slot, now=now))
-        except (AuthorityConflictError, AuthorityFenceError):
+        except AuthorityConflictError:
             return (*cleanup_actions, "pending_conflict")
 
     def _reconcile_slot(self, slot: LearnerSlot, *, now: float) -> tuple[str, ...]:
@@ -267,6 +280,8 @@ class DynamicCapacityService:
             if self._deadline_elapsed(slot, now=now):
                 self._clear_pending(slot)
                 return ("deadline_cleared",)
+            if not self.scaling.enabled:
+                return ("planned",)
             slot = self._advance(slot, "submitting", pbs_job_id=None, now=now)
             result = self.scheduler.submit_learner(
                 script=self.scaling.learner_pbs_script,
@@ -283,19 +298,38 @@ class DynamicCapacityService:
                 return ("submitted",)
             return self._resolve_request_search(
                 slot,
-                self.scheduler.search_launch_request(request_id),
+                self._search_pending_request(slot, now=now),
                 now=now,
                 allow_absence=type(returncode) is int and returncode > 0,
             )
         if state in {"submitting", "uncertain"} and slot.pending_pbs_job_id is None:
             return self._resolve_request_search(
                 slot,
-                self.scheduler.search_launch_request(request_id),
+                self._search_pending_request(slot, now=now),
                 now=now,
             )
         if state in {"submitted", "started", "uncertain"}:
             return self._reconcile_known_job(slot, now=now)
         raise RuntimeError(f"unsupported pending launch state: {state}")
+
+    def _search_pending_request(
+        self,
+        slot: LearnerSlot,
+        *,
+        now: float,
+    ) -> SchedulerRequestSearch:
+        """Bound both scheduler views by the interval and request's remaining lifetime."""
+
+        if slot.pending_launch_deadline is None:
+            raise RuntimeError("pending launch request has no evidence deadline")
+        budget = min(
+            self.scaling.scheduler_reconcile_interval_seconds,
+            max(0.0, slot.pending_launch_deadline - now),
+        )
+        return self.scheduler.search_launch_request(
+            str(slot.pending_launch_request_id),
+            timeout_seconds=budget,
+        )
 
     def _resolve_request_search(
         self,

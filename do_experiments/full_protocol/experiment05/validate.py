@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import yaml
@@ -24,13 +25,22 @@ for import_root in (PROJECT_ROOT, SCRIPT_DIR):
         sys.path.insert(0, str(import_root))
 
 from allocation_runner import _materialize_scenario_config, _mpi_command  # noqa: E402
-from evidence import PRODUCT_GATE_KEYS, evaluate_product_gates, expected_actor_attempt_count  # noqa: E402
+from evidence import (  # noqa: E402
+    PRODUCT_GATE_KEYS,
+    _commit_conditions,
+    evaluate_product_gates,
+    expected_actor_attempt_count,
+    resolved_runtime_facts,
+    schedule_conditions,
+)
 from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
 from scenarios import (  # noqa: E402
     BATCH_DELAY_SECONDS,
     LEARNER_COUNT,
     LOSS_THRESHOLD,
+    PRE_QUORUM_MARGIN_SECONDS,
     SCENARIOS,
+    SCHEDULE_LATE_TOLERANCE_SECONDS,
     SYNCER_RANK,
     TRAINING_TIME_THRESHOLD_SECONDS,
     WORLD_SIZE,
@@ -230,6 +240,10 @@ def _check_scenarios() -> None:
         raise RuntimeError("Experiment 05 topology must remain eight Learners plus rank eight")
     if (LOSS_THRESHOLD, TRAINING_TIME_THRESHOLD_SECONDS) != (3.15, 1200.0):
         raise RuntimeError("Experiment 05 product thresholds changed")
+    if SCHEDULE_LATE_TOLERANCE_SECONDS != 5.0:
+        raise RuntimeError("schedule late tolerance changed")
+    if not 0.0 < PRE_QUORUM_MARGIN_SECONDS < BATCH_DELAY_SECONDS:
+        raise RuntimeError("pre-quorum margin must be positive and below the batch delay")
     schedules = {name: scenario.learner_delays for name, scenario in SCENARIOS.items()}
     if schedules["normal"] != (0.0,) * 8:
         raise RuntimeError("normal schedule changed")
@@ -257,6 +271,126 @@ def _check_scenarios() -> None:
         for name in EXPECTED_SCENARIOS
     ):
         raise RuntimeError("actor attempt counts do not match the scenario lifecycle")
+
+
+def _check_evidence_helpers() -> None:
+    """Exercise schedule counterexamples and runtime-owned acceptance facts in memory."""
+
+    origin = 100.0
+    skew = 1.0
+    pre_quorum_at = origin + BATCH_DELAY_SECONDS - PRE_QUORUM_MARGIN_SECONDS
+
+    def starts(values: tuple[float, ...]) -> list[dict[str, Any]]:
+        """Build eight bootstrap receipts at offsets from the shared origin."""
+
+        return [
+            {
+                "rank": rank,
+                "label": "learner_bootstrap",
+                "started_at": origin + offset,
+            }
+            for rank, offset in enumerate(values)
+        ]
+
+    valid_receipts = (
+        ("normal", (0.0,) * 8, None),
+        ("stagger_4_4", (0.0,) * 4 + (30.0,) * 4, None),
+        (
+            "stagger_3_3_2",
+            (0.0,) * 3 + (30.0,) * 3 + (60.0,) * 2,
+            {"observed_at": pre_quorum_at, "global_version": 0},
+        ),
+    )
+    for scenario_name, offsets, pre_quorum in valid_receipts:
+        if not all(
+            schedule_conditions(
+                scenario_name,
+                starts(offsets),
+                origin=origin,
+                max_clock_skew_seconds=skew,
+                pre_quorum=pre_quorum,
+            ).values()
+        ):
+            raise RuntimeError(f"valid schedule receipt failed: {scenario_name}")
+
+    delayed_first = schedule_conditions(
+        "stagger_3_3_2",
+        starts((60.0,) * 3 + (30.0,) * 3 + (60.0,) * 2),
+        origin=origin,
+        max_clock_skew_seconds=skew,
+        pre_quorum={"observed_at": pre_quorum_at, "global_version": 0},
+    )
+    if delayed_first["learner_start_schedule_observed"]:
+        raise RuntimeError("late first batch passed schedule bounds")
+    reversed_batches = schedule_conditions(
+        "stagger_4_4",
+        starts((30.0,) * 4 + (0.0,) * 4),
+        origin=origin,
+        max_clock_skew_seconds=skew,
+    )
+    if reversed_batches["staggered_batches_ordered"]:
+        raise RuntimeError("reversed batches passed ordering")
+    insufficient_gap = schedule_conditions(
+        "stagger_4_4",
+        starts((10.0,) * 4 + (20.0,) * 4),
+        origin=origin,
+        max_clock_skew_seconds=skew,
+    )
+    if insufficient_gap["staggered_batch_gaps_observed"]:
+        raise RuntimeError("insufficient batch gap passed")
+    first_three_missing = schedule_conditions(
+        "stagger_3_3_2",
+        starts((0.0, 0.0, 30.0) + (30.0,) * 3 + (60.0,) * 2),
+        origin=origin,
+        max_clock_skew_seconds=skew,
+        pre_quorum={"observed_at": pre_quorum_at, "global_version": 0},
+    )
+    if first_three_missing["first_three_learners_do_not_form_quorum"]:
+        raise RuntimeError("pre-quorum receipt passed before the first three started")
+    later_started = schedule_conditions(
+        "stagger_3_3_2",
+        starts((0.0,) * 3 + (28.0,) + (30.0,) * 2 + (60.0,) * 2),
+        origin=origin,
+        max_clock_skew_seconds=skew,
+        pre_quorum={"observed_at": pre_quorum_at, "global_version": 0},
+    )
+    if later_started["first_three_learners_do_not_form_quorum"]:
+        raise RuntimeError("pre-quorum receipt passed after a later batch started")
+
+    facts = resolved_runtime_facts(
+        SimpleNamespace(
+            sync=SimpleNamespace(
+                stop_after_outer_steps=7,
+                quorum_min=2,
+                quorum_max=3,
+            ),
+            leader=SimpleNamespace(max_clock_skew_seconds=0.5),
+        )
+    )
+    if facts != {
+        "target_global_version": 7,
+        "quorum_min": 2,
+        "quorum_max": 3,
+        "max_clock_skew_seconds": 0.5,
+    }:
+        raise RuntimeError("evidence runtime facts used fixed acceptance literals")
+    commits = [
+        {
+            "base_global_version": version - 1,
+            "target_global_version": version,
+            "selected_learner_ids": ["a", "b"],
+        }
+        for version in range(1, int(facts["target_global_version"]) + 1)
+    ]
+    if not all(
+        _commit_conditions(
+            commits,
+            target=int(facts["target_global_version"]),
+            quorum_min=int(facts["quorum_min"]),
+            quorum_max=int(facts["quorum_max"]),
+        ).values()
+    ):
+        raise RuntimeError("commit audit ignored changed runtime target or quorum")
 
 
 def _check_config_migration() -> None:
@@ -528,6 +662,7 @@ def run_validation(arguments: argparse.Namespace) -> dict[str, Any]:
         "python_syntax_and_docs": _check_python_syntax,
         "shell_syntax_and_groups": _check_shell_syntax,
         "scenarios_and_topology": _check_scenarios,
+        "evidence_helper_counterexamples": _check_evidence_helpers,
         "experiment04_config_migration": _check_config_migration,
         "strict_product_formula": _check_product_formula,
         "immutable_publication": _check_immutable_publication,

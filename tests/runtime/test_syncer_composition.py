@@ -309,11 +309,11 @@ def test_cleanup_retries_a_failed_deletion_at_the_next_boundary(
     assert not orphan.exists()
 
 
-def test_version_k_returns_before_model_or_payload_loading(
+def test_version_k_returns_only_after_shared_fresh_leader_preparation(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The normal horizon must bypass Grace, Learner payloads, and tensor setup."""
+    """The normal horizon bypasses Grace only after checkpoint preparation succeeds."""
 
     config = Config()
     config.sync.stop_after_outer_steps = 1
@@ -333,10 +333,15 @@ def test_version_k_returns_before_model_or_payload_loading(
         observe_control=lambda: observation,
         list_base_contributions=lambda _base: pytest.fail("contributions scanned at K"),
     )
-    monkeypatch.setattr(
-        "fs_diloco.runtime.syncer.load_causal_lm",
-        lambda *_args, **_kwargs: pytest.fail("model loaded at K"),
-    )
+    preparations: list[object] = []
+
+    def prepare(*_args: object) -> SimpleNamespace:
+        """Record the mandatory preparation boundary and return the current control."""
+
+        preparations.append(object())
+        return SimpleNamespace(control=observation)
+
+    monkeypatch.setattr("fs_diloco.runtime.syncer.prepare_fresh_leader", prepare)
 
     assert run_normal_syncer(
         runtime_run,
@@ -345,6 +350,7 @@ def test_version_k_returns_before_model_or_payload_loading(
         SimpleNamespace(raise_if_failed=lambda: None),
         _Telemetry(),
     )
+    assert len(preparations) == 1
 
 
 def test_capacity_tick_precedes_each_prequorum_contribution_scan(

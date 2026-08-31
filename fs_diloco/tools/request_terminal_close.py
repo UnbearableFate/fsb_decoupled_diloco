@@ -8,7 +8,8 @@ import time
 import uuid
 from pathlib import Path
 
-from ..runtime.syncer_entrypoint import acquire_candidate
+from ..observability.logging_utils import ActorTelemetryWriter
+from ..runtime.syncer_entrypoint import LeaseRenewer, acquire_candidate
 from ..storage.authority import LeaderFence, RunState, SyncerAuthority
 from ..storage.run_initializer import RuntimeRun, load_runtime_run
 
@@ -59,29 +60,44 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Acquire a fresh candidate fence and print the committed closing state."""
+    """Take over only an idle run, otherwise print the healthy leader's state."""
 
     args = _parser().parse_args(argv)
     runtime_run = load_runtime_run(args.shared_root)
     config = runtime_run.config
+    owner_id = str(uuid.uuid4())
     with SyncerAuthority(
         runtime_run.paths.sqlite_db,
         busy_timeout_ms=config.leader.business_busy_timeout_ms,
     ) as authority:
-        fence = acquire_candidate(
-            runtime_run,
-            authority,
-            owner_id=str(uuid.uuid4()),
-        )
-        if fence is None:
+        try:
+            fence = acquire_candidate(runtime_run, authority, owner_id=owner_id)
+        except TimeoutError:
             state = authority.read_run_state()
         else:
-            state = request_close(
-                runtime_run,
-                authority,
-                fence,
-                reason=args.reason,
-            )
+            if fence is None:
+                state = authority.read_run_state()
+            else:
+                from ..runtime.syncer import prepare_fresh_leader
+
+                telemetry = ActorTelemetryWriter(
+                    runtime_run.paths.metrics / "syncer" / f"{owner_id}.jsonl",
+                    actor_kind="syncer",
+                    actor_id=owner_id,
+                    attempt_id=owner_id,
+                )
+                renewer = LeaseRenewer(runtime_run, fence)
+                renewer.start()
+                try:
+                    prepare_fresh_leader(runtime_run, authority, fence, renewer, telemetry)
+                    state = request_close(
+                        runtime_run,
+                        authority,
+                        fence,
+                        reason=args.reason,
+                    )
+                finally:
+                    renewer.stop()
     print(
         json.dumps(
             {
