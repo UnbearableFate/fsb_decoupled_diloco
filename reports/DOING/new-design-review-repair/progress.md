@@ -66,3 +66,14 @@
 - Replacement allocation `3270873.opbs` passed all 18 merge tests, focused
   Ruff format/lint, and `git diff --check`. It remains live for detached
   candidate preflight.
+
+## 2026-08-31T10:29:43+09:00 — candidate `b6a4b2f7`
+
+- Established candidate `C` at `b6a4b2f7af409a461296a5b99764fd90bfe59b90`.
+  The dedicated checkout is clean, detached, and pinned to that commit.
+- The detached candidate's actual validator and prepare-only submission path
+  passed all ten checks on allocation `3270873.opbs`. No formal output or PBS
+  job was created. Candidate preflight evidence is
+  `preflight/candidate-validation.json`.
+- Candidate `C` is ready for the records-only `R` commit and ordered formal
+  execution.

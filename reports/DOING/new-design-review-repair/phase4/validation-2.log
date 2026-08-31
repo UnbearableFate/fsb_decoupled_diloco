@@ -6,4 +6,25 @@
 ]0;x10041@mg0048:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0048 fsb_decoupled_diloco]$ ruff check fs_diloco/runtime/services/merge.py tests/test_merge.py
 [?2004lAll checks passed!
 ]0;x10041@mg0048:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0048 fsb_decoupled_diloco]$ git diff --check
-[?2004l]0;x10041@mg0048:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0048 fsb_decoupled_diloco]$ 
+[?2004l]0;x10041@mg0048:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0048 fsb_decoupled_diloco]$ mkdir -p /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design-review-repair/preflight
+[?2004l]0;x10041@mg0048:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0048 fsb_decoupled_diloco]$ /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python /work/xg24i002/x10041/fsb_decoupled_diloco-new-design-review-repair-candidate/do_experiments/full_protocol/experiment05/validate.py --preflight-control-root /work/xg24i002/x10041/fsb_decoupled_diloco --preflight-report-root /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design-review-repair > /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design-review-repair/preflight/candidate-validation.json
+[?2004l]0;x10041@mg0048:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0048 fsb_decoupled_diloco]$ sed -n '1,240p' /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design-review-repair/preflight/candidate-validation.json
+[?2004l{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "formal_submission_preflight": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "detached_candidate_preflight",
+  "status": "PASS"
+}

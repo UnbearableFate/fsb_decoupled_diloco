@@ -1,13 +1,13 @@
 # New Design Review Repair Execution
 
-- Updated: `2026-08-31T10:27:55+09:00`
-- Relevant commit: `f2d2474`
-- Current phase: Gate P4 passed; candidate establishment next
+- Updated: `2026-08-31T10:29:43+09:00`
+- Relevant commit: candidate `b6a4b2f7af409a461296a5b99764fd90bfe59b90`
+- Current phase: Candidate C accepted; records-only commit R being established
 - Task branch: `work/new-design-review-repair`
 - Environment: Miyabi control plane `miyabi-c2`; interactive allocation
   `3270873.opbs` active on `mg0048` for candidate preflight
-- Candidate commit `C`: pending
-- Record commit `R`: pending
+- Candidate commit `C`: `b6a4b2f7af409a461296a5b99764fd90bfe59b90`
+- Record commit `R`: this records-only update; identity recorded by later entries
 - Finalization commit `F`: pending
 
 ## Input boundary
@@ -165,3 +165,25 @@ recovery deadline. Replacement allocation `3270873.opbs` passed the 18 merge
 tests, Ruff format/lint, and `git diff --check`; evidence is retained in
 `phase4/validation-2.log`. That allocation remains live only for detached
 candidate preflight.
+
+## Candidate C
+
+Candidate `C` is `b6a4b2f7af409a461296a5b99764fd90bfe59b90`
+from branch `work/new-design-review-repair`. Its dedicated checkout is
+`/work/xg24i002/x10041/fsb_decoupled_diloco-new-design-review-repair-candidate`.
+The checkout is clean, detached, and pinned exactly to `C`.
+
+The actual Experiment 05 validator ran from that checkout on allocation
+`3270873.opbs`, invoked the production entry imports, normal and fixed-quorum
+configuration materializers, runtime loader, command/path construction,
+candidate provenance, immutable publication, strict acceptance boundaries,
+and prepare-only submission path. All ten checks passed. Prepare-only created
+no run, log, or formal evidence and did not invoke `qsub`. Output is retained
+at `preflight/candidate-validation.json`.
+
+The formal acceptance contract remains: metrics come only from finalized
+`run_state`; time and loss must be finite and strictly below `1200.0` seconds
+and `3.15`; global version must equal the final resolved target; the final
+Syncer exits zero; and every schedule, actor, quorum, pending, terminal, and
+fault-specific validity condition passes. No scenario or baseline may
+substitute for another required scenario.
