@@ -1,13 +1,12 @@
 # New Design Review Repair Execution
 
-- Updated: `2026-08-31T10:29:43+09:00`
+- Updated: `2026-08-31T10:45:07+09:00`
 - Relevant commit: candidate `b6a4b2f7af409a461296a5b99764fd90bfe59b90`
-- Current phase: Candidate C accepted; records-only commit R being established
+- Current phase: Gate P5; `stagger_3_3_2` published PASS, production readback next
 - Task branch: `work/new-design-review-repair`
-- Environment: Miyabi control plane `miyabi-c2`; interactive allocation
-  `3270873.opbs` active on `mg0048` for candidate preflight
+- Environment: Miyabi control plane `miyabi-c2`; no PBS job currently active
 - Candidate commit `C`: `b6a4b2f7af409a461296a5b99764fd90bfe59b90`
-- Record commit `R`: this records-only update; identity recorded by later entries
+- Record commit `R`: `2e7d0828c47a9165364b23bf5a4fa9de891244c8`
 - Finalization commit `F`: pending
 
 ## Input boundary
@@ -187,3 +186,79 @@ and `3.15`; global version must equal the final resolved target; the final
 Syncer exits zero; and every schedule, actor, quorum, pending, terminal, and
 fault-specific validity condition passes. No scenario or baseline may
 substitute for another required scenario.
+
+Record commit `R` is `2e7d0828c47a9165364b23bf5a4fa9de891244c8`.
+Before the first formal submission, allocation `3270873.opbs` exited normally;
+historical state is `F`, exit status is `0`, used walltime is `00:04:14`, and
+no abnormal node is reported. The first required command is candidate
+`submit.sh stagger_3_3_2` with the control worktree and active report root.
+It requests 9 nodes with one MPI rank per node from `regular-g` for
+`00:25:00`; the runner timeout is `1380` seconds. The required literal group,
+resource directives, candidate identity checks, output namespaces, and Bash
+syntax have passed review.
+
+`stagger_3_3_2` ran as job `3271039.opbs` from candidate `C`. The scheduler
+routed the request to `small-g`; nine unique hosts ran one MPI rank each. The
+job ended in historical state `F` with exit status `0`, used walltime
+`00:10:54`, and no abnormal nodes. Create-only evidence
+`formal/20260831_103141_e3_stagger_3_3_2.json` reports validity `true`, product
+PASS, global version `25`, training time `629.0050053596497` seconds, mean loss
+`3.0448991841359416`, and all new schedule/pre-quorum conditions true.
+Production-reader readback is the remaining prerequisite before preparing the
+second formal submission.
+
+At `2026-08-31T10:50:07+09:00`, production reader
+`read_finalized_metrics` reloaded the explicit `stagger_3_3_2` run root and
+matched the evidence's complete finalized metric tuple exactly; the production
+summary independently confirmed finalized phase and global version `25`.
+The first audit command used the evidence metric mapping incorrectly and
+raised `KeyError: 'run_id'`; the corrected mapping passed without changing
+product state or evidence. The failure and successful retry are both retained
+in `formal/readback.log`. The ordered prerequisite is closed, so only
+`syncer_failureous` is now eligible for submission.
+
+Candidate `submit.sh syncer_failureous` created job `3271120.opbs` at
+`2026-08-31T10:50:39+09:00`. The scheduler routed the 9-node request from
+`regular-g` to `small-g`. Its explicit run ID is
+`experiment05_e6_syncer_failureous_20260831_105039`; it is queued, and no
+other formal submission is authorized.
+
+## Phase 5 gate
+
+`syncer_failureous` completed as job `3271120.opbs` in historical state `F`
+with exit status `0`, used walltime `00:10:47`, and no abnormal nodes. Its
+create-only evidence `formal/20260831_105039_e6_syncer_failureous.json` is
+valid and product-PASS with global version `25`, training time
+`621.6360268592834` seconds, final mean loss `3.073330882384383`, eight final
+reports, 25 commit events, an observed Syncer restart, and no diagnostics.
+Production-reader readback matched the persisted metric tuple exactly.
+
+Allocation `3271092.opbs` also applied the candidate's current schedule
+validator to the retained raw receipts of each of the five non-rerun scenarios;
+all schedule windows, simultaneous dispersion, batch ordering, and batch-gap
+conditions passed. The detailed per-scenario applicability decisions are in
+`prior-evidence-decisions.md`. The allocation then confirmed two immutable
+passing formal objects, an unchanged four-table schema, clean detached
+candidate identity, and `git diff --check`, before exiting in state `F` with
+exit status `0`, used walltime `00:19:52`, and no abnormal nodes.
+
+Both required scenarios ran once, in the required order, and no task-owned PBS
+job remains live. Gate P5 is closed.
+
+## Phase 6 gate
+
+All 22 current requirement rows are `PASS`; none is pending, failed, or
+limitation-accepted. The complete Spec moved to
+`plans/DONE/new-design-review-repair/spec.md`, and the complete report package
+moved to `reports/checked/new-design-review-repair/`. `relocation.csv` maps
+every current external locator while immutable execution-time paths remain
+historical facts.
+
+The post-move gate resolved the Spec, report, both read-only formal objects,
+explicit run roots, evidence index, and relocation manifest from their final
+locations. It found no obsolete active code, test, script, configuration, or
+website reference to the former locations. Candidate `C` remains clean,
+detached, and exact; no behavior path differs from `C`; the four-table schema
+is unchanged; all task jobs are terminal; and `git diff --check` passes. The
+retained result is `post-move-audit.log`. Gate P6 is closed and the tree is
+ready for finalization commit `F`.

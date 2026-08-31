@@ -77,3 +77,54 @@
   `preflight/candidate-validation.json`.
 - Candidate `C` is ready for the records-only `R` commit and ordered formal
   execution.
+
+## 2026-08-31T10:45:07+09:00 — candidate `b6a4b2f7`
+
+- Required formal scenario `stagger_3_3_2` completed as job `3271039.opbs`.
+  Historical state is `F`, exit status is `0`, used walltime is `00:10:54`,
+  and PBS reports no abnormal nodes.
+- Its create-only evidence is valid and product-PASS: global version `25`,
+  training time `629.0050053596497` seconds, final mean loss
+  `3.0448991841359416`, and all schedule, batch-gap, ordering, pre-quorum,
+  actor, quorum, pending, terminal, and telemetry checks passed.
+- Production-reader readback remains before the second required scenario.
+
+## 2026-08-31T10:50:07+09:00 — candidate `b6a4b2f7`
+
+- Production-reader readback matched every finalized `stagger_3_3_2` metric,
+  finalized phase, and global version `25`; the ordered prerequisite for the
+  second formal scenario is closed.
+- An initial audit expression looked for top-level `run_id` inside the metric
+  subobject and failed with `KeyError`; its corrected rerun passed. Both
+  attempts are retained in `formal/readback.log`, and neither changed the run
+  or immutable formal evidence.
+- `syncer_failureous` is the only formal scenario now authorized to submit.
+- Candidate `submit.sh` submitted it as job `3271120.opbs`; it is queued on
+  `small-g` with explicit run and evidence paths under candidate `b6a4b2f7`.
+
+## 2026-08-31T11:05:49+09:00 — candidate `b6a4b2f7`
+
+- Required `syncer_failureous` job `3271120.opbs` is terminal with exit status
+  `0`. Its valid product-PASS evidence reports global version `25`, training
+  time `621.6360268592834` seconds, final mean loss `3.073330882384383`, and
+  the required Syncer restart observation; production readback matched.
+- The current schedule validator accepted retained raw receipts for all five
+  non-rerun scenarios. Their six-dimension reuse decisions are recorded in
+  `prior-evidence-decisions.md`.
+- Interactive allocation `3271092.opbs` completed both readbacks and the
+  pre-move audit, then exited `0`. All five task jobs are terminal. Gate P5
+  passed; Phase 6 audit and package relocation remain.
+
+## 2026-08-31T11:11:32+09:00 — record `2e7d0828`
+
+- Audited all 22 current requirements to `PASS` and confirmed that the job
+  ledger has no queued or running task allocation.
+- Relocated the sole Spec to `plans/DONE/new-design-review-repair/spec.md` and
+  the complete evidence package to `reports/checked/new-design-review-repair/`.
+- The post-move locator, active-reference, candidate, formal mode, schema,
+  post-candidate behavior, scheduler, and whitespace checks passed from final
+  paths. Evidence is `post-move-audit.log`.
+- The staged evidence check then exposed eight terminal-capture whitespace
+  suffixes in `formal/readback.log`; normalizing only those suffixes made the
+  complete staged whitespace gate pass without changing evidence content.
+- Gate P6 passed. Finalization commit `F` and its clean-tree audit remain.

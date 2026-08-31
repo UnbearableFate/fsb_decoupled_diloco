@@ -1,0 +1,9 @@
+post-move-locators=PASS
+active-old-references=0
+requirements-nonpass=0
+task-live-jobs=0
+candidate-clean-detached=true
+formal-json-mode=444
+schema-unchanged=true
+post-candidate-behavior-diff=0
+git-diff-check=PASS

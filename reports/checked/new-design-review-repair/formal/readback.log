@@ -1,0 +1,128 @@
+]0;x10041@mg0007:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0007 fsb_decoupled_diloco]$ python - <<'PY'
+[?2004l[?2004h> import json
+[?2004l[?2004h> import sys
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h>
+[?2004l[?2004h> root = Path('/work/xg24i002/x10041/fsb_decoupled_diloco')
+[?2004l[?2004h> experiment = root / 'do_experiments/full_protocol/experiment05'
+[?2004l[?2004h> sys.path.insert(0, str(experiment))
+[?2004l[?2004h> from harness_io import read_immutable_json
+[?2004l[?2004h> from fs_diloco.tools.analysis import read_finalized_metrics, summarize_run
+[?2004l[?2004h>
+[?2004l[?2004h> evidence_path = root / 'reports/DOING/new-design-review-repair/formal/20260831_103141_e3_stagger_3_3_2.json'
+[?2004l[?2004h> run_root = root / 'runs/full_protocol/experiment05/b6a4b2f7af40/experiment05_e3_stagger_3_3_2_20260831_103141'
+[?2004l[?2004h> evidence = read_immutable_json(evidence_path)
+[?2004l[?2004h> metrics = read_finalized_metrics(run_root)
+[?2004l[?2004h> summary = summarize_run(run_root)
+[?2004l[?2004h> expected = {key: evidence['metrics'][key] for key in metrics}
+[?2004l[?2004h> assert metrics == expected, (metrics, expected)
+[?2004l[?2004h> assert evidence['candidate_commit'] == 'b6a4b2f7af409a461296a5b99764fd90bfe59b90'
+[?2004l[?2004h> assert evidence['status'] == 'PASS' and evidence['validity']['valid'] and evidence['product_pass']
+[?2004l[?2004h> assert summary['global_model']['version'] == 25
+[?2004l[?2004h> assert summary['run_state']['phase'] == 'finalized'
+[?2004l[?2004h> print(json.dumps({'evidence': str(evidence_path), 'run_root': str(run_root), 'formal_metrics': metrics, 'global_version': summary['global_model']['version'], 'phase': summary['run_state']['phase'], 'readback': 'PASS'}, sort_keys=True))
+[?2004l[?2004h> PY
+[?2004lTraceback (most recent call last):
+  File "<stdin>", line 16, in <module>
+KeyError: 'run_id'
+]0;x10041@mg0007:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0007 fsb_decoupled_diloco]$ python - <<'PY'
+[?2004l[?2004h> import json
+[?2004l[?2004h> import sys
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h>
+[?2004l[?2004h> root = Path('/work/xg24i002/x10041/fsb_decoupled_diloco')
+[?2004l[?2004h> sys.path.insert(0, str(root / 'do_experiments/full_protocol/experiment05'))
+[?2004l[?2004h> from harness_io import read_immutable_json
+[?2004l[?2004h> from fs_diloco.tools.analysis import read_finalized_metrics, summarize_run
+[?2004l[?2004h>
+[?2004l[?2004h> evidence_path = root / 'reports/DOING/new-design-review-repair/formal/20260831_103141_e3_stagger_3_3_2.json'
+[?2004l[?2004h> run_root = root / 'runs/full_protocol/experiment05/b6a4b2f7af40/experiment05_e3_stagger_3_3_2_20260831_103141'
+[?2004l[?2004h> evidence = read_immutable_json(evidence_path)
+[?2004l[?2004h> metrics = read_finalized_metrics(run_root)
+[?2004l[?2004h> summary = summarize_run(run_root)
+[?2004l[?2004h> expected = {'run_id': evidence['run_id'], **{key: evidence['metrics'][key] for key in metrics if key != 'run_id'}}
+[?2004l[?2004h> assert metrics == expected, (metrics, expected)
+[?2004l[?2004h> assert evidence['candidate_commit'] == 'b6a4b2f7af409a461296a5b99764fd90bfe59b90'
+[?2004l[?2004h> assert evidence['status'] == 'PASS' and evidence['validity']['valid'] and evidence['product_pass']
+[?2004l[?2004h> assert summary['global_model']['version'] == evidence['metrics']['global_version'] == 25
+[?2004l[?2004h> assert summary['run_state']['phase'] == 'finalized'
+[?2004l[?2004h> print(json.dumps({'evidence': str(evidence_path), 'run_root': str(run_root), 'formal_metrics': metrics, 'global_version': summary['global_model']['version'], 'phase': summary['run_state']['phase'], 'readback': 'PASS'}, sort_keys=True))
+[?2004l[?2004h> PY
+[?2004l{"evidence": "/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design-review-repair/formal/20260831_103141_e3_stagger_3_3_2.json", "formal_metrics": {"created_at": 1788140030.4029517, "final_mean_loss": 3.0448991841359416, "final_report_count": 8, "finalized_at": 1788140659.407957, "run_id": "experiment05_e3_stagger_3_3_2_20260831_103141", "training_time_seconds": 629.0050053596497}, "global_version": 25, "phase": "finalized", "readback": "PASS", "run_root": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/b6a4b2f7af40/experiment05_e3_stagger_3_3_2_20260831_103141"}
+]0;x10041@mg0007:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0007 fsb_decoupled_diloco]$ python - <<'PY' | tee reports/DOING/new-design-review-repair/formal/prior-evidence-validation.log
+[?2004l[?2004h> import json
+[?2004l[?2004h> import sys
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h>
+[?2004l[?2004h> root = Path('/work/xg24i002/x10041/fsb_decoupled_diloco')
+[?2004l[?2004h> sys.path.insert(0, str(root / 'do_experiments/full_protocol/experiment05'))
+[?2004l[?2004h> from evidence import schedule_conditions
+[?2004l[?2004h> from harness_io import read_immutable_json
+[?2004l[?2004h>
+[?2004l[?2004h> cases = {
+[?2004l[?2004h>     'normal': root / 'logs/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255/harness',
+[?2004l[?2004h>     'stagger_4_4': root / 'logs/experiment05/0dbeb7341720/experiment05_e2_stagger_4_4_20260831_033841/harness',
+[?2004l[?2004h>     'learner_failure_simultaneous': root / 'logs/experiment05/0dbeb7341720/experiment05_e4_learner_failure_simultaneous_20260831_040447/harness',
+[?2004l[?2004h>     'learner_failure_staggered': root / 'logs/experiment05/0dbeb7341720/experiment05_e5_learner_failure_staggered_20260831_041609/harness',
+[?2004l[?2004h>     'dual_syncer': root / 'logs/experiment05/0dbeb7341720/experiment05_e7_dual_syncer_20260831_044853/harness',
+[?2004l[?2004h> }
+[?2004l[?2004h> results = {}
+[?2004l[?2004h> for scenario, harness in cases.items():
+[?2004l[?2004h>     starts = [read_immutable_json(path) for path in sorted(harness.glob('actors/*/learner_bootstrap/start.json'))]
+[?2004l[?2004h>     origin = float(read_immutable_json(harness / 'barrier/release.json')['scenario_time_origin'])
+[?2004l[?2004h>     conditions = schedule_conditions(scenario, starts, origin=origin, max_clock_skew_seconds=1.0)
+[?2004l[?2004h>     assert all(conditions.values()), (scenario, conditions)
+[?2004l[?2004h>     offsets = sorted(float(record['started_at']) - origin for record in starts)
+[?2004l[?2004h>     results[scenario] = {'conditions': conditions, 'start_offsets_seconds': offsets}
+[?2004l[?2004h> print(json.dumps({'current_schedule_validator': 'PASS', 'max_clock_skew_seconds': 1.0, 'scenarios': results}, sort_keys=True))
+[?2004l[?2004h> PY
+[?2004l{"current_schedule_validator": "PASS", "max_clock_skew_seconds": 1.0, "scenarios": {"dual_syncer": {"conditions": {"learner_start_schedule_observed": true, "simultaneous_start_dispersion_bounded": true}, "start_offsets_seconds": [0.10137510299682617, 0.2723515033721924, 0.27250170707702637, 0.2726256847381592, 0.27268266677856445, 0.2727353572845459, 0.27290964126586914, 0.2729794979095459]}, "learner_failure_simultaneous": {"conditions": {"learner_start_schedule_observed": true, "simultaneous_start_dispersion_bounded": true}, "start_offsets_seconds": [0.06521987915039062, 0.09063363075256348, 0.10739946365356445, 0.2745473384857178, 0.27759861946105957, 0.280803918838501, 0.28346848487854004, 0.2886369228363037]}, "learner_failure_staggered": {"conditions": {"learner_start_schedule_observed": true, "staggered_batch_gaps_observed": true, "staggered_batches_ordered": true}, "start_offsets_seconds": [0.18596529960632324, 0.19277286529541016, 0.2551584243774414, 0.2861645221710205, 30.077220916748047, 30.07749366760254, 30.07762908935547, 30.07773470878601]}, "normal": {"conditions": {"learner_start_schedule_observed": true, "simultaneous_start_dispersion_bounded": true}, "start_offsets_seconds": [0.09957242012023926, 0.2590203285217285, 0.26054859161376953, 0.26289916038513184, 0.26370787620544434, 0.2673337459564209, 0.2673511505126953, 0.2675158977508545]}, "stagger_4_4": {"conditions": {"learner_start_schedule_observed": true, "staggered_batch_gaps_observed": true, "staggered_batches_ordered": true}, "start_offsets_seconds": [0.10187411308288574, 0.27067136764526367, 0.270688533782959, 0.27080583572387695, 30.08142352104187, 30.083805322647095, 30.085129022598267, 30.08781862258911]}}}
+]0;x10041@mg0007:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0007 fsb_decoupled_diloco]$ python - <<'PY'
+[?2004l[?2004h> import json
+[?2004l[?2004h> import sys
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h>
+[?2004l[?2004h> root = Path('/work/xg24i002/x10041/fsb_decoupled_diloco')
+[?2004l[?2004h> sys.path.insert(0, str(root / 'do_experiments/full_protocol/experiment05'))
+[?2004l[?2004h> from harness_io import read_immutable_json
+[?2004l[?2004h> from fs_diloco.tools.analysis import read_finalized_metrics, summarize_run
+[?2004l[?2004h>
+[?2004l[?2004h> evidence_path = root / 'reports/DOING/new-design-review-repair/formal/20260831_105039_e6_syncer_failureous.json'
+[?2004l[?2004h> run_root = root / 'runs/full_protocol/experiment05/b6a4b2f7af40/experiment05_e6_syncer_failureous_20260831_105039'
+[?2004l[?2004h> evidence = read_immutable_json(evidence_path)
+[?2004l[?2004h> metrics = read_finalized_metrics(run_root)
+[?2004l[?2004h> summary = summarize_run(run_root)
+[?2004l[?2004h> expected = {'run_id': evidence['run_id'], **{key: evidence['metrics'][key] for key in metrics if key != 'run_id'}}
+[?2004l[?2004h> assert metrics == expected, (metrics, expected)
+[?2004l[?2004h> assert evidence['candidate_commit'] == 'b6a4b2f7af409a461296a5b99764fd90bfe59b90'
+[?2004l[?2004h> assert evidence['status'] == 'PASS' and evidence['validity']['valid'] and evidence['product_pass']
+[?2004l[?2004h> assert summary['global_model']['version'] == evidence['metrics']['global_version'] == 25
+[?2004l[?2004h> assert summary['run_state']['phase'] == 'finalized'
+[?2004l[?2004h> print(json.dumps({'evidence': str(evidence_path), 'run_root': str(run_root), 'formal_metrics': metrics, 'global_version': summary['global_model']['version'], 'phase': summary['run_state']['phase'], 'readback': 'PASS'}, sort_keys=True))
+[?2004l[?2004h> PY
+[?2004l{"evidence": "/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/new-design-review-repair/formal/20260831_105039_e6_syncer_failureous.json", "formal_metrics": {"created_at": 1788141165.2093294, "final_mean_loss": 3.073330882384383, "final_report_count": 8, "finalized_at": 1788141786.8453562, "run_id": "experiment05_e6_syncer_failureous_20260831_105039", "training_time_seconds": 621.6360268592834}, "global_version": 25, "phase": "finalized", "readback": "PASS", "run_root": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/b6a4b2f7af40/experiment05_e6_syncer_failureous_20260831_105039"}
+]0;x10041@mg0007:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0007 fsb_decoupled_diloco]$ {
+[?2004l[?2004h>   set -euo pipefail
+[?2004l[?2004h>   test "$(git -C /work/xg24i002/x10041/fsb_decoupled_diloco-new-design-review-repair-candidate rev-parse HEAD)" = b6a4b2f7af409a461296a5b99764fd90bfe59b90
+[?2004l[?2004h>   test -z "$(git -C /work/xg24i002/x10041/fsb_decoupled_diloco-new-design-review-repair-candidate status --short)"
+[?2004l[?2004h>   test "$(git -C /work/xg24i002/x10041/fsb_decoupled_diloco-new-design-review-repair-candidate symbolic-ref -q HEAD || true)" = ""
+[?2004l[?2004h>   git diff --quiet 56212d6a..b6a4b2f7af409a461296a5b99764fd90bfe59b90 -- fs_diloco/storage/schema.sql
+[?2004l[?2004h>   git diff --check
+[?2004l[?2004h>   python - <<'PY'
+[?2004l[?2004h> import sys
+[?2004l[?2004h> from pathlib import Path
+[?2004l[?2004h> root = Path('/work/xg24i002/x10041/fsb_decoupled_diloco')
+[?2004l[?2004h> sys.path.insert(0, str(root / 'do_experiments/full_protocol/experiment05'))
+[?2004l[?2004h> from harness_io import read_immutable_json
+[?2004l[?2004h> for name in ('20260831_103141_e3_stagger_3_3_2.json', '20260831_105039_e6_syncer_failureous.json'):
+[?2004l[?2004h>     evidence = read_immutable_json(root / 'reports/DOING/new-design-review-repair/formal' / name)
+[?2004l[?2004h>     assert evidence['candidate_commit'] == 'b6a4b2f7af409a461296a5b99764fd90bfe59b90'
+[?2004l[?2004h>     assert evidence['status'] == 'PASS'
+[?2004l[?2004h>     assert evidence['validity']['valid'] is True
+[?2004l[?2004h>     assert evidence['product_pass'] is True
+[?2004l[?2004h> print('formal-evidence-count=2 candidate-clean-detached=true schema-unchanged=true git-diff-check=PASS')
+[?2004l[?2004h> PY
+[?2004l[?2004h> } | tee reports/DOING/new-design-review-repair/formal/final-audit-pre-move.log [A[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[C[Kg
+[?2004lformal-evidence-count=2 candidate-clean-detached=true schema-unchanged=true git-diff-check=PASS
+]0;x10041@mg0007:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h(fs-diloco-miyabi) [x10041@mg0007 fsb_decoupled_diloco]$ exit
+[?2004llogout
