@@ -32,5 +32,9 @@ logs/
 .DS_Store
 wandb
 
+# Large reproducible evaluation byproducts retained on shared storage.
+reports/**/training-validation/**/request-cache/
+reports/**/training-validation/**/samples_*.jsonl
+
 .agents
 skills-lock.json

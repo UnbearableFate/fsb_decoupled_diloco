@@ -140,3 +140,19 @@
   `log_samples: true` with a null output. The actual prepare-only entry point then
   produced the resolved YAML, and the corrected check plus a one-sample GPU harness
   probe passed in `g6/cache-config-validation-2.log`.
+
+## 2026-09-01T12:16:41Z — G6 unavailable standard-error parsing failure
+
+- Classification: `product-failure`; all three evaluations remain valid, but no CSV
+  was published and Gate G6 remains open.
+- The pinned harness reports WikiText's unavailable metric standard errors as the
+  string `"N/A"`. The CSV contract requires an empty optional field, while the
+  candidate summarizer accepted only JSON null as missing and otherwise required a
+  finite number. It therefore rejected the first WikiText row before create-only
+  publication; `g6/existing-runs.csv` does not exist.
+- The root correction maps only the harness's exact unavailable value and JSON null
+  to the required empty CSV field, while continuing to reject other nonnumeric and
+  nonfinite values. The existing test owner now exercises this actual boundary.
+  This changes only result summarization, so the immutable raw evaluations do not
+  require rerunning; a replacement candidate must pass affected validation and
+  summarize the retained three-result manifest successfully.

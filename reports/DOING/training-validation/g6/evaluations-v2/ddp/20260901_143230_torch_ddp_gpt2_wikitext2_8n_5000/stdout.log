@@ -1,0 +1,16 @@
+EvaluatorConfig(config='/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/training-validation/g6/evaluations-v2/ddp/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/resolved.yaml', model='hf', model_args={'pretrained': '/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final', 'dtype': 'bfloat16', 'trust_remote_code': False}, tasks=['wikitext', 'lambada_openai', 'hellaswag', 'piqa', 'arc_easy'], num_fewshot=0, batch_size=8, max_batch_size=None, device='cuda:0', limit=None, samples=None, use_cache=None, cache_requests={'cache_requests': True, 'rewrite_requests_cache': False, 'delete_requests_cache': False}, check_integrity=False, write_out=False, log_samples=True, output_path='/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/training-validation/g6/evaluations-v2/ddp/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/raw', predict_only=False, system_instruction=None, apply_chat_template=False, fewshot_as_multiturn=None, show_config=False, include_path=None, gen_kwargs={}, verbosity=None, wandb_args={}, wandb_config_args={}, hf_hub_log_args={}, trackio_args={}, seed=[0, 1234, 1234, 1234], trust_remote_code=False, confirm_run_unsafe_code=False, metadata={'pretrained': '/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final', 'dtype': 'bfloat16', 'trust_remote_code': False, 'eval_suite': 'gpt2-causal-0shot', 'eval_config_id': 'gpt2-causal-0shot-v1'})
+bootstrapping for stddev: perplexity
+hf ({'pretrained': '/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final', 'dtype': 'bfloat16'}), gen_kwargs: ({}), limit: None, num_fewshot: 0, batch_size: 8
+|    Tasks     |Version|Filter|n-shot|    Metric     |   | Value |   |Stderr|
+|--------------|------:|------|-----:|---------------|---|------:|---|------|
+|arc_easy      |      1|none  |     0|acc            |↑  | 0.4398|±  |0.0102|
+|              |       |none  |     0|acc_norm       |↑  | 0.3986|±  |0.0100|
+|hellaswag     |      1|none  |     0|acc            |↑  | 0.2967|±  |0.0046|
+|              |       |none  |     0|acc_norm       |↑  | 0.3174|±  |0.0046|
+|lambada_openai|      1|none  |     0|acc            |↑  | 0.3161|±  |0.0065|
+|              |       |none  |     0|perplexity     |↓  |33.5591|±  |1.3109|
+|piqa          |      1|none  |     0|acc            |↑  | 0.6262|±  |0.0113|
+|              |       |none  |     0|acc_norm       |↑  | 0.6175|±  |0.0113|
+|wikitext      |      2|none  |     0|bits_per_byte  |↓  | 1.0040|±  |   N/A|
+|              |       |none  |     0|byte_perplexity|↓  | 2.0056|±  |   N/A|
+|              |       |none  |     0|word_perplexity|↓  |41.3243|±  |   N/A|

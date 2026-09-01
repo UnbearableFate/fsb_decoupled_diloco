@@ -1,0 +1,13 @@
+{
+  "actual_retained_summary_row_count": 33,
+  "actual_retained_summary_run_count": 3,
+  "affected_tests_passed": 5,
+  "candidate_checkout_clean": true,
+  "candidate_checkout_detached": true,
+  "candidate_commit": "37a2b9649a1e9aef4ee935fd507babccd8b5f3e1",
+  "formal_csv_byte_equal": true,
+  "prior_evaluation_preflight_reused": "preflight/evaluation-candidate-6e3e1e8-validation.json",
+  "reuse_reason": "the replacement changes only unavailable standard-error normalization in CSV summarization",
+  "schema_version": 1,
+  "status": "PASS"
+}

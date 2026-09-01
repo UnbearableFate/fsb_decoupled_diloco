@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "evaluations": [
+    {
+      "training_system": "fs_diloco",
+      "run_id": "experiment05_e1_normal_20260901_195011",
+      "package_path": "evaluations-v2/fs_diloco/experiment05_e1_normal_20260901_195011"
+    },
+    {
+      "training_system": "ddp",
+      "run_id": "20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000",
+      "package_path": "evaluations-v2/ddp/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000"
+    },
+    {
+      "training_system": "periodic_average",
+      "run_id": "20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "package_path": "evaluations-v2/periodic_average/20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000"
+    }
+  ]
+}

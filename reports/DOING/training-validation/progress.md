@@ -406,3 +406,34 @@
   new preflight independently repeated those preparation boundaries.
 - Allocation `3278945.opbs` ended with scheduler state `F`, exit status `0`, and used
   walltime `00:04:41`. Replacement formal jobs must use new create-only package paths.
+
+## 2026-09-01T12:16:41Z — `e6269d2+worktree` — G6 evaluations passed; summarizer correction required
+
+- Replacement jobs `3278958.opbs`, `3278959.opbs`, and `3278960.opbs` all exited 0.
+  Each retained package reports `PASS`, contains the exact five tasks, has positive
+  effective sample counts, and preserves the raw result and one sample log per task.
+- The first actual CSV publication exposed the pinned harness's `"N/A"` representation
+  for unavailable WikiText standard errors. The candidate rejected it before output
+  publication even though the contract requires unavailable optional values to become
+  empty fields. No partial CSV exists.
+- The targeted correction is confined to the existing summary parser and test owner.
+  The three raw evaluations remain valid because their configuration, model inputs,
+  harness execution, raw results, and evidence packages are unaffected. G6 resumes
+  with affected validation, a replacement candidate, and actual retained-result
+  summarization; no evaluation rerun is selected by impact.
+
+## 2026-09-01T12:20:40Z — `37a2b96` — Gate G6 passed and final evaluation candidate accepted
+
+- Allocation `3278984.opbs` passed Ruff and all five tests in the existing evaluation
+  owner, then the corrected actual summary entry point published a 33-row CSV from
+  the retained three-result manifest. Every row was independently read back to its
+  unique raw metric, optional standard-error source, positive sample count, and
+  package-relative path in `g6/existing-runs-readback.json`.
+- The clean detached checkout at `37a2b9649a1e9aef4ee935fd507babccd8b5f3e1`
+  reproduced that CSV byte-for-byte in its isolated preflight package. Prior model
+  input, official YAML, and evaluation preflight evidence remains applicable because
+  the new commit changes only post-evaluation normalization of an unavailable
+  optional standard error.
+- Gate G6 and `EVAL-001`, `EVAL-002`, `SUM-001`, and `SUM-002` are PASS. Gate G7 may
+  now prepare and evaluate the exact three already-valid G4 runs with this candidate;
+  the final CSV must cover all six existing and new result packages.

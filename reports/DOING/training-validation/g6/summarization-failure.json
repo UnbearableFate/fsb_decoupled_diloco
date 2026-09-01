@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-09-01T12:15:06Z",
+  "status": "FAIL",
+  "classification": "product-failure",
+  "candidate_commit": "6e3e1e8a45b3f7f5634f3938521a359b4488dbe4",
+  "prepared_manifest": "prepared-runs.json",
+  "evaluations_manifest": "evaluations-manifest.json",
+  "output": "existing-runs.csv",
+  "output_published": false,
+  "error_category": "ValueError",
+  "error": "wikitext.word_perplexity_stderr,none must be numeric",
+  "root_cause": "lm-eval 0.4.12 represents unavailable WikiText metric standard errors as N/A, but the candidate accepted only JSON null as an unavailable optional value",
+  "affected_scope": [
+    "SUM-002",
+    "VAL-003"
+  ]
+}

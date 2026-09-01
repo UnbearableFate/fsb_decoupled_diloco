@@ -1,18 +1,18 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T12:06:10Z`
-- Relevant commit: accepted replacement evaluation candidate
-  `6e3e1e8a45b3f7f5634f3938521a359b4488dbe4`
-- Current phase: record and submit the three Gate G6 replacement evaluations
+- Updated: `2026-09-01T12:20:40Z`
+- Relevant commit: accepted final evaluation candidate
+  `37a2b9649a1e9aef4ee935fd507babccd8b5f3e1`
+- Current phase: record the replacement candidate, then prepare Gate G7 inputs
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; replacement-candidate allocation
   `3278945.opbs` on `mg0006` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: `6e3e1e8a45b3f7f5634f3938521a359b4488dbe4`
+- Candidate commit `C`: `37a2b9649a1e9aef4ee935fd507babccd8b5f3e1`
 - Candidate checkout:
   `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
   clean detached `HEAD` pinned to `C`
-- Record commit `R`: pending replacement-candidate records commit
+- Record commit `R`: pending replacement record commit
 - Finalization commit `F`: pending
 
 ## Input boundary
@@ -70,8 +70,8 @@ reader rejected its old optimizer schema; no compatibility reader was added.
 | G3 | Establish a candidate and pass all `VAL-002` 100×5 short gates | PASS |
 | G4 | Submit the three full Muon training jobs from one frozen candidate | PASS |
 | G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | PASS |
-| G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | READY |
-| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | BLOCKED_BY_G6 |
+| G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | PASS |
+| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | READY |
 
 G4 jobs may run concurrently with G5 and G6 after all three job identities have
 been recorded. The G3 gate must pass before any G4 submission.
@@ -266,6 +266,24 @@ one row-to-result readback artifact. The valid prepared manifest and FS export u
 evaluation YAML validation and request-cache representation, not run selection,
 production readers, exporter code, checkpoint paths, or exported model inputs. The
 failed `g6/evaluations/` packages remain immutable and excluded.
+
+## Gate G6 result
+
+Replacement jobs `3278958.opbs`, `3278959.opbs`, and `3278960.opbs` all ended with
+exit status 0. Each exact manifest entry produced a PASS package containing the
+five required tasks, positive effective sample counts, raw JSON, resolved YAML, and
+five nonempty sample logs. The first summary attempt exposed harness `0.4.12`'s
+`"N/A"` representation for unavailable WikiText standard errors and published no
+CSV. Candidate `37a2b96` applies the current contract by writing those unavailable
+optional values as empty fields while retaining finite validation for actual values.
+
+Compute allocation `3278984.opbs` passed Ruff and all five evaluation tests, then
+published `g6/existing-runs.csv` with exactly 33 unique, stably sorted rows across
+the three runs. `g6/existing-runs-readback.json` re-read every row to its unique raw
+metric, stderr source, effective sample count, and package-relative path. The clean
+detached candidate reproduced the CSV byte-for-byte in its isolated preflight
+package. G6 and `EVAL-*`/`SUM-*` are closed; no raw evaluation rerun was selected
+because the correction changes only CSV normalization after retained raw results.
 
 ## Validation plan
 

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "runs_root": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs",
+  "runs": [
+    {
+      "training_system": "fs_diloco",
+      "run_id": "experiment05_e1_normal_20260901_201340",
+      "run_path": "full_protocol/experiment05/9300689d2733/experiment05_e1_normal_20260901_201340"
+    },
+    {
+      "training_system": "ddp",
+      "run_id": "20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000",
+      "run_path": "torch_ddp_baselines/9300689d2733/20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000"
+    },
+    {
+      "training_system": "periodic_average",
+      "run_id": "20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000",
+      "run_path": "torch_ddp_baselines/9300689d2733/20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000"
+    }
+  ]
+}
