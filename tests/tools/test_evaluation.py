@@ -309,7 +309,7 @@ def test_csv_deduplicates_equal_rows_and_rejects_conflicts() -> None:
 
 
 def test_csv_publication_is_package_relative_and_create_only(tmp_path: Path) -> None:
-    """CSV rows must resolve raw metrics within the package and never replace output."""
+    """CSV rows keep raw locators, omit unavailable stderr, and never replace output."""
 
     checkpoint = tmp_path / "checkpoint"
     checkpoint.mkdir()
@@ -317,6 +317,10 @@ def test_csv_publication_is_package_relative_and_create_only(tmp_path: Path) -> 
     package_root = tmp_path / "report"
     eval_package = package_root / "evaluations" / "run-1"
     _write_eval_package(eval_package, run)
+    raw_path = eval_package / "raw" / "results.json"
+    raw = json.loads(raw_path.read_text(encoding="utf-8"))
+    raw["results"]["piqa"]["acc_stderr,none"] = "N/A"
+    raw_path.write_text(json.dumps(raw), encoding="utf-8")
     prepared = package_root / "prepared.json"
     prepared.write_text(
         json.dumps({"schema_version": 1, "runs": [evaluation.asdict(run)]}),
@@ -346,6 +350,6 @@ def test_csv_publication_is_package_relative_and_create_only(tmp_path: Path) -> 
         rows = list(csv.DictReader(handle))
     assert result["row_count"] == 1
     assert rows[0]["raw_result_path"] == "evaluations/run-1/raw/results.json"
-    assert rows[0]["metric_stderr"] == "0.01"
+    assert rows[0]["metric_stderr"] == ""
     with pytest.raises(FileExistsError):
         evaluation.summarize_evaluations(prepared, listed, package_root, output)

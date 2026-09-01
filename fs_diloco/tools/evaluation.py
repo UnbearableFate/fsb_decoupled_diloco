@@ -751,7 +751,7 @@ def _metric_rows(
             stderr_value = metrics.get(f"{metric}_stderr,{filter_name}")
             stderr = (
                 ""
-                if stderr_value is None
+                if stderr_value is None or stderr_value == "N/A"
                 else _finite_number(
                     stderr_value,
                     f"{task}.{metric}_stderr,{filter_name}",
