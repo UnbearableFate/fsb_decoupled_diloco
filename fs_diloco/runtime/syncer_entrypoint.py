@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Sequence
 
 from ..observability.logging_utils import ActorTelemetryWriter
-from ..storage.artifact_cleanup import cleanup_fenced_learner_updates
+from ..storage.artifact_cleanup import cleanup_fenced_learner_updates, cleanup_global_versions
 from ..storage.authority import (
     AnalysisAuthority,
     AuthorityFenceError,
@@ -213,7 +213,21 @@ def main(argv: Sequence[str] | None = None) -> None:
                         pending_launch_service=capacity_service,
                         renewer=renewer,
                     ).run()
-                    observability.finalize(authority.observe_control())
+                    control = authority.observe_control()
+                    removed = cleanup_global_versions(
+                        runtime_run.paths,
+                        control.global_model,
+                        telemetry,
+                        keep_versions=1,
+                    )
+                    if removed:
+                        telemetry.event(
+                            "global_version_cleanup_completed",
+                            global_version=control.global_model.version,
+                            keep_versions=1,
+                            removed_paths=removed,
+                        )
+                    observability.finalize(control)
                 else:
                     renewer.raise_if_failed()
             finally:

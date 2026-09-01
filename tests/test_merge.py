@@ -147,7 +147,10 @@ def test_weighted_reduction_is_one_pass_ordered_and_shape_checked() -> None:
         )
 
 
-def test_merge_publishes_both_files_before_one_global_cas(tmp_path: Path) -> None:
+def test_merge_publishes_both_files_before_one_global_cas(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A successful merge commits G+1 only after both UUID artifacts exist."""
 
     candidates = (
@@ -156,12 +159,29 @@ def test_merge_publishes_both_files_before_one_global_cas(tmp_path: Path) -> Non
     )
     authority = _Authority(tmp_path)
     service = _service(tmp_path, authority, candidates)
+    cleanup_calls: list[tuple[int, int]] = []
+
+    def cleanup_after_commit(
+        _paths: RunPaths,
+        current: GlobalModel,
+        _telemetry: object,
+        *,
+        keep_versions: int,
+    ) -> tuple[str, ...]:
+        """Require retention to run only after the global CAS returns."""
+
+        assert len(authority.commit_calls) == 1
+        cleanup_calls.append((current.version, keep_versions))
+        return ()
+
+    monkeypatch.setattr(merge_module, "cleanup_global_versions", cleanup_after_commit)
 
     result = service.merge_once(base_global_version=0, candidates=candidates)
 
     assert result.global_model.version == 1
     assert result.selected_learner_ids == ("learner-a", "learner-b")
     assert len(authority.commit_calls) == 1
+    assert cleanup_calls == [(1, 2)]
     assert str(authority.commit_calls[0]["weight_relative_path"]).startswith("globals/e1/owner/g1/")
 
 

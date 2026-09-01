@@ -111,6 +111,64 @@ def test_fresh_global_classification_has_one_action_for_every_boundary(
     )
 
 
+@pytest.mark.parametrize(
+    ("observed_version", "phase", "expected_action", "minimum_retained"),
+    [
+        (3, "open", GlobalAction.DIRECT_SUCCESSOR, 2),
+        (5, "draining", GlobalAction.COMPLETE, None),
+    ],
+)
+def test_fresh_new_global_read_applies_normal_or_terminal_update_retention(
+    observed_version: int,
+    phase: str,
+    expected_action: GlobalAction,
+    minimum_retained: int | None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every usable newer-global observation cleans the caller without an Authority write."""
+
+    paths = object()
+    runtime_run = SimpleNamespace(
+        paths=paths,
+        config=SimpleNamespace(sync=SimpleNamespace(stop_after_outer_steps=5)),
+    )
+    observation = SimpleNamespace(
+        global_model=SimpleNamespace(version=observed_version),
+        run_state=SimpleNamespace(phase=phase, close_reason=None),
+        slot=SimpleNamespace(current_learner_id="learner", owner_state="active"),
+    )
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.runtime_run = runtime_run
+    loop.config = runtime_run.config
+    loop.paths = paths
+    loop.base_version = 2
+    loop.registration = SimpleNamespace(stream_id=1, learner_id="learner")
+    loop.authority = SimpleNamespace(observe=lambda **_kwargs: observation)
+    loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
+    calls: list[int | None] = []
+
+    def cleanup(
+        actual_paths: object,
+        learner_id: str,
+        *,
+        minimum_retained_base_version: int | None,
+    ) -> tuple[str, ...]:
+        """Capture the filesystem-only boundary selected by the observed global."""
+
+        assert actual_paths is paths
+        assert learner_id == "learner"
+        calls.append(minimum_retained_base_version)
+        return ()
+
+    monkeypatch.setattr(learner_module, "cleanup_learner_updates", cleanup)
+
+    actual_observation, action = loop._observe_classified()
+
+    assert actual_observation is observation
+    assert action is expected_action
+    assert calls == [minimum_retained]
+
+
 def test_poll_counter_uses_successes_since_query_instead_of_absolute_step_modulo() -> None:
     """Adoption may change state without corrupting the next relative query interval."""
 

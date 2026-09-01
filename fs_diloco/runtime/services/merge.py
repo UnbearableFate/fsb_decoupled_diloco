@@ -12,6 +12,7 @@ import torch
 
 from ...modeling.outer_optim import outer_optimizer_step
 from ...protocol.merge import normalized_update_weights, weighted_average_tensors
+from ...storage.artifact_cleanup import cleanup_global_versions
 from ...storage.atomic_io import publish_create_only_bytes
 from ...storage.authority import (
     AuthorityFenceError,
@@ -201,6 +202,19 @@ class MergeService:
 
         self.theta = retained_theta
         self.outer_state = retained_outer
+        removed = cleanup_global_versions(
+            paths,
+            committed,
+            self.telemetry,
+            keep_versions=2,
+        )
+        if removed:
+            self.telemetry.event(
+                "global_version_cleanup_completed",
+                global_version=committed.version,
+                keep_versions=2,
+                removed_paths=removed,
+            )
         identities = tuple(candidate.learner_id for candidate in selected)
         self.telemetry.event(
             "normal_global_committed",

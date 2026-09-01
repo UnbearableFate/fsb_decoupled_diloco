@@ -129,7 +129,7 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
         def observe_control(self) -> SimpleNamespace:
             """Return the terminal snapshot consumed only by the fake observer."""
 
-            return SimpleNamespace()
+            return SimpleNamespace(global_model=SimpleNamespace(version=5))
 
     class FakeRenewer:
         """Record renewal lifecycle without starting a real thread."""
@@ -188,6 +188,24 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     monkeypatch.setattr(syncer_entrypoint, "LeaseRenewer", FakeRenewer)
     monkeypatch.setattr(syncer_entrypoint, "PBSScheduler", lambda: scheduler)
     monkeypatch.setattr(syncer_entrypoint, "TerminalService", FakeTerminal)
+
+    def cleanup_final_globals(
+        paths: object,
+        current: object,
+        _telemetry: object,
+        *,
+        keep_versions: int,
+    ) -> tuple[str, ...]:
+        """Require terminal retention after finalization and before process teardown."""
+
+        assert events[-1] == "terminal"
+        assert paths is runtime_run.paths
+        assert getattr(current, "version") == 5
+        assert keep_versions == 1
+        events.append("retention")
+        return ()
+
+    monkeypatch.setattr(syncer_entrypoint, "cleanup_global_versions", cleanup_final_globals)
     monkeypatch.setattr(
         "fs_diloco.runtime.services.dynamic_capacity.DynamicCapacityService",
         lambda **_kwargs: capacity_service,
@@ -211,6 +229,7 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
         "runtime",
         "terminal_ready",
         "terminal",
+        "retention",
         "stopped",
     ]
 

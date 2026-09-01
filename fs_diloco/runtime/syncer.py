@@ -31,6 +31,7 @@ from .services.merge import MergeResult, MergeService, NormalMergeError, Retryab
 
 
 _EPOCH_DIRECTORY = re.compile(r"e([0-9]+)\Z")
+_GLOBAL_DIRECTORY = re.compile(r"g([0-9]+)\Z")
 
 
 @dataclass(frozen=True)
@@ -269,6 +270,9 @@ def cleanup_stale_global_epochs(
         paths.resolve_relative(current_global.weight_relative_path),
         paths.resolve_relative(f"{current_global.weight_relative_path}.outer"),
     }
+    retained_versions = {
+        version for version in (current_global.version - 1, current_global.version) if version >= 0
+    }
     removed: list[str] = []
     if not paths.globals.is_dir() or paths.globals.is_symlink():
         return ()
@@ -279,7 +283,15 @@ def cleanup_stale_global_epochs(
         if epoch_root.is_symlink() or not epoch_root.is_dir():
             telemetry.event("stale_epoch_cleanup_skipped", path=str(epoch_root))
             continue
-        _cleanup_directory(epoch_root, protected, paths.shared_root, removed, telemetry)
+        _cleanup_directory(
+            epoch_root,
+            protected,
+            paths.shared_root,
+            removed,
+            telemetry,
+            retained_versions=retained_versions,
+            depth=0,
+        )
     return tuple(removed)
 
 
@@ -289,8 +301,11 @@ def _cleanup_directory(
     run_root: Path,
     removed: list[str],
     telemetry: Any,
+    *,
+    retained_versions: set[int],
+    depth: int,
 ) -> None:
-    """Traverse one verified epoch directory and remove only local unreferenced entries."""
+    """Remove stale-epoch entries while preserving the two-version retention window."""
 
     try:
         entries = list(os.scandir(directory))
@@ -301,7 +316,18 @@ def _cleanup_directory(
         path = Path(entry.path)
         try:
             if entry.is_dir(follow_symlinks=False) and not entry.is_symlink():
-                _cleanup_directory(path, protected, run_root, removed, telemetry)
+                match = _GLOBAL_DIRECTORY.fullmatch(entry.name) if depth == 1 else None
+                if match is not None and int(match.group(1)) in retained_versions:
+                    continue
+                _cleanup_directory(
+                    path,
+                    protected,
+                    run_root,
+                    removed,
+                    telemetry,
+                    retained_versions=retained_versions,
+                    depth=depth + 1,
+                )
             elif path not in protected:
                 path.unlink()
                 removed.append(path.relative_to(run_root).as_posix())

@@ -5,14 +5,20 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from fs_diloco.storage.atomic_io import publish_create_only_bytes
-from fs_diloco.storage.artifact_cleanup import cleanup_fenced_learner_updates
+from fs_diloco.storage.artifact_cleanup import (
+    cleanup_fenced_learner_updates,
+    cleanup_global_versions,
+    cleanup_learner_updates,
+)
 from fs_diloco.storage.authority import (
     AnalysisAuthority,
     AuthorityFenceError,
+    GlobalModel,
     LearnerAuthority,
     SyncerAuthority,
 )
@@ -130,6 +136,95 @@ def test_failed_global_cas_leaves_unreferenced_attempt_for_fenced_cleanup(
     assert attempt.read_bytes() == b"orphan"
     assert syncer.read_global_model().version == 0
     syncer.close()
+
+
+def test_global_version_cleanup_retains_two_versions_then_only_the_final_version(
+    tmp_path: Path,
+) -> None:
+    """Normal retention keeps G-1 and G; terminal retention keeps only final G."""
+
+    paths = RunPaths(tmp_path)
+    versions = {
+        0: paths.genesis_path("version-0"),
+        1: paths.global_path(1, "owner", 1, "version-1"),
+        2: paths.global_path(1, "owner", 2, "version-2"),
+        3: paths.global_path(1, "owner", 3, "version-3"),
+    }
+    for version, path in versions.items():
+        publish_create_only_bytes(path, f"weights-{version}".encode())
+        publish_create_only_bytes(paths.outer_path(path), f"outer-{version}".encode())
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "must-survive").write_bytes(b"outside")
+    unsafe = paths.globals / "e9" / "owner" / "g0"
+    unsafe.parent.mkdir(parents=True)
+    unsafe.symlink_to(outside, target_is_directory=True)
+    telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
+    current = GlobalModel(3, paths.relative(versions[3]))
+
+    removed = cleanup_global_versions(paths, current, telemetry, keep_versions=2)
+
+    assert set(removed) == {
+        paths.relative(versions[0]),
+        paths.relative(paths.outer_path(versions[0])),
+        paths.relative(versions[1]),
+        paths.relative(paths.outer_path(versions[1])),
+    }
+    assert all(not versions[version].exists() for version in (0, 1))
+    assert all(versions[version].is_file() for version in (2, 3))
+
+    cleanup_global_versions(paths, current, telemetry, keep_versions=1)
+
+    assert not versions[2].exists()
+    assert versions[3].is_file()
+    assert paths.outer_path(versions[3]).is_file()
+    assert unsafe.is_symlink()
+    assert (outside / "must-survive").read_bytes() == b"outside"
+
+
+def test_active_learner_cleanup_retains_one_base_then_removes_every_update(
+    authority_database: Callable[..., Path],
+    tmp_path: Path,
+) -> None:
+    """A fresh global read deletes only the caller's files and never changes SQL rows."""
+
+    database = authority_database()
+    paths = RunPaths(tmp_path)
+    owned = [paths.update_path(base, "learner-0", f"owned-{base}") for base in range(3)]
+    unrelated = paths.update_path(0, "learner-1", "unrelated")
+    for path in (*owned, unrelated):
+        publish_create_only_bytes(path, path.name.encode())
+    with sqlite3.connect(database) as connection:
+        connection.executemany(
+            "INSERT INTO learner_contributions VALUES (?, 'learner-0', ?, 1, 1, 1.0, 1.0, 2.0)",
+            [(base, paths.relative(path)) for base, path in enumerate(owned)],
+        )
+        before = connection.execute(
+            "SELECT base_global_version, payload_relative_path FROM learner_contributions "
+            "WHERE learner_id='learner-0' ORDER BY base_global_version"
+        ).fetchall()
+
+    removed = cleanup_learner_updates(
+        paths,
+        "learner-0",
+        minimum_retained_base_version=2,
+    )
+
+    assert removed == tuple(paths.relative(path) for path in owned[:2])
+    assert all(not path.exists() for path in owned[:2])
+    assert owned[2].is_file()
+    assert unrelated.is_file()
+
+    cleanup_learner_updates(paths, "learner-0", minimum_retained_base_version=None)
+
+    with sqlite3.connect(database) as connection:
+        after = connection.execute(
+            "SELECT base_global_version, payload_relative_path FROM learner_contributions "
+            "WHERE learner_id='learner-0' ORDER BY base_global_version"
+        ).fetchall()
+    assert after == before
+    assert not owned[2].exists()
+    assert unrelated.is_file()
 
 
 def test_fenced_learner_cleanup_preserves_every_published_update(

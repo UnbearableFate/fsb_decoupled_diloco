@@ -1,0 +1,32 @@
+# Model Retention Cleanup Progress
+
+## 2026-09-01T16:42:43Z — 1372c208 — Initialization and current-code review
+
+- Created independent branch `work/model-retention-cleanup` while preserving the
+  unrelated worktree modification to `AGENTS.md`.
+- Established the user instruction as the single authoritative Spec and created the
+  required execution, requirements, progress, failure, and PBS job records.
+- CodeGraph and live-source review found two existing cleanup paths: Syncer
+  stale-epoch orphan cleanup and scheduler-proven fenced-Learner orphan cleanup.
+  Neither implements the requested normal or terminal version retention.
+- The safe implementation point for normal Syncer retention is after successful
+  global CAS in `run_normal_syncer`; terminal Syncer retention belongs after
+  `TerminalService.run()` reports finalized. Learner retention belongs at the
+  common fresh-global observation boundary, with a separate startup-at-horizon path.
+- Experiment 05 builds evidence after all ranks exit, allowing the finalized file
+  inventory to prove RET-001 through RET-003 directly.
+
+## 2026-09-01T16:58:55Z — worktree — Implementation and affected validation
+
+- Added one shared no-follow cleanup module path for bounded global artifacts and
+  actor-owned Learner updates. The cleanup APIs operate only on files and do not
+  accept or open authority storage.
+- Normal global cleanup runs only after successful global CAS and retains `G-1` and
+  `G`. Terminal cleanup runs after finalized control and retains only `G`.
+- Learner cleanup runs after a fresh global observation, retains base `G-1` during
+  normal operation, and removes all actor-owned updates at the terminal horizon.
+- Updated the existing stale-epoch cleanup to preserve the same two-version window,
+  plus existing test owners, Experiment 05 evidence, and current website guidance.
+- Interactive Miyabi validation passed Ruff formatting/linting, compilation, 69
+  affected tests, Experiment 05 static validation, PBS shell syntax, and website
+  ESLint. Detached candidate preflight remains before formal submission.

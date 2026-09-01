@@ -404,9 +404,9 @@ export default function ReferencePage() {
               <tr><td><code>config.yaml</code></td><td>唯一 resolved runtime 配置。</td><td>Initializer；只读。</td></tr>
               <tr><td><code>control/run.json</code></td><td>run ID、authority 路径、启动参数和推断参数。</td><td>Initializer；只读。</td></tr>
               <tr><td><code>control/authority.sqlite3</code></td><td><code>global_model</code>、<code>run_state</code>、<code>learner_slots</code>、<code>learner_contributions</code> 四张权威表。</td><td>按角色收窄的 authority command。</td></tr>
-              <tr><td><code>updates/g&lt;base&gt;/&lt;learner&gt;/&lt;attempt&gt;.safetensors</code></td><td>先用唯一 attempt 名 create-only 发布，再把相对路径提交到 contribution 行。</td><td>对应 registered Learner。</td></tr>
+              <tr><td><code>updates/g&lt;base&gt;/&lt;learner&gt;/&lt;attempt&gt;.safetensors</code></td><td>先用唯一 attempt 名 create-only 发布，再把相对路径提交到 contribution 行；读取 G 后保留 base G−1，终态不保留 update 文件。</td><td>对应 registered Learner。</td></tr>
               <tr><td><code>globals/genesis/g0/</code></td><td>版本 0 weights 与 outer sidecar。</td><td>Initializer。</td></tr>
-              <tr><td><code>globals/e&lt;epoch&gt;/&lt;syncer&gt;/g&lt;version&gt;/</code></td><td>leader-fenced merge 产生的 weights 与 outer sidecar。</td><td>当前 Syncer。</td></tr>
+              <tr><td><code>globals/e&lt;epoch&gt;/&lt;syncer&gt;/g&lt;version&gt;/</code></td><td>leader-fenced merge 产生的 weights 与 outer sidecar；运行中保留最近两个版本，finalized 后只保留最终版本。</td><td>当前 Syncer。</td></tr>
               <tr><td><code>metrics/</code>、<code>logs/</code>、<code>diagnostics/</code></td><td>非权威观测与操作记录。</td><td>各 Actor 或显式运维工具。</td></tr>
             </tbody>
           </table>

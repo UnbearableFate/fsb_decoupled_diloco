@@ -102,7 +102,8 @@ export default function NormalTrainingPage() {
           />
           ，把相对路径、snapshot steps、snapshot tokens、cycle mean loss 和进度写回同一行。
           文件先于 SQL；旧 identity 被 fence 且进程确认终止后，replacement 路径在线清理其无引用 attempt，
-          其余 residue 由终态离线清理处理。
+          其余 residue 由终态离线清理处理。Learner 读取新 global G 后，还会删除自己在 base ≤ G−2
+          发布的 update，只保留 base G−1；读取终态 K 后删除自己的全部 update。这些删除不修改 contribution 行。
         </p>
       </section>
 
@@ -122,7 +123,8 @@ export default function NormalTrainingPage() {
           />
           按 Learner ID 排序，用 <code>tokens² / steps</code> 归一化权重流式归约 payload，计算
           <code>theta_G - P_bar</code> 并执行外层优化器。新 weights 与 outer sidecar 先 create-only 发布，
-          随后由 leader-fenced transaction 把 <code>global_model</code> 精确推进到 G+1 并删除该 base 的 contribution 行。
+          随后由 leader-fenced transaction 把 <code>global_model</code> 精确推进到 G+1。CAS 成功后，Syncer
+          删除版本 ≤ G−1 的旧 global artifact，只保留新 G+1 与前一版本；该文件清理不修改 SQLite。
         </p>
       </section>
 

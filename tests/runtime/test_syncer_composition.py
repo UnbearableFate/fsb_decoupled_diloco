@@ -235,6 +235,9 @@ def test_cleanup_reclaims_only_unreferenced_older_epoch_files(tmp_path: Path) ->
     orphan = paths.global_path(1, "old", 3, "orphan")
     orphan.parent.mkdir(parents=True)
     orphan.write_bytes(b"orphan")
+    previous = paths.global_path(1, "old", 1, "previous")
+    previous.parent.mkdir(parents=True)
+    previous.write_bytes(b"previous")
     current_epoch = paths.global_path(2, "current", 3, "keep")
     current_epoch.parent.mkdir(parents=True)
     current_epoch.write_bytes(b"keep")
@@ -249,6 +252,7 @@ def test_cleanup_reclaims_only_unreferenced_older_epoch_files(tmp_path: Path) ->
     assert removed == (paths.relative(orphan),)
     assert referenced.read_bytes() == b"weights"
     assert paths.outer_path(referenced).read_bytes() == b"outer"
+    assert previous.read_bytes() == b"previous"
     assert current_epoch.read_bytes() == b"keep"
 
 

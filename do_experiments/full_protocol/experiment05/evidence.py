@@ -203,12 +203,7 @@ def _runtime_facts(
         runtime.paths.sqlite_db,
         busy_timeout_ms=runtime.config.leader.business_busy_timeout_ms,
     ) as authority:
-        global_model = authority.read_global_model()
-        run_state = authority.read_run_state()
-        slots = tuple(
-            authority.read_slot(stream_id)
-            for stream_id in range(runtime.config.membership.stream_pool_size)
-        )
+        authority_snapshot = authority.snapshot()
     expected = resolve_config(
         scenario_config,
         run_id=runtime.config.run.run_id,
@@ -228,13 +223,57 @@ def _runtime_facts(
     return (
         formal_metrics,
         {
-            "global_model": asdict(global_model),
-            "run_state": asdict(run_state),
-            "learner_slots": [asdict(slot) for slot in slots],
+            "global_model": asdict(authority_snapshot.global_model),
+            "run_state": asdict(authority_snapshot.run_state),
+            "learner_slots": [asdict(slot) for slot in authority_snapshot.slots],
+            "learner_contributions": [
+                asdict(contribution) for contribution in authority_snapshot.contributions
+            ],
         },
         runtime.run_record,
         resolved_runtime_facts(runtime.config, created_at=float(formal_metrics["created_at"])),
         config_matches,
+    )
+
+
+def _artifact_retention(
+    run_root: Path,
+    snapshot: dict[str, Any],
+) -> tuple[dict[str, bool], dict[str, Any]]:
+    """Inventory finalized protocol artifacts and evaluate the retention contract."""
+
+    def files_below(root: Path) -> list[str]:
+        """Return every non-directory entry without following directory symlinks."""
+
+        if not root.exists():
+            return []
+        return sorted(
+            path.relative_to(run_root).as_posix()
+            for path in root.rglob("*")
+            if path.is_file() or path.is_symlink()
+        )
+
+    current_weight = str(snapshot["global_model"]["weight_relative_path"])
+    expected_globals = {current_weight, f"{current_weight}.outer"}
+    global_files = files_below(run_root / "globals")
+    update_files = files_below(run_root / "updates")
+    published_paths = [
+        str(contribution["payload_relative_path"])
+        for contribution in snapshot["learner_contributions"]
+        if contribution["payload_relative_path"] is not None
+    ]
+    return (
+        {
+            "final_global_pair_retained": expected_globals <= set(global_files),
+            "only_final_global_version_retained": set(global_files) == expected_globals,
+            "no_learner_update_artifact_retained": not update_files,
+            "published_authority_metadata_retained": bool(published_paths),
+        },
+        {
+            "global_files": global_files,
+            "update_files": update_files,
+            "published_authority_path_count": len(published_paths),
+        },
     )
 
 
@@ -646,6 +685,7 @@ def build_evidence(
     syncer_events = _read_syncer_events(run_root)
     commits = [row for row in syncer_events if row.get("event_type") == "normal_global_committed"]
     slots = snapshot["learner_slots"]
+    retention_conditions, artifact_inventory = _artifact_retention(run_root, snapshot)
     validity_conditions = {
         "mpirun_exit_zero": mpirun_returncode == 0,
         "clean_detached_candidate": allocation.get("source", {}).get("clean") is True
@@ -686,6 +726,7 @@ def build_evidence(
             quorum_max=quorum_max,
         ),
         **_observability_conditions(run_root, snapshot, runtime_facts, syncer_events),
+        **retention_conditions,
     }
     state = snapshot["run_state"]
     global_version = int(snapshot["global_model"]["version"])
@@ -740,6 +781,7 @@ def build_evidence(
             "actor_start_count": len(starts),
             "actor_exit_count": len(exits),
             "committed_selection_event_count": len(commits),
+            "artifact_inventory": artifact_inventory,
             "errors": [
                 f"{name}=false" for name, passed in validity_conditions.items() if not passed
             ],

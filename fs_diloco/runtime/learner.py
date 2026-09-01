@@ -24,6 +24,7 @@ from ..storage.authority import (
     LearnerAuthority,
     LearnerObservation,
 )
+from ..storage.artifact_cleanup import cleanup_learner_updates
 from ..storage.data_artifact import DataArtifactReader, load_data_artifact
 from ..storage.run_initializer import RuntimeRun
 from ..storage.tensor_codec import (
@@ -401,6 +402,13 @@ class LearnerLoop:
                 self._validate_control_observation(observation, action)
                 if action is GlobalAction.CURRENT:
                     raise
+        if action is not GlobalAction.CURRENT:
+            _cleanup_observed_learner_updates(
+                self.runtime_run,
+                self.registration.learner_id,
+                self.telemetry,
+                global_version=observation.global_model.version,
+            )
         return observation, action
 
     def _validate_control_observation(
@@ -760,6 +768,31 @@ def _wait_for_terminal_ack(
         time.sleep(config.sync.scan_interval_seconds)
 
 
+def _cleanup_observed_learner_updates(
+    runtime_run: RuntimeRun,
+    learner_id: str,
+    telemetry: ActorTelemetryWriter,
+    *,
+    global_version: int,
+) -> None:
+    """Apply normal or terminal update retention after one fresh global read."""
+
+    target = runtime_run.config.sync.stop_after_outer_steps
+    minimum_retained = None if global_version == target else global_version - 1
+    removed = cleanup_learner_updates(
+        runtime_run.paths,
+        learner_id,
+        minimum_retained_base_version=minimum_retained,
+    )
+    if removed:
+        telemetry.event(
+            "learner_update_cleanup_completed",
+            global_version=global_version,
+            terminal=minimum_retained is None,
+            removed_paths=removed,
+        )
+
+
 def run_registered_learner(
     runtime_run: RuntimeRun,
     authority: LearnerAuthority,
@@ -794,6 +827,12 @@ def run_registered_learner(
     if observation.global_model.version >= target:
         if observation.global_model.version > target:
             raise RuntimeError("authority global version exceeds configured horizon")
+        _cleanup_observed_learner_updates(
+            runtime_run,
+            registration.learner_id,
+            telemetry,
+            global_version=observation.global_model.version,
+        )
         _wait_for_terminal_ack(
             runtime_run,
             authority,
