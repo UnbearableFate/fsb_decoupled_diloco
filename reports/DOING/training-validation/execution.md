@@ -1,10 +1,11 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T09:02:10Z`
-- Relevant commit: starting HEAD `26ed382f`
-- Current phase: Gate G1, shared Muon implementation
+- Updated: `2026-09-01T09:25:55Z`
+- Relevant commit: G0 `2c3946a`; G1 implementation is pending its commit
+- Current phase: Gate G2, W&B and validation implementation
 - Task branch: `work/training-validation`
-- Environment: Miyabi control host `miyabi-g1`; no task-owned PBS job is active
+- Environment: Miyabi control host `miyabi-g1`; G1 validation allocation
+  `3278289.opbs` on `mg0041` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
 - Candidate commit `C`: pending
 - Record commit `R`: pending
@@ -58,8 +59,8 @@ reader before evaluation. No implicit directory discovery is authorized.
 | Gate | Scope | Initial status |
 | --- | --- | --- |
 | G0 | Implement and validate `OPT-001` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
-| G1 | Implement and validate `MUON-001` and `MUON-002` | ACTIVE |
-| G2 | Implement and validate `OBS-001` through `OBS-004` | BLOCKED_BY_G1 |
+| G1 | Implement and validate `MUON-001` and `MUON-002` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
+| G2 | Implement and validate `OBS-001` through `OBS-004` | ACTIVE |
 | G3 | Establish a candidate and pass all `VAL-002` 100×5 short gates | BLOCKED_BY_G2 |
 | G4 | Submit the three full Muon training jobs from one frozen candidate | BLOCKED_BY_G3 |
 | G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | BLOCKED_BY_G4_SUBMISSION |
@@ -84,6 +85,22 @@ the control-plane command transcript.
 The allocation is terminal with historical state `F`, exit status `0`, and used
 walltime `00:04:36`. G0 low-cost validation is closed. `OPT-001` remains
 `PENDING` at Gate G3 only for its required 8-rank AdamW equivalence evidence.
+
+## Gate G1 result
+
+Against `2c3946a+worktree`, allocation `3278289.opbs` on `mg0041` passed Ruff
+format and lint checks, Python compilation, the Experiment 05 validator, and all
+83 directly affected tests. The validation includes a real CUDA step using the
+installed `torch.optim.Muon`, hybrid scheduler and failure boundaries, cumulative
+restart phase, exact tied-parameter grouping, nested config resolution, Learner
+counter ordering, and both baseline modes. A compiled GPT-2 probe identified 48
+Muon and 100 fallback parameters by canonical role with exact execution-model
+identity and no duplicate or omitted parameter. `git diff --check` passed. Exact
+output is retained in `g1/validation-1.log`.
+
+The allocation is terminal with historical state `F`, exit status `0`, and used
+walltime `00:08:33`. G1 low-cost validation is closed. `MUON-001` and `MUON-002`
+remain `PENDING` at Gate G3 only for the required three-system 8-node Muon runs.
 
 ## Validation plan
 

@@ -57,11 +57,11 @@ def _optimizer_step_loop(
     )
     loop.device = torch.device("cpu")
     loop.model = ScalarLossModel(losses)
-    loop.optimizer = SimpleNamespace(
+    loop.optimizer_set = SimpleNamespace(  # Shared optimizer-set actions under test.
         zero_grad=lambda *, set_to_none: actions.append(f"zero:{set_to_none}"),
         step=lambda: actions.append("optimizer"),
+        step_schedulers=lambda: actions.append("scheduler"),
     )
-    loop.scheduler = SimpleNamespace(step=lambda: actions.append("scheduler"))
     loop.batch_iterator = iter(
         Batch(
             input_ids=torch.zeros((1, 1), dtype=torch.long),
@@ -194,6 +194,28 @@ def test_invalid_batched_step_loss_stops_before_optimizer_and_counters(invalid: 
         loop._train_one_step()
 
     assert actions == ["zero:True"]
+    assert loop.cycle_loss.example_count == 0
+    assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (0, 0, 0)
+    assert loop.cursor == 0
+
+
+def test_second_optimizer_failure_stops_before_schedulers_and_success_counters() -> None:
+    """A partial hybrid update must terminate the Learner without committing the step."""
+
+    loop, actions = _optimizer_step_loop((1.0,))
+
+    def fail_second_optimizer() -> None:
+        """Model Muon success followed by fallback AdamW failure."""
+
+        actions.extend(("muon", "fallback_adamw"))
+        raise RuntimeError("fallback optimizer failed")
+
+    loop.optimizer_set.step = fail_second_optimizer
+
+    with pytest.raises(RuntimeError, match="fallback optimizer failed"):
+        loop._train_one_step()
+
+    assert actions == ["zero:True", "muon", "fallback_adamw"]
     assert loop.cycle_loss.example_count == 0
     assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (0, 0, 0)
     assert loop.cursor == 0

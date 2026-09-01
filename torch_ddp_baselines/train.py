@@ -15,6 +15,8 @@ import torch
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel
 
+from fs_diloco.modeling.training import build_local_optimizer_set
+
 from .artifacts import (
     RANK_METRIC_FIELDS,
     SYNC_METRIC_FIELDS,
@@ -31,7 +33,6 @@ from .data import build_batch_iterator
 from .protocol import (
     average_trainable_parameters,
     broadcast_trainable_parameters,
-    build_optimizer_and_scheduler,
     should_average,
     train_optimizer_step,
 )
@@ -234,10 +235,10 @@ def run(args: argparse.Namespace) -> None:
             rank=rank,
             world_size=world_size,
         )
-        optimizer, scheduler = build_optimizer_and_scheduler(
+        optimizer_set = build_local_optimizer_set(
             training_model,
             config.optimizer,
-            total_steps=config.training.max_steps,
+            completed_local_steps=0,
         )
 
         cumulative_tokens = 0
@@ -246,12 +247,11 @@ def run(args: argparse.Namespace) -> None:
         next_heartbeat_at = training_started + HEARTBEAT_INTERVAL_SECONDS
         training_model.train()
         for step in range(1, config.training.max_steps + 1):
-            learning_rate = float(optimizer.param_groups[0]["lr"])
+            learning_rates = optimizer_set.learning_rates()
             result = train_optimizer_step(
                 training_model,
                 batch_iter,
-                optimizer,
-                scheduler,
+                optimizer_set,
                 device=device,
                 accumulation_steps=config.training.gradient_accumulation_steps,
                 grad_clip=config.training.grad_clip,
@@ -281,7 +281,9 @@ def run(args: argparse.Namespace) -> None:
                     "hostname": hostname,
                     "step": step,
                     "loss": result.loss,
-                    "learning_rate": learning_rate,
+                    "adamw_learning_rate": learning_rates.get("adamw", ""),
+                    "muon_learning_rate": learning_rates.get("muon", ""),
+                    "fallback_adamw_learning_rate": learning_rates.get("fallback_adamw", ""),
                     "tokens": result.tokens,
                     "cumulative_tokens": cumulative_tokens,
                     "gradient_sync_count": gradient_sync_count,
@@ -324,7 +326,7 @@ def run(args: argparse.Namespace) -> None:
                     "optimizer_step",
                     step=step,
                     loss=result.loss,
-                    learning_rate=learning_rate,
+                    learning_rates=learning_rates,
                     last_model_average_step=last_model_average_step,
                 )
 

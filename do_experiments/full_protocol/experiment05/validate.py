@@ -101,11 +101,6 @@ RETAINED_SOURCE_FIELDS = {
     "training.gradient_accumulation_steps",
     "training.seed",
     "training.grad_clip",
-    "inner_optimizer.name",
-    "inner_optimizer.lr",
-    "inner_optimizer.betas",
-    "inner_optimizer.eps",
-    "inner_optimizer.weight_decay",
     "inner_optimizer.scheduler",
     "inner_optimizer.warmup_steps",
     "inner_optimizer.scheduler_total_steps",
@@ -154,12 +149,30 @@ DELETED_SOURCE_FIELDS = {
     "learner.poll_latest_during_inner_steps",
     "learner.adopt_global_after_upload",
     "learner.post_publish_latest_poll_seconds",
+    "inner_optimizer.name",
+    "inner_optimizer.lr",
+    "inner_optimizer.betas",
+    "inner_optimizer.eps",
+    "inner_optimizer.weight_decay",
 }
 ADDED_TARGET_FIELDS = {
     "data.preprocessed_artifact_path",
     "learner.local_continue_poll_interval",
     "learner.final_wait_poll_seconds",
     "model.compile",
+    "inner_optimizer.name",
+    "inner_optimizer.muon.lr",
+    "inner_optimizer.muon.weight_decay",
+    "inner_optimizer.muon.momentum",
+    "inner_optimizer.muon.nesterov",
+    "inner_optimizer.muon.ns_coefficients",
+    "inner_optimizer.muon.eps",
+    "inner_optimizer.muon.ns_steps",
+    "inner_optimizer.muon.adjust_lr_fn",
+    "inner_optimizer.fallback_adamw.lr",
+    "inner_optimizer.fallback_adamw.betas",
+    "inner_optimizer.fallback_adamw.eps",
+    "inner_optimizer.fallback_adamw.weight_decay",
 }
 
 
@@ -437,6 +450,23 @@ def _check_config_migration() -> None:
         raise RuntimeError("Experiment 05 must disable scheduler-driven scaling")
     if target["model.compile"] is not True:
         raise RuntimeError("Experiment 05 must use the profiled compiled model path")
+    expected_inner_optimizer = {
+        "inner_optimizer.name": "muon",
+        "inner_optimizer.muon.lr": 0.02,
+        "inner_optimizer.muon.weight_decay": 0.1,
+        "inner_optimizer.muon.momentum": 0.95,
+        "inner_optimizer.muon.nesterov": True,
+        "inner_optimizer.muon.ns_coefficients": [3.4445, -4.775, 2.0315],
+        "inner_optimizer.muon.eps": 1.0e-7,
+        "inner_optimizer.muon.ns_steps": 5,
+        "inner_optimizer.muon.adjust_lr_fn": "original",
+        "inner_optimizer.fallback_adamw.lr": 3.0e-4,
+        "inner_optimizer.fallback_adamw.betas": [0.9, 0.95],
+        "inner_optimizer.fallback_adamw.eps": 1.0e-8,
+        "inner_optimizer.fallback_adamw.weight_decay": 0.01,
+    }
+    if any(target[path] != value for path, value in expected_inner_optimizer.items()):
+        raise RuntimeError("Experiment 05 Muon reference configuration changed")
     expected_cache = (
         "/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05"
     )

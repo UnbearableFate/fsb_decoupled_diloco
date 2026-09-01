@@ -14,6 +14,7 @@ import torch
 
 from torch_ddp_baselines import protocol
 from torch_ddp_baselines.artifacts import JsonlLogger, write_csv
+from torch_ddp_baselines.config import load_config
 from torch_ddp_baselines.data import Batch
 from torch_ddp_baselines.train import load_model_and_tokenizer
 
@@ -57,16 +58,16 @@ def batches(count: int) -> object:
     )
 
 
-def step_actions() -> tuple[SimpleNamespace, SimpleNamespace, list[str]]:
-    """Return observable optimizer and scheduler doubles for one step."""
+def step_actions() -> tuple[SimpleNamespace, list[str]]:
+    """Return one observable optimizer-set double for a local step."""
 
     actions: list[str] = []
-    optimizer = SimpleNamespace(
+    optimizer_set = SimpleNamespace(
         zero_grad=lambda *, set_to_none: actions.append(f"zero:{set_to_none}"),
         step=lambda: actions.append("optimizer"),
+        step_schedulers=lambda: actions.append("scheduler"),
     )
-    scheduler = SimpleNamespace(step=lambda: actions.append("scheduler"))
-    return optimizer, scheduler, actions
+    return optimizer_set, actions
 
 
 def test_accumulated_losses_materialize_once_after_cache_free_backward(
@@ -75,7 +76,7 @@ def test_accumulated_losses_materialize_once_after_cache_free_backward(
     """One host transfer must cover all scalar losses after cache-free backward."""
 
     model = LossModel((torch.tensor(1.0), torch.tensor(3.0)))
-    optimizer, scheduler, actions = step_actions()
+    optimizer_set, actions = step_actions()
     original_stack = torch.stack
     transfers: list[tuple[object, object]] = []
 
@@ -103,8 +104,7 @@ def test_accumulated_losses_materialize_once_after_cache_free_backward(
     result = protocol.train_optimizer_step(
         model,
         batches(2),
-        optimizer,
-        scheduler,
+        optimizer_set,
         device=torch.device("cpu"),
         accumulation_steps=2,
         grad_clip=None,
@@ -122,14 +122,13 @@ def test_non_scalar_loss_stops_before_backward_and_step() -> None:
     """A non-scalar model result must fail before gradients or optimizer state change."""
 
     model = LossModel((torch.tensor([1.0, 2.0]),))
-    optimizer, scheduler, actions = step_actions()
+    optimizer_set, actions = step_actions()
 
     with pytest.raises(RuntimeError, match="loss must be scalar"):
         protocol.train_optimizer_step(
             model,
             batches(1),
-            optimizer,
-            scheduler,
+            optimizer_set,
             device=torch.device("cpu"),
             accumulation_steps=1,
             grad_clip=None,
@@ -148,7 +147,7 @@ def test_invalid_batched_loss_stops_before_clip_optimizer_and_scheduler(
     """Invalid accumulated work must not enter clipping or successful-step actions."""
 
     model = LossModel((torch.tensor(1.0), torch.tensor(invalid)))
-    optimizer, scheduler, actions = step_actions()
+    optimizer_set, actions = step_actions()
     monkeypatch.setattr(
         protocol.torch.nn.utils,
         "clip_grad_norm_",
@@ -159,8 +158,7 @@ def test_invalid_batched_loss_stops_before_clip_optimizer_and_scheduler(
         protocol.train_optimizer_step(
             model,
             batches(2),
-            optimizer,
-            scheduler,
+            optimizer_set,
             device=torch.device("cpu"),
             accumulation_steps=2,
             grad_clip=1.0,
@@ -176,7 +174,7 @@ def test_clipping_result_stays_on_training_device(
     """Gradient clipping may execute but its diagnostic tensor must remain unused."""
 
     model = LossModel((torch.tensor(1.0),))
-    optimizer, scheduler, actions = step_actions()
+    optimizer_set, actions = step_actions()
 
     class DeviceOnlyResult:
         """Reject any attempt to inspect or transfer the clipping result."""
@@ -198,8 +196,7 @@ def test_clipping_result_stays_on_training_device(
     protocol.train_optimizer_step(
         model,
         batches(1),
-        optimizer,
-        scheduler,
+        optimizer_set,
         device=torch.device("cpu"),
         accumulation_steps=1,
         grad_clip=1.0,
@@ -222,7 +219,7 @@ def test_cuda_step_never_uses_explicit_timing_synchronization(
             torch.tensor(2.0, device=device),
         )
     ).to(device)
-    optimizer, scheduler, _actions = step_actions()
+    optimizer_set, _actions = step_actions()
 
     def reject_synchronize(*_args: object, **_kwargs: object) -> None:
         """Fail if the hot path requests an explicit CUDA timing boundary."""
@@ -234,8 +231,7 @@ def test_cuda_step_never_uses_explicit_timing_synchronization(
     result = protocol.train_optimizer_step(
         model,
         batches(2),
-        optimizer,
-        scheduler,
+        optimizer_set,
         device=device,
         accumulation_steps=2,
         grad_clip=1.0,
@@ -265,13 +261,12 @@ def test_ddp_suppresses_only_nonfinal_microbatch_reducer_windows() -> None:
             yield
 
     model = DdpLossModel()
-    optimizer, scheduler, _actions = step_actions()
+    optimizer_set, _actions = step_actions()
 
     protocol.train_optimizer_step(
         model,
         batches(3),
-        optimizer,
-        scheduler,
+        optimizer_set,
         device=torch.device("cpu"),
         accumulation_steps=3,
         grad_clip=None,
@@ -411,3 +406,16 @@ def test_rank_metrics_publish_as_one_complete_csv(tmp_path: Path) -> None:
             {"step": "1", "loss": "2.0"},
             {"step": "2", "loss": "1.5"},
         ]
+
+
+def test_full_baseline_config_resolves_the_reference_muon_contract() -> None:
+    """Both baseline modes must load the exact nested full-training Muon values."""
+
+    config = load_config(Path("torch_ddp_baselines/configs/gpt2_wikitext2_8n_5000steps.yaml"))
+
+    assert config.optimizer.name == "muon"
+    assert config.optimizer.scheduler_total_steps == 5000
+    assert config.optimizer.muon.lr == 0.02
+    assert config.optimizer.muon.ns_coefficients == pytest.approx((3.4445, -4.775, 2.0315))
+    assert config.optimizer.fallback_adamw.lr == pytest.approx(3.0e-4)
+    assert config.optimizer.fallback_adamw.weight_decay == pytest.approx(0.01)

@@ -46,3 +46,22 @@
 - Allocation `3278147.opbs` passed Ruff, production config loading, Python compilation,
   all 12 directly affected baseline tests including the CUDA path, and
   `git diff --check`. `OPT-001` formal 8-rank equivalence remains deferred to G3.
+
+## 2026-09-01T09:25:55Z — `2c3946a+worktree` — G1 low-cost gate passed
+
+- Added one shared current-design optimizer contract for FS-DiLoCo and both
+  baselines: sole AdamW or official PyTorch Muon over hidden-layer matrices plus
+  fallback AdamW over every remaining trainable parameter.
+- Canonical grouping unwraps DDP and the sole compile wrapper, excludes embedding
+  and output roles, preserves tied parameters exactly once, and rejects missing,
+  empty, duplicate, or omitted groups before training.
+- Both hybrid optimizers use separate schedulers over one cumulative local-step
+  coordinate. Counters advance only after both optimizer and scheduler steps
+  succeed; Learner rebuilds use the existing cumulative successful-step counter.
+- Replaced the superseded flat optimizer fields in current configs and validation
+  with one nested Muon/fallback representation. The formal Experiment 05 and
+  baseline configs use the required reference settings and 5,000-step horizon.
+- Allocation `3278289.opbs` passed Ruff, Python compilation, the Experiment 05
+  validator, 83 affected tests, a real official-Muon CUDA update, compiled GPT-2
+  exact-grouping probe, and `git diff --check`. Formal three-system Muon evidence
+  remains deferred to G3.

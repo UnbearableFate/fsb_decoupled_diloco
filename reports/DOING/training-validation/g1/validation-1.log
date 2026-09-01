@@ -1,0 +1,159 @@
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ hostname
+[?2004lmg0041
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ printf 'PBS_JOBID=%s\nPBS_NODEFILE=%s\n' "${PBS_JOBID:-}" "${PBS_NODEFILE:-}"
+[?2004lPBS_JOBID=3278289.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3278289.opbs
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ export PAGER=cat MODULES_PAGER=cat LMOD_PAGER=cat
+[?2004l]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ module list 2>&1 | cat
+[?2004lCurrently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9  
+
+Key:
+(symbolic-version)  
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ qstat "$PBS_JOBID"
+[?2004lMiyabi scheduled stop time: 0000/00/00(week) 00:00:00 (Remain: 00:00:00)
+
+JOB_ID            JOB_NAME   STATUS    PROJECT    QUEUE           START_DATE       ELAPSE        TOKEN NODE MIG
+3278289           STDIN      RUNNING   xg24i002   interact-g_n1   09/01 18:17:17   00:00:47          -    1   -
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ cd /work/xg24i002/x10041/fsb_decoupled_diloco
+[?2004l]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ pwd
+[?2004l/work/xg24i002/x10041/fsb_decoupled_diloco
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -c "import torch; print(torch.__version__, torch.optim.Muon)"
+[?2004l2.13.0+cu132 <class 'torch.optim.Muon'>
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff format --check fs_diloco/modeling/training.py fs_diloco/core/config.py fs_diloco/runtime/learner.py torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/train.py do_experiments/full_protocol/experiment05/validate.py tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py
+[?2004lWould reformat: fs_diloco/modeling/training.py
+Would reformat: tests/test_inner_scheduler.py
+Would reformat: tests/test_torch_ddp_baselines.py
+Would reformat: torch_ddp_baselines/train.py
+4 files would be reformatted, 7 files already formatted
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff check fs_diloco/modeling/training.py fs_diloco/core/config.py fs_diloco/runtime/learner.py torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/train.py do_experiments/full_protocol/experiment05/validate.py tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py
+[?2004lAll checks passed!
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -m pytest -q tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py tests/test_config.py
+[?2004l........................................................................ [ 93%]
+.....                                                                    [100%]
+77 passed in 5.04s
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff format fs_diloco/modeling/training.py tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py torch_ddp_baselines/train.py
+[?2004l4 files reformatted
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff format --check fs_diloco/modeling/training.py fs_diloco/core/config.py fs_diloco/runtime/learner.py torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/train.py do_experiments/full_protocol/experiment05/validate.py tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py
+[?2004l11 files already formatted
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff check fs_diloco/modeling/training.py fs_diloco/core/config.py fs_diloco/runtime/learner.py torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/train.py do_experiments/full_protocol/experiment05/validate.py tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py
+[?2004lAll checks passed!
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -m pytest -q tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py tests/test_config.py
+[?2004l........................................................................ [ 93%]
+.....                                                                    [100%]
+77 passed in 3.02s
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python do_experiments/full_protocol/experiment05/validate.py
+[?2004l{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python - <<'PY'
+[?2004l[?2004h> from torch_ddp_baselines.config import load_config
+[?2004l[?2004h> from torch_ddp_baselines.train import load_model_and_tokenizer
+[?2004l[?2004h> from fs_diloco.modeling.training import build_local_optimizer_set, split_muon_parameters
+[?2004l[?2004h> 
+[?2004l[?2004h> config = load_config('torch_ddp_baselines/configs/gpt2_wikitext2_8n_5000steps.yaml')
+[?2004l[?2004h> model, _tokenizer = load_model_and_tokenizer(config)
+[?2004l[?2004h> model.to('cuda')
+[?2004l[?2004h> muon, fallback = split_muon_parameters(model)
+[?2004l[?2004h> optimizer_set = build_local_optimizer_set(model, config.optimizer, completed_local_steps=0)
+[?2004l[?2004h> all_ids = [id(parameter) for _name, parameter in (*muon, *fallback)]
+[?2004l[?2004h> assert len(all_ids) == len(set(all_ids)) == len([parameter for parameter in model.parameters() if parameter.requires_grad])
+[?2004l[?2004h> assert all(parameter.ndim == 2 for _name, parameter in muon)
+[?2004l[?2004h> assert not any(name.startswith('_orig_mod.') for name, _parameter in (*muon, *fallback))
+[?2004l[?2004h> assert optimizer_set.names == ('muon', 'fallback_adamw')
+[?2004l[?2004h> print({'muon_count': len(muon), 'fallback_count': len(fallback), 'muon_first': [name for name, _ in muon[:4]], 'learning_rates': optimizer_set.learning_rates()})
+[?2004l[?2004h> PY
+[?2004lLoading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights:  57%|█████▋    | 84/148 [00:00<00:00, 819.57it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 759.94it/s]
+{'muon_count': 48, 'fallback_count': 100, 'muon_first': ['transformer.h.0.attn.c_attn.weight', 'transformer.h.0.attn.c_proj.weight', 'transformer.h.0.mlp.c_fc.weight', 'transformer.h.0.mlp.c_proj.weight'], 'learning_rates': {'muon': 0.0002, 'fallback_adamw': 2.9999999999999997e-06}}
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff format tests/test_inner_scheduler.py
+[?2004l1 file left unchanged
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff check tests/test_inner_scheduler.py
+[?2004lAll checks passed!
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -m pytest -q tests/test_inner_scheduler.py
+[?2004l....................                                                     [100%]
+20 passed in 3.44s
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ cd /work/xg24i002/x10041/fsb_decoupled_diloco
+[?2004l]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ set -o pipefail
+[?2004l]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ {
+[?2004l[?2004h>   echo '=== G1 final affected validation ==='
+[?2004l[?2004h>   date -u +'%Y-%m-%dT%H:%M:%SZ'
+[?2004l[?2004h>   .venv/bin/ruff format --check fs_diloco/core/config.py fs_diloco/modeling/training.py fs_diloco/runtime/learner.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/train.py do_experiments/full_protocol/experiment05/validate.py tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py
+[?2004l[?2004h>   .venv/bin/ruff check fs_diloco/core/config.py fs_diloco/modeling/training.py fs_diloco/runtime/learner.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/train.py do_experiments/full_protocol/experiment05/validate.py tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py
+[?2004l[?2004h>   .venv/bin/python -m pytest -q tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py tests/test_config.py
+[?2004l[?2004h>   .venv/bin/python do_experiments/full_protocol/experiment05/validate.py
+[?2004l[?2004h>   .venv/bin/python -m compileall -q fs_diloco torch_ddp_baselines do_experiments/full_protocol/experiment05/validate.py tests/test_inner_scheduler.py tests/test_torch_ddp_baselines.py tests/runtime/test_learner_control.py
+[?2004l[?2004h>   git diff --check
+[?2004l[?2004h>   echo '=== G1 final affected validation complete ==='
+[?2004l[?2004h>   date -u +'%Y-%m-%dT%H:%M:%SZ'
+[?2004l[?2004h> } 2>&1 | tee -a reports/DOING/training-validation/g1/validation-1.log
+[?2004l=== G1 final affected validation ===
+=== G1 final affected validation ===
+2026-09-01T09:24:08Z
+2026-09-01T09:24:08Z
+11 files already formatted
+11 files already formatted
+All checks passed!
+All checks passed!
+............................................................................................................................................... [ 86%]
+. [ 86%]
+......................                                                              [100%]                                                              [100%]
+83 passed in 3.12s
+
+83 passed in 3.12s
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+=== G1 final affected validation complete ===
+=== G1 final affected validation complete ===
+2026-09-01T09:24:18Z
+2026-09-01T09:24:18Z
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ exit
+[?2004llogout

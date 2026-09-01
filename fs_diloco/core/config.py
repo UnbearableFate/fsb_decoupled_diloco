@@ -192,16 +192,40 @@ class TrainingSection(ConfigSection):
 
 
 @dataclass
-class InnerOptimizerSection(ConfigSection):
-    name: str = "adamw"
+class MuonSection(ConfigSection):
+    """Configure the official PyTorch Muon hidden-layer optimizer."""
+
+    lr: float = 0.02
+    weight_decay: float = 0.1
+    momentum: float = 0.95
+    nesterov: bool = True
+    ns_coefficients: tuple[float, float, float] = (3.4445, -4.775, 2.0315)
+    eps: float = 1.0e-7
+    ns_steps: int = 5
+    adjust_lr_fn: str = "original"
+
+
+@dataclass
+class FallbackAdamWSection(ConfigSection):
+    """Configure AdamW for non-Muon parameters or the sole AdamW mode."""
+
     lr: float = 5.0e-5
     betas: tuple[float, float] = (0.9, 0.95)
     eps: float = 1.0e-8
     weight_decay: float = 0.1
+
+
+@dataclass
+class InnerOptimizerSection(ConfigSection):
+    """Select one local optimizer mode and its shared scheduler coordinate."""
+
+    name: str = "adamw"
     scheduler: str = "none"
     warmup_steps: int = 100
     scheduler_total_steps: int | None = None
     min_lr_ratio: float = 0.1
+    muon: MuonSection = field(default_factory=MuonSection)
+    fallback_adamw: FallbackAdamWSection = field(default_factory=FallbackAdamWSection)
 
 
 @dataclass
@@ -552,37 +576,9 @@ def _normalize_and_validate(config: Config) -> Config:
             raise ValueError(f"unsupported syncer.{field_name}: {configured}")
     if config.training.grad_clip is not None and config.training.grad_clip <= 0.0:
         raise ValueError("training.grad_clip must be > 0 when set")
-    if config.inner_optimizer.name != "adamw":
-        raise ValueError(f"unsupported inner_optimizer.name: {config.inner_optimizer.name}")
-    if config.inner_optimizer.lr <= 0.0:
-        raise ValueError("inner_optimizer.lr must be > 0")
-    if config.inner_optimizer.eps <= 0.0:
-        raise ValueError("inner_optimizer.eps must be > 0")
-    if config.inner_optimizer.weight_decay < 0.0:
-        raise ValueError("inner_optimizer.weight_decay must be >= 0")
-    if len(config.inner_optimizer.betas) != 2 or not all(
-        0.0 <= beta < 1.0 for beta in config.inner_optimizer.betas
-    ):
-        raise ValueError("inner_optimizer.betas must contain two values in [0, 1)")
-    if config.inner_optimizer.scheduler not in {"none", "cosine"}:
-        raise ValueError(
-            f"unsupported inner_optimizer.scheduler: {config.inner_optimizer.scheduler}"
-        )
-    if config.inner_optimizer.warmup_steps < 0:
-        raise ValueError("inner_optimizer.warmup_steps must be >= 0")
-    if not 0.0 < float(config.inner_optimizer.min_lr_ratio) <= 1.0:
-        raise ValueError("inner_optimizer.min_lr_ratio must be > 0 and <= 1")
-    scheduler_total_steps = config.inner_optimizer.scheduler_total_steps
-    if config.inner_optimizer.scheduler == "cosine":
-        if scheduler_total_steps is None:
-            raise ValueError("inner_optimizer.scheduler_total_steps is required for cosine")
-        if int(scheduler_total_steps) <= config.inner_optimizer.warmup_steps:
-            raise ValueError(
-                "inner_optimizer.scheduler_total_steps must be greater than "
-                "inner_optimizer.warmup_steps for cosine"
-            )
-    elif scheduler_total_steps is not None and int(scheduler_total_steps) <= 0:
-        raise ValueError("inner_optimizer.scheduler_total_steps must be > 0 when set")
+    from ..modeling.training import validate_local_optimizer_config
+
+    validate_local_optimizer_config(config.inner_optimizer, root="inner_optimizer")
     membership = config.membership
     scaling = config.scaling
     terminal = config.terminal

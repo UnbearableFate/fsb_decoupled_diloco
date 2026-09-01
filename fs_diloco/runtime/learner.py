@@ -16,7 +16,7 @@ from ..modeling.param_index import (
     flatten_trainable_params,
     load_flat_into_model,
 )
-from ..modeling.training import build_inner_optimizer_and_scheduler
+from ..modeling.training import LocalOptimizerSet, build_local_optimizer_set
 from ..observability.logging_utils import ActorTelemetryWriter
 from ..protocol.data_cursor import IndexedBlockCursor
 from ..storage.authority import (
@@ -81,9 +81,9 @@ class LearnerLoop:
         self.completed_local_steps = (  # Stable cumulative scheduler coordinate.
             registration.slot.completed_local_optimizer_steps
         )
-        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+        self.optimizer_set = build_local_optimizer_set(  # Live disjoint local optimizer groups.
             self.model,
-            self.config,
+            self.config.inner_optimizer,
             completed_local_steps=self.completed_local_steps,
         )
         self.cursor = registration.slot.resume_cursor  # Next stable data batch coordinate.
@@ -312,8 +312,8 @@ class LearnerLoop:
         """Commit counters only after one complete optimizer and scheduler step."""
 
         model = self._model()
-        optimizer = self._optimizer()
-        optimizer.zero_grad(set_to_none=True)
+        optimizer_set = self._optimizer_set()
+        optimizer_set.zero_grad(set_to_none=True)
         device_losses: list[torch.Tensor] = []
         tokens = 0
         examples = 0
@@ -345,9 +345,8 @@ class LearnerLoop:
                 model.parameters(),
                 self.config.training.grad_clip,
             )
-        optimizer.step()
-        if self.scheduler is not None:
-            self.scheduler.step()
+        optimizer_set.step()
+        optimizer_set.step_schedulers()
         self.cycle_loss.add_successful_step(losses, examples=examples)
         self.completed_local_steps += 1
         self.steps_since_base += 1
@@ -452,9 +451,9 @@ class LearnerLoop:
         discarded_tokens = self.tokens_since_base
         self._load_global_into_model(observation.global_model.weight_relative_path)
         self.base_version = new_version
-        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+        self.optimizer_set = build_local_optimizer_set(
             self._model(),
-            self.config,
+            self.config.inner_optimizer,
             completed_local_steps=self.completed_local_steps,
         )
         self.state = LearnerState.INNER_TRAINING
@@ -505,9 +504,9 @@ class LearnerLoop:
         load_flat_into_model(self._model(), predicted, self.param_index)
         self.predicted_anchor = predicted.detach().clone()
         self.published_anchor = None
-        self.optimizer, self.scheduler = build_inner_optimizer_and_scheduler(
+        self.optimizer_set = build_local_optimizer_set(
             self._model(),
-            self.config,
+            self.config.inner_optimizer,
             completed_local_steps=self.completed_local_steps,
         )
         self.telemetry.event("predicted_successor_prepared", base_global_version=self.base_version)
@@ -670,12 +669,12 @@ class LearnerLoop:
             raise RuntimeError("training model has already been released")
         return self.model
 
-    def _optimizer(self) -> torch.optim.Optimizer:
-        """Return the live optimizer or reject use after resource release."""
+    def _optimizer_set(self) -> LocalOptimizerSet:
+        """Return the live optimizer set or reject use after resource release."""
 
-        if self.optimizer is None:
-            raise RuntimeError("inner optimizer has already been released")
-        return self.optimizer
+        if self.optimizer_set is None:
+            raise RuntimeError("inner optimizer set has already been released")
+        return self.optimizer_set
 
     def _batches(self) -> Iterator[Batch]:
         """Return the live batch iterator or reject use after resource release."""
@@ -695,8 +694,7 @@ class LearnerLoop:
         if self.model is not None:
             self.model.to("cpu")
         self.model = None
-        self.optimizer = None
-        self.scheduler = None
+        self.optimizer_set = None
         self.batch_iterator = None
         self.published_anchor = None
         self.predicted_anchor = None

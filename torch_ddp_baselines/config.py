@@ -11,6 +11,8 @@ from typing import Any, TypeVar, Union, get_args, get_origin, get_type_hints
 
 import yaml
 
+from fs_diloco.modeling.training import validate_local_optimizer_config
+
 
 T = TypeVar("T")
 IMMUTABLE_REVISION = re.compile(r"[0-9a-f]{40}\Z")
@@ -53,15 +55,40 @@ class TrainingConfig:
 
 
 @dataclass(frozen=True)
-class OptimizerConfig:
-    """Define the single supported AdamW plus cosine schedule."""
+class MuonConfig:
+    """Configure the official PyTorch Muon hidden-layer optimizer."""
 
-    lr: float  # Peak AdamW learning rate.
+    lr: float  # Muon learning rate before its configured adjustment.
+    weight_decay: float  # Muon decoupled weight decay.
+    momentum: float  # Muon momentum coefficient.
+    nesterov: bool  # Whether Muon uses its Nesterov update.
+    ns_coefficients: tuple[float, float, float]  # Newton-Schulz polynomial coefficients.
+    eps: float  # Newton-Schulz normalization floor.
+    ns_steps: int  # Newton-Schulz iteration count.
+    adjust_lr_fn: str  # Official Muon learning-rate adjustment name.
+
+
+@dataclass(frozen=True)
+class FallbackAdamWConfig:
+    """Configure AdamW for non-Muon parameters or the sole AdamW mode."""
+
+    lr: float  # AdamW learning rate.
     betas: tuple[float, float]  # AdamW exponential moving-average coefficients.
     eps: float  # AdamW numerical-stability constant.
     weight_decay: float  # Decoupled AdamW weight decay.
+
+
+@dataclass(frozen=True)
+class OptimizerConfig:
+    """Select one local optimizer mode and its shared scheduler coordinate."""
+
+    name: str  # Either the sole AdamW mode or hybrid Muon mode.
+    scheduler: str  # Shared scheduler kind for every active optimizer.
     warmup_steps: int  # Linear warmup length in optimizer steps.
+    scheduler_total_steps: int | None  # Independent nominal scheduler horizon.
     min_lr_ratio: float  # Minimum cosine learning-rate multiplier.
+    muon: MuonConfig  # Hidden-layer matrix optimizer configuration.
+    fallback_adamw: FallbackAdamWConfig  # Remaining-parameter optimizer configuration.
 
 
 @dataclass(frozen=True)
@@ -125,18 +152,7 @@ class BaselineConfig:
             raise ValueError("training.max_steps must end on a periodic averaging boundary")
         if self.training.grad_clip is not None and self.training.grad_clip <= 0.0:
             raise ValueError("training.grad_clip must be > 0")
-        if self.optimizer.lr <= 0.0 or self.optimizer.eps <= 0.0:
-            raise ValueError("optimizer.lr and optimizer.eps must be > 0")
-        if self.optimizer.weight_decay < 0.0:
-            raise ValueError("optimizer.weight_decay must be >= 0")
-        if len(self.optimizer.betas) != 2 or not all(
-            0.0 <= beta < 1.0 for beta in self.optimizer.betas
-        ):
-            raise ValueError("optimizer.betas must contain two values in [0, 1)")
-        if not 0 <= self.optimizer.warmup_steps < self.training.max_steps:
-            raise ValueError("optimizer.warmup_steps must be within the training run")
-        if not 0.0 < self.optimizer.min_lr_ratio <= 1.0:
-            raise ValueError("optimizer.min_lr_ratio must be in (0, 1]")
+        validate_local_optimizer_config(self.optimizer, root="optimizer")
         if self.distributed.backend not in {"gloo", "nccl"}:
             raise ValueError(f"unsupported distributed.backend: {self.distributed.backend}")
 
