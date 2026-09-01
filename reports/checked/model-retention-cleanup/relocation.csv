@@ -1,0 +1,7 @@
+artifact,execution_location,current_location,classification,notes
+authoritative_spec,plans/DOING/model-retention-cleanup/spec.md,plans/DONE/model-retention-cleanup/spec.md,current-external-locator,"Moved as the sole authoritative Spec"
+report_package,reports/DOING/model-retention-cleanup,reports/checked/model-retention-cleanup,current-external-locator,"Package-relative evidence locators remain unchanged"
+formal_normal,reports/DOING/model-retention-cleanup/formal/20260902_020221_e1_normal.json,reports/checked/model-retention-cleanup/formal/20260902_020221_e1_normal.json,current-external-locator,"Execution-time path remains immutable historical context"
+formal_candidate,/work/xg24i002/x10041/fsb_decoupled_diloco-model-retention-candidate,/work/xg24i002/x10041/fsb_decoupled_diloco-model-retention-candidate,immutable-source-locator,"Clean detached checkout pinned to C1"
+final_candidate,/work/xg24i002/x10041/fsb_decoupled_diloco-model-retention-candidate-v2,/work/xg24i002/x10041/fsb_decoupled_diloco-model-retention-candidate-v2,immutable-source-locator,"Clean detached checkout pinned to C"
+formal_run,/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/2dbdb947f5a0/experiment05_e1_normal_20260902_020221,/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/2dbdb947f5a0/experiment05_e1_normal_20260902_020221,immutable-execution-locator,"Explicit production-reader input"

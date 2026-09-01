@@ -52,3 +52,15 @@
   configuration, product gates, or Experiment 05 evidence semantics. The existing
   formal run remains applicable; the analysis owner and detached preflight require
   focused validation under a successor candidate.
+
+## 2026-09-01T17:25:16Z — 778cf000 — Formal acceptance and final candidate
+
+- Formal job `3279706.opbs` completed in `00:13:32` with scheduler exit status 0.
+  Its immutable evidence is valid and product-PASS at global version 25, with only
+  the final global pair, no update files, and retained authority metadata.
+- Focused allocation `3279736.opbs` passed Ruff, all 9 analysis tests, whitespace,
+  corrected production readback, and the successor candidate's 12-check preflight.
+- The successor candidate changes only read-only analysis presentation. The formal
+  C1 result remains applicable because runtime behavior, inputs, configuration,
+  acceptance, and evidence production are unchanged; no identity-only rerun was
+  performed.
