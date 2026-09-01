@@ -1,0 +1,22 @@
+[x10041@mg0007 fsb_decoupled_diloco]$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-09-01T11:40:44Z
+[x10041@mg0007 fsb_decoupled_diloco]$ hostname
+mg0007
+[x10041@mg0007 fsb_decoupled_diloco]$ printf 'PBS_JOBID=%s\nPBS_NODEFILE=%s\n' "${PBS_JOBID:-}" "${PBS_NODEFILE:-}"
+PBS_JOBID=3278830.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3278830.opbs
+[x10041@mg0007 fsb_decoupled_diloco]$ qstat -f "$PBS_JOBID" | grep -E 'Job Id|job_state|queue|exec_host|Resource_List.walltime'
+Job Id: 3278830.opbs
+    job_state = R
+    queue = interact-g_n1
+    exec_host = mg0007/0*72
+    Resource_List.walltime = 00:20:00
+[x10041@mg0007 fsb_decoupled_diloco]$ module list 2>&1 | cat
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9
+
+Key:
+(symbolic-version)
+[x10041@mg0007 fsb_decoupled_diloco]$ .venv/bin/ruff format --check fs_diloco/tools/evaluation.py tests/tools/test_evaluation.py
+Would reformat: fs_diloco/tools/evaluation.py
+1 file would be reformatted, 1 file already formatted

@@ -1,0 +1,75 @@
+{
+  "global_version": 25,
+  "global_weights_path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g25/36e431ca-4f61-49a6-9417-892ca54af395.safetensors",
+  "optimizer": "muon",
+  "production_metrics": {
+    "created_at": 1788261326.3802934,
+    "final_mean_loss": 0.4016781498247354,
+    "final_report_count": 8,
+    "finalized_at": 1788262096.0869832,
+    "run_id": "experiment05_e1_normal_20260901_201340",
+    "training_time_seconds": 769.7066898345947
+  },
+  "run_id": "experiment05_e1_normal_20260901_201340",
+  "status": "PASS",
+  "training_system": "fs_diloco",
+  "validation": {
+    "final_status": "finalized",
+    "interval_global_steps": 5,
+    "summary_steps": [
+      5,
+      10,
+      15,
+      20,
+      25
+    ]
+  },
+  "wandb": {
+    "history_row_count": 25,
+    "history_steps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25
+    ],
+    "mode": "online",
+    "project": "fsd-gpt2-salesforce-wikitext-wikitext-2-raw-v1-202609",
+    "remote_summary": {
+      "final_mean_train_loss": 0.4016781498247354,
+      "final_report_count": 8,
+      "final_validation_status": "succeeded",
+      "training_time_seconds": 769.7066898345947
+    },
+    "run_id": "experiment05_e1_normal_20260901_201340",
+    "run_name": "experiment05-full-protocol-muon-experiment05-e1-normal-20260901-201340-2609011115",
+    "state": "finished",
+    "validation_steps": [
+      5,
+      10,
+      15,
+      20,
+      25
+    ]
+  }
+}

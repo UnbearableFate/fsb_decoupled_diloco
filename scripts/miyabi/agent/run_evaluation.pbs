@@ -1,0 +1,55 @@
+#!/bin/bash
+#PBS -N fs_diloco_evaluation
+#PBS -q regular-g
+#PBS -W group_list=xg24i002
+#PBS -l select=1:mpiprocs=1
+#PBS -l walltime=01:00:00
+#PBS -j oe
+#PBS -m ae
+
+set -eEuo pipefail
+trap 'echo "[ERROR] Evaluation failed at line $LINENO" >&2' ERR
+
+: "${PROJECT_ROOT:?PROJECT_ROOT is required}"
+: "${CONTROL_ROOT:?CONTROL_ROOT is required}"
+: "${PYTHON_BIN:?PYTHON_BIN is required}"
+: "${PREPARED_MANIFEST:?PREPARED_MANIFEST is required}"
+: "${TRAINING_SYSTEM:?TRAINING_SYSTEM is required}"
+: "${RUN_ID:?RUN_ID is required}"
+: "${EVAL_CONFIG:?EVAL_CONFIG is required}"
+: "${OUTPUT_PACKAGE:?OUTPUT_PACKAGE is required}"
+: "${CANDIDATE_COMMIT:?CANDIDATE_COMMIT is required}"
+
+export CC=/bin/gcc
+export PYTHONDONTWRITEBYTECODE=1
+export TOKENIZERS_PARALLELISM=false
+export PAGER=cat MODULES_PAGER=cat LMOD_PAGER=cat
+CACHE_ROOT="${CACHE_ROOT:-$CONTROL_ROOT/.cache/evaluation}"
+export HF_HOME="${HF_HOME:-$CACHE_ROOT/huggingface}"
+export HF_DATASETS_CACHE="${HF_DATASETS_CACHE:-$HF_HOME/datasets}"
+export HF_HUB_CACHE="${HF_HUB_CACHE:-$HF_HOME/hub}"
+
+cd "$PROJECT_ROOT"
+test -x "$PYTHON_BIN"
+test -f "$PREPARED_MANIFEST"
+test -f "$EVAL_CONFIG"
+if [[ "$(git rev-parse HEAD)" != "$CANDIDATE_COMMIT" ]] || \
+  [[ -n "$(git status --porcelain)" ]] || git symbolic-ref -q HEAD >/dev/null; then
+  echo "Evaluation requires the submitted clean detached candidate." >&2
+  exit 2
+fi
+if [[ -e "$OUTPUT_PACKAGE" ]]; then
+  echo "Refusing to overwrite evaluation package: $OUTPUT_PACKAGE" >&2
+  exit 2
+fi
+mkdir -p "$HF_DATASETS_CACHE" "$HF_HUB_CACHE"
+module list 2>&1 | cat
+printf 'PBS_JOBID=%s\nHOST=%s\nCANDIDATE_COMMIT=%s\nTRAINING_SYSTEM=%s\nRUN_ID=%s\n' \
+  "${PBS_JOBID:-}" "$(hostname)" "$CANDIDATE_COMMIT" "$TRAINING_SYSTEM" "$RUN_ID"
+
+exec "$PYTHON_BIN" -m fs_diloco.tools.evaluation evaluate \
+  --prepared-manifest "$PREPARED_MANIFEST" \
+  --training-system "$TRAINING_SYSTEM" \
+  --run-id "$RUN_ID" \
+  --config "$EVAL_CONFIG" \
+  --output "$OUTPUT_PACKAGE"

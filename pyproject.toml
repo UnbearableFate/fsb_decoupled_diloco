@@ -15,6 +15,7 @@ dependencies = [
     "safetensors",
     "pyyaml",
     "wandb==0.28.0",
+    "lm-eval[hf]==0.4.12",
 ]
 
 [project.optional-dependencies]

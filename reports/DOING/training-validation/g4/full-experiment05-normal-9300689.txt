@@ -1,0 +1,11 @@
+mode=formal
+allocation_job_id=3278699.opbs
+experiment_id=1
+scenario=normal
+candidate_commit=9300689d27337ba84b90e84e9915098976a75e23
+config=/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate/do_experiments/full_protocol/experiment05/experiment.yaml
+run_id=experiment05_e1_normal_20260901_201340
+run_root=/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/9300689d2733/experiment05_e1_normal_20260901_201340
+log_root=/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/9300689d2733/experiment05_e1_normal_20260901_201340
+evidence_output=/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/training-validation/formal/20260901_201340_e1_normal.json
+allocation_log=/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/9300689d2733/experiment05_e1_normal_20260901_201340_allocation.log

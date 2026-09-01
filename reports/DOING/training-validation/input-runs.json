@@ -4,8 +4,8 @@
   "runs": [
     {
       "training_system": "fs_diloco",
-      "run_id": "experiment05_e1_normal_20260831_071255",
-      "run_path": "full_protocol/experiment05/9d4397c0799c/experiment05_e1_normal_20260831_071255"
+      "run_id": "experiment05_e1_normal_20260901_195011",
+      "run_path": "full_protocol/experiment05/e65342e07635/experiment05_e1_normal_20260901_195011"
     },
     {
       "training_system": "ddp",

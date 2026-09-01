@@ -83,3 +83,14 @@
   periodic-average artifacts remain immutable historical evidence but do not
   satisfy a later candidate. Active FS job `3278590.opbs` is unaffected by the
   baseline-only correction and is evaluated separately if it completes.
+
+## 2026-09-01T11:42:47Z — G5 validation-command corrections
+
+- Classification: `validation-incomplete`; no product or formal workload ran.
+- Evidence: `g5/validation-4.log`.
+- Allocation `3278830.opbs` stopped at the first check because the latest
+  evaluation failure-recording edit needed Ruff formatting. Replacement
+  allocation `3278836.opbs` formatted the source and passed Ruff, then stopped
+  because its pytest command used the nonexistent path
+  `tests/storage/test_tensor_codec.py` instead of `tests/test_tensor_codec.py`.
+  The corrected affected validation continues in one replacement allocation.

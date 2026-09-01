@@ -338,6 +338,10 @@ evaluation record。
 
 - 工具接受显式 `runs_root` 或 input manifest，只评测 manifest 列出的、能由生产 reader
   验证的完整 run；不得按 `latest`、mtime 或模糊 glob 自动选择。
+- 当前 input manifest 中的 FS-DiLoCo 输入固定为 Gate G3 产出的 finalized current-format run
+  `experiment05_e1_normal_20260901_195011`。初始化时选择的旧 run
+  `experiment05_e1_normal_20260831_071255` 无法通过当前生产 reader，已由 `DA-002` 替换；不得为其
+  增加旧配置兼容路径。两个 baseline 输入保持不变。
 - 源 run 全程只读。失败、未 finalized、checkpoint 不完整、身份不一致或重复输入必须写入
   结构化排除清单，不进入正式 CSV。
 - 训练日期来自权威时间：FS-DiLoCo 使用 `run_state.created_at`，baseline 使用

@@ -209,3 +209,118 @@
 - Allocation `3278592.opbs` ended with historical state `F`, exit status `0`, and
   used walltime `00:07:06`. Valid FS evidence from `e65342e` remains applicable;
   only the four baseline jobs require replacement after a new records-only commit.
+
+## 2026-09-01T11:07:44Z — `9300689` — Gate G3 passed
+
+- AdamW jobs `3278626.opbs` and `3278627.opbs` and Muon jobs `3278647.opbs`
+  and `3278648.opbs` all ended with historical state `F`, exit status `0`, and
+  create-only health PASS artifacts.
+- Each rank completed exactly 500 optimizer steps and 8,192,000 tokens. DDP
+  artifacts contain exactly 500 ordered gradient-sync rows; periodic-average
+  artifacts contain exactly five rows at steps 100, 200, 300, 400, and 500.
+  All finite loss, checkpoint, host, rank, buffer, and terminal-count checks passed.
+- The two Muon baselines plus the valid eight-learner FS Muon run cover all three
+  systems at the identical 100×5 model/data/batch/accumulation/seed coordinate.
+  The FS artifact separately proves the W&B and validation matrix. `OPT-001`,
+  `MUON-001`, `MUON-002`, and `VAL-002` are PASS; Gate G4 is unblocked.
+
+## 2026-09-01T11:27:23Z — `75a183f+worktree` — DA-002: replace the unreadable existing FS input
+
+- Trigger category: implementation evidence. The G5 real-input preparation in
+  `g5/validation-1.log` called `load_runtime_run` for the initialized FS input
+  `experiment05_e1_normal_20260831_071255`. The current config reader rejected its
+  obsolete flat AdamW keys at `inner_optimizer.betas`, `eps`, `lr`, and
+  `weight_decay`; the two explicitly selected baseline runs passed their production
+  health readers in the same attempt.
+- Review scope: `fs_diloco.core.config.load_config`,
+  `fs_diloco.storage.run_initializer.load_runtime_run`,
+  `fs_diloco.storage.authority.AnalysisAuthority`, the selected run's immutable
+  `config.yaml`, `control/run.json`, and authority database, `input-runs.json`,
+  `SUM-001`, `EVAL-002`, `VAL-003`, and the valid G3 readback
+  `g3/fs-short-e65342e-readback.json`.
+- Old contract: G6 selected the obsolete full FS run plus the two AdamW baselines.
+  Only entries accepted by current production readers could be evaluated, so the
+  old selection could not produce the required three-run actual-evaluation matrix.
+- Alternatives rejected: teaching the current runtime or evaluator to translate an
+  obsolete optimizer schema would add a compatibility path whose sole consumer is
+  this historical input; bypassing `load_runtime_run` would weaken the explicit
+  production-reader boundary. Excluding the run would leave the required existing
+  matrix incomplete.
+- New contract: the FS entry is the finalized current-format G3 normal run
+  `experiment05_e1_normal_20260901_195011` under
+  `full_protocol/experiment05/e65342e07635/`. Its production readback and formal
+  short-run evidence already pass. The two baseline entries, manifest schema,
+  explicit-selection rule, source-read-only rule, evaluation suite, metrics,
+  thresholds, CSV contract, failure behavior, and final G7 training matrix are
+  unchanged. This replacement remains in force for this work package only; no old
+  FS configuration lifecycle or migration support is introduced.
+- Affected scope: `plans/DOING/training-validation-requirements.md` (`SUM-001`),
+  `reports/DOING/training-validation/input-runs.json`, `EVAL-002`, `SUM-001`,
+  `VAL-003`, G5 real-input preparation, G6 actual evaluation, and the final CSV.
+  Prior G0-G4 evidence is unaffected because no training code, training config,
+  acceptance formula, or submitted job changed.
+- Expected effect and validation: one canonical current reader remains the source of
+  truth, removing the need for legacy branches. G5 must rerun real-input preparation
+  and prove three accepted entries, no exclusions, current-global export, affected
+  pytest/Ruff, official task validation, shell syntax, and `git diff --check`.
+  The remaining risk is the actual full-suite harness runtime, which G6 evaluates on
+  the three explicit real checkpoints.
+
+## 2026-09-01T11:30:53Z — `75a183f+worktree` — Gate G5 low-cost validation passed
+
+- All three G4 jobs were submitted and recorded before implementation began:
+  DDP `3278688.opbs`, periodic average `3278689.opbs`, and Experiment 05 normal
+  `3278699.opbs`. Periodic average has already ended with exit status `0` and an
+  exact 5,000-step health PASS artifact; the other jobs remain concurrent.
+- The evaluation path pins `lm-eval[hf]==0.4.12`, uses only official YAML keys and
+  supported metadata, records CLI overrides, runs the official `lm-eval run
+  --config` command, and retains resolved YAML, command/environment, stdout,
+  stderr, raw task/metric JSON, sample logs, and sample counts.
+- Explicit input preparation uses the FS production reader and baseline health
+  reader. It exports only the finalized current FS global to an independent
+  Hugging Face checkpoint and leaves baseline `save_pretrained` checkpoints in
+  place. CSV publication is explicit-manifest, long-form, stably sorted,
+  conflict-detecting, package-relative, and atomic create-no-replace.
+- Validation attempt 1 established `DA-002`. Attempt 2 exposed an exporter bug:
+  disabling the training-time compiled wrapper changed parameter names and made the
+  current global schema mismatch. The exporter now loads the exact configured
+  wrapper, applies the committed flat weights through that canonical index, and
+  unwraps only for `save_pretrained`; the regression test covers this boundary.
+- Corrected evidence `g5/validation-3.log` passed Ruff, formatting, 32 affected
+  tests, PBS shell syntax, real production-reader validation of all three selected
+  runs with no exclusions, real current-global export, output checkpoint readback,
+  and `git diff --check`. Official five-task validation passed in the preceding
+  attempt and is retained in `g5/validation-2.log`; it is unaffected by the exporter
+  correction. Gate G5 is ready for a clean detached candidate and actual G6 runs.
+
+## 2026-09-01T11:35:59Z — `9300689` — Gate G4 full training passed
+
+- DDP job `3278688.opbs`, periodic-average job `3278689.opbs`, and Experiment 05
+  normal job `3278699.opbs` all ended with scheduler state `F` and exit status `0`.
+  Both baseline health artifacts passed the exact 5,000-step, 200×25 Muon contract
+  with eight ranks, finite losses, complete counters, final checkpoints, and the
+  mode-owned synchronization sequence.
+- Experiment 05 finalized at global version 25 with final mean loss
+  `0.4016781498247354`, training time `769.7066898345947` seconds, eight terminal
+  reports, and every product and validity condition true. This is below both strict
+  full-run thresholds.
+- `g4/full-experiment05-readback.json` reloaded the run through production readers
+  and the online W&B API. It found the exact history sequence 1 through 25,
+  validation and `summary.json` records at 5, 10, 15, 20, and 25, the finished W&B
+  state, and matching final summary fields. `OBS-002` and `OBS-004` are PASS.
+- Interactive allocation `3278681.opbs` was released cleanly after `00:25:16`; all
+  G4 and G5 jobs are reconciled. G7 no longer waits for training and depends only on
+  the G5 candidate and G6 actual evaluations/CSV.
+
+## 2026-09-01T11:44:45Z — `75a183f+worktree` — Gate G5 final correction validated
+
+- The runner now records a structured evaluation failure when the harness exits
+  successfully but its raw result or configured sample evidence is invalid. The
+  added regression test proves this zero-exit failure boundary.
+- Allocations `3278830.opbs` and `3278836.opbs` stopped at low-cost formatting and
+  test-path prechecks; neither ran a product or formal workload. Their corrected
+  commands and terminal states are retained in `failures.md` and `jobs.csv`.
+- Allocation `3278845.opbs` passed formatting, Ruff, PBS syntax, `git diff --check`,
+  all 33 affected tests, exact three-input production preparation with no exclusions,
+  and independent Hugging Face readback of the exported current global. A clean
+  detached candidate and its actual entry-point preflight remain before G6.

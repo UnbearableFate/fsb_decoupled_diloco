@@ -1,8 +1,8 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T10:59:28Z`
+- Updated: `2026-09-01T11:27:23Z`
 - Relevant commit: accepted candidate `9300689d27337ba84b90e84e9915098976a75e23`
-- Current phase: Gate G3, replacement baseline short gates
+- Current phase: establish the G5 evaluation candidate; all G4 full runs passed
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; G3 candidate validation allocation
   `3278511.opbs` on `mg0002` is terminal with exit status `0`
@@ -11,7 +11,7 @@
 - Candidate checkout:
   `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
   clean detached `HEAD` pinned to `C`
-- Record commit `R`: pending
+- Record commit `R`: `75a183f80ce4ad1fdd6e96897af9dde78eac53ca`
 - Finalization commit `F`: pending
 
 ## Input boundary
@@ -53,9 +53,11 @@ adjusted authoritative input has been committed since G0 commit `2c3946a`.
 
 The absolute runs root is
 `/work/xg24i002/x10041/fsb_decoupled_diloco/runs`. The exact initial selection is
-`input-runs.json`: one finalized normal FS-DiLoCo run and the two completed
-8-rank AdamW baseline runs. Step 6 must validate every entry through its production
-reader before evaluation. No implicit directory discovery is authorized.
+`input-runs.json`: the finalized current-format G3 normal FS-DiLoCo run and the two
+completed 8-rank AdamW baseline runs. Step 6 must validate every entry through its
+production reader before evaluation. No implicit directory discovery is authorized.
+`DA-002` replaced the initialized obsolete FS input after the current production
+reader rejected its old optimizer schema; no compatibility reader was added.
 
 ## Gates and ordering
 
@@ -64,11 +66,11 @@ reader before evaluation. No implicit directory discovery is authorized.
 | G0 | Implement and validate `OPT-001` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
 | G1 | Implement and validate `MUON-001` and `MUON-002` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
 | G2 | Implement and validate `OBS-001` through `OBS-004` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
-| G3 | Establish a candidate and pass all `VAL-002` 100×5 short gates | ACTIVE |
-| G4 | Submit the three full Muon training jobs from one frozen candidate | BLOCKED_BY_G3 |
-| G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | BLOCKED_BY_G4_SUBMISSION |
-| G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | BLOCKED_BY_G4_SUBMISSION |
-| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | BLOCKED_BY_G4_G5_G6 |
+| G3 | Establish a candidate and pass all `VAL-002` 100×5 short gates | PASS |
+| G4 | Submit the three full Muon training jobs from one frozen candidate | PASS |
+| G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | LOW_COST_PASS; CANDIDATE_PENDING |
+| G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | BLOCKED_BY_G5_CANDIDATE |
+| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | BLOCKED_BY_G5_G6 |
 
 G4 jobs may run concurrently with G5 and G6 after all three job identities have
 been recorded. The G3 gate must pass before any G4 submission.
@@ -169,6 +171,43 @@ and metric sources. The pending correction changes only the baseline PBS launche
 and its existing test owner, so this FS evidence remains applicable under workflow
 impact-based reuse and does not require rerunning solely for a new source identity.
 
+Corrected candidate `9300689` then passed both AdamW baselines and both Muon
+baselines. Every rank completed exactly 500 optimizer steps and 8,192,000 tokens;
+DDP recorded the exact ordered synchronization sequence 1 through 500 and periodic
+average recorded exactly 100, 200, 300, 400, and 500. All four create-only health
+artifacts report PASS with finite losses, complete counters, eight distinct ranks,
+and final checkpoints. Together with the reusable valid FS run, Gate G3 and
+`VAL-002` are closed.
+
+## Gate G4 submission
+
+All three full Muon jobs were submitted from the same clean detached candidate
+`9300689` and recorded before G5 implementation began. DDP job `3278688.opbs`
+and periodic-average job `3278689.opbs` use the exact 5,000-step, 200×25 baseline
+config; Experiment 05 normal job `3278699.opbs` uses the full 200×25 config with
+online W&B and validation interval 5. Their run IDs and create-only evidence paths
+are in `jobs.csv` and `g4/`. All three jobs ended with exit status 0. Both baseline
+health artifacts passed the exact 5,000-step contract. Experiment 05 passed every
+product and validity condition at global version 25; its production/online W&B
+readback found exact history steps 1 through 25 and validation at 5, 10, 15, 20,
+and 25. Gate G4 is closed.
+
+## Gate G5 implementation
+
+The selected harness release is `lm-eval[hf]==0.4.12`, whose official YAML and CLI
+interfaces support `lm-eval run --config`. The implementation separates explicit
+run preparation/current-global export, one-run harness execution, and explicit
+evaluation-manifest CSV publication. The formal config uses the required five-task
+causal suite, 0-shot prompts, no chat template, fixed seeds, no `limit`, retained
+samples, and supported `metadata` IDs. `DA-002` changes only the existing FS input
+after real preparation proved the initialized obsolete run unreadable by the current
+production reader. Corrected compute-node evidence `g5/validation-6.log` passed 33
+affected tests, Ruff, real three-input production readback, real current-global
+export and checkpoint readback, PBS syntax, and `git diff --check`, including the
+zero-exit invalid-output failure record. Official task validation passed in
+`g5/validation-2.log`. Only clean detached candidate establishment remains before
+G6 submission.
+
 ## Candidate acceptance contract
 
 - AdamW short baselines: each `ddp` and `periodic_average` health artifact is the
@@ -232,3 +271,7 @@ clean at finalization commit `F`.
 - `DA-001` is recorded in `progress.md` and applied to the authoritative input.
   It changes only execution authorization and status; product contracts, thresholds,
   ordering, failure behavior, and completion requirements are unchanged.
+- `DA-002` is recorded in `progress.md` and the complete current selection is owned
+  by the authoritative input and `input-runs.json`. It replaces only the obsolete
+  FS entry that the current production reader cannot load with the already-validated
+  current-format G3 FS run; no compatibility path or other evaluation input changed.
