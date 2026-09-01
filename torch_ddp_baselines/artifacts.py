@@ -177,6 +177,13 @@ def _exclusive_json(path: Path, payload: dict[str, Any]) -> None:
         raise
 
 
+def publish_create_only_json(path: Path, payload: dict[str, Any]) -> None:
+    """Publish one immutable JSON result without replacing prior evidence."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _exclusive_json(path, payload)
+
+
 def initialize_run(
     paths: BaselineRunPaths,
     *,
@@ -198,6 +205,8 @@ def initialize_run(
         "run_id": run_id,
         "run_root": str(paths.root),
         "mode": mode,
+        "candidate_commit": os.environ.get("CANDIDATE_COMMIT"),
+        "optimizer": config.optimizer.name,
         "backend": config.distributed.backend,
         "world_size": len(runtimes),
         "expected_world_size": config.distributed.world_size,

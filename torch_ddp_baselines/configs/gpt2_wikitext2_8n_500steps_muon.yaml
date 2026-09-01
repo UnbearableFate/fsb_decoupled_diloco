@@ -1,0 +1,46 @@
+model:
+  name_or_path: gpt2
+  revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  tokenizer_revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  dtype: bfloat16
+  trust_remote_code: false
+  compile: true
+data:
+  dataset_name: Salesforce/wikitext
+  dataset_config_name: wikitext-2-raw-v1
+  revision: b08601e04326c79dfdd32d625aee71d232d685c3
+  train_split: train
+  block_size: 1024
+  shuffle_blocks: true
+training:
+  max_steps: 500
+  micro_batch_size: 2
+  gradient_accumulation_steps: 8
+  seed: 1337
+  grad_clip: 1.0
+  log_every_steps: 10
+optimizer:
+  name: muon
+  scheduler: cosine
+  warmup_steps: 100
+  scheduler_total_steps: 500
+  min_lr_ratio: 0.1
+  muon:
+    lr: 0.02
+    weight_decay: 0.1
+    momentum: 0.95
+    nesterov: true
+    ns_coefficients: [3.4445, -4.775, 2.0315]
+    eps: 1.0e-7
+    ns_steps: 5
+    adjust_lr_fn: original
+  fallback_adamw:
+    lr: 3.0e-4
+    betas: [0.9, 0.95]
+    eps: 1.0e-8
+    weight_decay: 0.01
+distributed:
+  world_size: 8
+  backend: nccl
+  require_distinct_hosts: true
+  periodic_average_interval: 100

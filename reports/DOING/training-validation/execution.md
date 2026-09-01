@@ -1,12 +1,11 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T10:06:24Z`
-- Relevant commit: G2 `5a68458`; final G2 evidence hardening is worktree-only
+- Updated: `2026-09-01T10:27:37Z`
+- Relevant commit: G2 hardening `69b3a5d`; G3 candidate harness is worktree-only
 - Current phase: Gate G3, candidate establishment and `VAL-002` short gates
 - Task branch: `work/training-validation`
-- Environment: Miyabi control host `miyabi-g1`; G2 validation allocation
-  `3278421.opbs` on `mg0003` is terminal with historical state `F`, exit status
-  `0`, and used walltime `00:18:53`
+- Environment: Miyabi control host `miyabi-g1`; active G3 validation allocation
+  `3278511.opbs` on `mg0002` uses one GH200 and expires after `00:30:00`
 - Implementation owner: Codex `/root`
 - Candidate commit `C`: pending
 - Record commit `R`: pending
@@ -120,6 +119,22 @@ Exact output is retained in `g2/validation-1.log`.
 The allocation ended at `2026-09-01T10:05:39Z` with historical state `F` and
 exit status `0`. `OBS-001` through `OBS-004` remain `PENDING` at Gate G3 only
 for the required short FS run evidence. G2 low-cost validation is closed.
+
+## Gate G3 candidate preparation
+
+The worktree now defines exact AdamW and Muon 500-step baseline configs and the
+FS-DiLoCo Muon 100×5 config with offline W&B and validation at `G=2`, `G=4`, and
+`K=5`. The baseline submitter now shares the clean detached candidate/control
+worktree boundary used by Experiment 05, emits create-only health evidence, and
+records the nominal local/global coordinate. Experiment 05 selects its short or
+full candidate-owned config through one submit path and applies a finite-only
+quality contract to the short wiring gate while retaining the strict full-run
+thresholds.
+
+Allocation `3278511.opbs` has passed Ruff, all 14 affected baseline tests,
+Experiment 05 static validation including both short configs and acceptance
+formulas, shell syntax, and Python compilation. Candidate commit and detached
+prepare-only preflight remain pending.
 
 ## Validation plan
 

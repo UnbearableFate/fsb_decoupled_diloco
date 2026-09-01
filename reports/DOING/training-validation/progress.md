@@ -105,3 +105,19 @@
   deprecation warnings from its real offline-run test.
 - The allocation is terminal with historical state `F`, exit status `0`, and
   used walltime `00:18:53`; no G2 job or process remains.
+
+## 2026-09-01T10:27:37Z — `69b3a5d+worktree` — G3 harness preparation passed
+
+- Added exact 500-step AdamW and Muon baseline configurations and the FS-DiLoCo
+  Muon 100×5 configuration. Static validation proves identical model, tokenizer,
+  dataset, block, batch, accumulation, and seed identities across the Muon gate.
+- The baseline terminal reader now rejects incomplete buffered step/token/counter
+  evidence and any duplicate, missing, reordered, or extra synchronization row,
+  then publishes its result create-only. Its submitter now uses the same detached
+  candidate and separate control-worktree boundary as Experiment 05.
+- Experiment 05 uses one candidate-owned config selector for short and full runs.
+  Short evidence requires exact terminal `K=5` plus finite nonnegative loss and
+  time; full evidence retains the existing strict loss and time thresholds.
+- Allocation `3278511.opbs` passed Ruff, 14 affected tests, the Experiment 05
+  static validator, shell syntax, and Python compilation. Detached candidate
+  preflight is the remaining candidate-readiness check.

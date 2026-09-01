@@ -28,6 +28,13 @@ PRODUCT_GATE_KEYS = (
     "finite_training_time_below_1200",
     "finite_final_mean_loss_below_3_15",
 )
+SHORT_PRODUCT_GATE_KEYS = (
+    "final_syncer_exit_zero",
+    "run_finalized",
+    "global_version_equals_target",
+    "finite_training_time",
+    "finite_final_mean_loss",
+)
 
 
 def evaluate_product_gates(
@@ -61,6 +68,38 @@ def evaluate_product_gates(
         ),
         "finite_training_time_below_1200": finite_time,
         "finite_final_mean_loss_below_3_15": finite_loss,
+    }
+
+
+def evaluate_short_product_gates(
+    *,
+    final_syncer_exit_zero: bool,
+    run_finalized: bool,
+    global_version: int | None,
+    expected_global_version: int | None,
+    final_mean_loss: float | None,
+    training_time_seconds: float | None,
+) -> dict[str, bool]:
+    """Evaluate the finite terminal contract of the 100-by-5 wiring gate."""
+
+    return {
+        "final_syncer_exit_zero": final_syncer_exit_zero,
+        "run_finalized": run_finalized,
+        "global_version_equals_target": (
+            global_version is not None
+            and expected_global_version is not None
+            and global_version == expected_global_version
+        ),
+        "finite_training_time": (
+            training_time_seconds is not None
+            and math.isfinite(training_time_seconds)
+            and training_time_seconds >= 0.0
+        ),
+        "finite_final_mean_loss": (
+            final_mean_loss is not None
+            and math.isfinite(final_mean_loss)
+            and final_mean_loss >= 0.0
+        ),
     }
 
 
@@ -650,13 +689,19 @@ def build_evidence(
     }
     state = snapshot["run_state"]
     global_version = int(snapshot["global_model"]["version"])
-    gates = evaluate_product_gates(
-        final_syncer_exit_zero=final_syncer_zero,
-        run_finalized=state["phase"] == "finalized",
-        global_version=global_version,
-        expected_global_version=target,
-        final_mean_loss=float(formal_metrics["final_mean_loss"]),
-        training_time_seconds=float(formal_metrics["training_time_seconds"]),
+    gate_inputs = {
+        "final_syncer_exit_zero": final_syncer_zero,
+        "run_finalized": state["phase"] == "finalized",
+        "global_version": global_version,
+        "expected_global_version": target,
+        "final_mean_loss": float(formal_metrics["final_mean_loss"]),
+        "training_time_seconds": float(formal_metrics["training_time_seconds"]),
+    }
+    acceptance_profile = "short_100x5" if target == 5 else "full_experiment05"
+    gates = (
+        evaluate_short_product_gates(**gate_inputs)
+        if acceptance_profile == "short_100x5"
+        else evaluate_product_gates(**gate_inputs)
     )
     validity_pass = all(validity_conditions.values())
     product_pass = all(gates.values())
@@ -674,6 +719,7 @@ def build_evidence(
         "status": "PASS" if validity_pass and product_pass else "FAIL",
         "validity": {"valid": validity_pass, "conditions": validity_conditions},
         "product_gates": gates,
+        "acceptance_profile": acceptance_profile,
         "product_pass": product_pass,
         "metrics": {
             "global_version": global_version,

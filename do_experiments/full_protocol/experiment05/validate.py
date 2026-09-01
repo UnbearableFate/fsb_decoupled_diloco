@@ -27,8 +27,10 @@ for import_root in (PROJECT_ROOT, SCRIPT_DIR):
 from allocation_runner import _materialize_scenario_config, _mpi_command  # noqa: E402
 from evidence import (  # noqa: E402
     PRODUCT_GATE_KEYS,
+    SHORT_PRODUCT_GATE_KEYS,
     _commit_conditions,
     evaluate_product_gates,
+    evaluate_short_product_gates,
     expected_actor_attempt_count,
     resolved_runtime_facts,
     schedule_conditions,
@@ -563,6 +565,71 @@ def _check_product_formula() -> None:
             values[field] = value
             if evaluate_product_gates(**values)[gate]:
                 raise RuntimeError(f"{gate} accepted excluded boundary {value!r}")
+    short = evaluate_short_product_gates(**passing)
+    if tuple(short) != SHORT_PRODUCT_GATE_KEYS or not all(short.values()):
+        raise RuntimeError("short product gate formula changed")
+    for field, gate in (
+        ("final_mean_loss", "finite_final_mean_loss"),
+        ("training_time_seconds", "finite_training_time"),
+    ):
+        for value in (math.nan, math.inf, -math.inf, -math.ulp(0.0)):
+            values = dict(passing)
+            values[field] = value
+            if evaluate_short_product_gates(**values)[gate]:
+                raise RuntimeError(f"{gate} accepted excluded short value {value!r}")
+
+
+def _check_short_gate_config() -> None:
+    """Validate the exact cross-system 100-by-5 Muon and observability contract."""
+
+    from fs_diloco.core.config import resolve_config
+    from torch_ddp_baselines.config import load_config as load_baseline_config
+
+    fs_config = resolve_config(
+        SCRIPT_DIR / "experiment_short.yaml",
+        run_id="short-gate-preflight",
+        project_root=PROJECT_ROOT,
+    ).config
+    baseline = load_baseline_config(
+        PROJECT_ROOT / "torch_ddp_baselines/configs/gpt2_wikitext2_8n_500steps_muon.yaml"
+    )
+    matching = (
+        fs_config.model.name_or_path == baseline.model.name_or_path
+        and fs_config.model.revision == baseline.model.revision
+        and fs_config.model.tokenizer_revision == baseline.model.tokenizer_revision
+        and fs_config.data.dataset_name == baseline.data.dataset_name
+        and fs_config.data.dataset_config_name == baseline.data.dataset_config_name
+        and fs_config.data.revision == baseline.data.revision
+        and fs_config.data.block_size == baseline.data.block_size
+        and fs_config.training.micro_batch_size == baseline.training.micro_batch_size
+        and fs_config.training.gradient_accumulation_steps
+        == baseline.training.gradient_accumulation_steps
+        and fs_config.training.seed == baseline.training.seed
+    )
+    if not matching:
+        raise RuntimeError("short FS and baseline workloads do not share immutable inputs")
+    if not (
+        fs_config.training.inner_steps == 100
+        and fs_config.sync.stop_after_outer_steps == 5
+        and fs_config.inner_optimizer.name == baseline.optimizer.name == "muon"
+        and fs_config.inner_optimizer.scheduler_total_steps
+        == baseline.optimizer.scheduler_total_steps
+        == 500
+        and baseline.training.max_steps == 500
+        and baseline.distributed.periodic_average_interval == 100
+    ):
+        raise RuntimeError("short Muon workload is not the exact nominal 100-by-5 gate")
+    if not (
+        fs_config.wandb.enabled
+        and fs_config.wandb.mode == "offline"
+        and fs_config.validation.enabled
+        and fs_config.validation.interval_global_steps == 2
+        and fs_config.validation.val_batch_size == 2
+        and fs_config.validation.max_val_batches == 50
+        and fs_config.validation.preprocessed_artifact_path
+        != fs_config.data.preprocessed_artifact_path
+    ):
+        raise RuntimeError("short W&B or validation gate configuration changed")
 
 
 def _check_immutable_publication() -> None:
@@ -587,21 +654,30 @@ def _check_immutable_publication() -> None:
 
         normal = Path(directory) / "normal.yaml"
         fixed = Path(directory) / "fixed.yaml"
+        short = Path(directory) / "short.yaml"
         _materialize_scenario_config(SCRIPT_DIR / "experiment.yaml", normal, "normal")
         _materialize_scenario_config(
             SCRIPT_DIR / "experiment.yaml",
             fixed,
             "learner_failure_simultaneous",
         )
+        _materialize_scenario_config(
+            SCRIPT_DIR / "experiment_short.yaml",
+            short,
+            "normal",
+        )
         from fs_diloco.core.config import load_config
 
         normal_config = load_config(normal)
         fixed_config = load_config(fixed)
+        short_config = load_config(short)
         if normal_config.sync.quorum_max != 8:
             raise RuntimeError("normal scenario changed the configured quorum maximum")
         if fixed_config.sync.quorum_max != 4:
             raise RuntimeError("fault scenario did not resolve fixed quorum")
-        if normal.stat().st_mode & 0o222 or fixed.stat().st_mode & 0o222:
+        if short_config.sync.stop_after_outer_steps != 5:
+            raise RuntimeError("short scenario materialization changed its horizon")
+        if any(path.stat().st_mode & 0o222 for path in (normal, fixed, short)):
             raise RuntimeError("resolved scenario config is not immutable")
 
 
@@ -663,26 +739,6 @@ def _check_runtime_entry_paths() -> None:
 def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
     """Run the formal submit entry in prepare-only mode and verify its paths."""
 
-    environment = os.environ.copy()
-    environment["PREPARE_ONLY"] = "1"
-    completed = subprocess.run(
-        [str(SCRIPT_DIR / "submit.sh"), "normal", str(control_root), str(report_root)],
-        cwd=PROJECT_ROOT,
-        env=environment,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if completed.returncode != 0:
-        raise RuntimeError(f"prepare-only submission failed: {completed.stderr.strip()}")
-    values = dict(line.split("=", 1) for line in completed.stdout.splitlines() if "=" in line)
-    if values.get("mode") != "prepare-only" or values.get("allocation_job_id") != "NOT_SUBMITTED":
-        raise RuntimeError("prepare-only submission attempted a formal allocation")
-    evidence = Path(values["evidence_output"])
-    if evidence.parent != report_root.resolve() / "preflight":
-        raise RuntimeError("prepare-only evidence escaped the active report root")
-    if any(Path(values[name]).exists() for name in ("run_root", "log_root", "evidence_output")):
-        raise RuntimeError("prepare-only submission created formal outputs")
     candidate = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         cwd=PROJECT_ROOT,
@@ -690,8 +746,93 @@ def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
         text=True,
         check=True,
     ).stdout.strip()
-    if values.get("candidate_commit") != candidate or values.get("scenario") != "normal":
-        raise RuntimeError("prepare-only candidate or scenario identity changed")
+    for config_name in ("experiment.yaml", "experiment_short.yaml"):
+        environment = os.environ.copy()
+        environment["PREPARE_ONLY"] = "1"
+        environment["EXPERIMENT_CONFIG"] = str(SCRIPT_DIR / config_name)
+        completed = subprocess.run(
+            [str(SCRIPT_DIR / "submit.sh"), "normal", str(control_root), str(report_root)],
+            cwd=PROJECT_ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(f"prepare-only submission failed: {completed.stderr.strip()}")
+        values = dict(line.split("=", 1) for line in completed.stdout.splitlines() if "=" in line)
+        if (
+            values.get("mode") != "prepare-only"
+            or values.get("allocation_job_id") != "NOT_SUBMITTED"
+        ):
+            raise RuntimeError("prepare-only submission attempted a formal allocation")
+        evidence = Path(values["evidence_output"])
+        if evidence.parent != report_root.resolve() / "preflight":
+            raise RuntimeError("prepare-only evidence escaped the active report root")
+        if any(Path(values[name]).exists() for name in ("run_root", "log_root", "evidence_output")):
+            raise RuntimeError("prepare-only submission created formal outputs")
+        if (
+            values.get("candidate_commit") != candidate
+            or values.get("scenario") != "normal"
+            or Path(values.get("config", "")) != (SCRIPT_DIR / config_name)
+        ):
+            raise RuntimeError("prepare-only candidate, scenario, or config identity changed")
+
+
+def _check_baseline_submission_preflight(control_root: Path, report_root: Path) -> None:
+    """Exercise the actual two-mode baseline submitter for every formal config class."""
+
+    submit = PROJECT_ROOT / "torch_ddp_baselines/scripts/miyabi/submit_5000steps.sh"
+    configs = (
+        ("gpt2_wikitext2_8n_500steps_adamw.yaml", "adamw", "500", "100", "5"),
+        ("gpt2_wikitext2_8n_500steps_muon.yaml", "muon", "500", "100", "5"),
+        ("gpt2_wikitext2_8n_5000steps.yaml", "muon", "5000", "200", "25"),
+    )
+    candidate = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    for name, optimizer, steps, local_steps, global_steps in configs:
+        config = PROJECT_ROOT / "torch_ddp_baselines/configs" / name
+        environment = os.environ.copy()
+        environment["PREPARE_ONLY"] = "1"
+        completed = subprocess.run(
+            [str(submit), str(control_root), str(report_root), str(config)],
+            cwd=PROJECT_ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(f"baseline prepare-only submission failed: {completed.stderr}")
+        values = dict(line.split("=", 1) for line in completed.stdout.splitlines() if "=" in line)
+        expected = {
+            "mode": "prepare-only",
+            "candidate_commit": candidate,
+            "config": str(config),
+            "optimizer": optimizer,
+            "max_steps": steps,
+            "nominal_local_steps": local_steps,
+            "nominal_global_steps": global_steps,
+            "ddp_job_id": "NOT_SUBMITTED",
+            "periodic_job_id": "NOT_SUBMITTED",
+        }
+        if any(values.get(field) != value for field, value in expected.items()):
+            raise RuntimeError("baseline prepare-only identity or nominal coordinate changed")
+        output_fields = (
+            "ddp_run_root",
+            "ddp_log_root",
+            "ddp_evidence_output",
+            "periodic_run_root",
+            "periodic_log_root",
+            "periodic_evidence_output",
+        )
+        if any(Path(values[field]).exists() for field in output_fields):
+            raise RuntimeError("baseline prepare-only submission created formal outputs")
 
 
 def _check_obsolete_protocol_absent() -> None:
@@ -741,6 +882,7 @@ def run_validation(arguments: argparse.Namespace) -> dict[str, Any]:
         "scenarios_and_topology": _check_scenarios,
         "evidence_helper_counterexamples": _check_evidence_helpers,
         "experiment04_config_migration": _check_config_migration,
+        "short_gate_config": _check_short_gate_config,
         "strict_product_formula": _check_product_formula,
         "immutable_publication": _check_immutable_publication,
         "runtime_entry_paths": _check_runtime_entry_paths,
@@ -748,6 +890,10 @@ def run_validation(arguments: argparse.Namespace) -> dict[str, Any]:
     }
     if arguments.preflight_control_root is not None:
         checks["formal_submission_preflight"] = lambda: _check_submission_preflight(
+            arguments.preflight_control_root,
+            arguments.preflight_report_root,
+        )
+        checks["baseline_submission_preflight"] = lambda: _check_baseline_submission_preflight(
             arguments.preflight_control_root,
             arguments.preflight_report_root,
         )

@@ -11,6 +11,8 @@ set -eEuo pipefail
 trap 'echo "[ERROR] Standalone torch baseline failed at line $LINENO" >&2' ERR
 
 : "${MODE:?MODE must be ddp or periodic_average}"
+: "${CANDIDATE_COMMIT:?CANDIDATE_COMMIT is required}"
+: "${EVIDENCE_OUTPUT:?EVIDENCE_OUTPUT is required}"
 case "$MODE" in
   ddp|periodic_average) ;;
   *)
@@ -20,6 +22,7 @@ case "$MODE" in
 esac
 
 export PAGER=cat MODULES_PAGER=cat LMOD_PAGER=cat
+export PYTHONDONTWRITEBYTECODE=1
 module list 2>&1 | cat
 
 PROJECT_ROOT="${PROJECT_ROOT:-${PBS_O_WORKDIR:-$PWD}}"
@@ -51,6 +54,14 @@ if [[ ! -f "$CONFIG" ]]; then
   echo "Baseline config not found: $CONFIG" >&2
   exit 2
 fi
+verify_candidate() {
+  if [[ "$(git rev-parse HEAD)" != "$CANDIDATE_COMMIT" ]] || \
+    [[ -n "$(git status --porcelain)" ]] || git symbolic-ref -q HEAD >/dev/null; then
+    echo "Baseline training requires the submitted clean detached candidate." >&2
+    exit 2
+  fi
+}
+verify_candidate
 mapfile -t HOSTS < <(awk '!seen[$0]++' "$PBS_NODEFILE")
 NNODES="${#HOSTS[@]}"
 if [[ "$NNODES" -ne 8 ]]; then
@@ -98,13 +109,16 @@ MPI_ENV_ARGS=(
   "HF_DATASETS_OFFLINE=$HF_DATASETS_OFFLINE"
   "HF_HUB_OFFLINE=$HF_HUB_OFFLINE"
   "TOKENIZERS_PARALLELISM=$TOKENIZERS_PARALLELISM"
+  "PYTHONDONTWRITEBYTECODE=$PYTHONDONTWRITEBYTECODE"
   "OMP_NUM_THREADS=$OMP_NUM_THREADS"
   "WORKER_CUDA_VISIBLE_DEVICES=$WORKER_CUDA_VISIBLE_DEVICES"
+  "CANDIDATE_COMMIT=$CANDIDATE_COMMIT"
 )
 
 echo "PBS_JOBID=${PBS_JOBID:-} MODE=$MODE RUN_ID=$RUN_ID"
 echo "PROJECT_ROOT=$PROJECT_ROOT CONFIG=$CONFIG"
 echo "RUN_ROOT=$RUN_ROOT LOG_ROOT=$LOG_ROOT"
+echo "CANDIDATE_COMMIT=$CANDIDATE_COMMIT EVIDENCE_OUTPUT=$EVIDENCE_OUTPUT"
 echo "NNODES=$NNODES WORLD_SIZE=$WORLD_SIZE NPROC_PER_NODE=$NPROC_PER_NODE"
 echo "MASTER_ADDR=$MASTER_ADDR MASTER_PORT=$MASTER_PORT RDZV_ID=$RDZV_ID"
 echo "WORKER_CUDA_VISIBLE_DEVICES=$WORKER_CUDA_VISIBLE_DEVICES"
@@ -140,13 +154,8 @@ mpirun \
       -m torch_ddp_baselines "$@"
   ' bash "${TRAIN_ARGS[@]}" 2>&1 | tee "$LOG_ROOT/train.log"
 
+verify_candidate
 "$PYTHON_BIN" -m torch_ddp_baselines.health \
   --run-root "$RUN_ROOT" \
-  --mode "$MODE" | tee "$LOG_ROOT/final_health.json"
-
-(
-  flock -x 9
-  "$PYTHON_BIN" "$PROJECT_ROOT/tools/summarize_runs.py" \
-    "$RUN_ROOT" \
-    --output "$PROJECT_ROOT/runs/summary.csv"
-) 9>"$PROJECT_ROOT/runs/.summary.lock"
+  --mode "$MODE" \
+  --output "$EVIDENCE_OUTPUT" | tee "$LOG_ROOT/final_health.json"

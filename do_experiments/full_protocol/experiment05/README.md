@@ -134,4 +134,8 @@ logs/experiment05/<candidate>/<run_id>/
 
 设置 `PREPARE_ONLY=1` 时，`submit.sh` 执行相同的候选身份、路径、配置和 PBS 参数检查，但不调用 `qsub`。预检路径位于 `<active-report-root>/preflight/`，并且不会创建 run、log 或正式 evidence。
 
+完整训练默认使用 `experiment.yaml`。100×5 短门槛通过
+`EXPERIMENT_CONFIG=<candidate>/do_experiments/full_protocol/experiment05/experiment_short.yaml`
+选择固定配置；该配置使用 Muon、offline W&B、每 2 个 global step validation，并在 `G=2`、`G=4` 和 `K=5` 留存结果。
+
 具体步骤见 [RUNBOOK.md](RUNBOOK.md)。配置迁移和设计决定见 [ADR.md](ADR.md)。术语定义见 [GLOSSARY.md](GLOSSARY.md)。

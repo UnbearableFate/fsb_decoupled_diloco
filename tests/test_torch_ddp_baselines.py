@@ -13,9 +13,18 @@ import pytest
 import torch
 
 from torch_ddp_baselines import protocol
-from torch_ddp_baselines.artifacts import JsonlLogger, write_csv
+from torch_ddp_baselines.artifacts import (
+    RANK_METRIC_FIELDS,
+    SYNC_METRIC_FIELDS,
+    BaselineRunPaths,
+    JsonlLogger,
+    atomic_write_json,
+    publish_create_only_json,
+    write_csv,
+)
 from torch_ddp_baselines.config import load_config
 from torch_ddp_baselines.data import Batch
+from torch_ddp_baselines.health import evaluate_health
 from torch_ddp_baselines.train import load_model_and_tokenizer
 
 
@@ -419,3 +428,75 @@ def test_full_baseline_config_resolves_the_reference_muon_contract() -> None:
     assert config.optimizer.muon.ns_coefficients == pytest.approx((3.4445, -4.775, 2.0315))
     assert config.optimizer.fallback_adamw.lr == pytest.approx(3.0e-4)
     assert config.optimizer.fallback_adamw.weight_decay == pytest.approx(0.01)
+
+
+def test_short_configs_and_health_preserve_the_exact_100_by_5_contract(
+    tmp_path: Path,
+) -> None:
+    """Short-gate configs and evidence must retain exact steps, tokens, and sync rows."""
+
+    config_root = Path("torch_ddp_baselines/configs")
+    adamw = load_config(config_root / "gpt2_wikitext2_8n_500steps_adamw.yaml")
+    muon = load_config(config_root / "gpt2_wikitext2_8n_500steps_muon.yaml")
+    assert adamw.training.max_steps == muon.training.max_steps == 500
+    assert adamw.distributed.periodic_average_interval == 100
+    assert adamw.optimizer.name == "adamw"
+    assert adamw.optimizer.fallback_adamw.lr == pytest.approx(5.0e-5)
+    assert muon.optimizer.name == "muon"
+    assert muon.optimizer.scheduler_total_steps == 500
+
+    paths = BaselineRunPaths(tmp_path / "run")
+    paths.metrics_dir.mkdir(parents=True)
+    paths.final_checkpoint.mkdir(parents=True)
+    (paths.final_checkpoint / "model.safetensors").touch()
+    atomic_write_json(
+        paths.manifest,
+        {
+            "mode": "periodic_average",
+            "backend": "gloo",
+            "world_size": 1,
+            "expected_world_size": 1,
+            "require_distinct_hosts": False,
+            "max_steps": 100,
+            "periodic_average_interval": 50,
+            "runtimes": [{"rank": 0, "hostname": "host", "device_type": "cpu"}],
+        },
+    )
+    atomic_write_json(
+        paths.summary,
+        {
+            "status": "completed",
+            "exit_status": 0,
+            "final_step": 100,
+            "gradient_sync_count": 0,
+            "parameter_average_count": 2,
+        },
+    )
+    rank_rows = [
+        {
+            "step": step,
+            "loss": 5.0 - step / 100.0,
+            "tokens": 16,
+            "cumulative_tokens": 16 * step,
+            "gradient_sync_count": 0,
+            "parameter_average_count": step // 50,
+            "last_model_average_step": (step // 50) * 50,
+        }
+        for step in range(1, 101)
+    ]
+    sync_rows = [{"step": step, "sync_kind": "parameter_average"} for step in (50, 100)]
+    write_csv(paths.rank_metrics(0), rank_rows, RANK_METRIC_FIELDS)
+    write_csv(paths.sync_metrics, sync_rows, SYNC_METRIC_FIELDS)
+
+    result = evaluate_health(paths.root, mode="periodic_average")
+    assert result["passed"] is True
+    assert result["checks"]["rank_final_tokens"] == {0: 1600}
+
+    write_csv(paths.sync_metrics, [sync_rows[0], *sync_rows], SYNC_METRIC_FIELDS)
+    failed = evaluate_health(paths.root, mode="periodic_average")
+    assert "synchronization rows do not match" in " ".join(failed["failures"])
+
+    output = tmp_path / "health.json"
+    publish_create_only_json(output, result)
+    with pytest.raises(FileExistsError):
+        publish_create_only_json(output, result)

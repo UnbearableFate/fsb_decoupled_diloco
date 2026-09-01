@@ -1,0 +1,90 @@
+2026-09-01T10:21:54Z
+mg0002
+PBS_JOBID=3278511.opbs
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9  
+
+Key:
+(symbolic-version)  
+NVIDIA GH200 120GB, 595.58.03, 97871 MiB
+python validation torch=2.13.0+cu132 wandb=0.28.0 cuda=True
+Would reformat: do_experiments/full_protocol/experiment05/validate.py
+Would reformat: tests/test_torch_ddp_baselines.py
+Would reformat: torch_ddp_baselines/health.py
+3 files would be reformatted, 1 file already formatted
+All checks passed!
+3 files reformatted, 1 file left unchanged
+All checks passed!
+..............                                                           [100%]
+14 passed in 2.06s
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+bash syntax: PASS
+compileall: PASS
+5 files already formatted
+All checks passed!
+..............                                                           [100%]
+14 passed in 2.17s
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+5 files already formatted
+All checks passed!
+..............                                                           [100%]
+14 passed in 2.17s
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+bash syntax: PASS
+final compileall: PASS
+pre-candidate git diff --check: PASS
+2026-09-01T10:28:11Z

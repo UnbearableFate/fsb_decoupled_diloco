@@ -96,7 +96,8 @@ if [[ "$(git -C "$CONTROL_ROOT" rev-parse --show-toplevel)" != "$CONTROL_ROOT" ]
 fi
 
 ACTOR_PYTHON_BIN="$CONTROL_ROOT/.venv/bin/python"
-CONFIG="$SCRIPT_DIR/experiment.yaml"
+CONFIG="${EXPERIMENT_CONFIG:-$SCRIPT_DIR/experiment.yaml}"
+CONFIG="$(readlink -f -- "$CONFIG")"
 PBS_SCRIPT="$SCRIPT_DIR/run_experiment.pbs"
 QUEUE=regular-g
 WALLTIME=00:25:00
@@ -107,6 +108,13 @@ CACHE_ROOT="$CONTROL_ROOT/.cache/fs_diloco"
 test -x "$ACTOR_PYTHON_BIN"
 test -f "$CONFIG"
 test -f "$PBS_SCRIPT"
+case "$CONFIG" in
+  "$PROJECT_ROOT"/*) ;;
+  *)
+    echo "Experiment config must be owned by the candidate checkout." >&2
+    exit 2
+    ;;
+esac
 bash -n "$PROJECT_ROOT"/scripts/miyabi/agent/*.pbs
 bash -n "$PBS_SCRIPT" "$SCRIPT_DIR/submit.sh"
 if ! grep -Fxq '#PBS -W group_list=xg24i002' "$PBS_SCRIPT"; then
@@ -162,6 +170,7 @@ printf '%s\n' \
   "experiment_id=$EXPERIMENT_ID" \
   "scenario=$SCENARIO" \
   "candidate_commit=$CANDIDATE_COMMIT" \
+  "config=$CONFIG" \
   "run_id=$RUN_ID" \
   "run_root=$RUN_ROOT" \
   "log_root=$LOG_ROOT" \
