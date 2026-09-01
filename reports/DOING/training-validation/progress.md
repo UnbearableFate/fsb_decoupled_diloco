@@ -121,3 +121,17 @@
 - Allocation `3278511.opbs` passed Ruff, 14 affected tests, the Experiment 05
   static validator, shell syntax, and Python compilation. Detached candidate
   preflight is the remaining candidate-readiness check.
+
+## 2026-09-01T10:31:04Z — `73276ac` — Formal candidate accepted
+
+- Established candidate `C=73276ac5941f09ee3c2b12626512b355c46541a7` in the
+  clean detached checkout
+  `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`.
+- From allocation `3278511.opbs`, the candidate's validator called the actual
+  Experiment 05 submitter for full and short configs and the actual baseline
+  submitter for short AdamW, short Muon, and full Muon in prepare-only mode.
+  All twelve static and executable wiring checks passed; retained evidence is
+  `preflight/candidate-73276ac-validation.json`.
+- The allocation ended cleanly with historical state `F`, exit status `0`, and
+  used walltime `00:09:26`. Candidate code, configuration, harnesses, tests, and
+  acceptance rules are now frozen while G3 formal evidence is collected.

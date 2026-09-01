@@ -1,13 +1,16 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T10:27:37Z`
-- Relevant commit: G2 hardening `69b3a5d`; G3 candidate harness is worktree-only
-- Current phase: Gate G3, candidate establishment and `VAL-002` short gates
+- Updated: `2026-09-01T10:31:04Z`
+- Relevant commit: accepted candidate `73276ac5941f09ee3c2b12626512b355c46541a7`
+- Current phase: Gate G3, `VAL-002` short gates
 - Task branch: `work/training-validation`
-- Environment: Miyabi control host `miyabi-g1`; active G3 validation allocation
-  `3278511.opbs` on `mg0002` uses one GH200 and expires after `00:30:00`
+- Environment: Miyabi control host `miyabi-g1`; G3 candidate validation allocation
+  `3278511.opbs` on `mg0002` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: pending
+- Candidate commit `C`: `73276ac5941f09ee3c2b12626512b355c46541a7`
+- Candidate checkout:
+  `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
+  clean detached `HEAD` pinned to `C`
 - Record commit `R`: pending
 - Finalization commit `F`: pending
 
@@ -131,10 +134,39 @@ full candidate-owned config through one submit path and applies a finite-only
 quality contract to the short wiring gate while retaining the strict full-run
 thresholds.
 
-Allocation `3278511.opbs` has passed Ruff, all 14 affected baseline tests,
+Allocation `3278511.opbs` passed Ruff, all 14 affected baseline tests,
 Experiment 05 static validation including both short configs and acceptance
-formulas, shell syntax, and Python compilation. Candidate commit and detached
-prepare-only preflight remain pending.
+formulas, shell syntax, and Python compilation. The clean detached checkout of
+`C` then passed the actual Experiment 05 and baseline submission entry points in
+prepare-only mode for the full and short configuration equivalence classes. The
+create-only candidate preflight is `preflight/candidate-73276ac-validation.json`.
+
+## Candidate acceptance contract
+
+- AdamW short baselines: each `ddp` and `periodic_average` health artifact is the
+  sole acceptance source. Each must report exactly 500 successful optimizer steps,
+  a finite nonnegative terminal mean loss, complete buffered step/token/counter
+  evidence, one checkpoint, 8 ranks, and the exact mode-owned synchronization
+  sequence. Neither baseline may substitute for the other.
+- Muon short matrix: the same baseline health artifacts and the Experiment 05
+  normal evidence artifact are the sole per-system sources. Both baseline runs
+  must satisfy the exact 500-step health contract. FS-DiLoCo must finalize at
+  exactly global version 5 with a finite nonnegative final mean train loss and
+  finite nonnegative training time. The 100 local-step by 5 global-step coordinate
+  is a resolved configuration identity; actual FS process-level optimizer-step
+  totals are recorded but are not compared for equality with a baseline.
+- W&B short guardrail: the FS evidence readback must prove the configured project,
+  run name, run ID, run-root directory, and exactly one complete finite merge row
+  for every integer `global/step` from 1 through 5 in one offline run.
+- Validation short guardrail: the FS `summary.json` and W&B rows are the sole
+  metric sources. Validation must run exactly once at global versions 2, 4, and 5;
+  every loss and perplexity must be finite and nonnegative, and W&B must reproduce
+  the summary fields exactly. No baseline or other version may substitute.
+- Full Experiment 05 quality acceptance remains strict: the persisted final mean
+  train loss must be `< 3.15` and persisted training time must be `< 1200` seconds,
+  with finite values and every validity guardrail. Exact boundaries fail; adjacent
+  representable values on the passing side pass, and `NaN` or either infinity
+  fails. These full thresholds do not apply to the 100×5 wiring gate.
 
 ## Validation plan
 
