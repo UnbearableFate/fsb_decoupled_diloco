@@ -389,3 +389,20 @@
   `limit=1` is diagnostic only and cannot satisfy a formal evaluation requirement.
 - Replacement candidate commit, clean detached preflight, and records-only commit
   remain before any G6 replacement submission.
+
+## 2026-09-01T12:06:10Z — `6e3e1e8` — Replacement evaluation candidate accepted
+
+- Established `C=6e3e1e8a45b3f7f5634f3938521a359b4488dbe4` in the clean
+  detached checkout. Its actual preparation again accepted all three inputs with no
+  exclusions, and all three actual prepare-only evaluation paths passed official
+  resolved-config validation with the corrected request-cache mapping.
+- Official validation found all five tasks; the exact mapping and output paths read
+  back from each create-only package. Evidence is
+  `preflight/evaluation-candidate-6e3e1e8-validation.json`.
+- The prior formal `g6/prepared-runs.json` and independent FS export remain valid for
+  replacement evaluation: the candidate changes only evaluation config validation
+  and request-cache representation. Run selection, production readers, export code,
+  source global, model/tokenizer identity, and checkpoint paths are unchanged. The
+  new preflight independently repeated those preparation boundaries.
+- Allocation `3278945.opbs` ended with scheduler state `F`, exit status `0`, and used
+  walltime `00:04:41`. Replacement formal jobs must use new create-only package paths.

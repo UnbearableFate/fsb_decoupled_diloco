@@ -1,0 +1,10 @@
+{
+  "checkpoint_path": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/6e3e1e8/preflight/fs_diloco/experiment05_e1_normal_20260901_195011",
+  "created_at": "2026-09-01T12:05:53.869622Z",
+  "harness_version": "0.4.12",
+  "resolved_config_path": "resolved.yaml",
+  "run_id": "experiment05_e1_normal_20260901_195011",
+  "schema_version": 1,
+  "status": "PREPARED",
+  "training_system": "fs_diloco"
+}

@@ -1,18 +1,18 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T11:51:16Z`
-- Relevant commit: accepted evaluation candidate
-  `02e957d2fcbba78548d8f09902e5c9aca3971d08`
-- Current phase: replace the rejected evaluation candidate, then rerun Gate G6
+- Updated: `2026-09-01T12:06:10Z`
+- Relevant commit: accepted replacement evaluation candidate
+  `6e3e1e8a45b3f7f5634f3938521a359b4488dbe4`
+- Current phase: record and submit the three Gate G6 replacement evaluations
 - Task branch: `work/training-validation`
-- Environment: Miyabi control host `miyabi-g1`; evaluation candidate allocation
-  `3278845.opbs` on `mg0008` is terminal with exit status `0`
+- Environment: Miyabi control host `miyabi-g1`; replacement-candidate allocation
+  `3278945.opbs` on `mg0006` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: `02e957d2fcbba78548d8f09902e5c9aca3971d08`
+- Candidate commit `C`: `6e3e1e8a45b3f7f5634f3938521a359b4488dbe4`
 - Candidate checkout:
   `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
   clean detached `HEAD` pinned to `C`
-- Record commit `R`: `e765ded7abdce7dec799e29934a3fdbde25498f8`
+- Record commit `R`: pending replacement-candidate records commit
 - Finalization commit `F`: pending
 
 ## Input boundary
@@ -210,13 +210,14 @@ zero-exit invalid-output failure record. Official task validation passed in
 prepare-only preflight that stops immediately before the harness subprocess. These
 checks established the source that was then frozen as the candidate below.
 
-Candidate `02e957d2fcbba78548d8f09902e5c9aca3971d08` is now clean and
-detached. Its actual `prepare` entry point production-read all three inputs with no
-exclusions and exported the current FS global. Its actual `evaluate --prepare-only`
-entry point resolved the formal command, environment, checkpoint, and output package
-for all three systems without launching a formal workload. Official validation found
-all five tasks. Create-only readback evidence is
-`preflight/evaluation-candidate-02e957d-validation.json`; Gate G5 is closed.
+Candidate `02e957d2fcbba78548d8f09902e5c9aca3971d08` passed the initial
+preflight but was rejected when formal execution exposed its boolean request-cache
+configuration. Replacement candidate `6e3e1e8a45b3f7f5634f3938521a359b4488dbe4`
+is clean and detached. Its actual `prepare` and all three `evaluate --prepare-only`
+paths passed, and every resolved YAML passed the pinned official `EvaluatorConfig`
+with the required three-flag request-cache mapping. A real one-sample GPU probe also
+passed the same official CLI boundary. Create-only readback evidence is
+`preflight/evaluation-candidate-6e3e1e8-validation.json`; Gate G5 is closed.
 
 ## Candidate acceptance contract
 
@@ -259,9 +260,12 @@ all five tasks. Create-only readback evidence is
   evaluation set may satisfy Gate G6.
 
 Expected Gate G6 artifacts are `g6/prepared-runs.json`, three packages below
-`g6/evaluations/`, `g6/evaluations-manifest.json`, `g6/existing-runs.csv`, and one
-row-to-result readback artifact. The FS export remains outside the movable report
-package under `runs/evaluation_exports/02e957d/g6/`.
+`g6/evaluations-v2/`, `g6/evaluations-manifest.json`, `g6/existing-runs.csv`, and
+one row-to-result readback artifact. The valid prepared manifest and FS export under
+`runs/evaluation_exports/02e957d/g6/` are reused: the replacement changes only
+evaluation YAML validation and request-cache representation, not run selection,
+production readers, exporter code, checkpoint paths, or exported model inputs. The
+failed `g6/evaluations/` packages remain immutable and excluded.
 
 ## Validation plan
 
