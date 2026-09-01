@@ -274,6 +274,17 @@ def test_wandb_mode_rejects_every_implicit_or_unsupported_transport(mode: str) -
         config.validate()
 
 
+def test_enabled_wandb_rejects_a_reserved_sdk_run_id() -> None:
+    """The canonical run identity must remain inside the locked W&B SDK contract."""
+
+    config = synthetic_config()
+    config.run.run_id = "invalid:wandb-id"
+    config.wandb.enabled = True
+
+    with pytest.raises(ValueError, match="run.run_id"):
+        config.validate()
+
+
 def test_enabled_validation_requires_the_syncer_gpu_before_run_creation() -> None:
     """Validation may not silently fall back to CPU when the Syncer device is not CUDA."""
 
@@ -281,4 +292,21 @@ def test_enabled_validation_requires_the_syncer_gpu_before_run_creation() -> Non
     config.validation.enabled = True
 
     with pytest.raises(ValueError, match="syncer.device"):
+        config.validate()
+
+
+def test_enabled_validation_rejects_the_training_dataset_split() -> None:
+    """Validation must not alias the configured training examples under another artifact path."""
+
+    config = synthetic_config()
+    config.data.dataset_name = "organization/dataset"
+    config.data.train_split = "train"
+    config.syncer.device = "cuda"
+    config.validation.enabled = True
+    config.validation.dataset_name = "organization/dataset"
+    config.validation.dataset_config_name = config.data.dataset_config_name
+    config.validation.revision = config.data.revision
+    config.validation.split = "train"
+
+    with pytest.raises(ValueError, match="training split"):
         config.validate()

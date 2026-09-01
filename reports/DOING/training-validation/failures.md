@@ -25,3 +25,19 @@
   computing SHA-256.
 - Allocation `3278289.opbs` independently completed all affected validation with
   historical state `F`, exit status `0`, and used walltime `00:08:33`.
+
+## 2026-09-01T10:06:24Z — G2 correction reruns
+
+- Classification: `harness-failure`; no production behavior failed.
+- Evidence: `g2/validation-1.log`.
+- The initial Ruff format check correctly found four newly edited files and was
+  followed by the formatter and a passing check. During final hardening, the
+  replacement-Syncer test first reused a fake directory whose helper lacked
+  `exist_ok=True`; that isolated test-harness error produced one failure among
+  154 tests. The helper was corrected for the intended resume case, after which
+  all 158 affected tests passed.
+- W&B 0.28.0 emits six internal `DeprecationWarning` records during the real
+  offline-run test. They do not alter the locked SDK behavior or output and are
+  retained rather than suppressed.
+- Allocation `3278421.opbs` ended with historical state `F`, exit status `0`,
+  and used walltime `00:18:53`.

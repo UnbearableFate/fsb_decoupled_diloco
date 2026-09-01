@@ -1,12 +1,12 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T10:01:24Z`
-- Relevant commit: G1 `58a72d4`; G2 implementation is pending its commit
+- Updated: `2026-09-01T10:06:24Z`
+- Relevant commit: G2 `5a68458`; final G2 evidence hardening is worktree-only
 - Current phase: Gate G3, candidate establishment and `VAL-002` short gates
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; G2 validation allocation
-  `3278421.opbs` on `mg0003` produced complete passing evidence; its ledger row
-  is reconciled when the owner session releases it
+  `3278421.opbs` on `mg0003` is terminal with historical state `F`, exit status
+  `0`, and used walltime `00:18:53`
 - Implementation owner: Codex `/root`
 - Candidate commit `C`: pending
 - Record commit `R`: pending
@@ -22,7 +22,7 @@ neighboring files under `plans/DOING/` are excluded.
 The user's current instruction starts full workflow execution. Design adjustment
 `DA-001` replaces the input's earlier documentation-only round boundary with the
 complete implementation and experiment scope already defined by the input. The
-authoritative input is worktree-only until the first task commit.
+adjusted authoritative input has been committed since G0 commit `2c3946a`.
 
 ## Deliverables
 
@@ -41,7 +41,7 @@ authoritative input is worktree-only until the first task commit.
 - Python contract: `>=3.13` from `pyproject.toml`.
 - Installed PyTorch metadata: `2.13.0+cu132`; the Muon implementation must use
   `torch.optim.Muon` from this installation.
-- Installed W&B metadata: `0.28.0`; `pyproject.toml` does not yet declare it.
+- Installed and exactly declared W&B version: `0.28.0`.
 - `lm-evaluation-harness`: not installed and not declared at initialization. Gate
   G5 must select and pin one exact supported release before implementation.
 - `transformers`, `datasets`, `safetensors`, and `pyyaml` are declared without
@@ -105,21 +105,21 @@ remain `PENDING` at Gate G3 only for the required three-system 8-node Muon runs.
 
 ## Gate G2 result
 
-Against `58a72d4+worktree`, allocation `3278421.opbs` on `mg0003` (GH200) passed
-Ruff format and lint checks, the Experiment 05 validator, 152 affected tests,
-nine GPU validation tests, the resolved formal-config probe, and the
-observability failure-boundary rerun. The affected evidence includes a real
+Against `58a72d4+worktree` through G2 commit `5a68458` plus the final evidence
+hardening worktree, allocation `3278421.opbs` on `mg0003` (GH200) passed Ruff
+format and lint checks, the Experiment 05 validator, Python compilation, and
+158 directly affected tests. The affected evidence includes a real
 offline W&B run whose artifacts stayed under the run root, the `global/step`
 metric axis, post-commit merge rows, validation co-reporting, atomic summary
-updates, and non-authority failure boundaries. The resolved formal-config probe
-confirmed online W&B, validation interval 5, inherited batch limits, and the
-distinct resolved validation artifact path. Control-plane `git diff --check`
-passed. Exact output is retained in `g2/validation-1.log`.
+updates, replacement-Syncer identity reuse, GPU validation from the committed
+flat weights, fixed subset bounds, and non-authority failure boundaries. The
+resolved formal-config probe confirmed online W&B, validation interval 5, and
+the distinct resolved validation artifact path. `git diff --check` passed.
+Exact output is retained in `g2/validation-1.log`.
 
-The allocation remains held by its owner session at recording time; its ledger
-row is reconciled with terminal scheduler state when released. `OBS-001` through
-`OBS-004` remain `PENDING` at Gate G3 only for the required short FS run
-evidence. G2 low-cost validation is closed.
+The allocation ended at `2026-09-01T10:05:39Z` with historical state `F` and
+exit status `0`. `OBS-001` through `OBS-004` remain `PENDING` at Gate G3 only
+for the required short FS run evidence. G2 low-cost validation is closed.
 
 ## Validation plan
 

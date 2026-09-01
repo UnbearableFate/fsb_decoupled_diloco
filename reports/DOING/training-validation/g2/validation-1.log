@@ -224,3 +224,42 @@ tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_un
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 154 passed, 6 warnings in 4.31s
+19 files already formatted
+All checks passed!
+........................................................................ [ 45%]
+........................................................................ [ 91%]
+..............                                                           [100%]
+=============================== warnings summary ===============================
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/wandb/analytics/sentry.py:269: DeprecationWarning: Read the `app_url` setting from the appropriate Settings object.
+    app_url = wandb.util.app_url(tags["base_url"])  # type: ignore[index]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+158 passed, 6 warnings in 3.79s
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+compileall: PASS
+formal config resolve: PASS
+git diff --check: PASS
+2026-09-01T10:05:35Z

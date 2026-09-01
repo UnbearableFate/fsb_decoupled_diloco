@@ -607,7 +607,7 @@ def _normalize_and_validate(config: Config) -> Config:
     """Validate all cross-section invariants without rewriting user intent."""
 
     ConfigSection.validate(config, path="")
-    safe_component = re.compile(r"[A-Za-z0-9._-]+\Z")
+    safe_component = re.compile(r"[A-Za-z0-9._-]+\Z")  # Stricter than W&B's run-ID set.
     if not config.run.name or safe_component.fullmatch(config.run.name) is None:
         raise ValueError("run.name must be a safe non-empty identity component")
     if config.run.run_id is not None and safe_component.fullmatch(config.run.run_id) is None:
@@ -656,10 +656,6 @@ def _normalize_and_validate(config: Config) -> Config:
         raise ValueError("wandb.entity must not be empty when set")
     if any(not tag.strip() for tag in config.wandb.tags):
         raise ValueError("wandb.tags must contain non-empty values")
-    if config.wandb.enabled:
-        run_id = config.run.run_id
-        if run_id is not None and any(character in ":;,#?/'" for character in run_id):
-            raise ValueError("run.run_id violates the W&B run-ID contract")
     validation = config.validation
     if validation.interval_global_steps <= 0:
         raise ValueError("validation.interval_global_steps must be > 0")
@@ -675,6 +671,17 @@ def _normalize_and_validate(config: Config) -> Config:
                 raise ValueError(f"validation.{field_name} must not be empty")
         if validation.dataset_name == "synthetic":
             raise ValueError("validation requires a real fixed dataset")
+        same_dataset = (
+            validation.dataset_name,
+            validation.dataset_config_name,
+            validation.revision,
+        ) == (
+            config.data.dataset_name,
+            config.data.dataset_config_name,
+            config.data.revision,
+        )
+        if same_dataset and validation.split == config.data.train_split:
+            raise ValueError("validation must not use the configured training split")
         if (
             validation.preprocessed_artifact_path is not None
             and validation.preprocessed_artifact_path == config.data.preprocessed_artifact_path

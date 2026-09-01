@@ -306,6 +306,53 @@ def test_validation_weights_partial_batches_by_causal_target_tokens() -> None:
     assert model.training is True
 
 
+def test_validation_subset_stops_at_the_configured_example_limit() -> None:
+    """A larger dataset must not extend evaluation beyond the fixed sequential prefix."""
+
+    config = Config()
+    config.validation.val_batch_size = 2
+    config.validation.max_val_batches = 3
+    reader = Reader(torch.arange(28, dtype=torch.long).reshape(7, 4))
+    model = SequencedLossModel()
+
+    record = evaluate_validation(
+        model,
+        reader,
+        config,
+        global_version=2,
+        device=torch.device("cpu"),
+    )
+
+    assert record["dataset_size"] == 7
+    assert record["configured_max_examples"] == 6
+    assert record["selected_examples"] == 6
+    assert record["batch_count"] == 3
+    assert record["loss"] == pytest.approx(7.0 / 3.0)
+    assert model.calls == [(2, False, False)] * 3
+
+
+def test_empty_validation_artifact_fails_before_observability_starts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An empty fixed dataset must stop the Syncer before any committed merge loop."""
+
+    runtime = _runtime(tmp_path, wandb=False, validation=True)
+    reader = Reader(torch.empty((0, 4), dtype=torch.long))
+    monkeypatch.setattr(module.torch.cuda, "is_available", lambda: True)
+    observer = SyncerObservability(
+        runtime,
+        Telemetry(),
+        validation_reader_factory=lambda _config: reader,
+    )
+
+    with pytest.raises(RuntimeError, match="must not be empty"):
+        observer.start(_prepared(created_at=0.0, validation=True))
+    observer.finish()
+
+    assert reader.closed is True
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 def test_committed_flat_weights_drive_real_gpu_validation(tmp_path: Path) -> None:
     """Validation must load the just-committed GPU vector into the retained model directly."""

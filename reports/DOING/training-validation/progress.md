@@ -91,3 +91,17 @@
   `git diff --check` passed. The live allocation remains open under its owner
   session and is reconciled when terminal. Short-run W&B and validation evidence
   remains deferred to G3.
+
+## 2026-09-01T10:06:24Z — `5a68458+worktree` — G2 evidence hardening complete
+
+- Strengthened Experiment 05 evidence readback to require finite complete W&B
+  rows, exact terminal summary fields, and field-for-field validation parity
+  with `summary.json`.
+- Added replacement-Syncer identity reuse, validation subset-cap, empty-dataset,
+  training-split isolation, and locked W&B run-ID boundary checks.
+- Allocation `3278421.opbs` passed the final Ruff checks, Experiment 05 validator,
+  Python compilation, formal-config resolver probe, `git diff --check`, and all
+  158 affected tests. The only final warnings are six W&B 0.28.0 internal
+  deprecation warnings from its real offline-run test.
+- The allocation is terminal with historical state `F`, exit status `0`, and
+  used walltime `00:18:53`; no G2 job or process remains.
