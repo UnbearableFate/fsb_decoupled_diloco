@@ -1,0 +1,226 @@
+=== G2 environment ===
+2026-09-01T09:47:29Z
+mg0003
+PBS_JOBID=3278421.opbs
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9  
+
+Key:
+(symbolic-version)  
+Python 3.13.13
+torch=2.13.0+cu132
+wandb=0.28.0
+cuda_available=True
+cuda_device=NVIDIA GH200 120GB
+ruff 0.15.21
+=== G2 initial static checks ===
+Would reformat: do_experiments/full_protocol/experiment05/evidence.py
+Would reformat: fs_diloco/runtime/syncer_observability.py
+Would reformat: tests/runtime/test_syncer_observability.py
+Would reformat: tests/test_config.py
+4 files would be reformatted, 15 files already formatted
+All checks passed!
+=== G2 apply formatter ===
+4 files reformatted, 15 files left unchanged
+All checks passed!
+=== G2 affected pytest initial ===
+........................................................................ [ 47%]
+........................................................................ [ 94%]
+........                                                                 [100%]
+=============================== warnings summary ===============================
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/wandb/analytics/sentry.py:269: DeprecationWarning: Read the `app_url` setting from the appropriate Settings object.
+    app_url = wandb.util.app_url(tags["base_url"])  # type: ignore[index]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+152 passed, 6 warnings in 4.30s
+=== G2 Experiment 05 validator ===
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+=== G2 GPU validation test ===
+1 file left unchanged
+All checks passed!
+.........                                                                [100%]
+=============================== warnings summary ===============================
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/wandb/analytics/sentry.py:269: DeprecationWarning: Read the `app_url` setting from the appropriate Settings object.
+    app_url = wandb.util.app_url(tags["base_url"])  # type: ignore[index]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+9 passed, 6 warnings in 3.64s
+=== G2 resolved formal config probe ===
+{'wandb': (True, 'online'), 'validation': (True, 5, 2, 100, '/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05/preprocessed_blocks/validation/by-run/formal-probe/input_ids.safetensors'), 'syncer_device': 'cuda', 'identity': ('fsd-gpt2-salesforce-wikitext-wikitext-2-raw-v1-202609', 'experiment05-full-protocol-muon-formal-probe-2609010900'), 'inferred_validation': {'validation.preprocessed_artifact_path': {'value': '/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05/preprocessed_blocks/validation/by-run/formal-probe/input_ids.safetensors', 'source': 'default:data.cache_dir/preprocessed_blocks/validation/by-run/run.run_id/input_ids.safetensors'}}}
+=== G2 observability failure-boundary rerun ===
+3 files left unchanged
+All checks passed!
+.......................................                                  [100%]
+=============================== warnings summary ===============================
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/wandb/analytics/sentry.py:269: DeprecationWarning: Read the `app_url` setting from the appropriate Settings object.
+    app_url = wandb.util.app_url(tags["base_url"])  # type: ignore[index]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+39 passed, 6 warnings in 3.14s
+2 files reformatted, 17 files left unchanged
+19 files already formatted
+F821 Undefined name `telemetry`
+   --> tests/runtime/test_syncer_observability.py:445:36
+    |
+443 |     assert run.summary["final_report_count"] == 8
+444 |     summary_event = next(
+445 |         fields for name, fields in telemetry.events if name == "wandb_summary_updated"
+    |                                    ^^^^^^^^^
+446 |     )
+447 |     assert summary_event == {
+    |
+
+Found 1 error.
+All checks passed!
+.F...................................................................... [ 46%]
+........................................................................ [ 93%]
+..........                                                               [100%]
+=================================== FAILURES ===================================
+______ test_wandb_identity_and_explicit_online_initialization_are_stable _______
+
+tmp_path = PosixPath('/tmp/3278421.9229/pytest-of-x10041/pytest-3/test_wandb_identity_and_explic0')
+
+    def test_wandb_identity_and_explicit_online_initialization_are_stable(tmp_path: Path) -> None:
+        """A replacement Syncer must reuse exact names, ID, mode, and run-root directory."""
+    
+        created_at = datetime(2026, 9, 1, 9, 17, tzinfo=timezone.utc).timestamp()
+        runtime = _runtime(tmp_path, wandb=True, validation=False)
+        runtime.config.wandb.mode = "online"
+        runtime.config.wandb.entity = "research-team"
+        runtime.config.wandb.tags = ["formal", "muon"]
+        captured: list[dict[str, Any]] = []
+        run = FakeRun(tmp_path)
+    
+        def init(**kwargs: Any) -> FakeRun:
+            """Capture the exact SDK initialization contract."""
+    
+            captured.append(kwargs)
+            return run
+    
+        observer = SyncerObservability(runtime, Telemetry(), wandb_init=init)
+        observer.start(_prepared(created_at=created_at, validation=False))
+    
+        assert wandb_identity(runtime.config, created_at) == (
+            "fsd-org-model-salesforce-wikitext-wikitext-2-raw-v1-202609",
+            "formal-run-muon-run-01-2609010917",
+        )
+        assert captured == [
+            {
+                "mode": "online",
+                "dir": str(tmp_path),
+                "project": "fsd-org-model-salesforce-wikitext-wikitext-2-raw-v1-202609",
+                "name": "formal-run-muon-run-01-2609010917",
+                "id": "run_01",
+                "resume": "allow",
+                "entity": "research-team",
+                "tags": ["formal", "muon"],
+            }
+        ]
+        assert run.defined[0] == (("global/step",), {})
+        observer.finish()
+        assert run.finished is True
+    
+>       resumed_run = FakeRun(tmp_path)
+                      ^^^^^^^^^^^^^^^^^
+
+tests/runtime/test_syncer_observability.py:224: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/runtime/test_syncer_observability.py:50: in __init__
+    Path(self.dir).mkdir(parents=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/3278421.9229/pytest-of-x10041/pytest-3/test_wandb_identity_and_explic0/wandb/offline-run/files')
+mode = 511, parents = True, exist_ok = False
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+>           os.mkdir(self, mode)
+E           FileExistsError: [Errno 17] File exists: '/tmp/3278421.9229/pytest-of-x10041/pytest-3/test_wandb_identity_and_explic0/wandb/offline-run/files'
+
+/home/x10041/.local/share/uv/python/cpython-3.13.13-linux-aarch64-gnu/lib/python3.13/pathlib/_local.py:722: FileExistsError
+=============================== warnings summary ===============================
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/wandb/analytics/sentry.py:269: DeprecationWarning: Read the `app_url` setting from the appropriate Settings object.
+    app_url = wandb.util.app_url(tags["base_url"])  # type: ignore[index]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/runtime/test_syncer_observability.py::test_wandb_identity_and_explicit_online_initialization_are_stable
+1 failed, 153 passed, 6 warnings in 4.87s
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+compileall: PASS
+........................................................................ [ 46%]
+........................................................................ [ 93%]
+..........                                                               [100%]
+=============================== warnings summary ===============================
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+tests/runtime/test_syncer_observability.py::test_real_wandb_offline_run_stays_under_the_run_root
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/wandb/analytics/sentry.py:269: DeprecationWarning: Read the `app_url` setting from the appropriate Settings object.
+    app_url = wandb.util.app_url(tags["base_url"])  # type: ignore[index]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+154 passed, 6 warnings in 4.31s

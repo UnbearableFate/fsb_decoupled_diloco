@@ -88,6 +88,7 @@ class SyncerContribution:
     payload_relative_path: str | None  # Null declaration or published payload.
     steps_since_base_at_snapshot: int | None  # Positive only for publications.
     token_from_base_at_snapshot: int | None  # Positive only for publications.
+    cycle_mean_loss: float | None = None  # Finite publication loss used by merge reporting.
 
 
 @dataclass(frozen=True)
@@ -808,11 +809,13 @@ class SyncerAuthority(_AuthorityRole):
                 cast(str | None, row["payload_relative_path"]),
                 cast(int | None, row["steps_since_base_at_snapshot"]),
                 cast(int | None, row["token_from_base_at_snapshot"]),
+                cast(float | None, row["cycle_mean_loss"]),
             )
             for row in self._query(
                 """
                 SELECT learner_id, payload_relative_path,
-                       steps_since_base_at_snapshot, token_from_base_at_snapshot
+                       steps_since_base_at_snapshot, token_from_base_at_snapshot,
+                       cycle_mean_loss
                 FROM learner_contributions
                 WHERE base_global_version=?
                 ORDER BY learner_id

@@ -112,7 +112,7 @@ def test_acquire_renew_takeover_and_global_cas_are_fenced(
 def test_normal_scan_materializes_control_and_exact_base_rows_in_identity_order(
     authority_database: Callable[..., Path],
 ) -> None:
-    """Syncer scans must not retain cursors or mix historical-base contributions."""
+    """Syncer scans must expose exact-base loss evidence without retaining cursors."""
 
     database = authority_database()
     connection = sqlite3.connect(database)
@@ -121,6 +121,12 @@ def test_normal_scan_materializes_control_and_exact_base_rows_in_identity_order(
             "INSERT INTO learner_contributions "
             "(base_global_version, learner_id, inner_cycle_declared_at) VALUES (?, ?, 1.0)",
             [(0, "learner-b"), (1, "historical"), (0, "learner-a")],
+        )
+        connection.execute(
+            "UPDATE learner_contributions SET payload_relative_path='updates/a', "
+            "steps_since_base_at_snapshot=2, token_from_base_at_snapshot=8, "
+            "cycle_mean_loss=1.5, local_update_published_at=2.0 "
+            "WHERE base_global_version=0 AND learner_id='learner-a'"
         )
         connection.commit()
     finally:
@@ -133,7 +139,7 @@ def test_normal_scan_materializes_control_and_exact_base_rows_in_identity_order(
     assert control.global_model.version == 0
     assert control.run_state.phase == "open"
     assert [row.learner_id for row in contributions] == ["learner-a", "learner-b"]
-    assert not hasattr(contributions[0], "cycle_mean_loss")
+    assert [row.cycle_mean_loss for row in contributions] == [1.5, None]
 
 
 def test_closing_requires_target_global_and_selects_all_current_participants(

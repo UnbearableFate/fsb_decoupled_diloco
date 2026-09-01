@@ -20,6 +20,7 @@ from fs_diloco.storage.data_artifact import (
     build_data_recipe,
     load_data_artifact,
     prepare_data_artifact,
+    validation_artifact_config,
 )
 
 
@@ -257,3 +258,32 @@ def test_reader_supports_bounded_random_block_reads(tmp_path: Path) -> None:
 
     run_root = Path(str(config.run.shared_root))
     assert not (run_root / "control/data_artifact.json").exists()
+
+
+def test_validation_projection_reuses_the_pipeline_with_an_independent_recipe(
+    tmp_path: Path,
+) -> None:
+    """Validation blocks must use their own split, identity, and artifact path."""
+
+    config = _config(tmp_path)
+    config.syncer.device = "cuda"
+    config.validation.enabled = True
+    config.validation.dataset_name = "organization/validation"
+    config.validation.dataset_config_name = "held-out"
+    config.validation.revision = "d" * 40
+    config.validation.split = "validation"
+    config.validation.preprocessed_artifact_path = str(
+        tmp_path / "validation/input_ids.safetensors"
+    )
+    config.validation.val_batch_size = 2
+    config.validation.max_val_batches = 3
+    config.validate()
+
+    projected = validation_artifact_config(config)
+
+    assert projected.data.dataset_name == "organization/validation"
+    assert projected.data.dataset_config_name == "held-out"
+    assert projected.data.revision == "d" * 40
+    assert projected.data.train_split == "validation"
+    assert projected.data.preprocessed_artifact_path != config.data.preprocessed_artifact_path
+    assert config.data.dataset_name == "organization/dataset"

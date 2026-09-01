@@ -17,7 +17,7 @@ from typing import Any
 
 from ..core.config import Config, ResolvedConfig, config_to_dict, load_config
 from .atomic_io import fsync_directory, read_json
-from .data_artifact import build_data_recipe
+from .data_artifact import build_data_recipe, validation_artifact_config
 from .paths import RunPaths
 
 
@@ -136,6 +136,8 @@ def validate_run_root(
     )
     if config.data.dataset_name != "synthetic":
         _validate_data_header(config)
+    if config.validation.enabled:
+        _validate_data_header(validation_artifact_config(config))
     return ValidatedRun(
         config=config,
         run_record=run_record,

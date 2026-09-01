@@ -15,7 +15,7 @@
 - `model.*` 中 Experiment 04 显式设置的 4 个字段。
 - `data.dataset_name`、`data.dataset_config_name`、`data.revision`、`data.train_split`、`data.block_size`。
 - `sync.quorum_min`、`sync.quorum_collection_grace_seconds`、`sync.scan_interval_seconds`、`sync.stop_after_outer_steps`。
-- 当前 schema 仍支持的 `syncer.*`、`membership.*`、`scaling.*`、`terminal.*`、`training.*`、`inner_optimizer.*`、`outer_optimizer.*`、`io.*` 和 `leader.*` 字段。
+- `syncer.compute_dtype`、`syncer.publish_dtype`，以及当前 schema 仍支持的 `membership.*`、`scaling.*`、`terminal.*`、`training.*`、`outer_optimizer.*`、`io.*` 和 `leader.*` 字段。
 - `learner.global_adoption_strategy` 和 `learner.post_publish_latest_wait_seconds`。
 
 ### 映射
@@ -51,6 +51,10 @@
 - `learner.local_continue_poll_interval`：当前三状态 Learner 的本地继续查询间隔。
 - `learner.final_wait_poll_seconds`：当前 `FINAL_WAIT` 查询间隔。
 - `model.compile`：固定为 `true`；正式性能证据要求所有 model-loading 角色使用同一 pre-index compiled execution path，语义 workload 字段保持不变。
+- `inner_optimizer`：使用当前唯一的嵌套配置，选择官方 Muon 与 fallback AdamW，并让两组 scheduler 共享累计本地 step 坐标。
+- `syncer.device`：validation 启用时固定为 `cuda`，不允许 CPU fallback。
+- `wandb.*`：完整 `normal` 运行使用 `online` mode、稳定 run ID 和 run-root W&B 目录。
+- `validation.*`：使用独立 validation split、独立预处理 artifact、每 5 个 global step 的 cadence，以及固定的 batch 上限。
 
 ## 决定 2：正式 authority 只有四张表
 

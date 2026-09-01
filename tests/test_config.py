@@ -47,6 +47,9 @@ def test_algorithm_defaults_match_the_current_design() -> None:
     assert config.learner.local_continue_poll_interval == 3
     assert config.learner.post_publish_latest_wait_seconds == 2.0
     assert config.learner.final_wait_poll_seconds == 2.0
+    assert config.wandb.enabled is False
+    assert config.wandb.mode == "offline"
+    assert config.validation.enabled is False
 
 
 def test_structural_validation_reports_the_canonical_field_path() -> None:
@@ -229,3 +232,53 @@ def test_config_serialization_contains_only_the_current_learner_fields() -> None
         "post_publish_latest_wait_seconds",
         "final_wait_poll_seconds",
     }
+
+
+def test_enabled_validation_resolution_fixes_independent_limits_and_path(tmp_path: Path) -> None:
+    """Validation defaults must resolve once without aliasing the training artifact."""
+
+    path = tmp_path / "input.yaml"
+    path.write_text(
+        "data:\n  dataset_name: organization/train\n"
+        "syncer:\n  device: cuda\n"
+        "training:\n  inner_steps: 7\n  micro_batch_size: 3\n"
+        "validation:\n  enabled: true\n",
+        encoding="utf-8",
+    )
+
+    resolved = resolve_config(path, project_root=tmp_path, run_id="validation-run")
+    validation = resolved.config.validation
+
+    assert validation.val_batch_size == 3
+    assert validation.max_val_batches == 3
+    assert validation.preprocessed_artifact_path == str(
+        tmp_path / ".cache/fs_diloco/data/preprocessed_blocks/validation/by-run/validation-run/"
+        "input_ids.safetensors"
+    )
+    assert validation.preprocessed_artifact_path != resolved.config.data.preprocessed_artifact_path
+    assert set(resolved.inferred_parameters) >= {
+        "validation.val_batch_size",
+        "validation.max_val_batches",
+        "validation.preprocessed_artifact_path",
+    }
+
+
+@pytest.mark.parametrize("mode", ["disabled", "shared", "dryrun"])
+def test_wandb_mode_rejects_every_implicit_or_unsupported_transport(mode: str) -> None:
+    """W&B must use only the explicit offline or online contract without fallback modes."""
+
+    config = synthetic_config()
+    config.wandb.mode = mode
+
+    with pytest.raises(ValueError, match="wandb.mode"):
+        config.validate()
+
+
+def test_enabled_validation_requires_the_syncer_gpu_before_run_creation() -> None:
+    """Validation may not silently fall back to CPU when the Syncer device is not CUDA."""
+
+    config = synthetic_config()
+    config.validation.enabled = True
+
+    with pytest.raises(ValueError, match="syncer.device"):
+        config.validate()

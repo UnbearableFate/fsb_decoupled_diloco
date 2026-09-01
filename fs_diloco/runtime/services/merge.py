@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
 from dataclasses import dataclass
@@ -232,6 +233,9 @@ class MergeService:
                 raise NormalMergeError("declaration-only row reached the normal merge")
             self._snapshot_steps(candidate)
             self._snapshot_tokens(candidate)
+            loss = candidate.cycle_mean_loss
+            if loss is None or not math.isfinite(loss) or loss < 0.0:
+                raise NormalMergeError("candidate cycle mean loss is invalid")
 
     def _load_candidate(
         self,

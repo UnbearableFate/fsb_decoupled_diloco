@@ -73,14 +73,25 @@ def expected_actor_attempt_count(scenario_name: str) -> int:
     )
 
 
-def resolved_runtime_facts(config: Any) -> dict[str, int | float]:
+def resolved_runtime_facts(config: Any, *, created_at: float) -> dict[str, Any]:
     """Return the sole runtime-owned target, quorum, and schedule-skew facts."""
 
+    from fs_diloco.runtime.syncer_observability import wandb_identity
+
+    project, run_name = wandb_identity(config, created_at)
     return {
         "target_global_version": int(config.sync.stop_after_outer_steps),
         "quorum_min": int(config.sync.quorum_min),
         "quorum_max": int(config.sync.quorum_max),
         "max_clock_skew_seconds": float(config.leader.max_clock_skew_seconds),
+        "wandb_enabled": bool(config.wandb.enabled),
+        "wandb_mode": config.wandb.mode,
+        "wandb_project": project,
+        "wandb_run_name": run_name,
+        "wandb_run_id": config.run.run_id,
+        "validation_enabled": bool(config.validation.enabled),
+        "validation_interval_global_steps": int(config.validation.interval_global_steps),
+        "optimizer": config.inner_optimizer.name,
     }
 
 
@@ -117,10 +128,10 @@ def _read_rank_records(harness_root: Path) -> list[dict[str, Any]]:
     ]
 
 
-def _read_syncer_commits(run_root: Path) -> list[dict[str, Any]]:
-    """Read diagnostic committed-selection events without deriving formal metrics."""
+def _read_syncer_events(run_root: Path) -> list[dict[str, Any]]:
+    """Read all Syncer diagnostic events without deriving authoritative metrics."""
 
-    commits: list[dict[str, Any]] = []
+    events: list[dict[str, Any]] = []
     metrics_root = run_root / "metrics" / "syncer"
     for path in sorted(metrics_root.glob("*.jsonl")):
         with path.open("r", encoding="utf-8") as handle:
@@ -131,9 +142,8 @@ def _read_syncer_commits(run_root: Path) -> list[dict[str, Any]]:
                     raise RuntimeError(f"invalid Syncer telemetry {path}:{line_number}") from exc
                 if not isinstance(row, dict):
                     raise RuntimeError(f"non-object Syncer telemetry {path}:{line_number}")
-                if row.get("event_type") == "normal_global_committed":
-                    commits.append(row)
-    return commits
+                events.append(row)
+    return events
 
 
 def _runtime_facts(
@@ -142,9 +152,9 @@ def _runtime_facts(
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, int | float], bool]:
     """Read formal metrics and current authority facts through production readers."""
 
-    from fs_diloco.core.config import config_to_dict, load_config
+    from fs_diloco.core.config import config_to_dict, resolve_config
     from fs_diloco.storage.authority import AnalysisAuthority
-    from fs_diloco.storage.data_artifact import load_data_artifact
+    from fs_diloco.storage.data_artifact import load_data_artifact, validation_artifact_config
     from fs_diloco.storage.run_initializer import load_runtime_run
     from fs_diloco.tools.analysis import read_finalized_metrics
 
@@ -160,13 +170,22 @@ def _runtime_facts(
             authority.read_slot(stream_id)
             for stream_id in range(runtime.config.membership.stream_pool_size)
         )
-    expected = load_config(scenario_config)
-    expected.run.run_id = runtime.config.run.run_id
-    expected.run.shared_root = runtime.config.run.shared_root
+    expected = resolve_config(
+        scenario_config,
+        run_id=runtime.config.run.run_id,
+        shared_root=runtime.config.run.shared_root,
+        project_root=run_root,
+    ).config
     config_matches = config_to_dict(expected) == config_to_dict(runtime.config)
     data = load_data_artifact(runtime.config)
     if data.payload_path != Path(str(runtime.config.data.preprocessed_artifact_path)):
         raise RuntimeError("loaded data artifact does not match the explicit config path")
+    if runtime.config.validation.enabled:
+        validation_data = load_data_artifact(validation_artifact_config(runtime.config))
+        if validation_data.payload_path != Path(
+            str(runtime.config.validation.preprocessed_artifact_path)
+        ):
+            raise RuntimeError("loaded validation artifact does not match the resolved path")
     return (
         formal_metrics,
         {
@@ -175,9 +194,175 @@ def _runtime_facts(
             "learner_slots": [asdict(slot) for slot in slots],
         },
         runtime.run_record,
-        resolved_runtime_facts(runtime.config),
+        resolved_runtime_facts(runtime.config, created_at=float(formal_metrics["created_at"])),
         config_matches,
     )
+
+
+def _observability_conditions(
+    run_root: Path,
+    snapshot: dict[str, Any],
+    runtime_facts: dict[str, Any],
+    events: list[dict[str, Any]],
+) -> dict[str, bool]:
+    """Validate W&B call evidence and the non-authoritative validation snapshot."""
+
+    target = int(runtime_facts["target_global_version"])
+    initialization = [row for row in events if row.get("event_type") == "wandb_initialized"]
+    history = [row for row in events if row.get("event_type") == "wandb_history_logged"]
+    terminal_summaries = [row for row in events if row.get("event_type") == "wandb_summary_updated"]
+    failures = [
+        row
+        for row in events
+        if str(row.get("event_type", "")).startswith("wandb_")
+        and str(row.get("event_type", "")).endswith("_failed")
+    ]
+    expected_versions = list(range(1, target + 1))
+    required_history_fields = {
+        "train/mean_loss",
+        "merge/learner_count",
+        "merge/token_count",
+        "merge/local_optimizer_steps",
+        "merge/duration_seconds",
+        "learning_rate/configured_outer",
+    }
+    optimizer_fields = (
+        {"learning_rate/configured_adamw"}
+        if runtime_facts["optimizer"] == "adamw"
+        else {
+            "learning_rate/configured_muon",
+            "learning_rate/configured_fallback_adamw",
+        }
+    )
+    wandb_enabled = bool(runtime_facts["wandb_enabled"])
+    complete_history = (
+        len(history) == target
+        and sorted(int(row["global/step"]) for row in history) == expected_versions
+        and all(required_history_fields | optimizer_fields <= set(row) for row in history)
+        and all(
+            isinstance(row[field], (int, float))
+            and not isinstance(row[field], bool)
+            and math.isfinite(float(row[field]))
+            and float(row[field]) >= 0.0
+            for row in history
+            for field in required_history_fields | optimizer_fields
+        )
+        and all(
+            isinstance(row[field], int) and not isinstance(row[field], bool) and row[field] > 0
+            for row in history
+            for field in (
+                "merge/learner_count",
+                "merge/token_count",
+                "merge/local_optimizer_steps",
+            )
+        )
+    )
+    state = snapshot["run_state"]
+    terminal_summary_matches = any(
+        row.get("final_global_version") == target
+        and row.get("training_time_seconds") == state["training_time_seconds"]
+        and row.get("final_mean_train_loss") == state["final_mean_loss"]
+        and row.get("final_report_count") == state["final_report_count"]
+        for row in terminal_summaries
+    )
+    wandb_conditions = {
+        "wandb_initialization_identity": not wandb_enabled
+        or bool(initialization)
+        and all(
+            row.get("mode") == runtime_facts["wandb_mode"]
+            and row.get("project") == runtime_facts["wandb_project"]
+            and row.get("run_name") == runtime_facts["wandb_run_name"]
+            and row.get("run_id") == runtime_facts["wandb_run_id"]
+            and Path(str(row.get("effective_directory")))
+            .resolve()
+            .is_relative_to((run_root / "wandb").resolve())
+            for row in initialization
+        ),
+        "wandb_one_complete_row_per_global": not wandb_enabled or complete_history,
+        "wandb_no_sdk_failure": not wandb_enabled or not failures,
+        "wandb_run_root_directory": not wandb_enabled or (run_root / "wandb").is_dir(),
+        "wandb_final_summary_and_finish": not wandb_enabled
+        or terminal_summary_matches
+        and any(row.get("event_type") == "wandb_finished" for row in events),
+    }
+    if not runtime_facts["validation_enabled"]:
+        if wandb_enabled:
+            wandb_conditions["wandb_final_summary_and_finish"] = wandb_conditions[
+                "wandb_final_summary_and_finish"
+            ] and any(row.get("final_validation_status") == "missing" for row in terminal_summaries)
+        return {
+            **wandb_conditions,
+            "validation_summary_complete": True,
+            "validation_wandb_rows_match": True,
+        }
+    try:
+        summary = json.loads((run_root / "summary.json").read_text(encoding="utf-8"))
+        records = summary["validation_by_global_version"]
+    except (OSError, KeyError, TypeError, json.JSONDecodeError):
+        summary = {}
+        records = {}
+    interval = int(runtime_facts["validation_interval_global_steps"])
+    due_versions = sorted({*range(interval, target + 1, interval), target})
+    record_complete = set(records) == {str(version) for version in due_versions} and all(
+        isinstance(record, dict)
+        and record.get("status") == "succeeded"
+        and record.get("global_version") == version
+        and all(
+            isinstance(record.get(field), (int, float))
+            and not isinstance(record.get(field), bool)
+            and math.isfinite(float(record[field]))
+            and float(record[field]) >= 0.0
+            for field in ("loss", "ppl", "duration_seconds")
+        )
+        and record["ppl"] > 0.0
+        and all(
+            isinstance(record.get(field), int)
+            and not isinstance(record.get(field), bool)
+            and record[field] > 0
+            for field in (
+                "dataset_size",
+                "configured_max_examples",
+                "selected_examples",
+                "batch_count",
+                "target_token_count",
+            )
+        )
+        for version, record in ((version, records.get(str(version))) for version in due_versions)
+    )
+    final_fields_match = (
+        summary.get("schema_version") == 1
+        and summary.get("run_id") == snapshot["run_state"]["run_id"]
+        and summary.get("training_status") == "finalized"
+        and summary.get("latest_global_version") == target
+        and summary.get("global_weights_path") == snapshot["global_model"]["weight_relative_path"]
+        and summary.get("created_at") == snapshot["run_state"]["created_at"]
+        and summary.get("finalized_at") == snapshot["run_state"]["finalized_at"]
+        and summary.get("training_time_seconds") == snapshot["run_state"]["training_time_seconds"]
+        and summary.get("final_mean_train_loss") == snapshot["run_state"]["final_mean_loss"]
+        and summary.get("final_report_count") == snapshot["run_state"]["final_report_count"]
+    )
+    history_by_version = {int(row["global/step"]): row for row in history}
+    wandb_validation_matches = not wandb_enabled or all(
+        version in history_by_version
+        and history_by_version[version].get("validation/status") == "succeeded"
+        and all(
+            history_by_version[version].get(f"validation/{field}") == value
+            for field, value in records[str(version)].items()
+            if field not in {"global_version", "error"}
+        )
+        for version in due_versions
+        if str(version) in records
+    )
+    if wandb_enabled:
+        final_status = records.get(str(target), {}).get("status")
+        wandb_conditions["wandb_final_summary_and_finish"] = wandb_conditions[
+            "wandb_final_summary_and_finish"
+        ] and any(row.get("final_validation_status") == final_status for row in terminal_summaries)
+    return {
+        **wandb_conditions,
+        "validation_summary_complete": record_complete and final_fields_match,
+        "validation_wandb_rows_match": wandb_validation_matches and record_complete,
+    }
 
 
 def _actor_conditions(
@@ -419,7 +604,8 @@ def build_evidence(
         exits,
         rank_records,
     )
-    commits = _read_syncer_commits(run_root)
+    syncer_events = _read_syncer_events(run_root)
+    commits = [row for row in syncer_events if row.get("event_type") == "normal_global_committed"]
     slots = snapshot["learner_slots"]
     validity_conditions = {
         "mpirun_exit_zero": mpirun_returncode == 0,
@@ -460,6 +646,7 @@ def build_evidence(
             quorum_min=quorum_min,
             quorum_max=quorum_max,
         ),
+        **_observability_conditions(run_root, snapshot, runtime_facts, syncer_events),
     }
     state = snapshot["run_state"]
     global_version = int(snapshot["global_model"]["version"])
@@ -517,6 +704,8 @@ def build_evidence(
             str(run_root / "config.yaml"),
             str(run_root / "control" / "run.json"),
             str(run_root / "control" / "authority.sqlite3"),
+            str(run_root / "summary.json"),
+            str(run_root / "wandb"),
             str(run_root / "metrics"),
             str(harness_root),
         ],

@@ -1,11 +1,12 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T09:25:55Z`
-- Relevant commit: G0 `2c3946a`; G1 implementation is pending its commit
-- Current phase: Gate G2, W&B and validation implementation
+- Updated: `2026-09-01T10:01:24Z`
+- Relevant commit: G1 `58a72d4`; G2 implementation is pending its commit
+- Current phase: Gate G3, candidate establishment and `VAL-002` short gates
 - Task branch: `work/training-validation`
-- Environment: Miyabi control host `miyabi-g1`; G1 validation allocation
-  `3278289.opbs` on `mg0041` is terminal with exit status `0`
+- Environment: Miyabi control host `miyabi-g1`; G2 validation allocation
+  `3278421.opbs` on `mg0003` produced complete passing evidence; its ledger row
+  is reconciled when the owner session releases it
 - Implementation owner: Codex `/root`
 - Candidate commit `C`: pending
 - Record commit `R`: pending
@@ -60,8 +61,8 @@ reader before evaluation. No implicit directory discovery is authorized.
 | --- | --- | --- |
 | G0 | Implement and validate `OPT-001` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
 | G1 | Implement and validate `MUON-001` and `MUON-002` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
-| G2 | Implement and validate `OBS-001` through `OBS-004` | ACTIVE |
-| G3 | Establish a candidate and pass all `VAL-002` 100×5 short gates | BLOCKED_BY_G2 |
+| G2 | Implement and validate `OBS-001` through `OBS-004` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
+| G3 | Establish a candidate and pass all `VAL-002` 100×5 short gates | ACTIVE |
 | G4 | Submit the three full Muon training jobs from one frozen candidate | BLOCKED_BY_G3 |
 | G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | BLOCKED_BY_G4_SUBMISSION |
 | G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | BLOCKED_BY_G4_SUBMISSION |
@@ -101,6 +102,24 @@ output is retained in `g1/validation-1.log`.
 The allocation is terminal with historical state `F`, exit status `0`, and used
 walltime `00:08:33`. G1 low-cost validation is closed. `MUON-001` and `MUON-002`
 remain `PENDING` at Gate G3 only for the required three-system 8-node Muon runs.
+
+## Gate G2 result
+
+Against `58a72d4+worktree`, allocation `3278421.opbs` on `mg0003` (GH200) passed
+Ruff format and lint checks, the Experiment 05 validator, 152 affected tests,
+nine GPU validation tests, the resolved formal-config probe, and the
+observability failure-boundary rerun. The affected evidence includes a real
+offline W&B run whose artifacts stayed under the run root, the `global/step`
+metric axis, post-commit merge rows, validation co-reporting, atomic summary
+updates, and non-authority failure boundaries. The resolved formal-config probe
+confirmed online W&B, validation interval 5, inherited batch limits, and the
+distinct resolved validation artifact path. Control-plane `git diff --check`
+passed. Exact output is retained in `g2/validation-1.log`.
+
+The allocation remains held by its owner session at recording time; its ledger
+row is reconciled with terminal scheduler state when released. `OBS-001` through
+`OBS-004` remain `PENDING` at Gate G3 only for the required short FS run
+evidence. G2 low-cost validation is closed.
 
 ## Validation plan
 

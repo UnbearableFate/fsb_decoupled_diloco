@@ -55,6 +55,27 @@ def _runtime_run(tmp_path: Path) -> SimpleNamespace:
     )
 
 
+def _fake_observability_module() -> ModuleType:
+    """Return a lifecycle no-op for startup tests that replace the tensor runtime."""
+
+    observability_module = ModuleType("fs_diloco.runtime.syncer_observability")
+
+    class FakeObservability:
+        """Accept entrypoint lifecycle calls outside observability behavior tests."""
+
+        def __init__(self, *_args: object) -> None:
+            """Accept immutable runtime and telemetry inputs."""
+
+        def finalize(self, _control: object) -> None:
+            """Accept the terminal production snapshot."""
+
+        def finish(self) -> None:
+            """Accept deterministic resource cleanup."""
+
+    observability_module.SyncerObservability = FakeObservability  # type: ignore[attr-defined]
+    return observability_module
+
+
 def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -105,6 +126,11 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
             events.append("acquired")
             return SimpleNamespace(fence=LeaderFence(str(kwargs["owner_id"]), 1))
 
+        def observe_control(self) -> SimpleNamespace:
+            """Return the terminal snapshot consumed only by the fake observer."""
+
+            return SimpleNamespace()
+
     class FakeRenewer:
         """Record renewal lifecycle without starting a real thread."""
 
@@ -142,6 +168,11 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
             events.append("terminal")
 
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
+    monkeypatch.setitem(
+        sys.modules,
+        "fs_diloco.runtime.syncer_observability",
+        _fake_observability_module(),
+    )
     monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
     monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)
     monkeypatch.setattr(
@@ -234,6 +265,11 @@ def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
             events.append("acquired")
             return SimpleNamespace(fence=LeaderFence(str(kwargs["owner_id"]), 1))
 
+        def observe_control(self) -> SimpleNamespace:
+            """Return the terminal snapshot consumed only by the fake observer."""
+
+            return SimpleNamespace()
+
     class FakeRenewer:
         """Record the bounded renewal lifecycle."""
 
@@ -293,6 +329,11 @@ def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
         return service
 
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
+    monkeypatch.setitem(
+        sys.modules,
+        "fs_diloco.runtime.syncer_observability",
+        _fake_observability_module(),
+    )
     monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
     monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)
     monkeypatch.setattr(syncer_entrypoint, "CapacityAuthority", capacity_role)

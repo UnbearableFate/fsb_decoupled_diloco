@@ -149,6 +149,31 @@ class SyncerSection(ConfigSection):
 
 
 @dataclass
+class WandbSection(ConfigSection):
+    """Configure optional non-authoritative Syncer reporting to W&B."""
+
+    enabled: bool = False  # Whether the leader initializes the W&B SDK.
+    mode: str = "offline"  # Explicit W&B transport mode without fallback.
+    entity: str | None = None  # Optional W&B account or team owner.
+    tags: list[str] = field(default_factory=list)  # Stable run-selection labels.
+
+
+@dataclass
+class ValidationSection(ConfigSection):
+    """Configure optional fixed-subset Syncer validation."""
+
+    enabled: bool = False  # Whether the Syncer retains validation GPU state.
+    interval_global_steps: int = 5  # Periodic committed-version cadence.
+    dataset_name: str = "Salesforce/wikitext"  # Independent validation dataset.
+    dataset_config_name: str | None = "wikitext-2-raw-v1"  # Optional dataset subset.
+    revision: str | None = "b08601e04326c79dfdd32d625aee71d232d685c3"  # Dataset revision.
+    split: str = "validation"  # Independent non-training split.
+    preprocessed_artifact_path: str | None = None  # Resolved validation blocks.
+    val_batch_size: int | None = None  # Inherits the training micro-batch size.
+    max_val_batches: int | None = None  # Inherits half the local-step count.
+
+
+@dataclass
 class MembershipSection(ConfigSection):
     """Configure the fixed logical stream pool and owner-liveness boundary."""
 
@@ -276,6 +301,8 @@ class Config(ConfigSection):
     data: DataSection = field(default_factory=DataSection)
     sync: SyncSection = field(default_factory=SyncSection)
     syncer: SyncerSection = field(default_factory=SyncerSection)
+    wandb: WandbSection = field(default_factory=WandbSection)
+    validation: ValidationSection = field(default_factory=ValidationSection)
     membership: MembershipSection = field(default_factory=MembershipSection)
     scaling: ScalingSection = field(default_factory=ScalingSection)
     terminal: TerminalSection = field(default_factory=TerminalSection)
@@ -521,6 +548,55 @@ def resolve_config(
                 config.data.preprocessed_artifact_path,
                 "path-normalization:project_root",
             )
+    validation = config.validation
+    if validation.enabled:
+        if validation.val_batch_size is None:
+            validation.val_batch_size = config.training.micro_batch_size
+            _record_inference(
+                inferred,
+                "validation.val_batch_size",
+                validation.val_batch_size,
+                "default:training.micro_batch_size",
+            )
+        if validation.max_val_batches is None:
+            validation.max_val_batches = max(1, config.training.inner_steps // 2)
+            _record_inference(
+                inferred,
+                "validation.max_val_batches",
+                validation.max_val_batches,
+                "default:max(1,floor(training.inner_steps/2))",
+            )
+        configured_validation_artifact = validation.preprocessed_artifact_path
+        if configured_validation_artifact is None:
+            validation.preprocessed_artifact_path = str(
+                Path(config.data.cache_dir)
+                / "preprocessed_blocks"
+                / "validation"
+                / "by-run"
+                / config.run.run_id
+                / "input_ids.safetensors"
+            )
+            _record_inference(
+                inferred,
+                "validation.preprocessed_artifact_path",
+                validation.preprocessed_artifact_path,
+                "default:data.cache_dir/preprocessed_blocks/validation/by-run/"
+                "run.run_id/input_ids.safetensors",
+            )
+        else:
+            validation_artifact = _canonical_runtime_path(
+                configured_validation_artifact,
+                project_root=root,
+                field_path="validation.preprocessed_artifact_path",
+            )
+            validation.preprocessed_artifact_path = str(validation_artifact)
+            if str(validation_artifact) != configured_validation_artifact:
+                _record_inference(
+                    inferred,
+                    "validation.preprocessed_artifact_path",
+                    validation.preprocessed_artifact_path,
+                    "path-normalization:project_root",
+                )
     return ResolvedConfig(
         config=_normalize_and_validate(config),
         inferred_parameters=inferred,
@@ -574,6 +650,36 @@ def _normalize_and_validate(config: Config) -> Config:
         configured = getattr(config.syncer, field_name)
         if configured not in allowed_dtypes:
             raise ValueError(f"unsupported syncer.{field_name}: {configured}")
+    if config.wandb.mode not in {"offline", "online"}:
+        raise ValueError(f"unsupported wandb.mode: {config.wandb.mode}")
+    if config.wandb.entity is not None and not config.wandb.entity.strip():
+        raise ValueError("wandb.entity must not be empty when set")
+    if any(not tag.strip() for tag in config.wandb.tags):
+        raise ValueError("wandb.tags must contain non-empty values")
+    if config.wandb.enabled:
+        run_id = config.run.run_id
+        if run_id is not None and any(character in ":;,#?/'" for character in run_id):
+            raise ValueError("run.run_id violates the W&B run-ID contract")
+    validation = config.validation
+    if validation.interval_global_steps <= 0:
+        raise ValueError("validation.interval_global_steps must be > 0")
+    for field_name in ("val_batch_size", "max_val_batches"):
+        value = getattr(validation, field_name)
+        if value is not None and value <= 0:
+            raise ValueError(f"validation.{field_name} must be > 0 when set")
+    if validation.enabled:
+        if config.syncer.device != "cuda":
+            raise ValueError("syncer.device must be cuda when validation is enabled")
+        for field_name in ("dataset_name", "split"):
+            if not getattr(validation, field_name):
+                raise ValueError(f"validation.{field_name} must not be empty")
+        if validation.dataset_name == "synthetic":
+            raise ValueError("validation requires a real fixed dataset")
+        if (
+            validation.preprocessed_artifact_path is not None
+            and validation.preprocessed_artifact_path == config.data.preprocessed_artifact_path
+        ):
+            raise ValueError("validation and training artifacts must use distinct paths")
     if config.training.grad_clip is not None and config.training.grad_clip <= 0.0:
         raise ValueError("training.grad_clip must be > 0 when set")
     from ..modeling.training import validate_local_optimizer_config

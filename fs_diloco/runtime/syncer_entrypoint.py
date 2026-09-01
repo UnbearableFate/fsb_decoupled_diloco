@@ -152,6 +152,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         capacity_roles: list[CapacityAuthority | LaunchAuthority] = []
         try:
             from .syncer import run_normal_syncer
+            from .syncer_observability import SyncerObservability
 
             scheduler = PBSScheduler()
             from .services.dynamic_capacity import DynamicCapacityService
@@ -191,26 +192,32 @@ def main(argv: Sequence[str] | None = None) -> None:
                 max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
                 cleanup_fenced_learner=cleanup_fenced_learner,
             )
-            reached_horizon = run_normal_syncer(
-                runtime_run,
-                authority,
-                fence,
-                renewer,
-                telemetry,
-                capacity_service,
-            )
-            if reached_horizon:
-                TerminalService(
-                    runtime_run=runtime_run,
-                    authority=authority,
-                    fence=fence,
-                    scheduler=scheduler,
-                    telemetry=telemetry,
-                    pending_launch_service=capacity_service,
-                    renewer=renewer,
-                ).run()
-            else:
-                renewer.raise_if_failed()
+            observability = SyncerObservability(runtime_run, telemetry)
+            try:
+                reached_horizon = run_normal_syncer(
+                    runtime_run,
+                    authority,
+                    fence,
+                    renewer,
+                    telemetry,
+                    capacity_service,
+                    observability,
+                )
+                if reached_horizon:
+                    TerminalService(
+                        runtime_run=runtime_run,
+                        authority=authority,
+                        fence=fence,
+                        scheduler=scheduler,
+                        telemetry=telemetry,
+                        pending_launch_service=capacity_service,
+                        renewer=renewer,
+                    ).run()
+                    observability.finalize(authority.observe_control())
+                else:
+                    renewer.raise_if_failed()
+            finally:
+                observability.finish()
         finally:
             for role in reversed(capacity_roles):
                 role.close()

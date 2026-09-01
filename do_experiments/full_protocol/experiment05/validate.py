@@ -78,7 +78,6 @@ RETAINED_SOURCE_FIELDS = {
     "sync.quorum_collection_grace_seconds",
     "sync.scan_interval_seconds",
     "sync.stop_after_outer_steps",
-    "syncer.device",
     "syncer.compute_dtype",
     "syncer.publish_dtype",
     "membership.stream_pool_size",
@@ -154,6 +153,7 @@ DELETED_SOURCE_FIELDS = {
     "inner_optimizer.betas",
     "inner_optimizer.eps",
     "inner_optimizer.weight_decay",
+    "syncer.device",
 }
 ADDED_TARGET_FIELDS = {
     "data.preprocessed_artifact_path",
@@ -173,6 +173,20 @@ ADDED_TARGET_FIELDS = {
     "inner_optimizer.fallback_adamw.betas",
     "inner_optimizer.fallback_adamw.eps",
     "inner_optimizer.fallback_adamw.weight_decay",
+    "syncer.device",
+    "wandb.enabled",
+    "wandb.mode",
+    "wandb.entity",
+    "wandb.tags",
+    "validation.enabled",
+    "validation.interval_global_steps",
+    "validation.dataset_name",
+    "validation.dataset_config_name",
+    "validation.revision",
+    "validation.split",
+    "validation.preprocessed_artifact_path",
+    "validation.val_batch_size",
+    "validation.max_val_batches",
 }
 
 
@@ -378,13 +392,28 @@ def _check_evidence_helpers() -> None:
                 quorum_max=3,
             ),
             leader=SimpleNamespace(max_clock_skew_seconds=0.5),
-        )
+            model=SimpleNamespace(name_or_path="org/model"),
+            data=SimpleNamespace(dataset_name="org/data", dataset_config_name="subset"),
+            run=SimpleNamespace(name="run", run_id="run-id"),
+            inner_optimizer=SimpleNamespace(name="muon"),
+            wandb=SimpleNamespace(enabled=True, mode="offline"),
+            validation=SimpleNamespace(enabled=True, interval_global_steps=2),
+        ),
+        created_at=0.0,
     )
     if facts != {
         "target_global_version": 7,
         "quorum_min": 2,
         "quorum_max": 3,
         "max_clock_skew_seconds": 0.5,
+        "wandb_enabled": True,
+        "wandb_mode": "offline",
+        "wandb_project": "fsd-org-model-org-data-subset-197001",
+        "wandb_run_name": "run-muon-run-id-7001010000",
+        "wandb_run_id": "run-id",
+        "validation_enabled": True,
+        "validation_interval_global_steps": 2,
+        "optimizer": "muon",
     }:
         raise RuntimeError("evidence runtime facts used fixed acceptance literals")
     commits = [
@@ -450,6 +479,24 @@ def _check_config_migration() -> None:
         raise RuntimeError("Experiment 05 must disable scheduler-driven scaling")
     if target["model.compile"] is not True:
         raise RuntimeError("Experiment 05 must use the profiled compiled model path")
+    expected_observability = {
+        "syncer.device": "cuda",
+        "wandb.enabled": True,
+        "wandb.mode": "online",
+        "wandb.entity": None,
+        "wandb.tags": ["training-validation", "experiment05", "muon"],
+        "validation.enabled": True,
+        "validation.interval_global_steps": 5,
+        "validation.dataset_name": "Salesforce/wikitext",
+        "validation.dataset_config_name": "wikitext-2-raw-v1",
+        "validation.revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+        "validation.split": "validation",
+        "validation.preprocessed_artifact_path": None,
+        "validation.val_batch_size": 2,
+        "validation.max_val_batches": 100,
+    }
+    if any(target[path] != value for path, value in expected_observability.items()):
+        raise RuntimeError("Experiment 05 W&B or validation configuration changed")
     expected_inner_optimizer = {
         "inner_optimizer.name": "muon",
         "inner_optimizer.muon.lr": 0.02,

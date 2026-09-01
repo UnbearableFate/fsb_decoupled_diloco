@@ -21,9 +21,24 @@ sync:
   scan_interval_seconds: 0.5
   stop_after_outer_steps: 25
 syncer:
-  device: cpu
+  device: cuda
   compute_dtype: float32
   publish_dtype: float32
+wandb:
+  enabled: true
+  mode: online
+  entity: null
+  tags: [training-validation, experiment05, muon]
+validation:
+  enabled: true
+  interval_global_steps: 5
+  dataset_name: Salesforce/wikitext
+  dataset_config_name: wikitext-2-raw-v1
+  revision: b08601e04326c79dfdd32d625aee71d232d685c3
+  split: validation
+  preprocessed_artifact_path: null
+  val_batch_size: 2
+  max_val_batches: 100
 membership:
   stream_pool_size: 8
   bootstrap_instances: 8

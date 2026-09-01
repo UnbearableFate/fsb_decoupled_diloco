@@ -65,3 +65,29 @@
   validator, 83 affected tests, a real official-Muon CUDA update, compiled GPT-2
   exact-grouping probe, and `git diff --check`. Formal three-system Muon evidence
   remains deferred to G3.
+
+## 2026-09-01T10:01:24Z — `58a72d4+worktree` — G2 low-cost gate passed
+
+- Added one optional, config-gated Syncer observability owner implementing
+  OBS-001 through OBS-004: W&B initialization, per-global-step merge reporting,
+  fixed-subset GPU validation, and the derived atomic `summary.json` snapshot.
+- W&B initialization passes the resolved mode, `dir=<run_root>`, project and run
+  name derived from immutable config plus `run_state.created_at`,
+  `id=<run.run_id>`, `resume="allow"`, entity, and tags, then asserts the SDK
+  effective directory stays under `<run_root>/wandb/`; disabled configurations
+  never import W&B or create W&B files, and `online` never falls back silently.
+- Merge rows publish only after the global pointer commit on the `global/step`
+  axis, merge validation results into the same row when the version triggers
+  validation, and final summary fields copy the production reader exactly; every
+  W&B failure only marks evidence failed and never touches protocol state.
+- Validation retains the Syncer model and current weights on GPU, enforces the
+  `G % N` cadence plus one unconditional `K` validation without repeats, selects
+  the fixed sequential subset, reports token-weighted finite loss and ppl, and
+  persists each attempt atomically by global version; validation or summary
+  failures never roll back a committed global model.
+- Allocation `3278421.opbs` on `mg0003` passed Ruff, the Experiment 05 validator,
+  152 affected tests including a real offline W&B run and CUDA validation paths,
+  the resolved formal-config probe, and failure-boundary reruns; control-plane
+  `git diff --check` passed. The live allocation remains open under its owner
+  session and is reconciled when terminal. Short-run W&B and validation evidence
+  remains deferred to G3.

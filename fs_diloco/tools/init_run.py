@@ -32,7 +32,11 @@ from ..storage.atomic_io import (
     fsync_directory,
     publish_create_only_bytes,
 )
-from ..storage.data_artifact import load_data_artifact, prepare_data_artifact
+from ..storage.data_artifact import (
+    load_data_artifact,
+    prepare_data_artifact,
+    validation_artifact_config,
+)
 from ..storage.paths import RunPaths, prepare_run_dirs
 from ..storage.run_initializer import (
     FaultHook,
@@ -65,6 +69,8 @@ def initialize_run(
 
     if config.data.dataset_name != "synthetic":
         prepare_data_artifact(config)
+    if config.validation.enabled:
+        prepare_data_artifact(validation_artifact_config(config))
     _call_fault(fault_hook, "after_data_artifact")
     model = load_causal_lm(config.model)
     parameter_index = build_param_index(
@@ -140,6 +146,8 @@ def _validate_existing(
     config = static.config
     if config.data.dataset_name != "synthetic":
         load_data_artifact(config)
+    if config.validation.enabled:
+        load_data_artifact(validation_artifact_config(config))
     if parameter_index is None:
         model = load_causal_lm(config.model)
         parameter_index = build_param_index(

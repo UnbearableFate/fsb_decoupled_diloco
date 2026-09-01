@@ -8,7 +8,7 @@ import os
 import stat
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -206,6 +206,25 @@ def load_data_artifact(config: "Config") -> PreparedDataArtifact:
         _artifact_path(config),
         build_data_recipe(config),
         cache_status="hit",
+    )
+
+
+def validation_artifact_config(config: "Config") -> "Config":
+    """Project the resolved validation identity onto the existing artifact pipeline."""
+
+    validation = config.validation
+    if not validation.enabled or validation.preprocessed_artifact_path is None:
+        raise ValueError("enabled resolved validation configuration is required")
+    return replace(
+        config,
+        data=replace(
+            config.data,
+            dataset_name=validation.dataset_name,
+            dataset_config_name=validation.dataset_config_name,
+            revision=validation.revision,
+            train_split=validation.split,
+            preprocessed_artifact_path=validation.preprocessed_artifact_path,
+        ),
     )
 
 

@@ -31,7 +31,12 @@ Experiment 05 在一个 9 节点 PBS allocation 中运行 8 个 Learner 和 1 �
 
 共享训练路径至少需要三次独立测量的时间优化尝试；当前批量 loss/去除逐 step I/O、cache-free forward 和 pre-index compile 已满足该条件，fused AdamW 的无收益结果也保留为负证据。若某个有效场景在最多五次优化后仍无法低于 1200 秒，保留其最短且 loss 合格的结果并记录用户接受的时间限制；不得以 `final_mean_loss >= 3.15` 换取更短时间。
 
-正式指标只通过 `fs_diloco.tools.analysis.read_finalized_metrics` 读取 finalized `run_state`。Harness 不从 Learner contribution 重新计算时间或 loss，也不生成第二份 summary 数据模型。
+正式指标只通过 `fs_diloco.tools.analysis.read_finalized_metrics` 读取 finalized `run_state`。Harness 不从 Learner contribution 重新计算时间或 loss。生产 Syncer 生成的 `summary.json` 只是 validation 和终态字段的非权威派生快照，不参与通过判定或恢复。
+
+完整 `normal` 运行使用官方 Muon 与 fallback AdamW，启用 W&B `online` mode，并在
+`G=5,10,15,20,25` 执行 validation。W&B 初始化、history、summary 或 `finish()` 失败不改变
+四表 authority；缺失对应证据时，运行不能满足 W&B 门槛。validation 结果先原子更新 run root 的
+`summary.json`，再与同一 global step 的 merge 指标写入 W&B。
 
 ## 启动时间有效性
 
@@ -108,6 +113,9 @@ Learner 故障场景调用 `AllocationLocalReplacement`。执行顺序固定为�
 ```
 
 首次初始化在文件不存在时创建文件。后续场景通过相同路径验证并复用文件。数据准备发生在 `run_state.created_at` 写入之前，不计入正式训练时间。
+
+validation 使用同一 tokenizer 和 block size，但使用独立的 `validation` split 与 resolver 固定的
+独立 safetensors 路径。validation 数据同样在 `run_state.created_at` 写入前完成准备。
 
 ## Source candidate 和 control worktree
 

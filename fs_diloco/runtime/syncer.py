@@ -59,6 +59,7 @@ class PreparedLeaderState:
     outer_state: dict[str, torch.Tensor]  # Exact state matching the current version.
     param_index: dict[str, Any]  # Deterministic current model parameter structure.
     device: torch.device  # Device owning the prepared tensors.
+    model: torch.nn.Module | None  # Retained only for enabled GPU validation.
 
 
 class GraceInterrupted(RuntimeError):
@@ -319,12 +320,15 @@ def run_normal_syncer(
     renewer: Any,
     telemetry: Any,
     capacity_service: CapacityService | None = None,
+    observability: Any | None = None,
 ) -> bool:
     """Run normal merges and report whether this leader observed committed ``K``."""
 
     config = runtime_run.config
     target = config.sync.stop_after_outer_steps
     prepared = prepare_fresh_leader(runtime_run, authority, fence, renewer, telemetry)
+    if observability is not None:
+        observability.start(prepared)
     control = prepared.control
     if control.global_model.version == target:
         telemetry.event("normal_horizon_already_committed", version=target)
@@ -437,6 +441,7 @@ def run_normal_syncer(
             excluded_learner_ids=frozen.excluded_learner_ids,
         )
         try:
+            merge_started_at = merge_service.monotonic()
             result = merge_frozen_with_recovery(
                 runtime_run,
                 authority,
@@ -458,9 +463,28 @@ def run_normal_syncer(
             )
             telemetry.event("normal_merge_error", error=str(exc))
             raise
+        merge_duration = merge_service.monotonic() - merge_started_at
         base_version = result.global_model.version
         if base_version > target:
             raise RuntimeError("normal merge committed beyond the configured horizon")
+        if observability is not None:
+            try:
+                observability.after_commit(
+                    result.global_model,
+                    frozen.candidates,
+                    merge_service.theta,
+                    merge_duration_seconds=merge_duration,
+                )
+            except Exception as exc:
+                try:
+                    telemetry.event(
+                        "syncer_observability_failed",
+                        global_version=base_version,
+                        error_category=type(exc).__name__,
+                        error=str(exc),
+                    )
+                except Exception:
+                    pass
     telemetry.event("normal_horizon_committed", version=base_version)
     return True
 
@@ -572,7 +596,9 @@ def prepare_fresh_leader(
     model = load_causal_lm(config.model)
     model.to(device)
     param_index = build_param_index(model, model_name_or_path=config.model.name_or_path)
-    del model
+    retained_model = model if config.validation.enabled else None
+    if retained_model is None:
+        del model
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
     try:
@@ -591,7 +617,7 @@ def prepare_fresh_leader(
         )
         raise
     renewer.raise_if_failed()
-    return PreparedLeaderState(control, theta, outer_state, param_index, device)
+    return PreparedLeaderState(control, theta, outer_state, param_index, device, retained_model)
 
 
 def _scan_authority(authority: SyncerAuthority, base_version: int) -> ContributionScan:

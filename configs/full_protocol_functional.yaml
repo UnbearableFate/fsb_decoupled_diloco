@@ -19,6 +19,21 @@ syncer:
   device: cpu
   compute_dtype: float32
   publish_dtype: float32
+wandb:
+  enabled: false
+  mode: offline
+  entity: null
+  tags: []
+validation:
+  enabled: false
+  interval_global_steps: 5
+  dataset_name: Salesforce/wikitext
+  dataset_config_name: wikitext-2-raw-v1
+  revision: b08601e04326c79dfdd32d625aee71d232d685c3
+  split: validation
+  preprocessed_artifact_path: null
+  val_batch_size: null
+  max_val_batches: null
 membership:
   stream_pool_size: 4
   bootstrap_instances: 4
