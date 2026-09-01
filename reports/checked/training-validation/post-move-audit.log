@@ -1,0 +1,25 @@
+{
+  "candidate_clean_detached": true,
+  "candidate_commit": "37a2b9649a1e9aef4ee935fd507babccd8b5f3e1",
+  "final_csv_rows": 66,
+  "final_csv_runs": 6,
+  "git_diff_check": "PASS",
+  "post_candidate_formal_behavior_changes": [],
+  "prior_terminal_job_records": 41,
+  "relocation_count": 5,
+  "requirement_count": 14,
+  "requirements_pass": 14,
+  "resolved_sample_logs": 30,
+  "sole_live_task_job": "3279043.opbs",
+  "status": "PASS"
+}
+
+FINAL_TERMINAL_RECONCILIATION
+job_id=3279043.opbs
+host=mg0010
+historical_state=F
+exit_status=0
+used_walltime=00:01:35
+ended_at=2026-09-01T12:39:34Z
+unfinished_task_jobs=0
+status=PASS

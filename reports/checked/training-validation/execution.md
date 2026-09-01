@@ -1,9 +1,9 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T12:20:40Z`
+- Updated: `2026-09-01T12:39:36Z`
 - Relevant commit: accepted final evaluation candidate
   `37a2b9649a1e9aef4ee935fd507babccd8b5f3e1`
-- Current phase: record the replacement candidate, then prepare Gate G7 inputs
+- Current phase: create finalization commit `F`
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; replacement-candidate allocation
   `3278945.opbs` on `mg0006` is terminal with exit status `0`
@@ -12,13 +12,16 @@
 - Candidate checkout:
   `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
   clean detached `HEAD` pinned to `C`
-- Record commit `R`: pending replacement record commit
+- Record commit `R`: `df2bf9aad9398c5c38afcd6bac2c33ef205c2250`
 - Finalization commit `F`: pending
 
 ## Input boundary
 
-This is a single-file authoritative-input task. The implementation input is
-`plans/DOING/training-validation-requirements.md` at starting commit `26ed382f`.
+This is a single-file authoritative-input task. The implementation input started as
+`plans/DOING/training-validation-requirements.md`
+at commit `26ed382f`. Its final authoritative locator is
+`plans/DONE/training-validation/training-validation-requirements.md`, with both paths
+recorded in `relocation.csv`.
 The workflow is `plans/workflow-v2.md`. The work ID is `training-validation`;
 neighboring files under `plans/DOING/` are excluded.
 
@@ -71,7 +74,7 @@ reader rejected its old optimizer schema; no compatibility reader was added.
 | G4 | Submit the three full Muon training jobs from one frozen candidate | PASS |
 | G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | PASS |
 | G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | PASS |
-| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | READY |
+| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | PASS |
 
 G4 jobs may run concurrently with G5 and G6 after all three job identities have
 been recorded. The G3 gate must pass before any G4 submission.
@@ -284,6 +287,34 @@ metric, stderr source, effective sample count, and package-relative path. The cl
 detached candidate reproduced the CSV byte-for-byte in its isolated preflight
 package. G6 and `EVAL-*`/`SUM-*` are closed; no raw evaluation rerun was selected
 because the correction changes only CSV normalization after retained raw results.
+
+## Gate G7 result
+
+Candidate `37a2b96` production-read the exact three valid G4 runs with no exclusions.
+The independent current-global export loaded as GPT-2 at global version 25, and full
+source size/mtime inventories were unchanged. Jobs `3279007.opbs`, `3279008.opbs`,
+and `3279009.opbs` then completed the same pinned five-task YAML with exit status 0
+and PASS evidence.
+
+The create-only final manifest combines exactly the three G6 and three G7 packages.
+`g7/final-runs.csv` contains 66 unique, stably sorted rows. The independent readback
+verified all six raw JSON paths, every metric value and optional standard error,
+every positive effective sample count, all 30 nonempty sample logs, the exact YAML
+contract, and preservation of all 33 G6 rows. Gate G7 experiment and CSV work is
+PASS; only the workflow final audit, relocation, and finalization commit remain.
+
+## Final audit
+
+The authoritative input and complete report package are at their required final
+locations. Allocation `3279043.opbs` verified all 14 requirement rows are PASS and
+all evidence locators resolve, the clean detached checkout remains pinned to `C`,
+all six raw results and 30 sample logs resolve after relocation, both CSV readbacks
+remain PASS, current relocation targets exist, no post-candidate formal behavior
+changed, and `git diff --check` passes. The allocation then ended in state `F` with
+exit status 0; final control-plane reconciliation found no unfinished task job.
+
+All completion gates are satisfied. Finalization commit `F` remains the sole action
+because it cannot contain its own identity.
 
 ## Validation plan
 

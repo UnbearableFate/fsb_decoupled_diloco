@@ -1,0 +1,40 @@
+Traceback (most recent call last):
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/lm-eval", line 10, in <module>
+    sys.exit(cli_evaluate())
+             ~~~~~~~~~~~~^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/__main__.py", line 10, in cli_evaluate
+    parser.execute(args)
+    ~~~~~~~~~~~~~~^^^^^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/_cli/harness.py", line 60, in execute
+    args.func(args)
+    ~~~~~~~~~^^^^^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/_cli/run.py", line 377, in _execute
+    task_manager = cfg.process_tasks(cfg.metadata)
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/config/evaluate_config.py", line 361, in process_tasks
+    task_manager = TaskManager(
+        include_path=self.include_path,
+        metadata=self.metadata or {},
+    )
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/tasks/manager.py", line 94, in __init__
+    self._index = index.build(all_paths)
+                  ~~~~~~~~~~~^^^^^^^^^^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/tasks/_index.py", line 57, in build
+    cfg = load_yaml(
+        yaml_path,
+        resolve_func=False,
+        recursive=resolve_includes,
+    )
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/tasks/_yaml_loader.py", line 185, in load_yaml
+    cfg = yaml.load(fh, Loader=loader_cls)  # noqa: S506
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/yaml/__init__.py", line 81, in load
+    return loader.get_single_data()
+           ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/yaml/constructor.py", line 49, in get_single_data
+    node = self.get_single_node()
+  File "yaml/_yaml.pyx", line 674, in yaml._yaml.CParser.get_single_node
+  File "yaml/_yaml.pyx", line 688, in yaml._yaml.CParser._compose_document
+  File "yaml/_yaml.pyx", line 726, in yaml._yaml.CParser._compose_node
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/yaml/resolver.py", line 91, in descend_resolver
+    def descend_resolver(self, current_node, current_index):
+
+KeyboardInterrupt

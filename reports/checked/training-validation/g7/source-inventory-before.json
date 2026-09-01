@@ -1,0 +1,1726 @@
+{
+  "runs": [
+    {
+      "file_count": 274,
+      "files": [
+        {
+          "mtime_ns": 1788261326000000000,
+          "path": "config.yaml",
+          "size": 3379
+        },
+        {
+          "mtime_ns": 1788262096000000000,
+          "path": "control/authority.sqlite3",
+          "size": 106496
+        },
+        {
+          "mtime_ns": 1788261326000000000,
+          "path": "control/run.json",
+          "size": 550
+        },
+        {
+          "mtime_ns": 1788261392000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g1/6ce8214c-8687-46ca-8775-192d094d4173.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261392000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g1/6ce8214c-8687-46ca-8775-192d094d4173.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261654000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g10/7acda3a2-a62c-4097-b90c-24aeb9aefb7f.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261654000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g10/7acda3a2-a62c-4097-b90c-24aeb9aefb7f.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261683000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g11/65f16428-c93c-4969-99a2-63b17a32648c.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261683000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g11/65f16428-c93c-4969-99a2-63b17a32648c.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261712000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g12/b78cb7ad-d7a6-4214-90b6-79d5cdaa1039.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261712000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g12/b78cb7ad-d7a6-4214-90b6-79d5cdaa1039.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261741000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g13/53368348-38fe-4bff-89e4-e4060a7aec04.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261741000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g13/53368348-38fe-4bff-89e4-e4060a7aec04.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261770000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g14/7b1ca909-82ff-473d-8c2b-5cd24589c1e7.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261770000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g14/7b1ca909-82ff-473d-8c2b-5cd24589c1e7.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261799000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g15/50babec2-f698-41f0-8616-7069faf72209.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261799000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g15/50babec2-f698-41f0-8616-7069faf72209.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261828000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g16/e24d6844-6b80-47da-b9f5-3166b550166a.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261828000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g16/e24d6844-6b80-47da-b9f5-3166b550166a.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261857000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g17/1640ece7-bed5-4c0e-9dc0-7ceaa511e679.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261857000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g17/1640ece7-bed5-4c0e-9dc0-7ceaa511e679.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261886000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g18/328cb69e-98f5-42db-bbe7-37489b83d6ac.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261886000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g18/328cb69e-98f5-42db-bbe7-37489b83d6ac.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261915000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g19/ae849399-2693-4be2-b39f-f52b8311f6e4.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261915000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g19/ae849399-2693-4be2-b39f-f52b8311f6e4.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261421000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g2/18e30ce4-76b1-44fa-a57d-5b80d68b6313.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261421000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g2/18e30ce4-76b1-44fa-a57d-5b80d68b6313.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261944000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g20/a1f4933f-c526-4164-9ad6-415d1818c701.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261944000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g20/a1f4933f-c526-4164-9ad6-415d1818c701.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261974000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g21/ae6766f7-ab8e-482e-b4af-a5cfa2c3aa9f.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261974000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g21/ae6766f7-ab8e-482e-b4af-a5cfa2c3aa9f.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788262003000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g22/cdac9011-5460-4cda-89a4-fa6fa405b1b1.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788262003000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g22/cdac9011-5460-4cda-89a4-fa6fa405b1b1.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788262032000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g23/8d97db50-b3cf-4c91-8869-77095f9c5d16.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788262033000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g23/8d97db50-b3cf-4c91-8869-77095f9c5d16.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788262062000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g24/ea2a8f8e-6b7c-4520-a304-0b495bf9d841.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788262062000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g24/ea2a8f8e-6b7c-4520-a304-0b495bf9d841.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788262092000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g25/36e431ca-4f61-49a6-9417-892ca54af395.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788262092000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g25/36e431ca-4f61-49a6-9417-892ca54af395.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261450000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g3/613dce0d-c536-41d1-995d-766c68d14c70.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261450000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g3/613dce0d-c536-41d1-995d-766c68d14c70.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261479000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g4/fa0cf2be-b3f0-4f2f-ae52-61215936439f.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261479000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g4/fa0cf2be-b3f0-4f2f-ae52-61215936439f.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261508000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g5/00d9c678-223a-4f9d-b4dd-71f03864f471.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261508000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g5/00d9c678-223a-4f9d-b4dd-71f03864f471.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261537000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g6/ddefb7e1-0a29-40ee-83ff-d1d4f86d985b.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261537000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g6/ddefb7e1-0a29-40ee-83ff-d1d4f86d985b.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261566000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g7/b6a1f08f-4cb6-47f9-90d3-88714c946c98.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261566000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g7/b6a1f08f-4cb6-47f9-90d3-88714c946c98.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261595000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g8/a931ab85-14b2-4c69-971f-467e28c89462.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261596000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g8/a931ab85-14b2-4c69-971f-467e28c89462.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261625000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g9/454ee295-fdb3-40cb-9051-870da6644077.safetensors",
+          "size": 497775656
+        },
+        {
+          "mtime_ns": 1788261625000000000,
+          "path": "globals/e1/cab9f308-50f3-4180-92ed-9ac00371ff43/g9/454ee295-fdb3-40cb-9051-870da6644077.safetensors.outer",
+          "size": 497759384
+        },
+        {
+          "mtime_ns": 1788261326000000000,
+          "path": "globals/genesis/g0/2a3c4faa-18b0-4700-a276-6b35231ef57a.safetensors",
+          "size": 248896104
+        },
+        {
+          "mtime_ns": 1788261326000000000,
+          "path": "globals/genesis/g0/2a3c4faa-18b0-4700-a276-6b35231ef57a.safetensors.outer",
+          "size": 248879768
+        },
+        {
+          "mtime_ns": 1788262095000000000,
+          "path": "metrics/learner/5d4e9508-e2ba-4f6d-9e4e-0368243360e2.jsonl",
+          "size": 22085
+        },
+        {
+          "mtime_ns": 1788261334000000000,
+          "path": "metrics/learner/5d4e9508-e2ba-4f6d-9e4e-0368243360e2.jsonl.writer-claim",
+          "size": 169
+        },
+        {
+          "mtime_ns": 1788262095000000000,
+          "path": "metrics/learner/8651d21e-32cf-42f8-b2d2-846a68222478.jsonl",
+          "size": 24280
+        },
+        {
+          "mtime_ns": 1788261334000000000,
+          "path": "metrics/learner/8651d21e-32cf-42f8-b2d2-846a68222478.jsonl.writer-claim",
+          "size": 169
+        },
+        {
+          "mtime_ns": 1788262095000000000,
+          "path": "metrics/learner/8ef6e5db-cc63-47dd-a33a-a08697f0f003.jsonl",
+          "size": 25327
+        },
+        {
+          "mtime_ns": 1788261334000000000,
+          "path": "metrics/learner/8ef6e5db-cc63-47dd-a33a-a08697f0f003.jsonl.writer-claim",
+          "size": 169
+        },
+        {
+          "mtime_ns": 1788262095000000000,
+          "path": "metrics/learner/a087dc8c-8f14-4c00-925a-73b452a952ff.jsonl",
+          "size": 27166
+        },
+        {
+          "mtime_ns": 1788261334000000000,
+          "path": "metrics/learner/a087dc8c-8f14-4c00-925a-73b452a952ff.jsonl.writer-claim",
+          "size": 169
+        },
+        {
+          "mtime_ns": 1788262096000000000,
+          "path": "metrics/learner/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2.jsonl",
+          "size": 27320
+        },
+        {
+          "mtime_ns": 1788261334000000000,
+          "path": "metrics/learner/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2.jsonl.writer-claim",
+          "size": 169
+        },
+        {
+          "mtime_ns": 1788262095000000000,
+          "path": "metrics/learner/c0ac8351-3f5c-4287-98c4-4704dcc4b547.jsonl",
+          "size": 27242
+        },
+        {
+          "mtime_ns": 1788261331000000000,
+          "path": "metrics/learner/c0ac8351-3f5c-4287-98c4-4704dcc4b547.jsonl.writer-claim",
+          "size": 169
+        },
+        {
+          "mtime_ns": 1788262095000000000,
+          "path": "metrics/learner/c9e0dc86-f983-4618-805e-94c82529ffb0.jsonl",
+          "size": 27079
+        },
+        {
+          "mtime_ns": 1788261334000000000,
+          "path": "metrics/learner/c9e0dc86-f983-4618-805e-94c82529ffb0.jsonl.writer-claim",
+          "size": 169
+        },
+        {
+          "mtime_ns": 1788262095000000000,
+          "path": "metrics/learner/eac59c8f-377f-47f5-9aeb-44d8f73ad637.jsonl",
+          "size": 21739
+        },
+        {
+          "mtime_ns": 1788261334000000000,
+          "path": "metrics/learner/eac59c8f-377f-47f5-9aeb-44d8f73ad637.jsonl.writer-claim",
+          "size": 168
+        },
+        {
+          "mtime_ns": 1788262097000000000,
+          "path": "metrics/syncer/cab9f308-50f3-4180-92ed-9ac00371ff43.jsonl",
+          "size": 500226
+        },
+        {
+          "mtime_ns": 1788261332000000000,
+          "path": "metrics/syncer/cab9f308-50f3-4180-92ed-9ac00371ff43.jsonl.writer-claim",
+          "size": 168
+        },
+        {
+          "mtime_ns": 1788262096000000000,
+          "path": "summary.json",
+          "size": 2232
+        },
+        {
+          "mtime_ns": 1788261391000000000,
+          "path": "updates/g0/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/93687522-a5e6-4d4a-bd28-19381ceab8fc.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261390000000000,
+          "path": "updates/g0/8651d21e-32cf-42f8-b2d2-846a68222478/c0e80b23-61c6-4140-b61e-7b6ae0b7f57f.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261391000000000,
+          "path": "updates/g0/8ef6e5db-cc63-47dd-a33a-a08697f0f003/fbfc64c1-5168-40df-ac84-ec3a8c78b95e.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261390000000000,
+          "path": "updates/g0/a087dc8c-8f14-4c00-925a-73b452a952ff/87c01671-f676-4eed-9497-575b28513298.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261389000000000,
+          "path": "updates/g0/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/114e0e84-7563-47e7-b203-f2651be12f7d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261390000000000,
+          "path": "updates/g0/c0ac8351-3f5c-4287-98c4-4704dcc4b547/68c6f211-0fa2-4b2c-a323-fca6a8a641ec.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261390000000000,
+          "path": "updates/g0/c9e0dc86-f983-4618-805e-94c82529ffb0/46eb2cf5-3c7e-4153-8977-5fed1cf19548.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261392000000000,
+          "path": "updates/g0/eac59c8f-377f-47f5-9aeb-44d8f73ad637/ca01d8b6-926b-4d21-b766-453a6cb40c83.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261421000000000,
+          "path": "updates/g1/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/9a06760a-cc52-4be7-a3d9-58c23275a82a.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261420000000000,
+          "path": "updates/g1/8651d21e-32cf-42f8-b2d2-846a68222478/1d3b1e59-5e1a-4137-8ebf-ca00c680ec3f.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261420000000000,
+          "path": "updates/g1/8ef6e5db-cc63-47dd-a33a-a08697f0f003/05dd603e-64cb-4451-9809-bace9ec94b8b.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261419000000000,
+          "path": "updates/g1/a087dc8c-8f14-4c00-925a-73b452a952ff/348ac366-0f6c-4017-b0f7-4309fcfff1b3.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261419000000000,
+          "path": "updates/g1/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/f80bb208-fb78-47c3-b07b-ffd66d0184a7.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261419000000000,
+          "path": "updates/g1/c0ac8351-3f5c-4287-98c4-4704dcc4b547/ff566380-8a3e-4fc8-896a-554a26a5916a.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261419000000000,
+          "path": "updates/g1/c9e0dc86-f983-4618-805e-94c82529ffb0/e1b8b4aa-7d6c-4e2c-9232-e024b4f46575.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261420000000000,
+          "path": "updates/g1/eac59c8f-377f-47f5-9aeb-44d8f73ad637/493cb082-8d28-4089-bd36-0fcbdfcf67ce.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261683000000000,
+          "path": "updates/g10/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/1a6f8f04-ca06-4b54-a1a0-2b851825405c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261681000000000,
+          "path": "updates/g10/8651d21e-32cf-42f8-b2d2-846a68222478/7d2af154-eb25-4035-a86e-d30c76d7533d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261683000000000,
+          "path": "updates/g10/8ef6e5db-cc63-47dd-a33a-a08697f0f003/0fcb4311-90a5-43d8-9a37-240c7b0859fd.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261681000000000,
+          "path": "updates/g10/a087dc8c-8f14-4c00-925a-73b452a952ff/934d5d6d-9502-463f-b282-59d0eba14780.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261681000000000,
+          "path": "updates/g10/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/a1912c9d-be85-42f3-968e-09b3a5ef3682.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261680000000000,
+          "path": "updates/g10/c0ac8351-3f5c-4287-98c4-4704dcc4b547/728216c9-a50d-43a7-bbe6-6f65ad3c2112.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261681000000000,
+          "path": "updates/g10/c9e0dc86-f983-4618-805e-94c82529ffb0/b6212805-054b-4792-aaa5-42061e8d8711.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261683000000000,
+          "path": "updates/g10/eac59c8f-377f-47f5-9aeb-44d8f73ad637/db8275e0-6c7f-420e-9d93-81218626cec2.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261712000000000,
+          "path": "updates/g11/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/4385585c-1f4d-43d5-a203-1c5ad8841cb7.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261710000000000,
+          "path": "updates/g11/8651d21e-32cf-42f8-b2d2-846a68222478/4188d5dd-7af5-4a5d-b52e-548e0ec2ac15.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261712000000000,
+          "path": "updates/g11/8ef6e5db-cc63-47dd-a33a-a08697f0f003/a57dccc5-0620-4ccb-9b1c-87decfa7f5de.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261710000000000,
+          "path": "updates/g11/a087dc8c-8f14-4c00-925a-73b452a952ff/de71e334-2b5c-4c2f-8283-4fd046bc77a0.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261710000000000,
+          "path": "updates/g11/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/5592ae0c-1071-4b93-a714-c9d1fdcd4678.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261710000000000,
+          "path": "updates/g11/c0ac8351-3f5c-4287-98c4-4704dcc4b547/e63b42f9-8c02-4ee0-8181-d1a4a57aa0d1.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261710000000000,
+          "path": "updates/g11/c9e0dc86-f983-4618-805e-94c82529ffb0/cc206985-38ae-4d4f-b232-f6ff36aedf22.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261710000000000,
+          "path": "updates/g11/eac59c8f-377f-47f5-9aeb-44d8f73ad637/139ee1e4-6f09-43fb-a2f3-d8235083a384.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261741000000000,
+          "path": "updates/g12/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/60550baf-b681-4223-9130-5c54ee41a175.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261740000000000,
+          "path": "updates/g12/8651d21e-32cf-42f8-b2d2-846a68222478/08aa8f38-05d4-48c4-bf3e-2eaa21d4e762.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261741000000000,
+          "path": "updates/g12/8ef6e5db-cc63-47dd-a33a-a08697f0f003/a75f461b-a84a-4fa6-bcca-0ac102026f65.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261739000000000,
+          "path": "updates/g12/a087dc8c-8f14-4c00-925a-73b452a952ff/a0b8343e-bb19-474f-903c-41e9ada8f9de.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261738000000000,
+          "path": "updates/g12/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/3d32a42a-fc99-4fdc-9f68-eb3d13aa5c1d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261739000000000,
+          "path": "updates/g12/c0ac8351-3f5c-4287-98c4-4704dcc4b547/691c6768-7e6e-4729-bf90-48bc2f055e10.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261739000000000,
+          "path": "updates/g12/c9e0dc86-f983-4618-805e-94c82529ffb0/6071e844-dba4-4a73-96de-6567bbfaae23.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261740000000000,
+          "path": "updates/g12/eac59c8f-377f-47f5-9aeb-44d8f73ad637/be918d47-f609-4f05-8586-e316092857ea.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261769000000000,
+          "path": "updates/g13/8651d21e-32cf-42f8-b2d2-846a68222478/85fee1cc-3cad-425f-b9a0-29a2da9fc1e2.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261770000000000,
+          "path": "updates/g13/8ef6e5db-cc63-47dd-a33a-a08697f0f003/1833ae0f-e97d-4b73-af78-e2e32ab1d15e.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261768000000000,
+          "path": "updates/g13/a087dc8c-8f14-4c00-925a-73b452a952ff/84e53a54-1138-4b48-af03-224455dad64d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261768000000000,
+          "path": "updates/g13/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/1b17b0f2-dcd8-4bfd-8a6e-ed5e6d0d63a6.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261768000000000,
+          "path": "updates/g13/c0ac8351-3f5c-4287-98c4-4704dcc4b547/63b4cafb-403d-4135-9a0f-cb1e6f2e2f9d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261768000000000,
+          "path": "updates/g13/c9e0dc86-f983-4618-805e-94c82529ffb0/701a5e6d-4871-4029-b0e4-7a1c46af31c5.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261770000000000,
+          "path": "updates/g13/eac59c8f-377f-47f5-9aeb-44d8f73ad637/a0f124fa-d5ea-4235-a7c6-6f2ecf4ffb20.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261798000000000,
+          "path": "updates/g14/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/bdaad4cd-8b3a-4594-bbc7-12d1279a623a.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261798000000000,
+          "path": "updates/g14/8651d21e-32cf-42f8-b2d2-846a68222478/597139eb-0b48-45a3-a457-7bd0ad84ca84.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261797000000000,
+          "path": "updates/g14/8ef6e5db-cc63-47dd-a33a-a08697f0f003/e7f76938-f85b-4dc0-bba3-952b0dda1fa8.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261797000000000,
+          "path": "updates/g14/a087dc8c-8f14-4c00-925a-73b452a952ff/8304ee0d-b531-4c8c-8d3f-71ac8ce13ce7.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261797000000000,
+          "path": "updates/g14/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/8f62a37a-1d2c-4a38-8e85-1699e1e27d53.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261797000000000,
+          "path": "updates/g14/c0ac8351-3f5c-4287-98c4-4704dcc4b547/4d036f49-2fb7-41a4-b0e6-d28eab46735e.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261797000000000,
+          "path": "updates/g14/c9e0dc86-f983-4618-805e-94c82529ffb0/45e09ac9-d952-409f-9219-b092d7210c82.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261799000000000,
+          "path": "updates/g14/eac59c8f-377f-47f5-9aeb-44d8f73ad637/1a50ff60-451e-480a-872a-6c7cad589e2d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261828000000000,
+          "path": "updates/g15/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/0baaceba-debc-46f3-bfb0-19fda0ef08a3.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261828000000000,
+          "path": "updates/g15/8651d21e-32cf-42f8-b2d2-846a68222478/6b531ef2-40df-4645-b058-0e89f675ebc2.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261826000000000,
+          "path": "updates/g15/8ef6e5db-cc63-47dd-a33a-a08697f0f003/35abab02-b5e8-45fa-8700-60a57469a13d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261826000000000,
+          "path": "updates/g15/a087dc8c-8f14-4c00-925a-73b452a952ff/5523d490-c373-43e3-9c98-c4f443b5569c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261826000000000,
+          "path": "updates/g15/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/4c2006ba-89ef-4ec6-9732-fc80b4a147ef.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261826000000000,
+          "path": "updates/g15/c0ac8351-3f5c-4287-98c4-4704dcc4b547/092992da-5a57-43b9-be61-e22365592c70.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261826000000000,
+          "path": "updates/g15/c9e0dc86-f983-4618-805e-94c82529ffb0/101d7f1b-0e73-4689-8a42-e83b2058145b.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261826000000000,
+          "path": "updates/g15/eac59c8f-377f-47f5-9aeb-44d8f73ad637/920f49be-485d-4ebb-baa7-3bbdb0f62091.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261857000000000,
+          "path": "updates/g16/8651d21e-32cf-42f8-b2d2-846a68222478/0da6abf4-23c7-4b97-ad29-6d570733e74a.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261855000000000,
+          "path": "updates/g16/8ef6e5db-cc63-47dd-a33a-a08697f0f003/dce7a505-5e27-4a4a-bc54-c3409cb82bfa.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261855000000000,
+          "path": "updates/g16/a087dc8c-8f14-4c00-925a-73b452a952ff/9c62bfa7-c3f2-4f9a-8394-4a8b44b5ce99.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261855000000000,
+          "path": "updates/g16/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/99893b60-e7d2-4ee0-a94c-e7a444eec301.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261855000000000,
+          "path": "updates/g16/c0ac8351-3f5c-4287-98c4-4704dcc4b547/df98dc10-cd73-4b48-921a-b1d69855b9ab.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261855000000000,
+          "path": "updates/g16/c9e0dc86-f983-4618-805e-94c82529ffb0/4ef871a8-d22b-42e2-968e-e04feffd532d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261856000000000,
+          "path": "updates/g16/eac59c8f-377f-47f5-9aeb-44d8f73ad637/75398ca5-2f2a-43f7-b7be-faf0a700f98e.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261885000000000,
+          "path": "updates/g17/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/7b6c4707-a363-49d3-82b4-636f14c410d2.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261885000000000,
+          "path": "updates/g17/8ef6e5db-cc63-47dd-a33a-a08697f0f003/02494869-a319-4190-809c-bba63750f95d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261884000000000,
+          "path": "updates/g17/a087dc8c-8f14-4c00-925a-73b452a952ff/64377a1a-f832-4a5a-b3f9-98d17b60db93.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261884000000000,
+          "path": "updates/g17/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/8118029c-5f6d-410b-9700-c60d6374cc04.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261884000000000,
+          "path": "updates/g17/c0ac8351-3f5c-4287-98c4-4704dcc4b547/f663ad13-1bfa-496a-a7a6-6e31f7c1abbf.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261884000000000,
+          "path": "updates/g17/c9e0dc86-f983-4618-805e-94c82529ffb0/7e98c1f2-ea82-4adb-83a6-949e13f8a241.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261886000000000,
+          "path": "updates/g17/eac59c8f-377f-47f5-9aeb-44d8f73ad637/9665ac34-1a68-4761-8ea0-01a6664b7e86.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261914000000000,
+          "path": "updates/g18/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/f841e412-cfb9-4c22-99f2-0ba2784b3833.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261914000000000,
+          "path": "updates/g18/8651d21e-32cf-42f8-b2d2-846a68222478/7c84a69b-eb3a-4f3e-a75a-32e0b06e1419.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261914000000000,
+          "path": "updates/g18/8ef6e5db-cc63-47dd-a33a-a08697f0f003/64a2f1f5-14ee-4e55-aaba-2e1d4a4894d6.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261913000000000,
+          "path": "updates/g18/a087dc8c-8f14-4c00-925a-73b452a952ff/bc577467-98d6-461c-a41e-96eadfb56f70.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261913000000000,
+          "path": "updates/g18/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/847cba57-cc36-433f-8a4a-ba5a4a5b314c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261913000000000,
+          "path": "updates/g18/c0ac8351-3f5c-4287-98c4-4704dcc4b547/29a3b30e-35e6-4bac-8918-0982adb40d48.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261913000000000,
+          "path": "updates/g18/c9e0dc86-f983-4618-805e-94c82529ffb0/0165db10-8c1b-4488-8d87-669a504c17e7.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261914000000000,
+          "path": "updates/g18/eac59c8f-377f-47f5-9aeb-44d8f73ad637/9f52b51c-9652-4a9f-a0b7-b6ce6641893d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261944000000000,
+          "path": "updates/g19/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/60426f6d-5d5e-45ff-af6d-d9b0db5e8249.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261943000000000,
+          "path": "updates/g19/8651d21e-32cf-42f8-b2d2-846a68222478/4d8552f4-8b1b-4514-8141-4536a2504cc6.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261943000000000,
+          "path": "updates/g19/8ef6e5db-cc63-47dd-a33a-a08697f0f003/2661eddd-f8df-4ef0-b000-1efffe7b03c3.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261942000000000,
+          "path": "updates/g19/a087dc8c-8f14-4c00-925a-73b452a952ff/7e7edd6b-2d77-43aa-b17d-b6abf5f64c1d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261942000000000,
+          "path": "updates/g19/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/829f7108-2aaa-49fd-b2a5-72569a6eaac3.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261942000000000,
+          "path": "updates/g19/c0ac8351-3f5c-4287-98c4-4704dcc4b547/68fb6054-2938-4f49-914c-ae7f95244384.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261942000000000,
+          "path": "updates/g19/c9e0dc86-f983-4618-805e-94c82529ffb0/fea2e675-d1e5-41c9-9cb4-dcbe81dcb8ae.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261944000000000,
+          "path": "updates/g19/eac59c8f-377f-47f5-9aeb-44d8f73ad637/690c2f6d-0d73-45bf-818a-74d2ab8b5ea7.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261450000000000,
+          "path": "updates/g2/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/ff4cbe23-f82d-4647-849d-ae9bcfc2ce7c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261449000000000,
+          "path": "updates/g2/8651d21e-32cf-42f8-b2d2-846a68222478/e42630dd-b196-4bc6-ae0e-d04af07c91db.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261449000000000,
+          "path": "updates/g2/8ef6e5db-cc63-47dd-a33a-a08697f0f003/53de0412-cdc0-42a3-a629-0394db30d557.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261448000000000,
+          "path": "updates/g2/a087dc8c-8f14-4c00-925a-73b452a952ff/d3bf1b95-5e03-4a77-9af4-14acbd2194ec.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261448000000000,
+          "path": "updates/g2/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/3f15733f-9ae7-4be5-955c-8f3dca6967ed.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261448000000000,
+          "path": "updates/g2/c0ac8351-3f5c-4287-98c4-4704dcc4b547/2653ec67-2d86-497b-ad1e-0bec83df77aa.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261448000000000,
+          "path": "updates/g2/c9e0dc86-f983-4618-805e-94c82529ffb0/cf37e581-2098-43c5-b17d-634dd5698981.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261449000000000,
+          "path": "updates/g2/eac59c8f-377f-47f5-9aeb-44d8f73ad637/59267a18-28fd-4363-8a1a-0564fdafd844.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261972000000000,
+          "path": "updates/g20/8651d21e-32cf-42f8-b2d2-846a68222478/4ab72a8b-904c-46b9-bcaa-4ae6812d7201.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261973000000000,
+          "path": "updates/g20/8ef6e5db-cc63-47dd-a33a-a08697f0f003/09e4f244-6157-49b7-bc3d-dad48f12e556.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261972000000000,
+          "path": "updates/g20/a087dc8c-8f14-4c00-925a-73b452a952ff/6171a26b-0a85-4726-a278-229593dad236.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261972000000000,
+          "path": "updates/g20/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/d8bdfe70-278d-41d0-8439-37104ca86308.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261972000000000,
+          "path": "updates/g20/c0ac8351-3f5c-4287-98c4-4704dcc4b547/a924805b-9e2c-406e-a3bd-16ce1db78412.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261972000000000,
+          "path": "updates/g20/c9e0dc86-f983-4618-805e-94c82529ffb0/d76d3e50-2c49-4f4b-a54b-85ba91feae1a.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262001000000000,
+          "path": "updates/g21/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/bbe133ff-bcc2-42f2-b432-642db4b45a62.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262001000000000,
+          "path": "updates/g21/8651d21e-32cf-42f8-b2d2-846a68222478/31be1582-dd8f-41b0-9ac9-dcd97e009937.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262002000000000,
+          "path": "updates/g21/8ef6e5db-cc63-47dd-a33a-a08697f0f003/62f76fe5-b93d-47bf-9504-951328f76aca.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262001000000000,
+          "path": "updates/g21/a087dc8c-8f14-4c00-925a-73b452a952ff/a8d07a33-3cd5-48ce-bd7f-bdb95b3cceee.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262001000000000,
+          "path": "updates/g21/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/0ccacbc8-56b5-49f2-ab4b-fadba8a6dc92.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262001000000000,
+          "path": "updates/g21/c0ac8351-3f5c-4287-98c4-4704dcc4b547/bf1bd782-d57d-44cf-88c2-8bc87e2b3785.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262001000000000,
+          "path": "updates/g21/c9e0dc86-f983-4618-805e-94c82529ffb0/034992ea-e1ad-4dc1-96c3-dd6c48662d7c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262001000000000,
+          "path": "updates/g21/eac59c8f-377f-47f5-9aeb-44d8f73ad637/09b897c2-e13a-4db1-a765-372afa93ef99.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262030000000000,
+          "path": "updates/g22/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/3050f541-7911-4b79-a5c8-bb53b33b6f64.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262031000000000,
+          "path": "updates/g22/8651d21e-32cf-42f8-b2d2-846a68222478/c93d00a7-219a-4d8f-829c-49caf514ec4c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262031000000000,
+          "path": "updates/g22/8ef6e5db-cc63-47dd-a33a-a08697f0f003/2d381bfd-005c-4a19-880d-feffaf2bcfae.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262030000000000,
+          "path": "updates/g22/a087dc8c-8f14-4c00-925a-73b452a952ff/9b36dfad-2ee8-4905-a5e1-8a426c1277ff.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262030000000000,
+          "path": "updates/g22/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/8c11c6f5-0791-4959-8e4f-b4719bbea2ce.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262030000000000,
+          "path": "updates/g22/c0ac8351-3f5c-4287-98c4-4704dcc4b547/590fa249-bf27-4d92-813d-1b0da901371e.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262030000000000,
+          "path": "updates/g22/c9e0dc86-f983-4618-805e-94c82529ffb0/62697f3b-41ff-4878-81af-4fa6d31f40d4.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262031000000000,
+          "path": "updates/g22/eac59c8f-377f-47f5-9aeb-44d8f73ad637/31526662-bf19-4b46-b8cc-4dd538e8d931.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262060000000000,
+          "path": "updates/g23/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/5d4c6ab9-05b2-4036-85e8-f1b59f33e57a.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262060000000000,
+          "path": "updates/g23/8651d21e-32cf-42f8-b2d2-846a68222478/cac0fd22-cb85-4dbd-a626-41d9adbbd387.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262061000000000,
+          "path": "updates/g23/8ef6e5db-cc63-47dd-a33a-a08697f0f003/f71c9236-0f82-4748-8562-77dc47bf4b71.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262060000000000,
+          "path": "updates/g23/a087dc8c-8f14-4c00-925a-73b452a952ff/9d313090-0727-4ac5-b126-c61f9b9faad3.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262060000000000,
+          "path": "updates/g23/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/51551295-ce85-404b-bd3c-4208a084e579.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262060000000000,
+          "path": "updates/g23/c0ac8351-3f5c-4287-98c4-4704dcc4b547/a568d5ba-7bc8-4c58-aa09-371695933933.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262059000000000,
+          "path": "updates/g23/c9e0dc86-f983-4618-805e-94c82529ffb0/0358bb86-b6b1-49a7-8d72-b6f299d56fc1.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262060000000000,
+          "path": "updates/g23/eac59c8f-377f-47f5-9aeb-44d8f73ad637/619f52fd-f11a-4b74-b4ef-c4135682bc67.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262089000000000,
+          "path": "updates/g24/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/f2d1a134-d663-496a-b9a6-6b6b36db4e6e.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262089000000000,
+          "path": "updates/g24/8651d21e-32cf-42f8-b2d2-846a68222478/8be6ba8a-4d00-4e58-bf50-f0e15303d608.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262090000000000,
+          "path": "updates/g24/8ef6e5db-cc63-47dd-a33a-a08697f0f003/8d4b6390-a24b-4e61-be6d-d698ee39032e.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262089000000000,
+          "path": "updates/g24/a087dc8c-8f14-4c00-925a-73b452a952ff/5fa282cd-66b7-41cd-8195-3bda6e20d45b.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262089000000000,
+          "path": "updates/g24/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/8e9fb4cc-71b4-4297-b9ca-e3d93a13a900.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262089000000000,
+          "path": "updates/g24/c0ac8351-3f5c-4287-98c4-4704dcc4b547/8aecf158-9a69-46b5-84fb-2b7c40e85e2b.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262089000000000,
+          "path": "updates/g24/c9e0dc86-f983-4618-805e-94c82529ffb0/d7ebf58f-6a9c-4454-979b-ac6796872fa3.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262090000000000,
+          "path": "updates/g24/eac59c8f-377f-47f5-9aeb-44d8f73ad637/15914dce-b0ae-4c2f-af4b-f3cbc2fe52c1.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261479000000000,
+          "path": "updates/g3/8651d21e-32cf-42f8-b2d2-846a68222478/c47deb9f-fb3e-4ed0-a68e-6ffc50844bd8.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261479000000000,
+          "path": "updates/g3/8ef6e5db-cc63-47dd-a33a-a08697f0f003/96ae2c70-900d-4e00-9475-3f1f2c3e4660.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261477000000000,
+          "path": "updates/g3/a087dc8c-8f14-4c00-925a-73b452a952ff/ea99bab6-81d0-4923-8fda-230e50698219.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261477000000000,
+          "path": "updates/g3/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/ad1b8b70-2b6c-4fb8-af84-5941f695c9e8.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261477000000000,
+          "path": "updates/g3/c0ac8351-3f5c-4287-98c4-4704dcc4b547/173d91d0-f8db-4c33-b610-1d70594e1b6c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261477000000000,
+          "path": "updates/g3/c9e0dc86-f983-4618-805e-94c82529ffb0/b61e1059-5514-4753-b3a5-efc4dd2e0ceb.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261507000000000,
+          "path": "updates/g4/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/dd82ee4c-b855-436c-a2cb-326321683cca.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261507000000000,
+          "path": "updates/g4/8651d21e-32cf-42f8-b2d2-846a68222478/40a5e505-399b-4c5a-8917-bc9b91c70419.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261508000000000,
+          "path": "updates/g4/8ef6e5db-cc63-47dd-a33a-a08697f0f003/ad5e663d-85ec-45ed-a32f-f8e4d5a2558c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261506000000000,
+          "path": "updates/g4/a087dc8c-8f14-4c00-925a-73b452a952ff/3006e9be-1fe6-462a-92de-9d9cb1cec97f.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261506000000000,
+          "path": "updates/g4/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/80a13336-9a4a-43da-8df7-d449e6a9fba4.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261506000000000,
+          "path": "updates/g4/c0ac8351-3f5c-4287-98c4-4704dcc4b547/b70c408d-6213-4655-8c57-06eba620362d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261506000000000,
+          "path": "updates/g4/c9e0dc86-f983-4618-805e-94c82529ffb0/e67b381e-e922-4612-a1e0-4eb39500015c.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261507000000000,
+          "path": "updates/g4/eac59c8f-377f-47f5-9aeb-44d8f73ad637/6c219f03-779e-4ddb-9daf-50b26e7d644f.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261537000000000,
+          "path": "updates/g5/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/91a9fe0e-3145-4cac-bec6-edd1150971d1.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261537000000000,
+          "path": "updates/g5/8651d21e-32cf-42f8-b2d2-846a68222478/097c85bc-4939-44f3-9bc2-ca62375841a0.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261537000000000,
+          "path": "updates/g5/8ef6e5db-cc63-47dd-a33a-a08697f0f003/11370cf6-4697-4b8b-bfe7-2d8f22d1b061.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261535000000000,
+          "path": "updates/g5/a087dc8c-8f14-4c00-925a-73b452a952ff/5deffbd6-5bdf-44d0-930b-51ec425d3749.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261535000000000,
+          "path": "updates/g5/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/79f64888-3733-411d-97a3-1d8637167c19.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261535000000000,
+          "path": "updates/g5/c0ac8351-3f5c-4287-98c4-4704dcc4b547/b0e77c5c-79d6-4f85-8861-7522ed45b3b1.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261535000000000,
+          "path": "updates/g5/c9e0dc86-f983-4618-805e-94c82529ffb0/4d17cd2b-643d-4b58-b8fb-e208850a8d39.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261537000000000,
+          "path": "updates/g5/eac59c8f-377f-47f5-9aeb-44d8f73ad637/1a19dbc5-e44d-4997-9e85-8b074f5bffad.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261566000000000,
+          "path": "updates/g6/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/75b8df70-73b9-4b0f-9830-8a1b65eb693f.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261566000000000,
+          "path": "updates/g6/8651d21e-32cf-42f8-b2d2-846a68222478/e6786755-a291-4c92-9443-5dcb7ba321a6.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261566000000000,
+          "path": "updates/g6/8ef6e5db-cc63-47dd-a33a-a08697f0f003/42bc4472-a806-4fd9-8dd3-764cd77933c3.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261564000000000,
+          "path": "updates/g6/a087dc8c-8f14-4c00-925a-73b452a952ff/2550be0c-a705-4a22-9dd4-c7450b749fd3.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261564000000000,
+          "path": "updates/g6/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/55f20d35-64ec-4859-8b50-e6598fbf4ecc.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261564000000000,
+          "path": "updates/g6/c0ac8351-3f5c-4287-98c4-4704dcc4b547/6257af51-e6fc-4ce2-9c1d-f60b35cc6cb5.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261564000000000,
+          "path": "updates/g6/c9e0dc86-f983-4618-805e-94c82529ffb0/76e29a24-5b52-4444-98b4-9ef82fe62fae.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261594000000000,
+          "path": "updates/g7/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/e015ab7c-7f44-44e7-9176-47ffd4fbe5f1.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261595000000000,
+          "path": "updates/g7/8651d21e-32cf-42f8-b2d2-846a68222478/e5bf12d3-198b-46f6-804c-60de127f3d92.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261595000000000,
+          "path": "updates/g7/8ef6e5db-cc63-47dd-a33a-a08697f0f003/3006d91f-945d-48fc-a6d8-0ae37a024785.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261594000000000,
+          "path": "updates/g7/a087dc8c-8f14-4c00-925a-73b452a952ff/525575ae-36e4-4203-b250-4e88875ad581.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261594000000000,
+          "path": "updates/g7/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/1b1fc50b-a70e-4055-b61e-68fb60a0db30.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261594000000000,
+          "path": "updates/g7/c0ac8351-3f5c-4287-98c4-4704dcc4b547/b508a170-8685-42e5-b248-cd2cfa68bd56.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261594000000000,
+          "path": "updates/g7/c9e0dc86-f983-4618-805e-94c82529ffb0/b7687ab8-636a-40bd-8f39-5509f88ab28e.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261594000000000,
+          "path": "updates/g7/eac59c8f-377f-47f5-9aeb-44d8f73ad637/5ea28cd3-5283-42c2-9be4-3130360a52ef.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261623000000000,
+          "path": "updates/g8/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/caf047c2-6401-4954-9f45-62b648cd2ba8.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261624000000000,
+          "path": "updates/g8/8651d21e-32cf-42f8-b2d2-846a68222478/4d519326-22a0-41b3-a7b8-c1cf4f45d40b.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261624000000000,
+          "path": "updates/g8/8ef6e5db-cc63-47dd-a33a-a08697f0f003/23647318-ab67-4392-8575-ec4728faac88.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261623000000000,
+          "path": "updates/g8/a087dc8c-8f14-4c00-925a-73b452a952ff/15dee623-59c7-47e5-b316-5388c35fff88.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261623000000000,
+          "path": "updates/g8/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/be07df79-99dc-4d64-a97b-cf0ba817ff64.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261623000000000,
+          "path": "updates/g8/c0ac8351-3f5c-4287-98c4-4704dcc4b547/2e2d1b9a-a9cd-4817-a859-90d9b9602986.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261623000000000,
+          "path": "updates/g8/c9e0dc86-f983-4618-805e-94c82529ffb0/0d06eb3e-0067-439f-8dce-3af1de3d16a8.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261623000000000,
+          "path": "updates/g8/eac59c8f-377f-47f5-9aeb-44d8f73ad637/f7772886-dbae-4728-acd2-5a532f362dab.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261653000000000,
+          "path": "updates/g9/5d4e9508-e2ba-4f6d-9e4e-0368243360e2/fe00d7f5-c8f4-4b70-b8cc-44a05879008d.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261654000000000,
+          "path": "updates/g9/8651d21e-32cf-42f8-b2d2-846a68222478/8353e842-c6be-4436-a83a-8f41253efa34.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261653000000000,
+          "path": "updates/g9/8ef6e5db-cc63-47dd-a33a-a08697f0f003/70f5fdc2-6f3a-4171-8bf0-e02b3994a9c9.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261652000000000,
+          "path": "updates/g9/a087dc8c-8f14-4c00-925a-73b452a952ff/50bfbb0a-8da9-4606-9dea-49c2c63777af.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261652000000000,
+          "path": "updates/g9/bb77dcc7-bc81-4a1b-a9d7-0957bc04dcc2/e08137cc-cf04-4d25-9195-b328fe3ca2c8.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261652000000000,
+          "path": "updates/g9/c0ac8351-3f5c-4287-98c4-4704dcc4b547/0d2bdbdc-f729-48b3-8faa-e69b1696f9e2.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261652000000000,
+          "path": "updates/g9/c9e0dc86-f983-4618-805e-94c82529ffb0/a3340402-56d1-489b-9c6b-c93b15bd83cf.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788261653000000000,
+          "path": "updates/g9/eac59c8f-377f-47f5-9aeb-44d8f73ad637/69bc662f-e383-4cd4-9006-ce34605a9c63.safetensors",
+          "size": 248879712
+        },
+        {
+          "mtime_ns": 1788262096000000000,
+          "path": "wandb/run-20260901_201546-experiment05_e1_normal_20260901_201340/files/config.yaml",
+          "size": 2756
+        },
+        {
+          "mtime_ns": 1788261520000000000,
+          "path": "wandb/run-20260901_201546-experiment05_e1_normal_20260901_201340/files/output.log",
+          "size": 121
+        },
+        {
+          "mtime_ns": 1788261347000000000,
+          "path": "wandb/run-20260901_201546-experiment05_e1_normal_20260901_201340/files/requirements.txt",
+          "size": 1847
+        },
+        {
+          "mtime_ns": 1788261347000000000,
+          "path": "wandb/run-20260901_201546-experiment05_e1_normal_20260901_201340/files/wandb-metadata.json",
+          "size": 1316
+        },
+        {
+          "mtime_ns": 1788262096000000000,
+          "path": "wandb/run-20260901_201546-experiment05_e1_normal_20260901_201340/files/wandb-summary.json",
+          "size": 871
+        },
+        {
+          "mtime_ns": 1788262097000000000,
+          "path": "wandb/run-20260901_201546-experiment05_e1_normal_20260901_201340/logs/debug-internal.log",
+          "size": 15694
+        },
+        {
+          "mtime_ns": 1788262097000000000,
+          "path": "wandb/run-20260901_201546-experiment05_e1_normal_20260901_201340/logs/debug.log",
+          "size": 3029
+        },
+        {
+          "mtime_ns": 1788262097000000000,
+          "path": "wandb/run-20260901_201546-experiment05_e1_normal_20260901_201340/run-experiment05_e1_normal_20260901_201340.wandb",
+          "size": 91330
+        }
+      ],
+      "run_id": "experiment05_e1_normal_20260901_201340",
+      "training_system": "fs_diloco"
+    },
+    {
+      "file_count": 33,
+      "files": [
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "checkpoints/final/config.json",
+          "size": 962
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "checkpoints/final/generation_config.json",
+          "size": 119
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "checkpoints/final/model.safetensors",
+          "size": 248894656
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "checkpoints/final/tokenizer.json",
+          "size": 3557680
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "checkpoints/final/tokenizer_config.json",
+          "size": 326
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "heartbeats/rank_000.json",
+          "size": 214
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "heartbeats/rank_001.json",
+          "size": 213
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "heartbeats/rank_002.json",
+          "size": 214
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "heartbeats/rank_003.json",
+          "size": 214
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "heartbeats/rank_004.json",
+          "size": 213
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "heartbeats/rank_005.json",
+          "size": 214
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "heartbeats/rank_006.json",
+          "size": 214
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "heartbeats/rank_007.json",
+          "size": 213
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "logs/rank_000.jsonl",
+          "size": 119515
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "logs/rank_001.jsonl",
+          "size": 119509
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "logs/rank_002.jsonl",
+          "size": 119516
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "logs/rank_003.jsonl",
+          "size": 119496
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "logs/rank_004.jsonl",
+          "size": 119531
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "logs/rank_005.jsonl",
+          "size": 119486
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "logs/rank_006.jsonl",
+          "size": 119498
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "logs/rank_007.jsonl",
+          "size": 119504
+        },
+        {
+          "mtime_ns": 1788262042000000000,
+          "path": "metrics/rank_000.csv",
+          "size": 612263
+        },
+        {
+          "mtime_ns": 1788262042000000000,
+          "path": "metrics/rank_001.csv",
+          "size": 612314
+        },
+        {
+          "mtime_ns": 1788262042000000000,
+          "path": "metrics/rank_002.csv",
+          "size": 612238
+        },
+        {
+          "mtime_ns": 1788262042000000000,
+          "path": "metrics/rank_003.csv",
+          "size": 612262
+        },
+        {
+          "mtime_ns": 1788262042000000000,
+          "path": "metrics/rank_004.csv",
+          "size": 612387
+        },
+        {
+          "mtime_ns": 1788262042000000000,
+          "path": "metrics/rank_005.csv",
+          "size": 612245
+        },
+        {
+          "mtime_ns": 1788262042000000000,
+          "path": "metrics/rank_006.csv",
+          "size": 612220
+        },
+        {
+          "mtime_ns": 1788262042000000000,
+          "path": "metrics/rank_007.csv",
+          "size": 612181
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "metrics/synchronization.csv",
+          "size": 286564
+        },
+        {
+          "mtime_ns": 1788261147000000000,
+          "path": "resolved_config.yaml",
+          "size": 1068
+        },
+        {
+          "mtime_ns": 1788262043000000000,
+          "path": "summary.json",
+          "size": 541
+        },
+        {
+          "mtime_ns": 1788261147000000000,
+          "path": "training_manifest.json",
+          "size": 2705
+        }
+      ],
+      "run_id": "20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000",
+      "training_system": "ddp"
+    },
+    {
+      "file_count": 33,
+      "files": [
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "checkpoints/final/config.json",
+          "size": 962
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "checkpoints/final/generation_config.json",
+          "size": 119
+        },
+        {
+          "mtime_ns": 1788261872000000000,
+          "path": "checkpoints/final/model.safetensors",
+          "size": 248894656
+        },
+        {
+          "mtime_ns": 1788261872000000000,
+          "path": "checkpoints/final/tokenizer.json",
+          "size": 3557680
+        },
+        {
+          "mtime_ns": 1788261872000000000,
+          "path": "checkpoints/final/tokenizer_config.json",
+          "size": 326
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "heartbeats/rank_000.json",
+          "size": 229
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "heartbeats/rank_001.json",
+          "size": 229
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "heartbeats/rank_002.json",
+          "size": 229
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "heartbeats/rank_003.json",
+          "size": 227
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "heartbeats/rank_004.json",
+          "size": 229
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "heartbeats/rank_005.json",
+          "size": 229
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "heartbeats/rank_006.json",
+          "size": 229
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "heartbeats/rank_007.json",
+          "size": 229
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "logs/rank_000.jsonl",
+          "size": 120644
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "logs/rank_001.jsonl",
+          "size": 120647
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "logs/rank_002.jsonl",
+          "size": 120649
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "logs/rank_003.jsonl",
+          "size": 120664
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "logs/rank_004.jsonl",
+          "size": 120669
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "logs/rank_005.jsonl",
+          "size": 120691
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "logs/rank_006.jsonl",
+          "size": 120621
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "logs/rank_007.jsonl",
+          "size": 120664
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/rank_000.csv",
+          "size": 677685
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/rank_001.csv",
+          "size": 677575
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/rank_002.csv",
+          "size": 677719
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/rank_003.csv",
+          "size": 677611
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/rank_004.csv",
+          "size": 677898
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/rank_005.csv",
+          "size": 677787
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/rank_006.csv",
+          "size": 677483
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/rank_007.csv",
+          "size": 677500
+        },
+        {
+          "mtime_ns": 1788261871000000000,
+          "path": "metrics/synchronization.csv",
+          "size": 1936
+        },
+        {
+          "mtime_ns": 1788261148000000000,
+          "path": "resolved_config.yaml",
+          "size": 1068
+        },
+        {
+          "mtime_ns": 1788261872000000000,
+          "path": "summary.json",
+          "size": 579
+        },
+        {
+          "mtime_ns": 1788261148000000000,
+          "path": "training_manifest.json",
+          "size": 2744
+        }
+      ],
+      "run_id": "20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000",
+      "training_system": "periodic_average"
+    }
+  ],
+  "schema_version": 1
+}

@@ -1,0 +1,32 @@
+model: hf
+model_args:
+  pretrained: /work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/37a2b96/g7/fs_diloco/experiment05_e1_normal_20260901_201340
+  dtype: bfloat16
+  trust_remote_code: false
+tasks:
+- wikitext
+- lambada_openai
+- hellaswag
+- piqa
+- arc_easy
+num_fewshot: 0
+batch_size: 8
+device: cuda:0
+seed:
+- 0
+- 1234
+- 1234
+- 1234
+output_path: /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/training-validation/g7/evaluations/fs_diloco/experiment05_e1_normal_20260901_201340/raw
+use_cache: null
+cache_requests:
+  cache_requests: true
+  rewrite_requests_cache: false
+  delete_requests_cache: false
+log_samples: true
+include_path: null
+apply_chat_template: false
+gen_kwargs: {}
+metadata:
+  eval_suite: gpt2-causal-0shot
+  eval_config_id: gpt2-causal-0shot-v1

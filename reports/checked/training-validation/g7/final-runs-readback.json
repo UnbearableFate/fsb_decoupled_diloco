@@ -1,0 +1,90 @@
+{
+  "csv": "final-runs.csv",
+  "existing_csv_rows_preserved": 33,
+  "packages": [
+    {
+      "effective_sample_counts": {
+        "arc_easy": 2376,
+        "hellaswag": 10042,
+        "lambada_openai": 5153,
+        "piqa": 1838,
+        "wikitext": 62
+      },
+      "raw_result_path": "g6/evaluations-v2/fs_diloco/experiment05_e1_normal_20260901_195011/raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__evaluation_exports__02e957d__g6__fs_diloco__experiment05_e1_normal_20260901_195011/results_2026-09-01T21-11-50.226123.json",
+      "run_id": "experiment05_e1_normal_20260901_195011",
+      "sample_log_count": 5,
+      "training_system": "fs_diloco"
+    },
+    {
+      "effective_sample_counts": {
+        "arc_easy": 2376,
+        "hellaswag": 10042,
+        "lambada_openai": 5153,
+        "piqa": 1838,
+        "wikitext": 62
+      },
+      "raw_result_path": "g6/evaluations-v2/ddp/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000__checkpoints__final/results_2026-09-01T21-11-41.478344.json",
+      "run_id": "20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000",
+      "sample_log_count": 5,
+      "training_system": "ddp"
+    },
+    {
+      "effective_sample_counts": {
+        "arc_easy": 2376,
+        "hellaswag": 10042,
+        "lambada_openai": 5153,
+        "piqa": 1838,
+        "wikitext": 62
+      },
+      "raw_result_path": "g6/evaluations-v2/periodic_average/20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000/raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000__checkpoints__final/results_2026-09-01T21-11-46.125188.json",
+      "run_id": "20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "sample_log_count": 5,
+      "training_system": "periodic_average"
+    },
+    {
+      "effective_sample_counts": {
+        "arc_easy": 2376,
+        "hellaswag": 10042,
+        "lambada_openai": 5153,
+        "piqa": 1838,
+        "wikitext": 62
+      },
+      "raw_result_path": "g7/evaluations/fs_diloco/experiment05_e1_normal_20260901_201340/raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__evaluation_exports__37a2b96__g7__fs_diloco__experiment05_e1_normal_20260901_201340/results_2026-09-01T21-29-58.843657.json",
+      "run_id": "experiment05_e1_normal_20260901_201340",
+      "sample_log_count": 5,
+      "training_system": "fs_diloco"
+    },
+    {
+      "effective_sample_counts": {
+        "arc_easy": 2376,
+        "hellaswag": 10042,
+        "lambada_openai": 5153,
+        "piqa": 1838,
+        "wikitext": 62
+      },
+      "raw_result_path": "g7/evaluations/ddp/20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000/raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__9300689d2733__20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000__checkpoints__final/results_2026-09-01T21-29-42.773971.json",
+      "run_id": "20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000",
+      "sample_log_count": 5,
+      "training_system": "ddp"
+    },
+    {
+      "effective_sample_counts": {
+        "arc_easy": 2376,
+        "hellaswag": 10042,
+        "lambada_openai": 5153,
+        "piqa": 1838,
+        "wikitext": 62
+      },
+      "raw_result_path": "g7/evaluations/periodic_average/20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000/raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__9300689d2733__20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000__checkpoints__final/results_2026-09-01T21-29-38.548467.json",
+      "run_id": "20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000",
+      "sample_log_count": 5,
+      "training_system": "periodic_average"
+    }
+  ],
+  "raw_result_count": 6,
+  "row_count": 66,
+  "run_count": 6,
+  "schema_version": 1,
+  "status": "PASS",
+  "unique_row_count": 66
+}

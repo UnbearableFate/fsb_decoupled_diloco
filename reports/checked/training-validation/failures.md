@@ -156,3 +156,15 @@
   This changes only result summarization, so the immutable raw evaluations do not
   require rerunning; a replacement candidate must pass affected validation and
   summarize the retained three-result manifest successfully.
+
+## 2026-09-01T12:24:30Z — G7 preflight command omission
+
+- Classification: `harness-command-error`; no formal evaluation ran and no formal
+  output path was touched.
+- The first isolated G7 preflight loop omitted `--prepare-only`. It was interrupted
+  immediately after the first runner created its non-formal package and started the
+  subprocess. That package has no PASS or failure record and is retained only as
+  command-error evidence under `g7/preflight-evaluations/`.
+- The corrected loop used new create-only paths under `g7/preflight-evaluations-v2/`.
+  All three actual entry points published `PREPARED` records for the exact candidate,
+  checkpoint, harness version, and resolved YAML without starting the workload.

@@ -21,7 +21,7 @@ from one explicit config:
 ```bash
 CANDIDATE=/path/to/detached-candidate
 CONTROL=/path/to/control-worktree
-REPORT_ROOT="$CONTROL/reports/DOING/training-validation"
+REPORT_ROOT="$CONTROL/reports/DOING/<work-id>"
 
 "$CANDIDATE/torch_ddp_baselines/scripts/miyabi/submit_5000steps.sh" \
   "$CONTROL" "$REPORT_ROOT" \

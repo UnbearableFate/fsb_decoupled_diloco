@@ -1,6 +1,6 @@
 # 训练优化、Muon、W&B、周期验证与最终评测需求
 
-Status: ACTIVE WORKFLOW EXECUTION
+Status: COMPLETE
 
 Work ID: `training-validation`
 

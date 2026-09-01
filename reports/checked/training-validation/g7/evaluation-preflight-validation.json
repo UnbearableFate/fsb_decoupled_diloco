@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "status": "PASS",
+  "candidate_commit": "37a2b9649a1e9aef4ee935fd507babccd8b5f3e1",
+  "prepared_run_count": 3,
+  "preflight_package_count": 3,
+  "harness_version": "0.4.12",
+  "config": "configs/evaluation/gpt2_causal_0shot.yaml",
+  "packages": [
+    "preflight-evaluations-v2/fs_diloco/experiment05_e1_normal_20260901_201340",
+    "preflight-evaluations-v2/ddp/20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000",
+    "preflight-evaluations-v2/periodic_average/20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000"
+  ]
+}

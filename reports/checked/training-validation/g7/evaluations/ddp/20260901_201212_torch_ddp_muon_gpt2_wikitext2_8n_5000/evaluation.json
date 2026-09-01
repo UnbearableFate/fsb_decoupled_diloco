@@ -1,0 +1,18 @@
+{
+  "checkpoint_path": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/9300689d2733/20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000/checkpoints/final",
+  "eval_created_at": "2026-09-01T12:29:44.991468Z",
+  "harness_version": "0.4.12",
+  "raw_result_path": "raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__9300689d2733__20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000__checkpoints__final/results_2026-09-01T21-29-42.773971.json",
+  "resolved_config_path": "resolved.yaml",
+  "run_id": "20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000",
+  "sample_log_paths": [
+    "raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__9300689d2733__20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000__checkpoints__final/samples_arc_easy_2026-09-01T21-29-42.773971.jsonl",
+    "raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__9300689d2733__20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000__checkpoints__final/samples_hellaswag_2026-09-01T21-29-42.773971.jsonl",
+    "raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__9300689d2733__20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000__checkpoints__final/samples_lambada_openai_2026-09-01T21-29-42.773971.jsonl",
+    "raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__9300689d2733__20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000__checkpoints__final/samples_piqa_2026-09-01T21-29-42.773971.jsonl",
+    "raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__9300689d2733__20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000__checkpoints__final/samples_wikitext_2026-09-01T21-29-42.773971.jsonl"
+  ],
+  "schema_version": 1,
+  "status": "PASS",
+  "training_system": "ddp"
+}

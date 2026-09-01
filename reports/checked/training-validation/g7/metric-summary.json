@@ -1,0 +1,66 @@
+{
+  "runs": [
+    {
+      "arc_easy_acc_norm": 0.3985690235690236,
+      "hellaswag_acc_norm": 0.31736705835490936,
+      "lambada_openai_acc": 0.31612652823597903,
+      "optimizer": "adamw",
+      "piqa_acc": 0.6262241566920566,
+      "run_id": "20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000",
+      "training_system": "ddp",
+      "wikitext_word_perplexity": 41.32433325153407
+    },
+    {
+      "arc_easy_acc_norm": 0.3148148148148148,
+      "hellaswag_acc_norm": 0.26488747261501694,
+      "lambada_openai_acc": 0.030855812148263148,
+      "optimizer": "muon",
+      "piqa_acc": 0.5462459194776932,
+      "run_id": "20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000",
+      "training_system": "ddp",
+      "wikitext_word_perplexity": 48977.75787043716
+    },
+    {
+      "arc_easy_acc_norm": 0.3265993265993266,
+      "hellaswag_acc_norm": 0.27992431786496713,
+      "lambada_openai_acc": 0.04909761304094702,
+      "optimizer": "muon",
+      "piqa_acc": 0.5554951033732318,
+      "run_id": "experiment05_e1_normal_20260901_195011",
+      "training_system": "fs_diloco",
+      "wikitext_word_perplexity": 1519.3225868102065
+    },
+    {
+      "arc_easy_acc_norm": 0.2689393939393939,
+      "hellaswag_acc_norm": 0.27155945030870343,
+      "lambada_openai_acc": 0.012419949543954978,
+      "optimizer": "muon",
+      "piqa_acc": 0.5348204570184983,
+      "run_id": "experiment05_e1_normal_20260901_201340",
+      "training_system": "fs_diloco",
+      "wikitext_word_perplexity": 171404.0044292741
+    },
+    {
+      "arc_easy_acc_norm": 0.4036195286195286,
+      "hellaswag_acc_norm": 0.3143796056562438,
+      "lambada_openai_acc": 0.33165146516592275,
+      "optimizer": "adamw",
+      "piqa_acc": 0.6213275299238302,
+      "run_id": "20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000",
+      "training_system": "periodic_average",
+      "wikitext_word_perplexity": 39.99383095064918
+    },
+    {
+      "arc_easy_acc_norm": 0.3274410774410774,
+      "hellaswag_acc_norm": 0.27763393746265685,
+      "lambada_openai_acc": 0.06617504366388512,
+      "optimizer": "muon",
+      "piqa_acc": 0.5489662676822633,
+      "run_id": "20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000",
+      "training_system": "periodic_average",
+      "wikitext_word_perplexity": 11511.301742283253
+    }
+  ],
+  "schema_version": 1,
+  "status": "PASS"
+}

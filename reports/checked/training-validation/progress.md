@@ -437,3 +437,46 @@
 - Gate G6 and `EVAL-001`, `EVAL-002`, `SUM-001`, and `SUM-002` are PASS. Gate G7 may
   now prepare and evaluate the exact three already-valid G4 runs with this candidate;
   the final CSV must cover all six existing and new result packages.
+
+## 2026-09-01T12:25:04Z — `df2bf9a` — Gate G7 formal inputs prepared
+
+- The clean detached candidate's actual prepare entry point accepted the exact three
+  G4 runs with no exclusions. Full source file size and modification-time inventories
+  were identical before and after preparation, and the independent FS export loaded
+  as GPT-2 with tokenizer size 50,257 at current global version 25.
+- The first isolated evaluation-preflight loop omitted `--prepare-only` and was
+  interrupted before it could publish a result. Its incomplete non-formal package is
+  retained and classified in `failures.md`. A corrected loop using new paths produced
+  three `PREPARED` records through the actual runner and official resolved-config
+  parser without starting formal workloads.
+- Formal G7 evaluations may now be submitted independently from candidate `37a2b96`
+  using `g7/prepared-runs.json` and the same canonical five-task YAML as G6.
+
+## 2026-09-01T12:33:03Z — `37a2b96` — Gate G7 evaluations and final CSV passed
+
+- Formal jobs `3279007.opbs`, `3279008.opbs`, and `3279009.opbs` each ended in PBS
+  state `F` with exit status 0. Every package reports PASS for the exact five tasks,
+  positive effective sample counts, raw JSON, resolved YAML, and five sample logs.
+- The final explicit manifests cover exactly six unique runs: the three retained G6
+  inputs and the three new G4 results. The create-only `g7/final-runs.csv` contains
+  66 unique, stably sorted long-form rows and does not replace the 33-row G6 CSV.
+- `g7/final-runs-readback.json` revalidated all metrics, optional standard errors,
+  sample counts, raw paths, YAML identities, and all 30 sample logs, and proved that
+  the original 33 G6 rows are preserved in the final package. `VAL-003` is PASS.
+- The measured full-Muon task scores are materially below the older AdamW inputs,
+  especially WikiText perplexity. The input defines no evaluation-quality threshold
+  and explicitly does not claim the reference Muon configuration is optimal, so this
+  is retained as an observed quality risk rather than converted into an unstated gate.
+
+## 2026-09-01T12:39:36Z — `df2bf9a+worktree` — Post-move final audit passed
+
+- The authoritative input and report package were relocated to
+  `plans/DONE/training-validation/` and `reports/checked/training-validation/`.
+- Allocation `3279043.opbs` verified all 14 requirements are PASS with resolving
+  evidence, the candidate checkout remains clean/detached/exact, all six evaluation
+  packages and 30 sample logs resolve after relocation, both CSV readbacks pass,
+  current relocation targets exist, and no formal behavior changed after candidate
+  freeze. `git diff --check` passed.
+- The allocation ended in PBS state `F` with exit status 0 and used walltime
+  `00:01:35`. The final control-plane query found no unfinished task job. Only the
+  non-recursive finalization commit `F` remains.

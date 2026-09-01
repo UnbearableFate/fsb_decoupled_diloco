@@ -1,0 +1,22 @@
+{
+  "accepted_run_count": 3,
+  "candidate_commit": "37a2b9649a1e9aef4ee935fd507babccd8b5f3e1",
+  "checkpoint_paths": {
+    "20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/9300689d2733/20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000/checkpoints/final",
+    "20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/9300689d2733/20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000/checkpoints/final",
+    "experiment05_e1_normal_20260901_201340": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/37a2b96/g7/fs_diloco/experiment05_e1_normal_20260901_201340"
+  },
+  "exclusion_count": 0,
+  "fs_checkpoint_path": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/37a2b96/g7/fs_diloco/experiment05_e1_normal_20260901_201340",
+  "fs_global_version": 25,
+  "fs_model_type": "gpt2",
+  "fs_tokenizer_size": 50257,
+  "schema_version": 1,
+  "source_file_counts": {
+    "20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000": 33,
+    "20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000": 33,
+    "experiment05_e1_normal_20260901_201340": 274
+  },
+  "source_file_metadata_unchanged": true,
+  "status": "PASS"
+}

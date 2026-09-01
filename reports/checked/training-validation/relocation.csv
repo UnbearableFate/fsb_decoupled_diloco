@@ -1,0 +1,6 @@
+artifact,execution_location,current_location,classification,notes
+authoritative_input,plans/DOING/training-validation-requirements.md,plans/DONE/training-validation/training-validation-requirements.md,current-external-locator,"Moved as the sole authoritative input"
+report_package,reports/DOING/training-validation,reports/checked/training-validation,current-external-locator,"Package-relative evidence locators remain unchanged"
+candidate_checkout,/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate,/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate,immutable-source-locator,"Clean detached checkout pinned to candidate C"
+g6_fs_export,/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/02e957d/g6/fs_diloco/experiment05_e1_normal_20260901_195011,/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/02e957d/g6/fs_diloco/experiment05_e1_normal_20260901_195011,immutable-execution-locator,"Current global version 5 export"
+g7_fs_export,/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/37a2b96/g7/fs_diloco/experiment05_e1_normal_20260901_201340,/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/37a2b96/g7/fs_diloco/experiment05_e1_normal_20260901_201340,immutable-execution-locator,"Current global version 25 export"
