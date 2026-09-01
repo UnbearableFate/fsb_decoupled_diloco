@@ -1,18 +1,16 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T10:53:30Z`
-- Relevant commit: rejected replacement candidate
-  `e65342e07635c454f53969a6ba68db165be3ca38` plus baseline login-shell
-  compiler correction worktree
-- Current phase: Gate G3, second replacement candidate establishment
+- Updated: `2026-09-01T10:59:28Z`
+- Relevant commit: accepted candidate `9300689d27337ba84b90e84e9915098976a75e23`
+- Current phase: Gate G3, replacement baseline short gates
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; G3 candidate validation allocation
   `3278511.opbs` on `mg0002` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: pending second replacement; `e65342e` was rejected for
-  the baseline path after remote DDP actors still invoked the inherited compiler
-- Candidate checkout: the dedicated detached checkout remains pinned to rejected
-  candidate `e65342e` until the corrected candidate is committed
+- Candidate commit `C`: `9300689d27337ba84b90e84e9915098976a75e23`
+- Candidate checkout:
+  `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
+  clean detached `HEAD` pinned to `C`
 - Record commit `R`: pending
 - Finalization commit `F`: pending
 
@@ -157,6 +155,9 @@ login shell did not control the compiler used by DDP actors. The baseline now ex
 `CC=/bin/gcc` inside the actor shell immediately before Python. Allocation
 `3278592.opbs` passed a clean-cache Triton driver build from that exact shell shape,
 the affected tests, validator, shell syntax, and `git diff --check`.
+The clean detached checkout of candidate `9300689` then passed the actual Experiment
+05 and baseline submit entries in prepare-only mode; retained evidence is
+`preflight/candidate-9300689-validation.json`.
 
 The FS-DiLoCo short job `3278590.opbs` independently completed from `e65342e` with
 historical state `F` and exit status `0`. Its formal evidence passed every product

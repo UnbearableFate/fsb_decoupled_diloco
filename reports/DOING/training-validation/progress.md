@@ -196,3 +196,16 @@
   data and validation artifacts, run identity, SQLite authority, and final metrics
   through the candidate production readers. The next change is baseline-only, so
   this direct FS evidence is retained by impact-based reuse.
+
+## 2026-09-01T10:59:28Z — `9300689` — Corrected candidate accepted
+
+- Established candidate `C=9300689d27337ba84b90e84e9915098976a75e23` in the
+  clean detached dedicated checkout. The only runtime change from `e65342e` is
+  the location of the baseline-only compiler export inside its remote actor shell.
+- The actual MPI/login-shell shape passed a clean-cache Triton driver build with
+  `CC=/bin/gcc`; affected tests and static checks passed; the candidate's actual
+  Experiment 05 and baseline submission entries then passed detached prepare-only
+  preflight at `preflight/candidate-9300689-validation.json`.
+- Allocation `3278592.opbs` ended with historical state `F`, exit status `0`, and
+  used walltime `00:07:06`. Valid FS evidence from `e65342e` remains applicable;
+  only the four baseline jobs require replacement after a new records-only commit.
