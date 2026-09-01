@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import math
-import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -22,20 +21,6 @@ class TrainStepResult:
     loss: float  # Mean unscaled microbatch loss.
     tokens: int  # Tokens consumed by this optimizer step.
     examples: int  # Fixed-length blocks consumed by this optimizer step.
-    grad_norm: float  # Global gradient norm before clipping.
-    gradient_sync_window_seconds: float  # Final backward window containing DDP sync.
-
-
-def _gradient_norm(parameters: list[torch.nn.Parameter]) -> float:
-    """Compute a finite CPU float64 norm when clipping is disabled."""
-
-    squared = torch.zeros((), dtype=torch.float64)
-    for parameter in parameters:
-        if parameter.grad is None:
-            continue
-        gradient = parameter.grad.detach()
-        squared += torch.sum(gradient.to(device="cpu", dtype=torch.float64).square())
-    return float(torch.sqrt(squared).item())
 
 
 def train_optimizer_step(
@@ -46,7 +31,7 @@ def train_optimizer_step(
     *,
     device: torch.device,
     accumulation_steps: int,
-    grad_clip: float,
+    grad_clip: float | None,
     ddp_gradient_sync: bool,
 ) -> TrainStepResult:
     """Run one optimizer step with exactly one DDP reducer synchronization."""
@@ -57,10 +42,9 @@ def train_optimizer_step(
         raise TypeError("ddp_gradient_sync requires a model with no_sync()")
 
     optimizer.zero_grad(set_to_none=True)
-    total_loss = 0.0
+    device_losses: list[torch.Tensor] = []
     total_tokens = 0
     total_examples = 0
-    sync_window_seconds = 0.0
     for microbatch_index in range(accumulation_steps):
         final_microbatch = microbatch_index + 1 == accumulation_steps
         sync_context = (
@@ -69,43 +53,40 @@ def train_optimizer_step(
             else model.no_sync()
         )
         batch: Batch = next(batch_iter).to(device)
-        backward_started: float | None = None
         with sync_context:
-            output = model(input_ids=batch.input_ids, labels=batch.labels)
+            output = model(
+                input_ids=batch.input_ids,
+                labels=batch.labels,
+                use_cache=False,
+            )
             if output.loss is None:
                 raise RuntimeError("model did not return a loss")
+            if output.loss.numel() != 1:
+                raise RuntimeError("model loss must be scalar")
             unscaled_loss = output.loss
-            if not torch.isfinite(unscaled_loss.detach()):
-                raise FloatingPointError(f"non-finite loss: {float(unscaled_loss.detach().cpu())}")
-            if ddp_gradient_sync and final_microbatch:
-                if device.type == "cuda":
-                    torch.cuda.synchronize(device)
-                backward_started = time.monotonic()
             (unscaled_loss / accumulation_steps).backward()
-        if backward_started is not None:
-            if device.type == "cuda":
-                torch.cuda.synchronize(device)
-            sync_window_seconds = time.monotonic() - backward_started
-        total_loss += float(unscaled_loss.detach().cpu())
+        device_losses.append(unscaled_loss.detach())
         total_tokens += batch.num_tokens
         total_examples += batch.num_examples
 
-    parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
-    grad_norm = float(
-        torch.nn.utils.clip_grad_norm_(parameters, grad_clip).detach().cpu()
-        if grad_clip is not None
-        else _gradient_norm(parameters)
-    )
-    if not math.isfinite(grad_norm):
-        raise FloatingPointError(f"non-finite gradient norm: {grad_norm}")
+    materialized_losses = torch.stack(device_losses).to(device="cpu", dtype=torch.float64)
+    if not bool(torch.isfinite(materialized_losses).all()) or bool(
+        (materialized_losses < 0.0).any()
+    ):
+        raise FloatingPointError("model returned a non-finite or negative loss")
+    step_loss = float(materialized_losses.mean().item())
+    if grad_clip is not None:
+        torch.nn.utils.clip_grad_norm_(
+            model.parameters(),
+            grad_clip,
+            error_if_nonfinite=True,
+        )
     optimizer.step()
     scheduler.step()
     return TrainStepResult(
-        loss=total_loss / accumulation_steps,
+        loss=step_loss,
         tokens=total_tokens,
         examples=total_examples,
-        grad_norm=grad_norm,
-        gradient_sync_window_seconds=sync_window_seconds,
     )
 
 
@@ -122,7 +103,7 @@ def average_trainable_parameters(
     *,
     world_size: int | None = None,
     all_reduce_fn: Callable[[torch.Tensor], None] | None = None,
-) -> tuple[float, int]:
+) -> int:
     """Average one flattened BF16 trainable-parameter vector across ranks."""
 
     parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
@@ -142,10 +123,8 @@ def average_trainable_parameters(
 
         dist.all_reduce(tensor, op=dist.ReduceOp.SUM)
 
-    started = time.monotonic()
     (all_reduce_fn or distributed_reduce)(flattened)
     flattened.div_(actual_world_size)
-    elapsed = time.monotonic() - started
     if not torch.isfinite(flattened).all():
         raise FloatingPointError("non-finite parameter after periodic average")
     offset = 0
@@ -154,7 +133,7 @@ def average_trainable_parameters(
             count = parameter.numel()
             parameter.copy_(flattened[offset : offset + count].view_as(parameter))
             offset += count
-    return elapsed, int(flattened.numel())
+    return int(flattened.numel())
 
 
 def should_average(step: int, interval: int) -> bool:

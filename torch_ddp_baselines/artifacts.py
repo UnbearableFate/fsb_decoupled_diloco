@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import shutil
@@ -29,10 +30,6 @@ RANK_METRIC_FIELDS = (
     "learning_rate",
     "tokens",
     "cumulative_tokens",
-    "tokens_per_second",
-    "global_tokens_per_second",
-    "step_time_seconds",
-    "grad_norm",
     "gradient_sync_count",
     "parameter_average_count",
     "last_model_average_step",
@@ -43,7 +40,6 @@ SYNC_METRIC_FIELDS = (
     "mode",
     "step",
     "sync_kind",
-    "duration_seconds",
     "flattened_numel",
     "world_size",
     "cumulative_sync_count",
@@ -217,18 +213,18 @@ def initialize_run(
     )
 
 
-def append_csv(path: Path, row: dict[str, Any], fieldnames: tuple[str, ...]) -> None:
-    """Append and fsync one CSV row owned by a single distributed rank."""
+def write_csv(
+    path: Path,
+    rows: list[dict[str, Any]],
+    fieldnames: tuple[str, ...],
+) -> None:
+    """Atomically publish all process-owned CSV evidence in one terminal write."""
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    existing = path.exists() and path.stat().st_size > 0
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
-        if not existing:
-            writer.writeheader()
-        writer.writerow(row)
-        handle.flush()
-        os.fsync(handle.fileno())
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(rows)
+    atomic_write_text(path, output.getvalue())
 
 
 def write_heartbeat(
@@ -262,17 +258,17 @@ def write_heartbeat(
 
 
 class JsonlLogger:
-    """Append fsynced structured events to one rank-owned JSONL file."""
+    """Buffer structured events for one terminal or failure-boundary write."""
 
     def __init__(self, path: Path, *, rank: int) -> None:
         """Bind the logger to one immutable rank and output path."""
 
         self.path = path  # Rank-owned durable log path.
         self.rank = rank  # Immutable distributed rank embedded in every event.
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.lines: list[str] = []  # Unpublished process-local diagnostic events.
 
     def event(self, event_type: str, **payload: Any) -> None:
-        """Append one event and mirror it to the batch-job stdout stream."""
+        """Retain one event in process memory until explicit publication."""
 
         row = {
             "timestamp": time.time(),
@@ -280,18 +276,18 @@ class JsonlLogger:
             "event_type": event_type,
             **payload,
         }
-        text = json.dumps(row, sort_keys=True, default=str)
-        with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(text + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        print(text, flush=True)
+        self.lines.append(json.dumps(row, sort_keys=True, default=str))
 
     def exception(self, event_type: str, **payload: Any) -> None:
         """Append an event carrying the currently handled exception traceback."""
 
         payload["traceback"] = traceback.format_exc()
         self.event(event_type, **payload)
+
+    def flush(self) -> None:
+        """Atomically publish every retained event exactly when the caller requests it."""
+
+        atomic_write_text(self.path, "".join(f"{line}\n" for line in self.lines))
 
 
 def save_final_checkpoint(
@@ -305,6 +301,7 @@ def save_final_checkpoint(
         raise FileExistsError(f"final checkpoint already exists: {paths.final_checkpoint}")
     staging = Path(tempfile.mkdtemp(prefix=".final.", dir=paths.final_checkpoint.parent))
     unwrapped = model.module if hasattr(model, "module") else model
+    unwrapped = getattr(unwrapped, "_orig_mod", unwrapped)
     try:
         if not hasattr(unwrapped, "save_pretrained"):
             raise TypeError("final model does not support save_pretrained")

@@ -1,0 +1,63 @@
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ hostname
+[?2004lmg0041
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ printf 'PBS_JOBID=%s\nPBS_NODEFILE=%s\n' "${PBS_JOBID:-}" "${PBS_NODEFILE:-}"
+[?2004lPBS_JOBID=3278147.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3278147.opbs
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ pwd
+[?2004l/home/x10041
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ export PAGER=cat MODULES_PAGER=cat LMOD_PAGER=cat
+[?2004l]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ module list 2>&1 | cat
+[?2004lCurrently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9
+
+Key:
+(symbolic-version)
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ qstat "$PBS_JOBID"
+[?2004lMiyabi scheduled stop time: 0000/00/00(week) 00:00:00 (Remain: 00:00:00)
+
+JOB_ID            JOB_NAME   STATUS    PROJECT    QUEUE           START_DATE       ELAPSE        TOKEN NODE MIG
+3278147           STDIN      RUNNING   xg24i002   interact-g_n1   09/01 17:57:20   00:00:49          -    1   -
+]0;x10041@mg0041:~[?2004h[x10041@mg0041 ~]$ cd /work/xg24i002/x10041/fsb_decoupled_diloco
+[?2004l]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ pwd
+[?2004l/work/xg24i002/x10041/fsb_decoupled_diloco
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python --version
+[?2004lPython 3.13.13
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -c "import torch, pytest, ruff; print(f'torch={torch.__version__} pytest={pytest.__version__} ruff={ruff.__version__}')"
+[?2004lTraceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import torch, pytest, ruff; print(f'torch={torch.__version__} pytest={pytest.__version__} ruff={ruff.__version__}')
+                                                                                                    ^^^^^^^^^^^^^^^^
+AttributeError: module 'ruff' has no attribute '__version__'
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ git diff --check
+[?2004l]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff format --check torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/train.py tests/test_torch_ddp_baselines.py
+[?2004l5 files already formatted
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff check torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/train.py tests/test_torch_ddp_baselines.py
+[?2004lAll checks passed!
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -m pytest -q tests/test_torch_ddp_baselines.py
+[?2004l.........                                                                [100%]
+9 passed in 1.99s
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -c "import torch, pytest; print(f'torch={torch.__version__} pytest={pytest.__version__}')"
+[?2004ltorch=2.13.0+cu132 pytest=9.1.1
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff --version
+[?2004lruff 0.15.21
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ git diff --check
+[?2004l]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff format --check torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/train.py tests/test_torch_ddp_baselines.py
+[?2004l5 files already formatted
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff check torch_ddp_baselines/config.py torch_ddp_baselines/protocol.py torch_ddp_baselines/artifacts.py torch_ddp_baselines/train.py tests/test_torch_ddp_baselines.py
+[?2004lAll checks passed!
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -m pytest -q tests/test_torch_ddp_baselines.py
+[?2004l...........                                                              [100%]
+11 passed in 1.67s
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff format --check tests/test_torch_ddp_baselines.py
+[?2004l1 file already formatted
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/ruff check tests/test_torch_ddp_baselines.py
+[?2004lAll checks passed!
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -m pytest -q tests/test_torch_ddp_baselines.py
+[?2004l............                                                             [100%]
+12 passed in 1.87s
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -m compileall -q torch_ddp_baselines tests/test_torch_ddp_baselines.py
+[?2004l]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ .venv/bin/python -c "from torch_ddp_baselines.config import load_config; c=load_config('torch_ddp_baselines/configs/gpt2_wikitext2_8n_5000steps.yaml'); print(f'config compile={c.model.compile} grad_clip={c.training.grad_clip}')"
+[?2004lconfig compile=True grad_clip=1.0
+]0;x10041@mg0041:/work/xg24i002/x10041/fsb_decoupled_diloco[?2004h[x10041@mg0041 fsb_decoupled_diloco]$ if rg -n 'append_csv|torch\.cuda\.synchronize|gradient_sync_window_seconds|step_time_seconds|tokens_per_second|grad_norm' torch_ddp_baselines; then exit 1; else echo 'obsolete hot-path telemetry references: none'; fi
+[?2004ltorch_ddp_baselines/protocol.py:79:        torch.nn.utils.clip_grad_norm_(
+logout

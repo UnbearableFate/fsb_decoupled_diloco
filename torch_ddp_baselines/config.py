@@ -25,6 +25,7 @@ class ModelConfig:
     tokenizer_revision: str  # Immutable tokenizer commit SHA.
     dtype: str  # Parameter dtype used during training.
     trust_remote_code: bool  # Whether Hugging Face may execute repository code.
+    compile: bool  # Whether torch.compile wraps the sole raw model before setup.
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,7 @@ class TrainingConfig:
     micro_batch_size: int  # Examples processed by one forward/backward pass.
     gradient_accumulation_steps: int  # Microbatches accumulated per optimizer step.
     seed: int  # Base seed for model and data-order determinism.
-    grad_clip: float  # Maximum global gradient norm.
+    grad_clip: float | None  # Maximum global gradient norm, or no clipping.
     log_every_steps: int  # Optimizer-step interval for JSONL progress events.
 
 
@@ -122,7 +123,7 @@ class BaselineConfig:
                 raise ValueError(f"{name} must be >= 1")
         if self.training.max_steps % self.distributed.periodic_average_interval != 0:
             raise ValueError("training.max_steps must end on a periodic averaging boundary")
-        if self.training.grad_clip <= 0.0:
+        if self.training.grad_clip is not None and self.training.grad_clip <= 0.0:
             raise ValueError("training.grad_clip must be > 0")
         if self.optimizer.lr <= 0.0 or self.optimizer.eps <= 0.0:
             raise ValueError("optimizer.lr and optimizer.eps must be > 0")

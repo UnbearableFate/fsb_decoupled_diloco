@@ -20,10 +20,10 @@ from .artifacts import (
     SYNC_METRIC_FIELDS,
     BaselineRunPaths,
     JsonlLogger,
-    append_csv,
     atomic_write_json,
     initialize_run,
     save_final_checkpoint,
+    write_csv,
     write_heartbeat,
 )
 from .config import BaselineConfig, load_config
@@ -37,6 +37,7 @@ from .protocol import (
 )
 
 MODES = ("ddp", "periodic_average")
+HEARTBEAT_INTERVAL_SECONDS = 60.0  # Shared-filesystem liveness publication cadence.
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -102,6 +103,8 @@ def load_model_and_tokenizer(config: BaselineConfig) -> tuple[torch.nn.Module, A
         trust_remote_code=config.model.trust_remote_code,
         dtype=torch_dtype(config.model.dtype),
     )
+    if config.model.compile:
+        model = torch.compile(model)
     return model, tokenizer
 
 
@@ -150,6 +153,8 @@ def run(args: argparse.Namespace) -> None:
     completed_step = 0
     last_loss: float | None = None
     last_model_average_step = 0
+    rank_metrics: list[dict[str, Any]] = []
+    sync_metrics: list[dict[str, Any]] = []
 
     try:
         runtime = {
@@ -237,10 +242,10 @@ def run(args: argparse.Namespace) -> None:
 
         cumulative_tokens = 0
         parameter_average_count = 0
+        training_started = time.monotonic()
+        next_heartbeat_at = training_started + HEARTBEAT_INTERVAL_SECONDS
+        training_model.train()
         for step in range(1, config.training.max_steps + 1):
-            if device.type == "cuda":
-                torch.cuda.synchronize(device)
-            step_started = time.monotonic()
             learning_rate = float(optimizer.param_groups[0]["lr"])
             result = train_optimizer_step(
                 training_model,
@@ -252,30 +257,23 @@ def run(args: argparse.Namespace) -> None:
                 grad_clip=config.training.grad_clip,
                 ddp_gradient_sync=args.mode == "ddp",
             )
-            sync_duration = result.gradient_sync_window_seconds
             flattened_numel = 0
             sync_kind = "gradient_all_reduce"
             if args.mode == "periodic_average" and should_average(
                 step, config.distributed.periodic_average_interval
             ):
-                sync_duration, flattened_numel = average_trainable_parameters(
+                flattened_numel = average_trainable_parameters(
                     training_model,
                     world_size=world_size,
                 )
                 parameter_average_count += 1
                 last_model_average_step = step
                 sync_kind = "parameter_average"
-            if device.type == "cuda":
-                torch.cuda.synchronize(device)
-            step_time = time.monotonic() - step_started
             completed_step = step
             last_loss = result.loss
             cumulative_tokens += result.tokens
-            local_throughput = result.tokens / max(step_time, 1.0e-12)
-            global_throughput = result.tokens * world_size / max(step_time, 1.0e-12)
             gradient_sync_count = step if args.mode == "ddp" else 0
-            append_csv(
-                paths.rank_metrics(rank),
+            rank_metrics.append(
                 {
                     "timestamp": time.time(),
                     "mode": args.mode,
@@ -286,62 +284,55 @@ def run(args: argparse.Namespace) -> None:
                     "learning_rate": learning_rate,
                     "tokens": result.tokens,
                     "cumulative_tokens": cumulative_tokens,
-                    "tokens_per_second": local_throughput,
-                    "global_tokens_per_second": global_throughput if rank == 0 else "",
-                    "step_time_seconds": step_time,
-                    "grad_norm": result.grad_norm,
                     "gradient_sync_count": gradient_sync_count,
                     "parameter_average_count": parameter_average_count,
                     "last_model_average_step": last_model_average_step,
-                },
-                RANK_METRIC_FIELDS,
+                }
             )
             if rank == 0 and (
                 args.mode == "ddp"
                 or should_average(step, config.distributed.periodic_average_interval)
             ):
-                append_csv(
-                    paths.sync_metrics,
+                sync_metrics.append(
                     {
                         "timestamp": time.time(),
                         "mode": args.mode,
                         "step": step,
                         "sync_kind": sync_kind,
-                        "duration_seconds": sync_duration,
                         "flattened_numel": flattened_numel,
                         "world_size": world_size,
                         "cumulative_sync_count": (
                             gradient_sync_count if args.mode == "ddp" else parameter_average_count
                         ),
-                    },
-                    SYNC_METRIC_FIELDS,
+                    }
                 )
-            write_heartbeat(
-                paths,
-                rank=rank,
-                status="running",
-                step=step,
-                mode=args.mode,
-                hostname=hostname,
-                loss=result.loss,
-                last_model_average_step=last_model_average_step,
-            )
+            now = time.monotonic()
+            if now >= next_heartbeat_at:
+                write_heartbeat(
+                    paths,
+                    rank=rank,
+                    status="running",
+                    step=step,
+                    mode=args.mode,
+                    hostname=hostname,
+                    loss=result.loss,
+                    last_model_average_step=last_model_average_step,
+                )
+                next_heartbeat_at = now + HEARTBEAT_INTERVAL_SECONDS
             if step == 1 or step % config.training.log_every_steps == 0:
                 logger.event(
                     "optimizer_step",
                     step=step,
                     loss=result.loss,
                     learning_rate=learning_rate,
-                    grad_norm=result.grad_norm,
-                    step_time_seconds=step_time,
-                    tokens_per_second=local_throughput,
                     last_model_average_step=last_model_average_step,
                 )
 
         dist.barrier()
+        training_time_seconds = time.monotonic() - training_started
+        write_csv(paths.rank_metrics(rank), rank_metrics, RANK_METRIC_FIELDS)
         if rank == 0:
-            save_final_checkpoint(paths, training_model, tokenizer)
-        dist.barrier()
+            write_csv(paths.sync_metrics, sync_metrics, SYNC_METRIC_FIELDS)
         write_heartbeat(
             paths,
             rank=rank,
@@ -358,6 +349,10 @@ def run(args: argparse.Namespace) -> None:
             loss=last_loss,
             last_model_average_step=last_model_average_step,
         )
+        logger.flush()
+        dist.barrier()
+        if rank == 0:
+            save_final_checkpoint(paths, training_model, tokenizer)
         dist.barrier()
         if rank == 0:
             atomic_write_json(
@@ -378,6 +373,7 @@ def run(args: argparse.Namespace) -> None:
                         else 0
                     ),
                     "final_checkpoint": str(paths.final_checkpoint),
+                    "training_time_seconds": training_time_seconds,
                     "completed_at": time.time(),
                 },
             )
@@ -388,8 +384,16 @@ def run(args: argparse.Namespace) -> None:
                 step=completed_step,
                 error=repr(exc),
             )
+            try:
+                logger.flush()
+            except Exception:
+                pass
         if initialized_run:
             try:
+                if rank_metrics:
+                    write_csv(paths.rank_metrics(rank), rank_metrics, RANK_METRIC_FIELDS)
+                if rank == 0 and sync_metrics:
+                    write_csv(paths.sync_metrics, sync_metrics, SYNC_METRIC_FIELDS)
                 write_heartbeat(
                     paths,
                     rank=rank,

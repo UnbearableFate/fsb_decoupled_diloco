@@ -1,0 +1,123 @@
+# Training Validation Execution
+
+- Updated: `2026-09-01T09:02:10Z`
+- Relevant commit: starting HEAD `26ed382f`
+- Current phase: Gate G1, shared Muon implementation
+- Task branch: `work/training-validation`
+- Environment: Miyabi control host `miyabi-g1`; no task-owned PBS job is active
+- Implementation owner: Codex `/root`
+- Candidate commit `C`: pending
+- Record commit `R`: pending
+- Finalization commit `F`: pending
+
+## Input boundary
+
+This is a single-file authoritative-input task. The implementation input is
+`plans/DOING/training-validation-requirements.md` at starting commit `26ed382f`.
+The workflow is `plans/workflow-v2.md`. The work ID is `training-validation`;
+neighboring files under `plans/DOING/` are excluded.
+
+The user's current instruction starts full workflow execution. Design adjustment
+`DA-001` replaces the input's earlier documentation-only round boundary with the
+complete implementation and experiment scope already defined by the input. The
+authoritative input is worktree-only until the first task commit.
+
+## Deliverables
+
+- Baseline hot-path optimization for `OPT-001`.
+- Shared hybrid Muon/fallback AdamW support for `MUON-001` and `MUON-002`.
+- Optional FS-DiLoCo W&B and validation support for `OBS-001` through `OBS-004`.
+- YAML-driven evaluation, FS-DiLoCo export, explicit-run selection, and long-form
+  CSV publication for `EVAL-001`, `EVAL-002`, `SUM-001`, and `SUM-002`.
+- Directly affected tests and static, single-node, short distributed, full-training,
+  and actual-evaluation evidence for `VAL-001` through `VAL-003`.
+- Candidate, record, and finalization commits; terminal job ledger; final report;
+  and final package relocation.
+
+## Dependency state
+
+- Python contract: `>=3.13` from `pyproject.toml`.
+- Installed PyTorch metadata: `2.13.0+cu132`; the Muon implementation must use
+  `torch.optim.Muon` from this installation.
+- Installed W&B metadata: `0.28.0`; `pyproject.toml` does not yet declare it.
+- `lm-evaluation-harness`: not installed and not declared at initialization. Gate
+  G5 must select and pin one exact supported release before implementation.
+- `transformers`, `datasets`, `safetensors`, and `pyyaml` are declared without
+  exact pins. Their compute-node versions will be retained in validation evidence.
+
+## Existing-run input manifest
+
+The absolute runs root is
+`/work/xg24i002/x10041/fsb_decoupled_diloco/runs`. The exact initial selection is
+`input-runs.json`: one finalized normal FS-DiLoCo run and the two completed
+8-rank AdamW baseline runs. Step 6 must validate every entry through its production
+reader before evaluation. No implicit directory discovery is authorized.
+
+## Gates and ordering
+
+| Gate | Scope | Initial status |
+| --- | --- | --- |
+| G0 | Implement and validate `OPT-001` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
+| G1 | Implement and validate `MUON-001` and `MUON-002` | ACTIVE |
+| G2 | Implement and validate `OBS-001` through `OBS-004` | BLOCKED_BY_G1 |
+| G3 | Establish a candidate and pass all `VAL-002` 100×5 short gates | BLOCKED_BY_G2 |
+| G4 | Submit the three full Muon training jobs from one frozen candidate | BLOCKED_BY_G3 |
+| G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | BLOCKED_BY_G4_SUBMISSION |
+| G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | BLOCKED_BY_G4_SUBMISSION |
+| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | BLOCKED_BY_G4_G5_G6 |
+
+G4 jobs may run concurrently with G5 and G6 after all three job identities have
+been recorded. The G3 gate must pass before any G4 submission.
+
+## Gate G0 result
+
+Against `26ed382f+worktree`, allocation `3278147.opbs` on `mg0041` passed
+Python compilation, production-config loading, Ruff format and lint checks, and
+all 12 tests in the new sole baseline functional owner
+`tests/test_torch_ddp_baselines.py`, including its CUDA no-explicit-synchronize
+check. The corrected repository search found no obsolete hot-path telemetry
+fields or unconditional `torch.cuda.synchronize` call in `torch_ddp_baselines`.
+`git diff --check` passed. Exact output is retained in `g0/validation-1.log`;
+the corrected residual-search result is retained by this execution record and
+the control-plane command transcript.
+
+The allocation is terminal with historical state `F`, exit status `0`, and used
+walltime `00:04:36`. G0 low-cost validation is closed. `OPT-001` remains
+`PENDING` at Gate G3 only for its required 8-rank AdamW equivalence evidence.
+
+## Validation plan
+
+1. Use CodeGraph before source tracing, then identify the affected modules, existing
+   test owners, and formal scenarios for each gate.
+2. Run syntax and dependency-free validators first.
+3. Use one persistent interactive Miyabi allocation for Ruff, affected pytest,
+   single-node GPU probes, and correction reruns in each continuous validation window.
+4. Establish a clean detached candidate only after all affected low-cost checks pass.
+5. Run only the short and full scenarios required by `VAL-002` and `VAL-003`; rerun
+   Experiment 05 fault scenarios only if impact analysis proves their paths changed.
+
+## Experiment plan
+
+- G3: two 8-rank AdamW 500-step baselines, three Muon 100×5 systems, and one
+  FS-DiLoCo Muon run combining offline W&B and validation evidence where valid.
+- G4: submit full Muon DDP, full Muon periodic average, and Experiment 05 `normal`
+  concurrently from one accepted candidate. FS-DiLoCo uses W&B online and validation
+  interval 5.
+- G6: evaluate only the three entries in `input-runs.json` with one resolved formal
+  YAML configuration, retain raw evidence, and publish a create-only existing-runs CSV.
+- G7: production-read all three new runs, evaluate them with the same YAML contract,
+  and publish a separate create-only final CSV covering existing and new runs.
+
+## Completion gates
+
+Completion requires every current row in `requirements.csv` to be `PASS` or explicitly
+accepted, every task-owned job to be terminal, all required short and full runs to be
+valid, every required evaluation to have reproducible raw evidence, both CSV packages
+to pass row-to-result readback, final-path checks to pass, and the task worktree to be
+clean at finalization commit `F`.
+
+## Design adjustments
+
+- `DA-001` is recorded in `progress.md` and applied to the authoritative input.
+  It changes only execution authorization and status; product contracts, thresholds,
+  ordering, failure behavior, and completion requirements are unchanged.

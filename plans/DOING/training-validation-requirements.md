@@ -1,6 +1,6 @@
 # 训练优化、Muon、W&B、周期验证与最终评测需求
 
-Status: READY FOR WORKFLOW PREPARATION
+Status: ACTIVE WORKFLOW EXECUTION
 
 Work ID: `training-validation`
 
@@ -11,8 +11,8 @@ Work ID: `training-validation`
 validation、`lm-evaluation-harness` 评测和跨运行 CSV 汇总。实现和正式实验后续统一按
 `plans/workflow-v2.md` 执行，并遵守第 4 节定义的实现顺序与并行关系。
 
-本文件是单文件 authoritative implementation input。当前轮次只交付需求文档，不修改
-生产代码、测试或配置，也不运行 PBS 作业。
+本文件是单文件 authoritative implementation input。执行范围包含本文件规定的
+生产代码、测试、配置、PBS 作业、正式实验、实际评测和结果汇总。
 
 需求依据：
 
