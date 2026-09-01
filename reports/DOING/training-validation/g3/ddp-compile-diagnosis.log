@@ -1,0 +1,41 @@
+2026-09-01T10:39:14Z
+mg0003
+PBS_JOBID=3278565.opbs
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9  
+
+Key:
+(symbolic-version)  
+2.13.0+cu132 NVIDIA GH200 120GB
+<triton.backends.nvidia.driver.CudaDriver object at 0x400175d75550>
+forced_gcc_probe
+2.13.0+cu132 NVIDIA GH200 120GB
+<triton.backends.nvidia.driver.CudaDriver object at 0x400188eb5550>
+candidate_correction_validation
+3 files already formatted
+All checks passed!
+..............                                                           [100%]
+14 passed in 2.15s
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+compiled_gpt2_forward_probe
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights:  56%|█████▌    | 83/148 [00:00<00:00, 829.76it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 759.81it/s]
+[transformers] `loss_type=None` was set in the config but it is unrecognized. Using the default loss: `ForCausalLMLoss`.
+compiled_forward_loss=0.013491

@@ -1,0 +1,76 @@
+{
+  "candidate_commit": "73276ac5941f09ee3c2b12626512b355c46541a7",
+  "checks": {
+    "checkpoint_files": [
+      "config.json",
+      "generation_config.json",
+      "model.safetensors",
+      "tokenizer.json",
+      "tokenizer_config.json"
+    ],
+    "fatal_log_evidence": [],
+    "loss_first_window_mean": 3.5305498839914797,
+    "loss_tail_window_mean": 2.05275579508394,
+    "manifest": true,
+    "observed_sync_steps": [
+      100,
+      200,
+      300,
+      400,
+      500
+    ],
+    "rank_final_tokens": {
+      "0": 8192000,
+      "1": 8192000,
+      "2": 8192000,
+      "3": 8192000,
+      "4": 8192000,
+      "5": 8192000,
+      "6": 8192000,
+      "7": 8192000
+    },
+    "rank_max_steps": {
+      "0": 500,
+      "1": 500,
+      "2": 500,
+      "3": 500,
+      "4": 500,
+      "5": 500,
+      "6": 500,
+      "7": 500
+    },
+    "runtime_hosts": [
+      "mg0032",
+      "mg0033",
+      "mg0034",
+      "mg0035",
+      "mg0036",
+      "mg0038",
+      "mg0039",
+      "mg0040"
+    ],
+    "runtime_ranks": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "configuration": {
+    "max_steps": 500,
+    "nominal_global_steps": 5,
+    "nominal_local_steps": 100,
+    "optimizer": "muon"
+  },
+  "failures": [],
+  "mode": "periodic_average",
+  "passed": true,
+  "pbs_job_id": "3278547.opbs",
+  "run_id": "20260901_193425_torch_periodic_average_muon_gpt2_wikitext2_8n_500",
+  "run_root": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/73276ac5941f/20260901_193425_torch_periodic_average_muon_gpt2_wikitext2_8n_500",
+  "status": "PASS"
+}

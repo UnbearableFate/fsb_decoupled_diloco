@@ -1,16 +1,17 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T10:31:04Z`
-- Relevant commit: accepted candidate `73276ac5941f09ee3c2b12626512b355c46541a7`
-- Current phase: Gate G3, `VAL-002` short gates
+- Updated: `2026-09-01T10:44:35Z`
+- Relevant commit: rejected candidate `73276ac5941f09ee3c2b12626512b355c46541a7`
+  plus compiler-environment correction worktree
+- Current phase: Gate G3, replacement candidate establishment
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; G3 candidate validation allocation
   `3278511.opbs` on `mg0002` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: `73276ac5941f09ee3c2b12626512b355c46541a7`
-- Candidate checkout:
-  `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
-  clean detached `HEAD` pinned to `C`
+- Candidate commit `C`: pending replacement; `73276ac` was rejected after formal
+  DDP launch exposed the inherited site compiler boundary
+- Candidate checkout: the dedicated detached checkout remains pinned to rejected
+  candidate `73276ac` until the corrected candidate is committed
 - Record commit `R`: pending
 - Finalization commit `F`: pending
 
@@ -140,6 +141,13 @@ formulas, shell syntax, and Python compilation. The clean detached checkout of
 `C` then passed the actual Experiment 05 and baseline submission entry points in
 prepare-only mode for the full and short configuration equivalence classes. The
 create-only candidate preflight is `preflight/candidate-73276ac-validation.json`.
+That preflight did not execute a compiled model and therefore did not expose the
+site module's inherited `CC=nvc` value. Candidate `73276ac` is no longer accepted.
+Both DDP formal jobs failed before optimizer step 1 when Triton used that compiler;
+both paired periodic-average jobs passed. A one-node reproduction confirmed the
+inherited compiler, then passed a forced clean-cache Triton driver build and actual
+compiled GPT-2 forward/backward with `CC=/bin/gcc`. The corrected launchers now set
+that stable system compiler explicitly for baseline and Experiment 05 actor ranks.
 
 ## Candidate acceptance contract
 

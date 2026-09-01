@@ -135,3 +135,21 @@
 - The allocation ended cleanly with historical state `F`, exit status `0`, and
   used walltime `00:09:26`. Candidate code, configuration, harnesses, tests, and
   acceptance rules are now frozen while G3 formal evidence is collected.
+
+## 2026-09-01T10:44:35Z — `73276ac+worktree` — Candidate rejected and corrected
+
+- AdamW DDP job `3278543.opbs` and Muon DDP job `3278546.opbs` both stopped
+  before optimizer step 1 because the site module exported `CC=nvc` and Triton's
+  generated driver-extension compile returned nonzero on all ranks. The two
+  paired periodic-average jobs completed 500 steps and passed their create-only
+  health artifacts; they remain retained against rejected candidate `73276ac`
+  but cannot satisfy the replacement candidate's matrix.
+- Allocation `3278565.opbs` reproduced the inherited compiler boundary. With a
+  clean local cache, `CC=/bin/gcc` passed both Triton driver initialization and an
+  actual compiled GPT-2 2×1024 forward/backward on GH200. Ruff, the 14 affected
+  baseline tests, Experiment 05 validation, shell syntax, Python compilation,
+  and `git diff --check` then passed.
+- The baseline MPI environment and Experiment 05 rank environment now select
+  `/bin/gcc` explicitly. Queued FS job `3278548.opbs` from the rejected candidate
+  was canceled before start; no run directory or formal evidence was created.
+  A replacement candidate, detached preflight, and records-only commit remain.

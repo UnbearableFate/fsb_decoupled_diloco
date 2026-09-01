@@ -191,6 +191,7 @@ def _mpi_command(
         "HARNESS_ROOT": str(harness_root.resolve()),
         "SCENARIO": str(args.scenario),
         "PBS_JOBID": os.environ["PBS_JOBID"],
+        "CC": "/bin/gcc",
         "TOKENIZERS_PARALLELISM": "false",
         "PYTHONDONTWRITEBYTECODE": "1",
         "HF_HOME": os.environ.get("HF_HOME", ""),

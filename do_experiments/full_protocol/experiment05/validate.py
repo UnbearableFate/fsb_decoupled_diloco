@@ -732,7 +732,12 @@ def _check_runtime_entry_paths() -> None:
     expected_wrapper = str(
         PROJECT_ROOT / "do_experiments/full_protocol/experiment05/rank_wrapper.py"
     )
-    if command[0] != "mpirun" or expected_wrapper not in command or "-np" not in command:
+    if (
+        command[0] != "mpirun"
+        or expected_wrapper not in command
+        or "-np" not in command
+        or "CC=/bin/gcc" not in command
+    ):
         raise RuntimeError("formal MPI command construction changed")
 
 

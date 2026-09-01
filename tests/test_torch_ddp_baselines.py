@@ -444,6 +444,10 @@ def test_short_configs_and_health_preserve_the_exact_100_by_5_contract(
     assert adamw.optimizer.fallback_adamw.lr == pytest.approx(5.0e-5)
     assert muon.optimizer.name == "muon"
     assert muon.optimizer.scheduler_total_steps == 500
+    pbs_script = Path(
+        "torch_ddp_baselines/scripts/miyabi/run_gpt2_wikitext2_5000steps.pbs"
+    ).read_text(encoding="utf-8")
+    assert '"CC=/bin/gcc"' in pbs_script
 
     paths = BaselineRunPaths(tmp_path / "run")
     paths.metrics_dir.mkdir(parents=True)

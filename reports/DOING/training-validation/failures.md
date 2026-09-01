@@ -41,3 +41,28 @@
   retained rather than suppressed.
 - Allocation `3278421.opbs` ended with historical state `F`, exit status `0`,
   and used walltime `00:18:53`.
+
+## 2026-09-01T10:44:35Z — G3 DDP compiler harness failure
+
+- Classification: `harness-failure`; the runs produced no formal evidence and do
+  not count toward `VAL-002`.
+- Job `3278543.opbs` reached the actual eight-rank DDP forward but stopped before
+  optimizer step 1. On every rank, PyTorch Inductor's Triton driver setup invoked
+  the site `nvc` compiler and received a nonzero exit status while compiling its
+  generated `cuda_utils.c` extension. The scheduler ended the job with historical
+  state `F`, exit status `1`, and used walltime `00:00:44`.
+- The simultaneously submitted, same-candidate AdamW periodic-average job
+  `3278544.opbs` compiled and passed all 500 steps. The equivalent Muon
+  periodic-average job `3278547.opbs` also compiled and passed. Muon DDP job
+  `3278546.opbs`, however, reproduced the same all-rank `nvc` failure before step
+  1. This negative evidence isolates the failure to the DDP compile path or an
+  interaction between two concurrent compile waves, not to the optimizer step or
+  dataset; the common DDP path must be diagnosed before replacement submission.
+- Retained evidence is
+  `logs/torch_ddp_baselines/73276ac5941f/20260901_193355_torch_ddp_adamw_gpt2_wikitext2_8n_500_allocation.log`.
+  Allocation `3278565.opbs` confirmed that the site module exports
+  `CC=/work/opt/.../nvc`. Forced clean-cache probes with `CC=/bin/gcc` passed both
+  Triton driver initialization and an actual compiled GPT-2 forward/backward on
+  GH200. The candidate launchers now set `/bin/gcc` for every baseline and
+  Experiment 05 rank, followed by the smallest affected checks. The queued
+  candidate-`73276ac` FS job `3278548.opbs` was canceled before start.
