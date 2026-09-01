@@ -153,3 +153,15 @@
   `/bin/gcc` explicitly. Queued FS job `3278548.opbs` from the rejected candidate
   was canceled before start; no run directory or formal evidence was created.
   A replacement candidate, detached preflight, and records-only commit remain.
+
+## 2026-09-01T10:47:51Z — `e65342e` — Replacement candidate accepted
+
+- Established replacement candidate
+  `C=e65342e07635c454f53969a6ba68db165be3ca38` in the clean detached dedicated
+  checkout after the compiler correction and affected validation passed.
+- The candidate's actual Experiment 05 and baseline submit entry points passed
+  prepare-only validation for short and full configuration equivalence classes;
+  retained evidence is `preflight/candidate-e65342e-validation.json`.
+- Diagnostic allocation `3278565.opbs` ended cleanly with historical state `F`,
+  exit status `0`, and used walltime `00:09:01`. A new records-only commit is
+  required before submitting the replacement five-job G3 matrix.

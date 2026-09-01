@@ -1,17 +1,17 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T10:44:35Z`
-- Relevant commit: rejected candidate `73276ac5941f09ee3c2b12626512b355c46541a7`
-  plus compiler-environment correction worktree
-- Current phase: Gate G3, replacement candidate establishment
+- Updated: `2026-09-01T10:47:51Z`
+- Relevant commit: accepted replacement candidate
+  `e65342e07635c454f53969a6ba68db165be3ca38`
+- Current phase: Gate G3, `VAL-002` replacement short gates
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; G3 candidate validation allocation
   `3278511.opbs` on `mg0002` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: pending replacement; `73276ac` was rejected after formal
-  DDP launch exposed the inherited site compiler boundary
-- Candidate checkout: the dedicated detached checkout remains pinned to rejected
-  candidate `73276ac` until the corrected candidate is committed
+- Candidate commit `C`: `e65342e07635c454f53969a6ba68db165be3ca38`
+- Candidate checkout:
+  `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
+  clean detached `HEAD` pinned to `C`
 - Record commit `R`: pending
 - Finalization commit `F`: pending
 
@@ -148,6 +148,9 @@ both paired periodic-average jobs passed. A one-node reproduction confirmed the
 inherited compiler, then passed a forced clean-cache Triton driver build and actual
 compiled GPT-2 forward/backward with `CC=/bin/gcc`. The corrected launchers now set
 that stable system compiler explicitly for baseline and Experiment 05 actor ranks.
+Replacement candidate `e65342e` passed the same actual Experiment 05 and baseline
+prepare-only submit entry points from its clean detached checkout; retained evidence
+is `preflight/candidate-e65342e-validation.json`.
 
 ## Candidate acceptance contract
 
