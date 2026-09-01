@@ -1,13 +1,13 @@
 # Model Retention Cleanup Execution
 
-- Updated: `2026-09-01T16:58:55Z`
-- Relevant commit: starting `1372c20803cbb82529a456a57232d53193e4a350`
-- Current phase: detached candidate preparation
+- Updated: `2026-09-01T17:01:13Z`
+- Relevant commit: candidate `2dbdb947f5a087965884a70ddf7b65066f1c7863`
+- Current phase: formal Experiment 05 submission
 - Task branch: `work/model-retention-cleanup`
-- Environment: Miyabi control host `miyabi-g1`; interactive PBS job
-  `3279704.opbs` on `mg0005` is active
+- Environment: Miyabi control host `miyabi-g1`; validation job
+  `3279704.opbs` completed successfully on `mg0005`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: pending
+- Candidate commit `C`: `2dbdb947f5a087965884a70ddf7b65066f1c7863`
 - Record commit `R`: pending
 - Finalization commit `F`: pending
 
@@ -28,7 +28,7 @@ required because this is a current-design-only runtime policy change.
 | --- | --- | --- |
 | G0 | Review current cleanup/runtime call paths and freeze the adjusted contract | PASS |
 | G1 | Implement RET-001 through RET-004 and update existing tests/docs | PASS |
-| G2 | Pass affected tests, Ruff, static validation, and detached preflight | IN_PROGRESS |
+| G2 | Pass affected tests, Ruff, static validation, and detached preflight | PASS |
 | G3 | Run Experiment 05 `normal`; read back retention and product evidence | PENDING |
 | G4 | Audit, relocate packages, and create finalization commit | PENDING |
 
@@ -64,6 +64,13 @@ The affected low-cost validation passed in interactive job `3279704.opbs`:
 - Experiment 05 static validator and PBS/submit shell syntax: pass.
 - Website ESLint: pass. The full website test is unavailable for the pre-existing
   reference coverage mismatch recorded in `failures.md`.
+
+The immutable candidate is the clean detached worktree
+`/work/xg24i002/x10041/fsb_decoupled_diloco-model-retention-candidate` at `C`.
+Its prepare-only validator passed all 12 checks; evidence is
+`preflight/candidate-validation.json`. The control worktree remains dirty only for
+the requester's unrelated pre-existing `AGENTS.md` edit, which is excluded from all
+task commits.
 
 ## Experiment plan and acceptance contract
 

@@ -30,3 +30,12 @@
 - Interactive Miyabi validation passed Ruff formatting/linting, compilation, 69
   affected tests, Experiment 05 static validation, PBS shell syntax, and website
   ESLint. Detached candidate preflight remains before formal submission.
+
+## 2026-09-01T17:01:13Z — 2dbdb947 — Candidate accepted
+
+- Created clean detached candidate worktree
+  `/work/xg24i002/x10041/fsb_decoupled_diloco-model-retention-candidate` at `C`.
+- The Experiment 05 prepare-only validator passed all checks from that candidate and
+  created no formal run, allocation, or evidence.
+- Closed interactive validation job `3279704.opbs` normally with scheduler exit
+  status 0 after `00:07:15`.
