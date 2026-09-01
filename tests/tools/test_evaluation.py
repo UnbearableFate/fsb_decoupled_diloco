@@ -218,6 +218,19 @@ def test_runner_resolves_yaml_and_records_cli_overrides(
 
     monkeypatch.setattr(evaluation.subprocess, "run", run_harness)
 
+    preflight_package = tmp_path / "preflight"
+    preflight = evaluation.run_evaluation(
+        prepared,
+        "ddp",
+        "run-1",
+        config,
+        preflight_package,
+        ["batch_size=4"],
+        prepare_only=True,
+    )
+    assert preflight["status"] == "PREPARED"
+    assert not (preflight_package / "stdout.log").exists()
+
     result = evaluation.run_evaluation(
         prepared,
         "ddp",

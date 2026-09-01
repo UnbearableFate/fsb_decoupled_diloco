@@ -324,3 +324,9 @@
   all 33 affected tests, exact three-input production preparation with no exclusions,
   and independent Hugging Face readback of the exported current global. A clean
   detached candidate and its actual entry-point preflight remain before G6.
+- Candidate-readiness review found that commit `4ac4338` could prepare model inputs
+  but could not call the actual `evaluate` entry point without launching the formal
+  workload. No candidate was accepted and no formal evaluation ran. The entry point
+  now has a create-only `--prepare-only` mode that resolves the same command,
+  environment, checkpoint, and output paths and exits before the harness subprocess;
+  its five directly affected tests and static checks passed in the same allocation.

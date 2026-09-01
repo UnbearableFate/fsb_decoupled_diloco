@@ -205,8 +205,9 @@ production reader. Corrected compute-node evidence `g5/validation-6.log` passed 
 affected tests, Ruff, real three-input production readback, real current-global
 export and checkpoint readback, PBS syntax, and `git diff --check`, including the
 zero-exit invalid-output failure record. Official task validation passed in
-`g5/validation-2.log`. Only clean detached candidate establishment remains before
-G6 submission.
+`g5/validation-2.log`. The actual evaluation entry point also exposes a create-only
+prepare-only preflight that stops immediately before the harness subprocess. Only
+clean detached candidate establishment remains before G6 submission.
 
 ## Candidate acceptance contract
 

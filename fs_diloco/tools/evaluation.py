@@ -569,8 +569,10 @@ def run_evaluation(
     config_path: Path,
     output_package: Path,
     overrides: Sequence[str] = (),
+    *,
+    prepare_only: bool = False,
 ) -> dict[str, Any]:
-    """Execute one resolved official YAML evaluation and retain raw evidence."""
+    """Resolve or execute one official YAML evaluation and retain its evidence."""
 
     run = _load_prepared_run(prepared_manifest, training_system, run_id)
     output_package = output_package.resolve(strict=False)
@@ -602,6 +604,19 @@ def run_evaluation(
             "resolved_config": resolved,
         },
     )
+    if prepare_only:
+        result = {
+            "schema_version": 1,
+            "status": "PREPARED",
+            "created_at": _utc_timestamp(),
+            "training_system": training_system,
+            "run_id": run_id,
+            "checkpoint_path": run.checkpoint_path,
+            "harness_version": version,
+            "resolved_config_path": resolved_path.relative_to(output_package).as_posix(),
+        }
+        _publish_json(output_package / "preflight.json", result)
+        return result
     environment = os.environ.copy()
     environment["LM_HARNESS_CACHE_PATH"] = str(cache_path)
     with (
@@ -885,6 +900,7 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--config", type=Path, required=True)
     evaluate.add_argument("--output", type=Path, required=True)
     evaluate.add_argument("--override", action="append", default=[])
+    evaluate.add_argument("--prepare-only", action="store_true")
     summarize = subparsers.add_parser("summarize")
     summarize.add_argument("--prepared-manifest", type=Path, required=True)
     summarize.add_argument("--evaluations-manifest", type=Path, required=True)
@@ -907,6 +923,7 @@ def main() -> None:
             args.config,
             args.output,
             args.override,
+            prepare_only=args.prepare_only,
         )
     else:
         result = summarize_evaluations(
