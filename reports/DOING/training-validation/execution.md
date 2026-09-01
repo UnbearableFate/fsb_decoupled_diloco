@@ -1,17 +1,18 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T11:27:23Z`
-- Relevant commit: accepted candidate `9300689d27337ba84b90e84e9915098976a75e23`
-- Current phase: establish the G5 evaluation candidate; all G4 full runs passed
+- Updated: `2026-09-01T11:51:16Z`
+- Relevant commit: accepted evaluation candidate
+  `02e957d2fcbba78548d8f09902e5c9aca3971d08`
+- Current phase: record Gate G6, then evaluate the three explicit existing runs
 - Task branch: `work/training-validation`
-- Environment: Miyabi control host `miyabi-g1`; G3 candidate validation allocation
-  `3278511.opbs` on `mg0002` is terminal with exit status `0`
+- Environment: Miyabi control host `miyabi-g1`; evaluation candidate allocation
+  `3278845.opbs` on `mg0008` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: `9300689d27337ba84b90e84e9915098976a75e23`
+- Candidate commit `C`: `02e957d2fcbba78548d8f09902e5c9aca3971d08`
 - Candidate checkout:
   `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
   clean detached `HEAD` pinned to `C`
-- Record commit `R`: `75a183f80ce4ad1fdd6e96897af9dde78eac53ca`
+- Record commit `R`: pending evaluation-candidate records commit
 - Finalization commit `F`: pending
 
 ## Input boundary
@@ -44,8 +45,8 @@ adjusted authoritative input has been committed since G0 commit `2c3946a`.
 - Installed PyTorch metadata: `2.13.0+cu132`; the Muon implementation must use
   `torch.optim.Muon` from this installation.
 - Installed and exactly declared W&B version: `0.28.0`.
-- `lm-evaluation-harness`: not installed and not declared at initialization. Gate
-  G5 must select and pin one exact supported release before implementation.
+- `lm-evaluation-harness`: `lm-eval[hf]==0.4.12`, installed in the project
+  environment and pinned exactly in `pyproject.toml`.
 - `transformers`, `datasets`, `safetensors`, and `pyyaml` are declared without
   exact pins. Their compute-node versions will be retained in validation evidence.
 
@@ -68,9 +69,9 @@ reader rejected its old optimizer schema; no compatibility reader was added.
 | G2 | Implement and validate `OBS-001` through `OBS-004` | LOW_COST_PASS; FORMAL_DEFERRED_TO_G3 |
 | G3 | Establish a candidate and pass all `VAL-002` 100×5 short gates | PASS |
 | G4 | Submit the three full Muon training jobs from one frozen candidate | PASS |
-| G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | LOW_COST_PASS; CANDIDATE_PENDING |
-| G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | BLOCKED_BY_G5_CANDIDATE |
-| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | BLOCKED_BY_G5_G6 |
+| G5 | Implement and validate `EVAL-001` and `EVAL-002` after G4 submission | PASS |
+| G6 | Evaluate the explicit existing runs and publish the existing-runs CSV | READY |
+| G7 | Evaluate all three new runs, publish the final CSV, audit, and finalize | BLOCKED_BY_G6 |
 
 G4 jobs may run concurrently with G5 and G6 after all three job identities have
 been recorded. The G3 gate must pass before any G4 submission.
@@ -206,8 +207,16 @@ affected tests, Ruff, real three-input production readback, real current-global
 export and checkpoint readback, PBS syntax, and `git diff --check`, including the
 zero-exit invalid-output failure record. Official task validation passed in
 `g5/validation-2.log`. The actual evaluation entry point also exposes a create-only
-prepare-only preflight that stops immediately before the harness subprocess. Only
-clean detached candidate establishment remains before G6 submission.
+prepare-only preflight that stops immediately before the harness subprocess. These
+checks established the source that was then frozen as the candidate below.
+
+Candidate `02e957d2fcbba78548d8f09902e5c9aca3971d08` is now clean and
+detached. Its actual `prepare` entry point production-read all three inputs with no
+exclusions and exported the current FS global. Its actual `evaluate --prepare-only`
+entry point resolved the formal command, environment, checkpoint, and output package
+for all three systems without launching a formal workload. Official validation found
+all five tasks. Create-only readback evidence is
+`preflight/evaluation-candidate-02e957d-validation.json`; Gate G5 is closed.
 
 ## Candidate acceptance contract
 
@@ -235,6 +244,24 @@ clean detached candidate establishment remains before G6 submission.
   with finite values and every validity guardrail. Exact boundaries fail; adjacent
   representable values on the passing side pass, and `NaN` or either infinity
   fails. These full thresholds do not apply to the 100×5 wiring gate.
+- Existing-run evaluation acceptance is per exact entry in `input-runs.json`; no
+  system or run may substitute. The sole configuration is
+  `configs/evaluation/gpt2_causal_0shot.yaml` with harness `0.4.12`, tasks
+  `wikitext`, `lambada_openai`, `hellaswag`, `piqa`, and `arc_easy`, zero shots,
+  no chat template, and no `limit`. Each run passes only when the PBS job exits 0,
+  its create-only `evaluation.json` reports `PASS`, the raw result and sample logs
+  read back, every task has a positive effective sample count, and every published
+  metric is finite.
+- The existing-runs CSV accepts exactly the three valid evaluation packages. Its
+  sole metric sources are their retained raw result JSON files. Publication must
+  satisfy the fixed long-form schema, stable identity sort, finite-value and count
+  rules, create-no-replace behavior, and row-to-raw-result readback. No partial
+  evaluation set may satisfy Gate G6.
+
+Expected Gate G6 artifacts are `g6/prepared-runs.json`, three packages below
+`g6/evaluations/`, `g6/evaluations-manifest.json`, `g6/existing-runs.csv`, and one
+row-to-result readback artifact. The FS export remains outside the movable report
+package under `runs/evaluation_exports/02e957d/g6/`.
 
 ## Validation plan
 

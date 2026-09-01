@@ -1,0 +1,67 @@
+{
+  "cli_overrides": {},
+  "command": [
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/lm-eval",
+    "run",
+    "--config",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/training-validation/preflight/evaluation-candidate-02e957d/evaluations/fs_diloco/experiment05_e1_normal_20260901_195011/resolved.yaml"
+  ],
+  "created_at": "2026-09-01T11:51:01.625436Z",
+  "environment": {
+    "LM_HARNESS_CACHE_PATH": "/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/training-validation/preflight/evaluation-candidate-02e957d/evaluations/fs_diloco/experiment05_e1_normal_20260901_195011/request-cache"
+  },
+  "prepared_manifest": "/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/training-validation/preflight/evaluation-candidate-02e957d/prepared-runs.json",
+  "resolved_config": {
+    "apply_chat_template": false,
+    "batch_size": 8,
+    "cache_requests": true,
+    "device": "cuda:0",
+    "gen_kwargs": {},
+    "include_path": null,
+    "log_samples": true,
+    "metadata": {
+      "eval_config_id": "gpt2-causal-0shot-v1",
+      "eval_suite": "gpt2-causal-0shot"
+    },
+    "model": "hf",
+    "model_args": {
+      "dtype": "bfloat16",
+      "pretrained": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/02e957d/preflight/fs_diloco/experiment05_e1_normal_20260901_195011",
+      "trust_remote_code": false
+    },
+    "num_fewshot": 0,
+    "output_path": "/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/training-validation/preflight/evaluation-candidate-02e957d/evaluations/fs_diloco/experiment05_e1_normal_20260901_195011/raw",
+    "seed": [
+      0,
+      1234,
+      1234,
+      1234
+    ],
+    "tasks": [
+      "wikitext",
+      "lambada_openai",
+      "hellaswag",
+      "piqa",
+      "arc_easy"
+    ],
+    "use_cache": null
+  },
+  "source_config": "/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate/configs/evaluation/gpt2_causal_0shot.yaml",
+  "training_run": {
+    "checkpoint_path": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/evaluation_exports/02e957d/preflight/fs_diloco/experiment05_e1_normal_20260901_195011",
+    "dataset_id": "Salesforce/wikitext",
+    "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+    "dataset_subset": "wikitext-2-raw-v1",
+    "global_version": 5,
+    "global_weights_path": "globals/e1/d33469c3-38d1-4db3-8674-c0cd9f7cab4b/g5/ba85b93d-6d81-4839-baa3-c3c3ce82000e.safetensors",
+    "model_id": "gpt2",
+    "model_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "optimizer": "muon",
+    "run_id": "experiment05_e1_normal_20260901_195011",
+    "source_run_path": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/e65342e07635/experiment05_e1_normal_20260901_195011",
+    "tokenizer_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "training_created_at": "2026-09-01T10:51:44.240636Z",
+    "training_seed": 1337,
+    "training_system": "fs_diloco"
+  }
+}

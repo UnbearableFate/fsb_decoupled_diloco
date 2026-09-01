@@ -94,3 +94,14 @@
   because its pytest command used the nonexistent path
   `tests/storage/test_tensor_codec.py` instead of `tests/test_tensor_codec.py`.
   The corrected affected validation continues in one replacement allocation.
+
+## 2026-09-01T11:51:16Z — Evaluation candidate preflight command correction
+
+- Classification: `harness-command-error`; no preparation or formal evaluation ran
+  in the failed attempt.
+- Evidence: `preflight/evaluation-candidate-02e957d.log` and the superseding
+  `preflight/evaluation-candidate-02e957d-2.log`.
+- The initial command assumed `lm-eval validate` accepted `--config`; version
+  `0.4.12` requires `--tasks`. The corrected command validated the exact five tasks,
+  then all three candidate prepare-only paths and readbacks passed. Candidate source
+  did not change and no formal artifact was overwritten.

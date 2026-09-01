@@ -330,3 +330,19 @@
   now has a create-only `--prepare-only` mode that resolves the same command,
   environment, checkpoint, and output paths and exits before the harness subprocess;
   its five directly affected tests and static checks passed in the same allocation.
+
+## 2026-09-01T11:51:16Z — `02e957d` — Evaluation candidate accepted
+
+- Established `C=02e957d2fcbba78548d8f09902e5c9aca3971d08` in the clean
+  detached dedicated checkout. Its only change after the complete G5 validation is
+  the tested prepare-only branch; prior G3 and G4 training evidence remains valid
+  because no training code, configuration, harness, or acceptance rule changed.
+- The actual candidate entry points production-read all three exact existing inputs,
+  exported and reloaded the current FS global, resolved all three formal evaluation
+  commands and output packages, and stopped before the harness subprocess. Official
+  harness validation found all five tasks; every create-only preflight record passed
+  readback at `preflight/evaluation-candidate-02e957d-validation.json`.
+- The first preflight command used unsupported `validate --config` syntax and stopped
+  before preparation. The corrected official `validate --tasks` invocation passed;
+  both logs are retained. Allocation `3278845.opbs` ended with scheduler state `F`,
+  exit status `0`, and used walltime `00:07:51`. Gate G5 is PASS.

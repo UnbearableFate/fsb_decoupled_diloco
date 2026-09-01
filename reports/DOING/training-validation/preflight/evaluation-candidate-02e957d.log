@@ -1,0 +1,2 @@
+usage: lm-eval validate --tasks <task1,task2> [--include_path DIR]
+lm-eval validate: error: the following arguments are required: --tasks/-t
