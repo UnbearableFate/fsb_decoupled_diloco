@@ -159,7 +159,7 @@ export default function ReferencePage() {
 
           <article>
             <header><code>python -m fs_diloco.tools.analysis SHARED_ROOT</code><span>READ ONLY</span></header>
-            <p>汇总四表 authority 与其引用文件，并可对 Learner 数、全局步和 finalized phase 执行断言。</p>
+            <p>汇总四表 authority，校验当前保留的全局模型文件，并可对 Learner 数、全局步和 finalized phase 执行断言。贡献记录中的 update 路径是历史元数据，对应文件可能已按保留策略清理。</p>
             <dl>
               <div><dt><code>--expected-learners N</code></dt><dd>要求当前或 terminal fence 数量等于 N。</dd></div>
               <div><dt><code>--expected-global-steps N</code></dt><dd>要求 latest committed version 等于 N。</dd></div>

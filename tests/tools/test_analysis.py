@@ -150,12 +150,14 @@ def test_finalized_metrics_are_copied_without_a_contribution_query(
     }
 
 
-def test_summary_reads_current_control_and_validates_referenced_artifacts(
+def test_summary_reads_current_control_with_historical_contributions(
     tmp_path: Path,
 ) -> None:
-    """Current inspection must expose exact rows and only committed artifact paths."""
+    """Final inspection must retain contribution metadata after update cleanup."""
 
     run = _finalized_run(tmp_path)
+    published_update = run / "updates/g0/learner-0/published.safetensors"
+    published_update.unlink()
 
     summary = analysis.summarize_run(run)
 
@@ -163,13 +165,15 @@ def test_summary_reads_current_control_and_validates_referenced_artifacts(
     assert summary["global_model"]["version"] == 1
     assert summary["run_state"]["phase"] == "finalized"
     assert summary["formal_metrics"]["final_mean_loss"] == 2.5
-    assert summary["referenced_artifacts"] == [
+    assert summary["retained_artifacts"] == [
         "globals/e1/syncer-0/g1/attempt.safetensors",
         "globals/e1/syncer-0/g1/attempt.safetensors.outer",
-        "updates/g0/learner-0/published.safetensors",
     ]
     assert len(summary["learner_slots"]) == 1
     assert len(summary["learner_contributions"]) == 1
+    assert summary["learner_contributions"][0]["payload_relative_path"] == (
+        "updates/g0/learner-0/published.safetensors"
+    )
     analysis.assert_summary(
         summary,
         expected_learners=1,
@@ -195,7 +199,7 @@ def test_summary_always_validates_the_genesis_outer_sidecar(tmp_path: Path) -> N
 
     summary = analysis.summarize_run(run)
 
-    assert summary["referenced_artifacts"][:2] == [
+    assert summary["retained_artifacts"] == [
         paths.relative(current),
         paths.relative(paths.outer_path(current)),
     ]
@@ -242,21 +246,11 @@ def test_non_current_root_is_explicitly_unsupported(tmp_path: Path) -> None:
         analysis.summarize_run(old_root)
 
 
-@pytest.mark.parametrize(
-    "relative_path",
-    [
-        "globals/e1/syncer-0/g1/attempt.safetensors",
-        "updates/g0/learner-0/published.safetensors",
-    ],
-)
-def test_missing_referenced_artifact_fails_closed(
-    tmp_path: Path,
-    relative_path: str,
-) -> None:
-    """Analysis must not report any authoritative pointer whose file disappeared."""
+def test_missing_retained_global_artifact_fails_closed(tmp_path: Path) -> None:
+    """Analysis must reject a missing artifact from the retained current global pair."""
 
     run = _finalized_run(tmp_path)
-    (run / relative_path).unlink()
+    (run / "globals/e1/syncer-0/g1/attempt.safetensors").unlink()
 
     with pytest.raises(RuntimeError, match="referenced artifact is missing"):
         analysis.summarize_run(run)

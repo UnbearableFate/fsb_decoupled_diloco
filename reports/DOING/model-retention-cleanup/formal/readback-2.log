@@ -1,0 +1,19 @@
+{
+  "contribution_rows": 198,
+  "global_version": 25,
+  "metrics": {
+    "created_at": 1788282228.3520715,
+    "final_mean_loss": 0.28999223836413424,
+    "final_report_count": 8,
+    "finalized_at": 1788283004.8819194,
+    "run_id": "experiment05_e1_normal_20260902_020221",
+    "training_time_seconds": 776.5298478603363
+  },
+  "published_contribution_rows": 196,
+  "retained_artifacts": [
+    "globals/e1/8dffc89d-b6dc-4877-afc8-d84a9faf45bb/g25/20011e35-a38f-49be-b972-85a552b7e649.safetensors",
+    "globals/e1/8dffc89d-b6dc-4877-afc8-d84a9faf45bb/g25/20011e35-a38f-49be-b972-85a552b7e649.safetensors.outer"
+  ],
+  "retained_update_files": [],
+  "status": "PASS"
+}

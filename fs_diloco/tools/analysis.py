@@ -1,4 +1,4 @@
-"""Inspect one current four-table run without deriving formal metrics."""
+"""Inspect current authority state and the retained global artifact pair."""
 
 from __future__ import annotations
 
@@ -81,19 +81,14 @@ def read_finalized_metrics(shared_root: str | Path) -> dict[str, float | int | s
     return _formal_metrics(state)
 
 
-def _referenced_artifacts(
+def _retained_artifacts(
     runtime: RuntimeRun,
     global_relative_path: str,
-    contribution_relative_paths: tuple[str, ...],
 ) -> list[str]:
-    """Validate every artifact referenced by the four authoritative tables."""
+    """Validate the current global pair retained by the runtime cleanup policy."""
 
     paths = [runtime.paths.resolve_relative(global_relative_path)]
     paths.append(runtime.paths.outer_path(paths[0]))
-    paths.extend(
-        runtime.paths.resolve_relative(relative_path)
-        for relative_path in contribution_relative_paths
-    )
     result: list[str] = []
     for path in paths:
         try:
@@ -127,14 +122,9 @@ def summarize_run(shared_root: str | Path) -> dict[str, Any]:
         "run_state": asdict(state),
         "learner_slots": [asdict(slot) for slot in snapshot.slots],
         "learner_contributions": [asdict(row) for row in snapshot.contributions],
-        "referenced_artifacts": _referenced_artifacts(
+        "retained_artifacts": _retained_artifacts(
             runtime,
             global_model.weight_relative_path,
-            tuple(
-                row.payload_relative_path
-                for row in snapshot.contributions
-                if row.payload_relative_path is not None
-            ),
         ),
         "formal_metrics": _formal_metrics(state) if state.phase == "finalized" else None,
     }

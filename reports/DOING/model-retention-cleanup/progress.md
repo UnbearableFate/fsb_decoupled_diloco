@@ -39,3 +39,16 @@
   created no formal run, allocation, or evidence.
 - Closed interactive validation job `3279704.opbs` normally with scheduler exit
   status 0 after `00:07:15`.
+
+## 2026-09-01T17:18:00Z — 2dbdb947 — Post-run design consequence
+
+- The valid formal run proved that terminal cleanup leaves 196 contribution paths
+  as authority metadata while removing every update file, as required.
+- Current `summarize_run` still required every contribution file to exist, so it
+  could not inspect a correctly finalized current-design run. RET-003 now states the
+  necessary consequence explicitly: summary validation covers the retained current
+  global pair, while contribution rows remain readable historical metadata.
+- This adjustment does not affect training, cleanup, scenario construction,
+  configuration, product gates, or Experiment 05 evidence semantics. The existing
+  formal run remains applicable; the analysis owner and detached preflight require
+  focused validation under a successor candidate.

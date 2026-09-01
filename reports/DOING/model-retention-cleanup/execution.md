@@ -1,14 +1,15 @@
 # Model Retention Cleanup Execution
 
-- Updated: `2026-09-01T17:01:13Z`
-- Relevant commit: candidate `2dbdb947f5a087965884a70ddf7b65066f1c7863`
-- Current phase: formal Experiment 05 submission
+- Updated: `2026-09-01T17:23:00Z`
+- Relevant commit: formal candidate `2dbdb947f5a087965884a70ddf7b65066f1c7863`
+- Current phase: successor candidate preflight
 - Task branch: `work/model-retention-cleanup`
 - Environment: Miyabi control host `miyabi-g1`; validation job
   `3279704.opbs` completed successfully on `mg0005`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: `2dbdb947f5a087965884a70ddf7b65066f1c7863`
-- Record commit `R`: pending
+- Formal candidate `C1`: `2dbdb947f5a087965884a70ddf7b65066f1c7863`
+- Final successor candidate `C`: pending
+- Record commit `R`: `bc0b6cff3ccb9418e299075a389d37f1832c261f`
 - Finalization commit `F`: pending
 
 ## Input boundary
@@ -28,8 +29,8 @@ required because this is a current-design-only runtime policy change.
 | --- | --- | --- |
 | G0 | Review current cleanup/runtime call paths and freeze the adjusted contract | PASS |
 | G1 | Implement RET-001 through RET-004 and update existing tests/docs | PASS |
-| G2 | Pass affected tests, Ruff, static validation, and detached preflight | PASS |
-| G3 | Run Experiment 05 `normal`; read back retention and product evidence | PENDING |
+| G2 | Pass affected tests, Ruff, static validation, and detached preflight | IN_PROGRESS |
+| G3 | Run Experiment 05 `normal`; read back retention and product evidence | PASS |
 | G4 | Audit, relocate packages, and create finalization commit | PENDING |
 
 ## Current-code review scope
@@ -71,6 +72,22 @@ Its prepare-only validator passed all 12 checks; evidence is
 `preflight/candidate-validation.json`. The control worktree remains dirty only for
 the requester's unrelated pre-existing `AGENTS.md` edit, which is excluded from all
 task commits.
+
+## Formal normal result
+
+Job `3279706.opbs` ran `normal` from clean detached `C1` and exited with PBS
+status 0. Immutable evidence `formal/20260902_020221_e1_normal.json` is valid and
+product-PASS: version `25`, training time `776.5298478603363` seconds, final mean
+loss `0.28999223836413424`, only the final global weight/outer pair retained, no
+Learner update file retained, and 196 published contribution paths retained in
+authority metadata.
+
+The post-run analysis adjustment changes only read-only presentation of that same
+retention contract. It does not affect runtime cleanup, formal scenario inputs,
+configuration, product gates, or evidence construction, so the C1 formal evidence
+remains directly applicable. `formal/readback-2.log` proves the explicit run root is
+readable through the adjusted production summary and metric readers. A successor
+candidate and detached preflight close G2 without rerunning the unaffected workload.
 
 ## Experiment plan and acceptance contract
 

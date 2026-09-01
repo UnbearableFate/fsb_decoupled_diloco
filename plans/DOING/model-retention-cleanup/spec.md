@@ -28,7 +28,10 @@ than the final current version and retains that version's weight and outer-state
 artifacts. When a Learner observes the configured terminal global version, it deletes
 all update artifacts under its own Learner identity before terminal acknowledgement
 and exit. These cleanups do not mutate SQLite; terminal metric finalization continues
-to use the contribution metadata already stored in authority.
+to use the contribution metadata already stored in authority. Because contribution
+paths intentionally become historical metadata after their files are removed, the
+production run summary validates only the retained current global weight and outer
+state while continuing to expose all contribution rows.
 
 ### RET-004 — Cleanup safety and failure behavior
 
