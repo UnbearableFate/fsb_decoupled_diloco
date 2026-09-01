@@ -66,3 +66,20 @@
   GH200. The candidate launchers now set `/bin/gcc` for every baseline and
   Experiment 05 rank, followed by the smallest affected checks. The queued
   candidate-`73276ac` FS job `3278548.opbs` was canceled before start.
+
+## 2026-09-01T10:53:30Z — G3 replacement-candidate launch failures
+
+- Job `3278588.opbs` is a `harness-failure`. The candidate placed `CC=/bin/gcc`
+  in the environment passed to the remote login shell, but the actual DDP actors
+  still invoked the site `nvc` compiler and failed before optimizer step 1. The
+  correction now exports `CC=/bin/gcc` inside that shell immediately before the
+  Python entry point; allocation `3278592.opbs` passed the corresponding forced
+  clean-cache Triton probe and affected checks.
+- Job `3278585.opbs` is independently `infra-invalid`. Its rank-0 rendezvous store
+  on `mg0001` closed before the production run initialized; all peers exhausted
+  the bounded rendezvous window, no manifest or formal health artifact was
+  published, and the scheduler recorded exit status `1` after `00:01:23`.
+- Candidate `e65342e` is rejected for the baseline matrix. Its successful paired
+  periodic-average artifacts remain immutable historical evidence but do not
+  satisfy a later candidate. Active FS job `3278590.opbs` is unaffected by the
+  baseline-only correction and is evaluated separately if it completes.

@@ -165,3 +165,34 @@
 - Diagnostic allocation `3278565.opbs` ended cleanly with historical state `F`,
   exit status `0`, and used walltime `00:09:01`. A new records-only commit is
   required before submitting the replacement five-job G3 matrix.
+
+## 2026-09-01T10:53:30Z — `e65342e+worktree` — Baseline actor compiler corrected
+
+- Muon DDP job `3278588.opbs` showed that the outer MPI environment assignment
+  did not control the compiler inside the actual remote login-shell actor: all
+  ranks still invoked `nvc` and failed before step 1. AdamW DDP job
+  `3278585.opbs` independently failed earlier at the rendezvous store before run
+  initialization and is `infra-invalid`.
+- Both paired periodic-average jobs passed 500 steps, confirming that the model,
+  data, optimizer, and health paths remain sound, but their candidate is rejected.
+- The baseline launcher now exports `/bin/gcc` inside the login shell immediately
+  before Python. Allocation `3278592.opbs` passed a forced clean-cache Triton
+  initialization from that exact shell shape, 14 affected tests, Experiment 05
+  validation, shell syntax, and `git diff --check`.
+- FS job `3278590.opbs` uses the already-correct direct Experiment MPI environment
+  rather than the baseline login-shell path. It remains active against `e65342e`;
+  its evidence may be reused only if it passes and impact review confirms the next
+  candidate changes no FS code, config, environment, acceptance, or harness path.
+
+## 2026-09-01T10:57:21Z — `e65342e` — FS-DiLoCo 100×5 gate passed
+
+- Job `3278590.opbs` completed in `00:02:31` with exit status `0`. Formal artifact
+  `formal/20260901_195011_e1_normal.json` reports valid product PASS at global
+  version 5, final mean train loss `1.9541350752277664`, and eight terminal reports.
+- Every observability guardrail passed: one offline W&B run under the run root,
+  exact rows for global steps 1 through 5, final summary/finish, validation exactly
+  at versions 2, 4, and 5, and field-for-field W&B/summary parity.
+- `g3/fs-short-e65342e-readback.json` independently reloaded the resolved config,
+  data and validation artifacts, run identity, SQLite authority, and final metrics
+  through the candidate production readers. The next change is baseline-only, so
+  this direct FS evidence is retained by impact-based reuse.

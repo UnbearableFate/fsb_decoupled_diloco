@@ -1,0 +1,32 @@
+2026-09-01T10:52:44Z
+mg0003
+PBS_JOBID=3278592.opbs
+login_shell_overrode_cc=/bin/gcc
+actor_cc=/bin/gcc
+<triton.backends.nvidia.driver.CudaDriver object at 0x4000249fc590>
+1 file already formatted
+All checks passed!
+..............                                                           [100%]
+14 passed in 2.13s
+{
+  "checks": {
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+exact_mpi_login_shell_probe
+mpi_actor_cc=/bin/gcc
+<triton.backends.nvidia.driver.CudaDriver object at 0x40001aaec6e0>

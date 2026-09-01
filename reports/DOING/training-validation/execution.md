@@ -1,17 +1,18 @@
 # Training Validation Execution
 
-- Updated: `2026-09-01T10:47:51Z`
-- Relevant commit: accepted replacement candidate
-  `e65342e07635c454f53969a6ba68db165be3ca38`
-- Current phase: Gate G3, `VAL-002` replacement short gates
+- Updated: `2026-09-01T10:53:30Z`
+- Relevant commit: rejected replacement candidate
+  `e65342e07635c454f53969a6ba68db165be3ca38` plus baseline login-shell
+  compiler correction worktree
+- Current phase: Gate G3, second replacement candidate establishment
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; G3 candidate validation allocation
   `3278511.opbs` on `mg0002` is terminal with exit status `0`
 - Implementation owner: Codex `/root`
-- Candidate commit `C`: `e65342e07635c454f53969a6ba68db165be3ca38`
-- Candidate checkout:
-  `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
-  clean detached `HEAD` pinned to `C`
+- Candidate commit `C`: pending second replacement; `e65342e` was rejected for
+  the baseline path after remote DDP actors still invoked the inherited compiler
+- Candidate checkout: the dedicated detached checkout remains pinned to rejected
+  candidate `e65342e` until the corrected candidate is committed
 - Record commit `R`: pending
 - Finalization commit `F`: pending
 
@@ -151,6 +152,21 @@ that stable system compiler explicitly for baseline and Experiment 05 actor rank
 Replacement candidate `e65342e` passed the same actual Experiment 05 and baseline
 prepare-only submit entry points from its clean detached checkout; retained evidence
 is `preflight/candidate-e65342e-validation.json`.
+Formal execution then showed that setting `CC` in the environment passed to a remote
+login shell did not control the compiler used by DDP actors. The baseline now exports
+`CC=/bin/gcc` inside the actor shell immediately before Python. Allocation
+`3278592.opbs` passed a clean-cache Triton driver build from that exact shell shape,
+the affected tests, validator, shell syntax, and `git diff --check`.
+
+The FS-DiLoCo short job `3278590.opbs` independently completed from `e65342e` with
+historical state `F` and exit status `0`. Its formal evidence passed every product
+and validity condition: exact nine-node allocation, finalized global version 5,
+finite final loss `1.9541350752277664`, offline W&B rows 1 through 5, validation at
+2, 4, and 5, and exact W&B/summary parity. A second read through the candidate's
+production readers confirmed the config, run identity, finalized authority state,
+and metric sources. The pending correction changes only the baseline PBS launcher
+and its existing test owner, so this FS evidence remains applicable under workflow
+impact-based reuse and does not require rerunning solely for a new source identity.
 
 ## Candidate acceptance contract
 

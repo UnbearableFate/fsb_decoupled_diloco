@@ -1,0 +1,76 @@
+{
+  "candidate_commit": "e65342e07635c454f53969a6ba68db165be3ca38",
+  "checks": {
+    "checkpoint_files": [
+      "config.json",
+      "generation_config.json",
+      "model.safetensors",
+      "tokenizer.json",
+      "tokenizer_config.json"
+    ],
+    "fatal_log_evidence": [],
+    "loss_first_window_mean": 4.078900645896792,
+    "loss_tail_window_mean": 3.3350189818441867,
+    "manifest": true,
+    "observed_sync_steps": [
+      100,
+      200,
+      300,
+      400,
+      500
+    ],
+    "rank_final_tokens": {
+      "0": 8192000,
+      "1": 8192000,
+      "2": 8192000,
+      "3": 8192000,
+      "4": 8192000,
+      "5": 8192000,
+      "6": 8192000,
+      "7": 8192000
+    },
+    "rank_max_steps": {
+      "0": 500,
+      "1": 500,
+      "2": 500,
+      "3": 500,
+      "4": 500,
+      "5": 500,
+      "6": 500,
+      "7": 500
+    },
+    "runtime_hosts": [
+      "mg0023",
+      "mg0024",
+      "mg0025",
+      "mg0026",
+      "mg0027",
+      "mg0028",
+      "mg0029",
+      "mg0030"
+    ],
+    "runtime_ranks": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "configuration": {
+    "max_steps": 500,
+    "nominal_global_steps": 5,
+    "nominal_local_steps": 100,
+    "optimizer": "adamw"
+  },
+  "failures": [],
+  "mode": "periodic_average",
+  "passed": true,
+  "pbs_job_id": "3278586.opbs",
+  "run_id": "20260901_194912_torch_periodic_average_adamw_gpt2_wikitext2_8n_500",
+  "run_root": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/e65342e07635/20260901_194912_torch_periodic_average_adamw_gpt2_wikitext2_8n_500",
+  "status": "PASS"
+}

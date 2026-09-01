@@ -113,7 +113,6 @@ MPI_ENV_ARGS=(
   "OMP_NUM_THREADS=$OMP_NUM_THREADS"
   "WORKER_CUDA_VISIBLE_DEVICES=$WORKER_CUDA_VISIBLE_DEVICES"
   "CANDIDATE_COMMIT=$CANDIDATE_COMMIT"
-  "CC=/bin/gcc"
 )
 
 echo "PBS_JOBID=${PBS_JOBID:-} MODE=$MODE RUN_ID=$RUN_ID"
@@ -141,6 +140,7 @@ mpirun \
   /usr/bin/env "${MPI_ENV_ARGS[@]}" \
   bash -lc '
     set -eEuo pipefail
+    export CC=/bin/gcc
     node_rank="${OMPI_COMM_WORLD_RANK:?OMPI_COMM_WORLD_RANK is not set}"
     export CUDA_VISIBLE_DEVICES="$WORKER_CUDA_VISIBLE_DEVICES"
     echo "torchrun supervisor host=$(hostname) node_rank=${node_rank}/${NNODES} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"

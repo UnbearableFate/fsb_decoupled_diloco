@@ -1,0 +1,28 @@
+{
+  "config_matches": true,
+  "formal_metrics": {
+    "created_at": 1788259904.2406356,
+    "final_mean_loss": 1.9541350752277664,
+    "final_report_count": 8,
+    "finalized_at": 1788260024.4336507,
+    "run_id": "experiment05_e1_normal_20260901_195011",
+    "training_time_seconds": 120.19301509857178
+  },
+  "global_version": 5,
+  "phase": "finalized",
+  "run_id": "experiment05_e1_normal_20260901_195011",
+  "runtime_facts": {
+    "max_clock_skew_seconds": 1.0,
+    "optimizer": "muon",
+    "quorum_max": 8,
+    "quorum_min": 4,
+    "target_global_version": 5,
+    "validation_enabled": true,
+    "validation_interval_global_steps": 2,
+    "wandb_enabled": true,
+    "wandb_mode": "offline",
+    "wandb_project": "fsd-gpt2-salesforce-wikitext-wikitext-2-raw-v1-202609",
+    "wandb_run_id": "experiment05_e1_normal_20260901_195011",
+    "wandb_run_name": "experiment05-short-gate-muon-experiment05-e1-normal-20260901-195011-2609011051"
+  }
+}
