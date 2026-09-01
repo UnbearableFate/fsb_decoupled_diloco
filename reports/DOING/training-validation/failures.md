@@ -105,3 +105,38 @@
   `0.4.12` requires `--tasks`. The corrected command validated the exact five tasks,
   then all three candidate prepare-only paths and readbacks passed. Candidate source
   did not change and no formal artifact was overwritten.
+
+## 2026-09-01T11:55:46Z — G6 preparation log publication error
+
+- Classification: `evidence-command-error`; the formal preparation result remained
+  valid and create-only.
+- The pipeline opened `g6/preparation.log` before its subshell created `g6/`, so
+  `tee` reported a missing parent and no file was created. The actual candidate
+  preparation completed with three inputs, no exclusions, unchanged source file
+  sizes and modification times, and a passing FS export readback.
+- `g6/preparation-readback.json` and the separately published create-only
+  `g6/preparation-readback.log` re-read the complete prepared manifest and exported
+  checkpoint. No formal artifact was changed or regenerated.
+
+## 2026-09-01T12:00:32Z — G6 official cache-configuration failure
+
+- Classification: `harness-failure`; no model loaded and no evaluation may enter a
+  CSV or satisfy `EVAL-*`, `SUM-*`, or `VAL-003`.
+- Jobs `3278929.opbs`, `3278930.opbs`, and `3278931.opbs` selected the exact five
+  tasks, then the version-`0.4.12` CLI raised `AttributeError` because the YAML used
+  boolean `cache_requests: true` while `_cli.run` requires its official mapping.
+  Each create-only failed package retains resolved YAML, command/environment,
+  stdout, stderr, and `evaluation-failure.json`; scheduler exit status is `1`.
+- The root correction uses the official mapping in the canonical YAML and makes the
+  candidate's prepare-only path parse and type-check the resolved configuration
+  through the pinned harness before formal submission. Replacement runs must use new
+  package and log paths; the failed artifacts remain immutable.
+
+## 2026-09-01T12:03:55Z — Cache-correction validation command adjustment
+
+- Classification: `validation-command-error`; no formal workload ran.
+- The first standalone official-config check loaded the canonical source YAML before
+  the resolver injected `output_path`; official validation correctly rejected
+  `log_samples: true` with a null output. The actual prepare-only entry point then
+  produced the resolved YAML, and the corrected check plus a one-sample GPU harness
+  probe passed in `g6/cache-config-validation-2.log`.

@@ -19,7 +19,10 @@ seed:
   - 1234
 output_path: null
 use_cache: null
-cache_requests: true
+cache_requests:
+  cache_requests: true
+  rewrite_requests_cache: false
+  delete_requests_cache: false
 log_samples: true
 include_path: null
 apply_chat_template: false

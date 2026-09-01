@@ -84,7 +84,11 @@ def _eval_config(path: Path) -> None:
                 "seed": [0, 1234, 1234, 1234],
                 "output_path": None,
                 "use_cache": None,
-                "cache_requests": True,
+                "cache_requests": {
+                    "cache_requests": True,
+                    "rewrite_requests_cache": False,
+                    "delete_requests_cache": False,
+                },
                 "log_samples": True,
                 "include_path": None,
                 "apply_chat_template": False,
@@ -244,7 +248,22 @@ def test_runner_resolves_yaml_and_records_cli_overrides(
     assert result["status"] == "PASS"
     assert record["cli_overrides"] == {"batch_size": 4}
     assert record["resolved_config"]["model_args"]["pretrained"] == str(checkpoint.resolve())
+    assert record["resolved_config"]["cache_requests"]["cache_requests"] is True
     assert "limit" not in record["resolved_config"]
+
+    invalid = yaml.safe_load(config.read_text(encoding="utf-8"))
+    invalid["cache_requests"] = True
+    invalid_config = tmp_path / "invalid.yaml"
+    invalid_config.write_text(yaml.safe_dump(invalid), encoding="utf-8")
+    with pytest.raises(ValueError, match="official YAML mapping"):
+        evaluation.run_evaluation(
+            prepared,
+            "ddp",
+            "run-1",
+            invalid_config,
+            tmp_path / "invalid-package",
+            prepare_only=True,
+        )
 
 
 def test_runner_records_invalid_success_output(

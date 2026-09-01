@@ -1,0 +1,32 @@
+2026-09-01T12:02:34Z
+mg0006
+PBS_JOBID=3278945.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3278945.opbs
+Job Id: 3278945.opbs
+    job_state = R
+    queue = interact-g_n1
+    exec_host = mg0006/0*72
+    Resource_List.walltime = 00:15:00
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9
+
+Key:
+(symbolic-version)
+2 files left unchanged
+2 files already formatted
+All checks passed!
+.....                                                                    [100%]
+5 passed in 4.42s
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/config/evaluate_config.py", line 244, in from_config
+    return cls(**yaml_config)._configure()
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/config/evaluate_config.py", line 276, in _configure
+    self._validate_arguments()._process_arguments()._set_trust_remote_code()
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/config/evaluate_config.py", line 298, in _validate_arguments
+    raise ValueError(
+        "Specify --output_path if providing --log_samples or --predict_only"
+    )
+ValueError: Specify --output_path if providing --log_samples or --predict_only

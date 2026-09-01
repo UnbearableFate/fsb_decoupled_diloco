@@ -3,7 +3,7 @@
 - Updated: `2026-09-01T11:51:16Z`
 - Relevant commit: accepted evaluation candidate
   `02e957d2fcbba78548d8f09902e5c9aca3971d08`
-- Current phase: record Gate G6, then evaluate the three explicit existing runs
+- Current phase: replace the rejected evaluation candidate, then rerun Gate G6
 - Task branch: `work/training-validation`
 - Environment: Miyabi control host `miyabi-g1`; evaluation candidate allocation
   `3278845.opbs` on `mg0008` is terminal with exit status `0`
@@ -12,7 +12,7 @@
 - Candidate checkout:
   `/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate`,
   clean detached `HEAD` pinned to `C`
-- Record commit `R`: pending evaluation-candidate records commit
+- Record commit `R`: `e765ded7abdce7dec799e29934a3fdbde25498f8`
 - Finalization commit `F`: pending
 
 ## Input boundary

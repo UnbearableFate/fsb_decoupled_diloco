@@ -1,0 +1,15 @@
+2026-09-01:20:58:41 INFO     [_cli.run:388] Selected Tasks: ['wikitext', 'lambada_openai', 'hellaswag', 'piqa', 'arc_easy']
+Traceback (most recent call last):
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/lm-eval", line 10, in <module>
+    sys.exit(cli_evaluate())
+             ~~~~~~~~~~~~^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/__main__.py", line 10, in cli_evaluate
+    parser.execute(args)
+    ~~~~~~~~~~~~~~^^^^^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/_cli/harness.py", line 60, in execute
+    args.func(args)
+    ~~~~~~~~~^^^^^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/lm_eval/_cli/run.py", line 400, in _execute
+    cache_requests=cfg.cache_requests.get("cache_requests", False),
+                   ^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'bool' object has no attribute 'get'

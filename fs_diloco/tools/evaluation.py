@@ -586,6 +586,11 @@ def run_evaluation(
     version = _harness_version()
     resolved_path = output_package / "resolved.yaml"
     _publish_text(resolved_path, yaml.safe_dump(resolved, sort_keys=False))
+    from lm_eval.config.evaluate_config import EvaluatorConfig
+
+    official_config = EvaluatorConfig.from_config(resolved_path)
+    if not isinstance(official_config.cache_requests, dict):
+        raise ValueError("cache_requests must use the official YAML mapping form")
     executable = Path(sys.executable).with_name("lm-eval")
     if not executable.is_file() or not os.access(executable, os.X_OK):
         raise RuntimeError(f"lm-eval executable is unavailable beside Python: {executable}")

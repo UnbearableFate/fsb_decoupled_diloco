@@ -346,3 +346,46 @@
   before preparation. The corrected official `validate --tasks` invocation passed;
   both logs are retained. Allocation `3278845.opbs` ended with scheduler state `F`,
   exit status `0`, and used walltime `00:07:51`. Gate G5 is PASS.
+
+## 2026-09-01T11:55:46Z — `e765ded` — Gate G6 formal inputs prepared
+
+- Allocation `3278911.opbs` called the frozen candidate's actual `prepare` entry
+  point and published `g6/prepared-runs.json` create-only with the exact three
+  accepted inputs and no exclusions. Source file sizes and modification times were
+  identical before and after preparation.
+- The independent G6 FS export records current global version 5 and passed two
+  Hugging Face model/tokenizer readbacks. `g6/preparation-readback.json` is PASS.
+- The first log pipeline opened its target before the subshell created `g6/`, so no
+  `preparation.log` was published. The formal artifacts were unaffected and a
+  create-only readback log was retained after the directory existed. The allocation
+  ended with scheduler state `F`, exit status `0`, and used walltime `00:02:04`.
+
+## 2026-09-01T12:00:32Z — `02e957d` — Evaluation candidate rejected
+
+- Jobs `3278929.opbs`, `3278930.opbs`, and `3278931.opbs` all reached the exact
+  official CLI and selected the five formal tasks, then stopped before model loading.
+  Harness `0.4.12` parsed the YAML boolean `cache_requests: true` into a boolean,
+  while its execution path requires the official three-flag mapping and called
+  `.get()` on that value. Each runner published `evaluation-failure.json`; all three
+  jobs ended with exit status `1` after `00:00:37` and are invalid.
+- Installed version-matched primary source
+  `lm_eval.config.evaluate_config.EvaluatorConfig` defines `cache_requests` as a
+  mapping, and `_cli.run` reads `cache_requests`, `rewrite_requests_cache`, and
+  `delete_requests_cache` from it. The formal YAML now uses that mapping, and the
+  shared candidate preflight parses the resolved YAML through this official config
+  class and rejects a non-mapping before declaring `PREPARED`.
+- Candidate `02e957d` cannot satisfy G6. The valid prepared-run manifest and FS
+  export are unaffected because the correction changes only evaluation config
+  resolution; reuse requires a replacement candidate and explicit impact record.
+
+## 2026-09-01T12:03:55Z — `e765ded+worktree` — Cache correction validated
+
+- Allocation `3278945.opbs` passed Ruff and all five evaluation tests. The actual
+  `evaluate --prepare-only` entry point produced a resolved YAML whose cache mapping
+  passed the pinned official `EvaluatorConfig` and whose output path was injected.
+- A non-formal one-sample PIQA GPU probe then ran the real `lm-eval run --config`
+  command through model loading, request-cache construction, inference, raw result
+  and sample publication, proving the corrected failure boundary. Its explicit
+  `limit=1` is diagnostic only and cannot satisfy a formal evaluation requirement.
+- Replacement candidate commit, clean detached preflight, and records-only commit
+  remain before any G6 replacement submission.

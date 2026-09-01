@@ -1,0 +1,28 @@
+{"checkpoint_path": "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final", "created_at": "2026-09-01T12:03:03.410479Z", "harness_version": "0.4.12", "resolved_config_path": "resolved.yaml", "run_id": "20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000", "schema_version": 1, "status": "PREPARED", "training_system": "ddp"}
+OFFICIAL_RESOLVED_CONFIG_PASS {'cache_requests': True, 'rewrite_requests_cache': False, 'delete_requests_cache': False}
+2026-09-01:21:03:04 WARNING  [config.evaluate_config:287] --limit SHOULD ONLY BE USED FOR TESTING. REAL METRICS SHOULD NOT BE COMPUTED USING LIMIT.
+2026-09-01:21:03:04 INFO     [config.evaluate_config:229] CLI args {'tasks': ['piqa'], 'model_args': {'pretrained': '/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final', 'dtype': 'bfloat16', 'trust_remote_code': False}, 'limit': 1.0, 'num_fewshot': 0, 'device': 'cuda:0', 'output_path': '/tmp/3278945.8643/lm-eval-cache-probe.rTVg7b/raw', 'batch_size': '1'} will override yaml
+2026-09-01:21:03:35 INFO     [_cli.run:388] Selected Tasks: ['piqa']
+2026-09-01:21:03:37 INFO     [evaluator:214] Setting random seed to 0 | Setting numpy seed to 1234 | Setting torch manual seed to 1234 | Setting fewshot manual seed to 1234
+2026-09-01:21:03:37 INFO     [evaluator:239] Initializing hf model, with arguments: {'pretrained': '/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final', 'dtype': 'bfloat16', 'trust_remote_code': False}
+2026-09-01:21:03:47 INFO     [models.huggingface:286] Using device 'cuda:0'
+2026-09-01:21:03:47 INFO     [models.huggingface:579] Model parallel was set to False, max memory was not set, and device map was set to {'': 'cuda:0'}
+EvaluatorConfig(config='configs/evaluation/gpt2_causal_0shot.yaml', model='hf', model_args={'pretrained': '/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final', 'dtype': 'bfloat16', 'trust_remote_code': False}, tasks=['piqa'], num_fewshot=0, batch_size='1', max_batch_size=None, device='cuda:0', limit=1.0, samples=None, use_cache=None, cache_requests={'cache_requests': True, 'rewrite_requests_cache': False, 'delete_requests_cache': False}, check_integrity=False, write_out=False, log_samples=True, output_path='/tmp/3278945.8643/lm-eval-cache-probe.rTVg7b/raw', predict_only=False, system_instruction=None, apply_chat_template=False, fewshot_as_multiturn=None, show_config=False, include_path=None, gen_kwargs={}, verbosity=None, wandb_args={}, wandb_config_args={}, hf_hub_log_args={}, trackio_args={}, seed=[0, 1234, 1234, 1234], trust_remote_code=False, confirm_run_unsafe_code=False, metadata={'pretrained': '/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final', 'dtype': 'bfloat16', 'trust_remote_code': False, 'eval_suite': 'gpt2-causal-0shot', 'eval_config_id': 'gpt2-causal-0shot-v1'})
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 2245.60it/s]
+2026-09-01:21:03:51 INFO     [evaluator_utils:446] Selected tasks:
+2026-09-01:21:03:51 INFO     [evaluator_utils:480] Task: piqa (piqa/piqa.yaml)
+2026-09-01:21:03:51 WARNING  [evaluator:333] Overwriting default num_fewshot of piqa from None to 0
+2026-09-01:21:03:51 INFO     [api.task:312] Building contexts for piqa on rank 0...
+  0%|          | 0/1838 [00:00<?, ?it/s]  9%|▉         | 170/1838 [00:00<00:00, 1694.60it/s] 19%|█▊        | 342/1838 [00:00<00:00, 1703.96it/s] 28%|██▊       | 514/1838 [00:00<00:00, 1710.69it/s] 37%|███▋      | 686/1838 [00:00<00:00, 1706.59it/s] 47%|████▋     | 857/1838 [00:00<00:00, 1700.78it/s] 56%|█████▌    | 1028/1838 [00:00<00:00, 1702.09it/s] 65%|██████▌   | 1199/1838 [00:00<00:00, 1702.91it/s] 75%|███████▍  | 1370/1838 [00:00<00:00, 1703.47it/s] 84%|████████▍ | 1541/1838 [00:00<00:00, 1699.89it/s] 93%|█████████▎| 1713/1838 [00:01<00:00, 1703.79it/s]100%|██████████| 1838/1838 [00:01<00:00, 1703.36it/s]
+2026-09-01:21:03:52 INFO     [evaluator:585] Running loglikelihood requests
+Tokenizing inputs:   0%|          | 0/2 [00:00<?, ?it/s]Tokenizing inputs: 100%|██████████| 2/2 [00:00<00:00, 586.29it/s]
+Running loglikelihood requests:   0%|          | 0/2 [00:00<?, ?it/s]Running loglikelihood requests:  50%|█████     | 1/2 [00:00<00:00,  1.18it/s]Running loglikelihood requests: 100%|██████████| 2/2 [00:00<00:00,  2.33it/s]
+2026-09-01:21:03:53 INFO     [loggers.evaluation_tracker:247] Saving results aggregated
+2026-09-01:21:03:53 INFO     [loggers.evaluation_tracker:119] Saving per-task samples to /tmp/3278945.8643/lm-eval-cache-probe.rTVg7b/raw/__work__xg24i002__x10041__fsb_decoupled_diloco__runs__torch_ddp_baselines__20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000__checkpoints__final/*.jsonl
+hf ({'pretrained': '/work/xg24i002/x10041/fsb_decoupled_diloco/runs/torch_ddp_baselines/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/checkpoints/final', 'dtype': 'bfloat16'}), gen_kwargs: ({}), limit: 1.0, num_fewshot: 0, batch_size: 1
+|Tasks|Version|Filter|n-shot| Metric |   |Value|   |Stderr|
+|-----|------:|------|-----:|--------|---|----:|---|------|
+|piqa |      1|none  |     0|acc     |↑  |    1|±  |   N/A|
+|     |       |none  |     0|acc_norm|↑  |    1|±  |   N/A|
+
+2026-09-01T12:03:55Z

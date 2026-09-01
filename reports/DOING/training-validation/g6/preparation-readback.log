@@ -1,0 +1,11 @@
+mg0006
+PBS_JOBID=3278911.opbs
+PBS_NODEFILE=/var/spool/pbs/aux/3278911.opbs
+Job Id: 3278911.opbs
+    job_state = R
+    queue = interact-g_n1
+    exec_host = mg0006/0*72
+    Resource_List.walltime = 00:10:00
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 10497.11it/s]
+FORMAL_PREPARATION_READBACK_PASS 3 5
+2026-09-01T11:55:33Z

@@ -1,0 +1,25 @@
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9
+
+Key:
+(symbolic-version)
+PBS_JOBID=3278931.opbs
+HOST=mg1019
+CANDIDATE_COMMIT=02e957d2fcbba78548d8f09902e5c9aca3971d08
+TRAINING_SYSTEM=periodic_average
+RUN_ID=20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate/fs_diloco/tools/evaluation.py", line 939, in <module>
+    main()
+    ~~~~^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate/fs_diloco/tools/evaluation.py", line 919, in main
+    result = run_evaluation(
+        args.prepared_manifest,
+    ...<5 lines>...
+        prepare_only=args.prepare_only,
+    )
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco-training-validation-candidate/fs_diloco/tools/evaluation.py", line 645, in run_evaluation
+    raise RuntimeError(f"lm-eval failed with exit status {completed.returncode}")
+RuntimeError: lm-eval failed with exit status 1
