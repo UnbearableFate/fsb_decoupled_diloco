@@ -21,7 +21,7 @@
 |---|---|---|---|---:|---:|---:|---|
 | baseline | Current AdamW implementation with locked observability config | 6fa11710 | valid product-PASS | 3.0685916471481325 | 623.1617541313171 | 1.0 | locked comparison baseline |
 | attempt-01-invalid-01 | Remove producer self-readback and an identical device-anchor clone | 4af7b08 | invalid product failure | — | — | — | not counted; startup path blocked finalization |
-| attempt-01 | Remove producer self-readback and an identical device-anchor clone | replacement pending | pending | — | — | — | startup-delay repair required before rerun |
+| attempt-01 | Remove producer self-readback and an identical device-anchor clone | 3bf5614 | pending | — | — | — | repaired candidate awaiting formal rerun |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -272,3 +272,15 @@ the successor commit must pass the gate before candidate selection.
 - Ruff passed, all 23 Learner-control tests passed in `4.77` seconds,
   `git diff --check` passed, and the complete AdamW config remains identical to
   baseline `6fa11710`. Evidence: `validation/interactive-04.log`.
+
+## 2026-09-03T02:34:42+09:00 — Attempt 01 replacement accepted (`3bf5614`)
+
+- Candidate `3bf5614` contains the original publication optimization, the
+  completed OPT-04B startup adjustment, and its deterministic regression.
+- The detached checkout is clean, has no symbolic branch, and has an empty AdamW
+  config diff from baseline `6fa11710`.
+- All 13 executable preflight checks passed without formal side effects. Evidence:
+  `preflight/candidate-3bf5614-validation.json`.
+- Interactive allocation `3283741.opbs` ended normally after `00:03:52`, exit 0,
+  with no abnormal node. Candidate `4af7b08` must not be resubmitted; the repaired
+  candidate needs one replacement formal run before attempt 01 can be counted.

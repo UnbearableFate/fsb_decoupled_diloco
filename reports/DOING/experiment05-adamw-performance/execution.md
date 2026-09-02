@@ -1,18 +1,19 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T02:29:17+09:00`
+- Updated: `2026-09-03T02:34:42+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 01 startup-delay blocker repair
+- Current phase: attempt 01 replacement formal submission gate
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
 - Spec state: committed in candidate `6fa11710`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: replacement pending; `4af7b08` produced an invalid blocked run;
-  valid baseline candidate was `6fa11710`
-- Records commit `R`: `cd367552`; baseline record was `6f1b9c8b`
+- Candidate `C`: `3bf5614`; `4af7b08` produced an invalid blocked run; valid
+  baseline candidate was `6fa11710`
+- Records commit `R`: pending replacement pre-submission record; invalid-run record
+  was `cd367552`; baseline record was `6f1b9c8b`
 
 ## Scope
 
@@ -116,6 +117,9 @@ apart from create-only run identity and path materialization.
 - `validation/interactive-04.log`: on `mg0004` in interactive allocation
   `3283741.opbs`, the startup repair and regression test passed Ruff, all 23
   Learner-control tests, `git diff --check`, and the baseline-config lock.
+- `preflight/candidate-3bf5614-validation.json`: clean detached repaired candidate
+  `3bf5614` passed all 13 executable preflight checks without formal output or PBS
+  submission.
 
 ## Baseline candidate
 
@@ -176,3 +180,10 @@ could not classify the shared still-running PBS job as terminal and remained in
 `draining` until the rank-wrapper timeout. The replacement candidate must include
 the startup-current-pointer contract in OPT-04B, its affected test, clean
 preflight, and a new formal execution.
+
+Replacement candidate `3bf561410922fb2b3bb2586a7124cd2de3b1dd92` retains the
+attempt-01 optimization and adds only the recorded startup-current-pointer repair
+and its regression. Its config is identical to baseline `6fa11710`; affected
+tests, Ruff, diff check, failure readback, and clean detached preflight pass. The
+invalid run remains inapplicable to the optimization score, so this replacement
+requires the first valid attempt-01 formal evidence.
