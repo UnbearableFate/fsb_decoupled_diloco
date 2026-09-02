@@ -7,10 +7,10 @@
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: committed in candidate `29a8098d`
+- Spec state: committed in candidate `29a80984`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `29a8098d`
+- Candidate `C`: `29a80984`
 - Records commit `R`: pending
 
 ## Scope
@@ -99,7 +99,7 @@ apart from create-only run identity and path materialization.
 
 ## Baseline candidate
 
-- Candidate: `29a8098d`.
+- Candidate: `29a80984`.
 - Source branch: `work/experiment05-adamw-performance`.
 - Formal command: detached candidate `submit.sh normal adamw` with this control
   worktree and active report root.
