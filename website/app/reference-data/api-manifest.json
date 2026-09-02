@@ -1,15 +1,15 @@
 {
   "schemaVersion": 3,
-  "sourceRevision": "49029d86fe05172965649254d3d538a8a0f35918",
+  "sourceRevision": "f0f2ce34414bd2b12667081e1e69400d2116d437",
   "stats": {
     "modules": 48,
     "packages": 9,
     "classes": 98,
     "functions": 228,
-    "methods": 206,
-    "fields": 416,
+    "methods": 205,
+    "fields": 415,
     "variables": 37,
-    "symbols": 985
+    "symbols": 983
   },
   "modules": [
     {
@@ -3803,8 +3803,8 @@
           "kind": "module-variable",
           "visibility": "internal",
           "type": "Any",
-          "default": "('cycle_mean_loss', 'cycle_peak_gpu_memory_allocated_bytes', 'cycle_duration_seconds')",
-          "summary": "保存名为 `LEARNER_AGGREGATE_FIELDS` 的数据。默认值为 `('cycle_mean_loss', 'cycle_peak_gpu_memory_allocated_bytes', 'cycle_duration_seconds')`。",
+          "default": "('snapshot_last_step_loss', 'cycle_peak_gpu_memory_allocated_bytes', 'cycle_duration_seconds')",
+          "summary": "保存名为 `LEARNER_AGGREGATE_FIELDS` 的数据。默认值为 `('snapshot_last_step_loss', 'cycle_peak_gpu_memory_allocated_bytes', 'cycle_duration_seconds')`。",
           "line": 29
         },
         {
@@ -3889,7 +3889,7 @@
           "visibility": "public",
           "signature": "class Monitor",
           "summary": "封装 `Monitor` 的状态与操作。",
-          "description": "封装 `Monitor` 的状态与操作。该实现把相关运行期状态与操作封装在同一对象边界内。对象保存 `_cycle_started_monotonic`、`_cycle_started_at`、`_target_cycle`、`_example_count`、`_weighted_loss_sum`、`_key_events` 等 26 项；各字段的类型、默认值和可见性见成员表。行为入口包括 `__init__`、`record_key_event`、`record_state_transition`、`prepare_step_loss`、`record_successful_step`、`discard_learner_cycle` 等 33 项；每个方法的参数、返回值和直接异常在下方独立说明。",
+          "description": "封装 `Monitor` 的状态与操作。该实现把相关运行期状态与操作封装在同一对象边界内。对象保存 `_cycle_started_monotonic`、`_cycle_started_at`、`_target_cycle`、`_snapshot_last_step_loss`、`_key_events`、`_finalized` 等 25 项；各字段的类型、默认值和可见性见成员表。行为入口包括 `__init__`、`record_key_event`、`record_state_transition`、`record_snapshot_last_step_loss`、`discard_learner_cycle`、`emit_learner_cycle` 等 32 项；每个方法的参数、返回值和直接异常在下方独立说明。",
           "docstring": "Own one actor's optional detail and Syncer reporting lifecycle.",
           "bases": [],
           "decorators": [],
@@ -3901,7 +3901,7 @@
               "type": "Any",
               "default": "self._monotonic() if self.enabled else 0.0",
               "summary": "保存Cycle。默认值为 `self._monotonic() if self.enabled else 0.0`。",
-              "line": 247
+              "line": 246
             },
             {
               "name": "_cycle_started_at",
@@ -3910,7 +3910,7 @@
               "type": "Any",
               "default": "self._wall_clock() if self.enabled else 0.0",
               "summary": "保存Cycle。默认值为 `self._wall_clock() if self.enabled else 0.0`。",
-              "line": 246
+              "line": 245
             },
             {
               "name": "_target_cycle",
@@ -3919,24 +3919,15 @@
               "type": "dict[str, Any] | None",
               "default": "None",
               "summary": "保存Cycle。默认值为 `None`。",
-              "line": 245
-            },
-            {
-              "name": "_example_count",
-              "kind": "instance-field",
-              "visibility": "internal",
-              "type": "Any",
-              "default": "0",
-              "summary": "保存名为 `example_count` 的数据。默认值为 `0`。",
               "line": 244
             },
             {
-              "name": "_weighted_loss_sum",
+              "name": "_snapshot_last_step_loss",
               "kind": "instance-field",
               "visibility": "internal",
-              "type": "Any",
-              "default": "0.0",
-              "summary": "保存名为 `weighted_loss_sum` 的数据。默认值为 `0.0`。",
+              "type": "torch.Tensor | None",
+              "default": "None",
+              "summary": "保存名为 `snapshot_last_step_loss` 的数据。默认值为 `None`。",
               "line": 243
             },
             {
@@ -4227,7 +4218,7 @@
               ],
               "decorators": [],
               "line": 197,
-              "endLine": 257
+              "endLine": 256
             },
             {
               "name": "record_key_event",
@@ -4260,8 +4251,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 259,
-              "endLine": 266
+              "line": 258,
+              "endLine": 265
             },
             {
               "name": "record_state_transition",
@@ -4287,74 +4278,35 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 268,
-              "endLine": 271
+              "line": 267,
+              "endLine": 270
             },
             {
-              "name": "prepare_step_loss",
-              "qualifiedName": "Monitor.prepare_step_loss",
+              "name": "record_snapshot_last_step_loss",
+              "qualifiedName": "Monitor.record_snapshot_last_step_loss",
               "kind": "method",
               "visibility": "public",
-              "signature": "prepare_step_loss(self, device_losses: Sequence[torch.Tensor], *, examples: int) -> tuple[float, int] | None",
-              "summary": "准备名为 `prepare_step_loss` 的数据，但不将其视为已提交事实。",
-              "description": "准备名为 `prepare_step_loss` 的数据，但不将其视为已提交事实。调用契约包含 `device_losses`、`examples`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[float, int] | None` 类型的结果。实现直接组合 `ValueError`、`torch.stack`、`stacked.to`、`torch.isfinite`、`RuntimeError`、`materialized.tolist` 等 7 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`、`ValueError`，触发条件应结合源码分支判断。",
-              "docstring": "Prepare enabled detail statistics with one stacked host transfer.",
+              "signature": "record_snapshot_last_step_loss(self, loss: torch.Tensor) -> None",
+              "summary": "记录名为 `record_snapshot_last_step_loss` 的数据。",
+              "description": "记录名为 `record_snapshot_last_step_loss` 的数据。调用契约包含 `loss`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `loss.detach` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+              "docstring": "Retain one detached device loss until its Learner row is emitted.",
               "parameters": [
                 {
-                  "name": "device_losses",
-                  "type": "Sequence[torch.Tensor]",
+                  "name": "loss",
+                  "type": "torch.Tensor",
                   "default": null,
                   "kind": "positional-or-keyword",
-                  "description": "输入的名为 `device_losses` 的数据。"
-                },
-                {
-                  "name": "examples",
-                  "type": "int",
-                  "default": null,
-                  "kind": "keyword-only",
-                  "description": "输入的名为 `examples` 的数据。"
-                }
-              ],
-              "returns": {
-                "type": "tuple[float, int] | None",
-                "description": "返回 `tuple[float, int] | None` 类型的结果。"
-              },
-              "raises": [
-                "RuntimeError",
-                "ValueError"
-              ],
-              "decorators": [],
-              "line": 273,
-              "endLine": 293
-            },
-            {
-              "name": "record_successful_step",
-              "qualifiedName": "Monitor.record_successful_step",
-              "kind": "method",
-              "visibility": "public",
-              "signature": "record_successful_step(self, prepared: tuple[float, int] | None) -> None",
-              "summary": "记录名为 `record_successful_step` 的数据。",
-              "description": "记录名为 `record_successful_step` 的数据。调用契约包含 `prepared`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `ValueError`、`math.fsum` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`，触发条件应结合源码分支判断。",
-              "docstring": "Accumulate prepared loss only after optimizer and scheduler success.",
-              "parameters": [
-                {
-                  "name": "prepared",
-                  "type": "tuple[float, int] | None",
-                  "default": null,
-                  "kind": "positional-or-keyword",
-                  "description": "输入的名为 `prepared` 的数据。"
+                  "description": "输入的名为 `loss` 的数据。"
                 }
               ],
               "returns": {
                 "type": "None",
                 "description": "无返回值；成功时仅完成对应状态变更。"
               },
-              "raises": [
-                "ValueError"
-              ],
+              "raises": [],
               "decorators": [],
-              "line": 295,
-              "endLine": 304
+              "line": 272,
+              "endLine": 276
             },
             {
               "name": "discard_learner_cycle",
@@ -4364,7 +4316,7 @@
               "signature": "discard_learner_cycle(self) -> None",
               "summary": "处理Learner、Cycle；具体协作调用、返回值和失败边界由当前实现约束。",
               "description": "处理Learner、Cycle；具体协作调用、返回值和失败边界由当前实现约束。当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。无返回值；成功时仅完成对应状态变更。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
-              "docstring": "Drop unpublishable lineage detail when a newer global replaces its base.",
+              "docstring": "Drop an unpublished loss snapshot when a newer global replaces its base.",
               "parameters": [],
               "returns": {
                 "type": "None",
@@ -4372,8 +4324,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 306,
-              "endLine": 312
+              "line": 278,
+              "endLine": 283
             },
             {
               "name": "emit_learner_cycle",
@@ -4383,7 +4335,7 @@
               "signature": "emit_learner_cycle(self, *, base_global_version: int, update_relative_path: str, steps_since_base_at_snapshot: int, tokens_since_base_at_snapshot: int, resume_cursor: int, completed_local_optimizer_steps: int) -> dict[str, Any] | None",
               "summary": "处理Learner、Cycle；具体协作调用、返回值和失败边界由当前实现约束。",
               "description": "处理Learner、Cycle；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `base_global_version`、`update_relative_path`、`steps_since_base_at_snapshot`、`tokens_since_base_at_snapshot`、`resume_cursor`、`completed_local_optimizer_steps`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `dict[str, Any] | None` 类型的结果。实现直接组合 `ValueError`、`math.isfinite`、`self._wall_clock`、`self._duration`、`self._peak_bytes`、`self._try_emit` 等 9 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`，触发条件应结合源码分支判断。",
-              "docstring": "Attempt the post-commit Learner row and reset only its loss accumulator.",
+              "docstring": "Attempt the post-commit Learner row and clear its loss snapshot.",
               "parameters": [
                 {
                   "name": "base_global_version",
@@ -4436,8 +4388,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 314,
-              "endLine": 364
+              "line": 285,
+              "endLine": 334
             },
             {
               "name": "start",
@@ -4465,8 +4417,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 366,
-              "endLine": 397
+              "line": 336,
+              "endLine": 367
             },
             {
               "name": "after_commit",
@@ -4515,8 +4467,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 399,
-              "endLine": 438
+              "line": 369,
+              "endLine": 408
             },
             {
               "name": "finalize",
@@ -4544,8 +4496,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 440,
-              "endLine": 475
+              "line": 410,
+              "endLine": 445
             },
             {
               "name": "finish",
@@ -4563,8 +4515,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 477,
-              "endLine": 525
+              "line": 447,
+              "endLine": 495
             },
             {
               "name": "_open_detail_sink",
@@ -4584,8 +4536,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 527,
-              "endLine": 540
+              "line": 497,
+              "endLine": 510
             },
             {
               "name": "_try_emit",
@@ -4620,8 +4572,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 542,
-              "endLine": 566
+              "line": 512,
+              "endLine": 536
             },
             {
               "name": "_evaluate_due_validation",
@@ -4654,8 +4606,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 568,
-              "endLine": 610
+              "line": 538,
+              "endLine": 580
             },
             {
               "name": "_read_selected_learner_rows",
@@ -4681,8 +4633,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 612,
-              "endLine": 630
+              "line": 582,
+              "endLine": 600
             },
             {
               "name": "_scan_selected_learner_rows",
@@ -4708,8 +4660,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 632,
-              "endLine": 655
+              "line": 602,
+              "endLine": 625
             },
             {
               "name": "_newest_learner_cycle",
@@ -4749,8 +4701,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 657,
-              "endLine": 680
+              "line": 627,
+              "endLine": 650
             },
             {
               "name": "_valid_learner_cycle",
@@ -4792,8 +4744,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 683,
-              "endLine": 774
+              "line": 653,
+              "endLine": 744
             },
             {
               "name": "_complete_syncer_row",
@@ -4849,8 +4801,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 776,
-              "endLine": 814
+              "line": 746,
+              "endLine": 786
             },
             {
               "name": "_merge_fields",
@@ -4892,8 +4844,8 @@
                 "ValueError"
               ],
               "decorators": [],
-              "line": 816,
-              "endLine": 848
+              "line": 788,
+              "endLine": 820
             },
             {
               "name": "_emit_incomplete_cycle",
@@ -4940,8 +4892,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 850,
-              "endLine": 874
+              "line": 822,
+              "endLine": 846
             },
             {
               "name": "_validation_fields",
@@ -4969,8 +4921,8 @@
               "decorators": [
                 "staticmethod"
               ],
-              "line": 877,
-              "endLine": 884
+              "line": 849,
+              "endLine": 856
             },
             {
               "name": "_recover_target_cycle",
@@ -4996,8 +4948,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 886,
-              "endLine": 914
+              "line": 858,
+              "endLine": 886
             },
             {
               "name": "_complete_target_cycle",
@@ -5030,8 +4982,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 916,
-              "endLine": 1012
+              "line": 888,
+              "endLine": 984
             },
             {
               "name": "_start_wandb",
@@ -5060,8 +5012,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 1014,
-              "endLine": 1064
+              "line": 986,
+              "endLine": 1036
             },
             {
               "name": "_try_log_wandb",
@@ -5087,8 +5039,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1066,
-              "endLine": 1075
+              "line": 1038,
+              "endLine": 1047
             },
             {
               "name": "_wandb_failure",
@@ -5128,8 +5080,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1077,
-              "endLine": 1080
+              "line": 1049,
+              "endLine": 1052
             },
             {
               "name": "_restart_cycle",
@@ -5147,8 +5099,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1082,
-              "endLine": 1087
+              "line": 1054,
+              "endLine": 1059
             },
             {
               "name": "_duration",
@@ -5168,8 +5120,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 1089,
-              "endLine": 1095
+              "line": 1061,
+              "endLine": 1067
             },
             {
               "name": "_reset_cuda_peak",
@@ -5187,8 +5139,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1097,
-              "endLine": 1101
+              "line": 1069,
+              "endLine": 1073
             },
             {
               "name": "_peak_bytes",
@@ -5206,8 +5158,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1103,
-              "endLine": 1108
+              "line": 1075,
+              "endLine": 1080
             },
             {
               "name": "_validate_finite",
@@ -5237,8 +5189,8 @@
               "decorators": [
                 "classmethod"
               ],
-              "line": 1111,
-              "endLine": 1121
+              "line": 1083,
+              "endLine": 1093
             },
             {
               "name": "_event",
@@ -5271,12 +5223,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 1123,
-              "endLine": 1129
+              "line": 1095,
+              "endLine": 1101
             }
           ],
           "line": 194,
-          "endLine": 1129
+          "endLine": 1101
         }
       ],
       "functions": [
@@ -5568,7 +5520,7 @@
         "fs_diloco.runtime.learner",
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 1129
+      "lineCount": 1101
     },
     {
       "module": "fs_diloco.protocol",
@@ -6655,8 +6607,8 @@
               "visibility": "internal",
               "signature": "_train_one_step(self) -> None",
               "summary": "处理名为 `train_one_step` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-              "description": "处理名为 `train_one_step` 的数据；具体协作调用、返回值和失败边界由当前实现约束。当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。无返回值；成功时仅完成对应状态变更。实现直接组合 `self._model`、`self._optimizer_set`、`optimizer_set.zero_grad`、`model.train`、`to`、`self._batches` 等 22 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
-              "docstring": "Commit counters only after one complete optimizer and scheduler step.",
+              "description": "处理名为 `train_one_step` 的数据；具体协作调用、返回值和失败边界由当前实现约束。当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。无返回值；成功时仅完成对应状态变更。实现直接组合 `self._model`、`self._optimizer_set`、`optimizer_set.zero_grad`、`model.train`、`to`、`self._batches` 等 19 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
+              "docstring": "Run one optimizer step without reading training tensors on the host.",
               "parameters": [],
               "returns": {
                 "type": "None",
@@ -6667,7 +6619,7 @@
               ],
               "decorators": [],
               "line": 344,
-              "endLine": 399
+              "endLine": 389
             },
             {
               "name": "_observe_classified",
@@ -6688,8 +6640,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 401,
-              "endLine": 452
+              "line": 391,
+              "endLine": 442
             },
             {
               "name": "_validate_control_observation",
@@ -6725,8 +6677,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 454,
-              "endLine": 473
+              "line": 444,
+              "endLine": 463
             },
             {
               "name": "_handle_noncurrent",
@@ -6761,8 +6713,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 475,
-              "endLine": 489
+              "line": 465,
+              "endLine": 479
             },
             {
               "name": "_direct_replace",
@@ -6790,8 +6742,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 491,
-              "endLine": 524
+              "line": 481,
+              "endLine": 514
             },
             {
               "name": "_prepare_prediction",
@@ -6819,8 +6771,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 526,
-              "endLine": 562
+              "line": 516,
+              "endLine": 552
             },
             {
               "name": "_adopt_successor",
@@ -6848,8 +6800,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 564,
-              "endLine": 618
+              "line": 554,
+              "endLine": 608
             },
             {
               "name": "_final_wait",
@@ -6869,8 +6821,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 620,
-              "endLine": 632
+              "line": 610,
+              "endLine": 622
             },
             {
               "name": "_wait_for_terminal_ack",
@@ -6888,8 +6840,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 634,
-              "endLine": 645
+              "line": 624,
+              "endLine": 635
             },
             {
               "name": "_load_global_into_model",
@@ -6915,8 +6867,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 647,
-              "endLine": 657
+              "line": 637,
+              "endLine": 647
             },
             {
               "name": "_load_global_flat",
@@ -6949,8 +6901,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 659,
-              "endLine": 670
+              "line": 649,
+              "endLine": 660
             },
             {
               "name": "_load_outer",
@@ -6990,8 +6942,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 672,
-              "endLine": 691
+              "line": 662,
+              "endLine": 681
             },
             {
               "name": "_retry_missing_artifact",
@@ -7019,8 +6971,8 @@
                 "当前异常"
               ],
               "decorators": [],
-              "line": 693,
-              "endLine": 703
+              "line": 683,
+              "endLine": 693
             },
             {
               "name": "_maybe_record_liveness",
@@ -7038,8 +6990,8 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 705,
-              "endLine": 715
+              "line": 695,
+              "endLine": 705
             },
             {
               "name": "_model",
@@ -7059,8 +7011,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 717,
-              "endLine": 722
+              "line": 707,
+              "endLine": 712
             },
             {
               "name": "_optimizer_set",
@@ -7080,8 +7032,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 724,
-              "endLine": 729
+              "line": 714,
+              "endLine": 719
             },
             {
               "name": "_batches",
@@ -7101,8 +7053,8 @@
                 "RuntimeError"
               ],
               "decorators": [],
-              "line": 731,
-              "endLine": 736
+              "line": 721,
+              "endLine": 726
             },
             {
               "name": "release_training",
@@ -7120,12 +7072,12 @@
               },
               "raises": [],
               "decorators": [],
-              "line": 738,
-              "endLine": 755
+              "line": 728,
+              "endLine": 745
             }
           ],
           "line": 54,
-          "endLine": 755
+          "endLine": 745
         }
       ],
       "functions": [
@@ -7198,8 +7150,8 @@
             "AuthorityFenceError"
           ],
           "decorators": [],
-          "line": 758,
-          "endLine": 812
+          "line": 748,
+          "endLine": 802
         },
         {
           "name": "_cleanup_observed_learner_updates",
@@ -7246,8 +7198,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 815,
-          "endLine": 837
+          "line": 805,
+          "endLine": 827
         },
         {
           "name": "run_registered_learner",
@@ -7290,8 +7242,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 840,
-          "endLine": 897
+          "line": 830,
+          "endLine": 887
         }
       ],
       "dependencies": [
@@ -7314,7 +7266,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 897
+      "lineCount": 887
     },
     {
       "module": "fs_diloco.runtime.learner_control",
