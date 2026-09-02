@@ -353,3 +353,17 @@ the successor commit must pass the gate before candidate selection.
   seconds, `git diff --check` passed, and the complete AdamW config remains
   identical to baseline `6fa11710`. Evidence:
   `validation/interactive-05.log`.
+
+## 2026-09-03T03:08:25+09:00 — Attempt 01 corrected replacement accepted (`808f5c9`)
+
+- Candidate `808f5c9` contains the attempt-01 publication optimization, both
+  bounded global-loading paths, the completed OPT-04B correction record, and both
+  focused recovery regressions.
+- The detached checkout is clean, has no symbolic branch, and has an empty AdamW
+  config diff from baseline `6fa11710`.
+- All 13 executable preflight checks passed without formal side effects. Evidence:
+  `preflight/candidate-808f5c9-validation.json`.
+- Interactive allocation `3283772.opbs` ended normally after `00:04:46`, exit 0,
+  with no abnormal node. Candidates `4af7b08` and `3bf5614` remain invalid and
+  must not be resubmitted; candidate `808f5c9` requires the first valid attempt-01
+  formal execution.

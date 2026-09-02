@@ -126,6 +126,9 @@ apart from create-only run identity and path materialization.
 - `validation/interactive-05.log`: on `mg0009` in interactive allocation
   `3283772.opbs`, the direct-loader correction passed Ruff, all 24 Learner-control
   tests, `git diff --check`, and the baseline-config lock.
+- `preflight/candidate-808f5c9-validation.json`: clean detached corrected
+  candidate `808f5c9` passed all 13 executable preflight checks without formal
+  output or PBS submission.
 
 ## Baseline candidate
 
@@ -204,3 +207,9 @@ G=9 and the wrapper timed out. The next candidate must restore the unchanged
 non-startup bounded loader, add its affected regression, and repeat the smallest
 validation and formal run. Neither invalid execution counts toward the 15 valid
 attempt ceiling.
+
+Corrected replacement candidate `808f5c9b02dc4af194f974dcb10f327f1796c0ce`
+restores the bounded non-startup loader while retaining the startup reread. Its
+two focused recovery regressions, Ruff checks, config lock, and 13-check clean
+detached preflight pass. It is the sole candidate eligible for the next attempt-01
+formal execution.
