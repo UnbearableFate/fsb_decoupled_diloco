@@ -102,6 +102,18 @@ Every later direct replacement retains its existing bounded missing-file recover
 against the freshly observed committed path; the startup-only pointer reread must
 not remove or replace that non-startup loader.
 
+For `rebase_post_publish_delta` and `predict_post_publish_global`, a successful
+non-final local publication must enter useful successor-wait work immediately
+instead of performing the fixed no-training wait first. Rebase begins its existing
+short training intervals immediately and observes authority after each complete
+interval. Prediction performs its required fresh current-global observation and
+prepares its predicted successor immediately, then begins the same short training
+intervals. The fixed `post_publish_latest_wait_seconds` remains required for the
+`replace` strategy and after publication from base `K-1`, where speculative work
+cannot be adopted. Published-anchor identity, adapter mathematics, polling
+intervals, direct/jump/terminal classification, failure boundaries, and the
+locked configuration remain unchanged.
+
 ## OPT-05: Validation and completion
 
 Before each formal run, use a clean detached checkout of the exact candidate,

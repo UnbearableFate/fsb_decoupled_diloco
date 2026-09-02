@@ -1,0 +1,133 @@
+{
+  "acceptance_profile": "full_experiment05",
+  "candidate_commit": "94128fe8c6611693641dd62012539045ad14694f",
+  "configuration": {
+    "detail_debug_info": true,
+    "learner_count": 8,
+    "quorum_max": 8,
+    "quorum_min": 4,
+    "target_global_version": 25,
+    "validation_enabled": true,
+    "wandb_enabled": false,
+    "wandb_mode": "offline"
+  },
+  "diagnostics": {
+    "actor_exit_count": 9,
+    "actor_start_count": 9,
+    "artifact_inventory": {
+      "global_files": [
+        "globals/e1/8ac0cd6d-feb7-484c-85a6-85ec4011869d/g25/dd6c156a-c6f3-4015-8efd-40e43e16d8d4.safetensors",
+        "globals/e1/8ac0cd6d-feb7-484c-85a6-85ec4011869d/g25/dd6c156a-c6f3-4015-8efd-40e43e16d8d4.safetensors.outer"
+      ],
+      "published_authority_path_count": 181,
+      "update_files": []
+    },
+    "committed_selection_event_count": 25,
+    "debug_inventory": {
+      "files": {
+        "learner": [
+          "diagnostics/learner/00d6c98a-3a72-4e7c-b90b-e7c22e613cad.debug.jsonl",
+          "diagnostics/learner/02f3ee35-4cf7-4f10-89fb-00fe18d89b4a.debug.jsonl",
+          "diagnostics/learner/350fc364-5d13-45d0-bcd7-2d6d125516ac.debug.jsonl",
+          "diagnostics/learner/a25a8a98-c03f-437e-a489-a42b5a57a51f.debug.jsonl",
+          "diagnostics/learner/b6b95e53-e749-4c80-aeab-2cce54387f4a.debug.jsonl",
+          "diagnostics/learner/c451cdbe-267a-4e66-b9d0-c281be243f8d.debug.jsonl",
+          "diagnostics/learner/f5643072-7f10-46de-a244-fdcb91b28a97.debug.jsonl",
+          "diagnostics/learner/fd6f7756-d362-4cf7-b7de-03729f66393b.debug.jsonl"
+        ],
+        "syncer": [
+          "diagnostics/syncer/8ac0cd6d-feb7-484c-85a6-85ec4011869d.debug.jsonl"
+        ]
+      },
+      "parse_errors": [],
+      "row_counts": {
+        "learner": 189,
+        "syncer": 26
+      }
+    },
+    "errors": []
+  },
+  "experiment": "experiment05",
+  "first_actor_started_at": 1788374577.1337168,
+  "format_version": 4,
+  "metrics": {
+    "created_at": 1788374548.140388,
+    "finalized_at": 1788375217.0414703,
+    "global_version": 25,
+    "scenario_elapsed_seconds": 641.9561800956726,
+    "target_mean_snapshot_last_step_loss": 3.028880868639265,
+    "target_validation_loss": 3.070099153518677,
+    "training_time_seconds": 668.901082277298
+  },
+  "pbs_job_id": "3283789.opbs",
+  "product_gates": {
+    "final_syncer_exit_zero": true,
+    "finite_target_mean_snapshot_last_step_loss_below_3_15": true,
+    "finite_training_time_below_1200": true,
+    "global_version_equals_target": true,
+    "run_finalized": true
+  },
+  "product_pass": true,
+  "raw_evidence_paths": [
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/harness/allocation.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/scenario_config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/control/run.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/control/authority.sqlite3",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/diagnostics",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/wandb",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/metrics",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/94128fe8c661/experiment05_e1_adamw_normal_20260903_034149/harness"
+  ],
+  "run_id": "experiment05_e1_adamw_normal_20260903_034149",
+  "scenario": "normal",
+  "status": "PASS",
+  "validity": {
+    "conditions": {
+      "all_actor_process_groups_reaped": true,
+      "all_learner_cycles_complete": true,
+      "all_rank_wrappers_completed": true,
+      "authority_final_loss_field_absent": true,
+      "authority_final_report_count_field_absent": true,
+      "authority_learner_loss_field_absent": true,
+      "clean_detached_candidate": true,
+      "committed_selections_within_configured_quorum": true,
+      "current_direct_actor_commands": true,
+      "debug_jsonl_files_parse_completely": true,
+      "detail_debug_info_enabled": true,
+      "detail_debug_no_reported_failure": true,
+      "eight_terminal_slots_without_pending_launches": true,
+      "exact_actor_attempts": true,
+      "exact_nine_node_allocation": true,
+      "final_global_pair_retained": true,
+      "final_learners_exit_zero": true,
+      "learner_debug_file_per_actor": true,
+      "learner_rows_cover_committed_publications_after_sqlite": true,
+      "learner_start_schedule_observed": true,
+      "mpirun_exit_zero": true,
+      "no_learner_update_artifact_retained": true,
+      "no_unrequested_dynamic_launch": true,
+      "one_commit_event_per_global_version": true,
+      "one_complete_syncer_cycle_per_global": true,
+      "only_final_global_version_retained": true,
+      "published_authority_metadata_retained": true,
+      "run_identity_consistent": true,
+      "scenario_config_matches_final_root": true,
+      "selected_learner_aggregates_match": true,
+      "simultaneous_start_dispersion_bounded": true,
+      "summary_file_absent": true,
+      "syncer_debug_files_present": true,
+      "syncer_finalized_copies_target_without_recompute": true,
+      "syncer_rows_follow_global_commits": true,
+      "unique_complete_target_cycle_recoverable": true,
+      "validation_enabled": true,
+      "wandb_exact_debug_rows": true,
+      "wandb_exact_terminal_row_and_finish": true,
+      "wandb_initialization_identity": true,
+      "wandb_no_sdk_failure": true,
+      "wandb_profile_matches": true,
+      "wandb_run_root_directory": true
+    },
+    "valid": true
+  }
+}

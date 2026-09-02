@@ -493,3 +493,97 @@ the successor commit must pass the gate before candidate selection.
 - Interactive allocation `3283784.opbs` ended normally after `00:03:11`, exit 0,
   with no abnormal node. Candidate `808f5c9` must not be rerun; candidate
   `94128fe` requires a fresh normal formal schedule and metric comparison.
+
+## 2026-09-03T03:41:58+09:00 — Schedule-corrected attempt 01 submitted (`94128fe`)
+
+- Records commit `R` is `9afc66e`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283789.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_034149`.
+- Intended evidence: `formal/20260903_034149_e1_adamw_normal.json`.
+- PBS began the allocation at `03:41:52+09:00` on nine nodes, including `mg0037`
+  as an intentional regression of the observed delayed prerequisite path.
+
+## 2026-09-03T03:56:30+09:00 — Attempt 01 valid and unsuccessful
+
+- Production readback on `mg0003` verified immutable status PASS, every validity
+  condition, product pass, finalized G=25, eight terminal Learners, and the exact
+  authority metric tuple. Evidence: `formal/readback-attempt01-valid.log`.
+- Baseline: loss `3.0685916471481325`, time `623.1617541313171` seconds. Attempt
+  01: loss `3.070099153518677`, time `668.901082277298` seconds.
+- Loss ratio is `1.0004912697888444`; time ratio and comparison score are
+  `1.0733988051139967`. Loss increased by `0.0015075063705443092` and time by
+  `45.739328145980835` seconds. The strict score is not below one, so attempt 01
+  is valid, counted as the first optimization attempt, and rejected.
+- The schedule correction itself passed its formal gate: all eight actor starts
+  were within `0.206` seconds of the shared origin, including `mg0037`. The
+  `48.975` seconds from run creation to origin remain in formal training time as
+  required.
+
+## 2026-09-03T03:56:30+09:00 — Attempt 02 post-publication overlap adjustment
+
+- Trigger: workflow Section 6 category 3, a performance improvement found from
+  the valid attempt-01 timing and current Learner state-machine review.
+- Review scope: CodeGraph and direct source review covered
+  `LearnerLoop._publish_update`, `_run_published_continuing`,
+  `_prepare_prediction`, `_adopt_successor`, `_final_wait`, config validation,
+  their callers, and `tests/runtime/test_learner_control.py`. Formal attempt-01
+  Syncer and Learner cycle diagnostics provide the measured hot-path evidence.
+- Opportunity: after every non-final local publication, `_publish_update`
+  unconditionally sleeps `post_publish_latest_wait_seconds=2.0` without training,
+  I/O, or authority work. The configured AdamW strategy is
+  `rebase_post_publish_delta`, whose next state already performs useful short
+  training intervals and carries that post-publication delta into the direct
+  successor. The idle occurs on 24 adoptable outer cycles, a 48-second analytical
+  upper bound that closely matches attempt 01's `45.739`-second deficit.
+- Old contract: every strategy performs one fixed idle after publication, then
+  one current-global read, before either terminal waiting or state 3. Adapter
+  strategies cannot overlap useful training with Syncer selection, update reads,
+  tensor movement, merge, outer optimization, and global publication during that
+  interval.
+- Complete new contract: on non-final bases, rebase enters
+  `PUBLISHED_CONTINUING` immediately and trains for the existing configured short
+  interval before its next authority poll. Prediction immediately performs its
+  required fresh observation and prediction setup, then enters those intervals.
+  Replace retains the fixed idle/read behavior. Every strategy retains the fixed
+  idle and terminal query after publishing base `K-1`, because no speculative
+  work can be adopted beyond K. Poll intervals, exact published/predicted anchors,
+  adapter math, current/direct/jump/complete classification, authority fences,
+  error propagation, cleanup, configuration values, and final wait are unchanged.
+- Alternatives: changing the locked wait value is forbidden by the baseline
+  config lock. Training during the same two-second wall window would improve
+  quality but not remove the time deficit. Removing consumer finiteness scans is
+  compatible with the fault model but offers a smaller measured opportunity and
+  remains deferred unless this attempt fails. Immediate existing state-3 work is
+  the simplest compute/communication/I/O overlap.
+- Owners and impact: Spec `OPT-04`, new requirement `OPT-04C`,
+  `fs_diloco/runtime/learner.py`, the `LearnerSection` field contract in
+  `fs_diloco/core/config.py`, existing owner
+  `tests/runtime/test_learner_control.py`, and normal AdamW only. Baseline and
+  attempt-01 evidence remain applicable to their candidates; the next formal
+  requires a fresh candidate and readback.
+- Expected effect: remove up to 48 seconds of non-final critical-path idle and
+  execute additional useful post-publication steps before successor adoption,
+  improving both time and loss without weakening workload or recovery. Validate
+  replace/final wait retention and rebase immediate transition in the existing
+  owner, run Ruff and config lock on compute, pass clean preflight, then rerun
+  normal AdamW. Residual risk is that extra carried steps alter the optimization
+  trajectory; the strict loss comparison and product gates bound that risk.
+
+## 2026-09-03T04:02:34+09:00 — Attempt 02 affected validation passed
+
+- The implementation removes the fixed wait and redundant immediate authority
+  read only for non-final rebase publication. Prediction retains its required
+  fresh observation but performs it immediately; replace and final publication
+  retain the configured wait and subsequent classified observation.
+- The detail event remains post-commit. `post_publish_wait` is recorded only when
+  a real fixed wait follows, so diagnostics do not report a zero-duration idle
+  state for adapter overlap.
+- On `mg0003` in allocation `3283798.opbs`, Ruff format/check and all 27 tests in
+  `tests/runtime/test_learner_control.py` passed. The tests cover non-final
+  replace, rebase, prediction, and final rebase ordering. `git diff --check` and
+  the exact config-lock comparison against `6fa11710` passed. Evidence:
+  `validation/interactive-07.log`.
+- This closes affected local validation only. A candidate commit, clean detached
+  13-check preflight, records-only submission gate, and normal AdamW formal
+  comparison remain required.

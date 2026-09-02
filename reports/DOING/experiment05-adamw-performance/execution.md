@@ -1,19 +1,19 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T02:34:42+09:00`
+- Updated: `2026-09-03T04:02:34+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 01 replacement formal submission gate
+- Current phase: attempt 02 candidate establishment
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: committed in candidate `6fa11710`
+- Spec state: attempt-02 adjustment implemented in the worktree atop `9afc66e`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `3bf5614`; `4af7b08` produced an invalid blocked run; valid
-  baseline candidate was `6fa11710`
-- Records commit `R`: `e06a499f`; invalid-run record was `cd367552`; baseline
-  record was `6f1b9c8b`
+- Candidate `C`: pending attempt-02 commit; valid attempt-01 candidate was
+  `94128fe`; valid baseline candidate was `6fa11710`
+- Records commit `R`: `9afc66e` for valid attempt 01; attempt 02 requires a new
+  records-only commit after its candidate and preflight are accepted
 
 ## Scope
 
@@ -140,6 +140,10 @@ apart from create-only run identity and path materialization.
 - `preflight/candidate-94128fe-validation.json`: clean detached schedule-corrected
   candidate `94128fe` passed all 13 executable preflight checks without formal
   output or PBS submission.
+- `validation/interactive-07.log`: on `mg0003` in allocation `3283798.opbs`, the
+  attempt-02 Learner and field-contract changes passed Ruff format/check and all
+  27 tests in the existing Learner-control owner; `git diff --check` and the
+  exact baseline-config lock also passed.
 
 ## Baseline candidate
 
@@ -180,6 +184,8 @@ apart from create-only run identity and path materialization.
   `progress.md#2026-09-03t0301090900--attempt-01-non-startup-loader-correction`.
 - Normal-start prerequisite correction:
   `progress.md#2026-09-03t0335460900--normal-start-prerequisite-adjustment`.
+- Attempt 02 post-publication overlap:
+  `progress.md#2026-09-03t0356300900--attempt-02-post-publication-overlap-adjustment`.
 
 ## Attempt 01 candidate
 
@@ -242,7 +248,14 @@ relaxed. Candidate `808f5c9` must not be rerun again; a replacement containing
 the completed harness adjustment, static validation, and clean preflight is
 required.
 
-Replacement candidate `94128fe3560b091cd1cd3ec4f68d8328ac088afa` contains that
+Replacement candidate `94128fe8c6611693641dd62012539045ad14694f` contains that
 ordering correction and retains the exact baseline AdamW config. Static
 validation and clean detached preflight pass; it is the sole eligible candidate
 for the next formal execution.
+
+Candidate `94128fe8c6611693641dd62012539045ad14694f` produced the first valid
+attempt-01 execution. Its validation loss was `3.070099153518677` and training
+time was `668.901082277298` seconds, yielding ratios `1.0004912697888444` and
+`1.0733988051139967`, score `1.0733988051139967`, and an unsuccessful decision.
+Attempt 02 keeps every accepted repair and replaces only the adapter strategy's
+fixed post-publication idle with immediate existing successor-wait work.

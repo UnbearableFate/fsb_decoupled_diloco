@@ -1,0 +1,10 @@
+1 file reformatted, 2 files left unchanged
+All checks passed!
+..........................                                               [100%]
+26 passed in 5.34s
+3 files left unchanged
+All checks passed!
+...........................                                              [100%]
+27 passed in 3.09s
+git diff --check: PASS
+baseline config lock: PASS

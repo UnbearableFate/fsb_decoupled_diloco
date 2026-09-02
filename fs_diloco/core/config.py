@@ -275,7 +275,7 @@ class LearnerSection(ConfigSection):
     inner_cycle_poll_interval_steps: int = 100  # State-1 optimizer-step query cadence.
     local_continue_poll_interval: int = 3  # Strategy-dependent state-2/3 interval.
     global_adoption_strategy: str = "replace"
-    post_publish_latest_wait_seconds: float = 2.0  # One fixed wait after publication.
+    post_publish_latest_wait_seconds: float = 2.0  # Replace/final publication wait.
     final_wait_poll_seconds: float = 2.0  # Query cadence used only by FINAL_WAIT.
 
 
