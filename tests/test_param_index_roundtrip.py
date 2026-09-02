@@ -33,6 +33,20 @@ def test_flatten_preserves_requested_publication_dtype() -> None:
     assert flat.dtype == torch.bfloat16
 
 
+def test_load_converts_directly_into_parameter_dtype() -> None:
+    """Direct flat installation must retain the destination dtype conversion contract."""
+
+    model = TinyCausalLM(vocab_size=16, hidden_size=8).to(dtype=torch.bfloat16)
+    index = build_param_index(model, model_name_or_path="synthetic-tiny")
+    source = torch.linspace(-1.0, 1.0, int(index["total_numel"]), dtype=torch.float32)
+
+    load_flat_into_model(model, source, index)
+
+    roundtrip = flatten_trainable_params(model, index, dtype=torch.float32)
+    expected = source.to(dtype=torch.bfloat16).to(dtype=torch.float32)
+    assert torch.equal(roundtrip, expected)
+
+
 def test_synthetic_model_respects_configured_dtype() -> None:
     """Synthetic model loading must not construct a tokenizer side object."""
 

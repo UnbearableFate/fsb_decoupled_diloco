@@ -25,6 +25,7 @@
 | attempt-02 | Overlap adapter work with successor publication | a84fa73 | valid product-PASS | 3.080410051345825 | 655.9083378314972 | 1.0525490909592623 | rejected; both metrics above baseline |
 | attempt-03 | Remove duplicate trusted reads while preserving the accepted optimizer schedule | 105dc4b | valid product-PASS | 3.069300036430359 | 625.6419010162354 | 1.003979940791417 | rejected; both metrics above baseline |
 | attempt-04 | Publish exact bootstrap requests before timed MPI startup | 1db8cff | valid product-PASS | 3.070951371192932 | 615.5385682582855 | 1.0007689925269114 | rejected; time improved but loss exceeded baseline |
+| attempt-05 | Remove duplicate process-local adapter value scans | 0c3e33d | valid product-PASS | 3.0696551251411437 | 621.6372404098511 | 1.0003465687570385 | rejected; time improved but loss exceeded baseline |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -951,3 +952,76 @@ the successor commit must pass the gate before candidate selection.
 - Interactive allocation `3283901.opbs` ended normally after `00:11:57`, exit 0,
   with no abnormal node. The next required action is one exact normal AdamW
   formal submission followed by production readback and strict comparison.
+
+## 2026-09-03T05:25:04+09:00 — Attempt 05 submitted (`0c3e33d`)
+
+- Records commit `R` is `9847ded`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283913.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_052459`.
+- Intended evidence: `formal/20260903_052459_e1_adamw_normal.json`.
+- PBS began at `05:25:01+09:00` on nine distinct nodes with the candidate checkout
+  unchanged and detached.
+
+## 2026-09-03T05:39:34+09:00 — Attempt 05 valid and unsuccessful
+
+- Production readback on `mg0002` verified immutable status PASS, every validity
+  condition, product pass, finalized G=25, eight terminal Learners, and the exact
+  authority metric tuple. Evidence: `formal/readback-attempt05.log`.
+- Attempt 05 loss is `3.0696551251411437` and training time is
+  `621.6372404098511` seconds. Against the locked baseline, the loss ratio and
+  score are `1.0003465687570385`, time ratio is `0.9975535826591424`, loss delta
+  is `0.0010634779930112082`, and time delta is `-1.5245137214660645` seconds.
+  The fifth valid attempt is rejected because loss is not strictly lower.
+- The run selected 164 contributions across 25 merges, more than baseline's 155,
+  but its final validation loss remained above baseline. Contributor count alone
+  therefore does not justify an algorithm or quorum-policy change.
+- PBS job `3283913.opbs` ended after `00:10:57`, exit 0, with no abnormal nodes.
+
+## 2026-09-03T05:39:34+09:00 — Attempt 06 direct-parameter-copy adjustment
+
+- Trigger: workflow Section 6 category 3, based on valid attempt-05 readback and
+  CodeGraph/direct inspection of flat-vector installation during direct global
+  replacement and parameter-adapter adoption.
+- Measured evidence: `load_flat_into_model` receives one CUDA float32 flat vector
+  and installs 148 bfloat16 GPT-2 parameters on every adoption. The current path
+  allocates and converts each slice with `to`, then copies that temporary into the
+  destination parameter. A 20-iteration benchmark with the retained exact 148
+  shapes and 124,439,808 values measured `0.0028370` seconds at median for that
+  path versus `0.0015162` for direct converting `copy_`, a ratio of `0.5344`.
+  Evidence: `validation/interactive-11.log`.
+- Old contract: every indexed source slice is converted into a separate full
+  temporary tensor on the destination device and dtype, then copied again into
+  the model parameter.
+- Complete new contract: after existing total-size, parameter-name, and shape
+  checks, reshape the source slice and copy it directly into its parameter.
+  Blocking `copy_` owns the required device and dtype conversion and completes
+  before the next parameter. Index order and numerical cast are identical; no
+  asynchronous buffer or new state is introduced.
+- Rationale and alternatives: preconverting the entire flat vector would retain a
+  full extra model-size buffer and still require per-parameter copies. Direct copy
+  removes one allocation, one conversion kernel result buffer, and one same-dtype
+  copy per parameter using the existing PyTorch completion boundary.
+- Owners and impact: current Spec `OPT-04`, new `OPT-04G`,
+  `fs_diloco/modeling/param_index.py`, and existing owner
+  `tests/test_param_index_roundtrip.py`. The locked config, workload, adapter
+  math, and all accepted prior optimizations remain unchanged. Attempt 06
+  requires focused validation, clean preflight, and a fresh normal AdamW formal
+  run.
+- Expected effect: approximately halve flat-to-model installation latency without
+  changing values, improving time margin and adoption availability. Strict loss
+  improvement remains a formal-run requirement.
+
+## 2026-09-03T05:44:47+09:00 — Attempt 06 affected validation passed
+
+- The parameter-index loader now reshapes each validated source slice and copies
+  it directly into the destination parameter. The focused regression verifies
+  exact float32-to-bfloat16 conversion through that public behavior boundary.
+- On `mg0002` in allocation `3283924.opbs`, both modified Python files passed
+  Ruff check and format check; all 6 parameter-index owner tests passed; all 11
+  Experiment 05 static checks, `git diff --check`, and the exact baseline-config
+  lock passed. Evidence: `validation/interactive-11.log`.
+- Earlier baseline and attempt evidence remains applicable because parameter
+  names, shapes, blocking completion, workload, configuration, adapter math,
+  authority semantics, and formal acceptance are unchanged. A clean detached
+  candidate preflight and one fresh normal AdamW comparison remain required.

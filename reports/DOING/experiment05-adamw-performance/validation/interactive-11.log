@@ -1,0 +1,42 @@
+{'benchmark': 'actual_gpt2_flat_float32_into_bfloat16_parameters', 'tensor_count': 148, 'total_numel': 124439808, 'iterations': 20, 'old_median_seconds': 0.0028369630163069814, 'direct_median_seconds': 0.0015161705377977341, 'median_ratio': 0.5344343684012526}
+All checks passed!
+.....                                                                    [100%]
+=============================== warnings summary ===============================
+tests/test_param_index_roundtrip.py: 14 warnings
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+5 passed, 14 warnings in 5.61s
+{
+  "checks": {
+    "debug_evidence_counterexamples": true,
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+All checks passed!
+......                                                                   [100%]
+=============================== warnings summary ===============================
+tests/test_param_index_roundtrip.py: 14 warnings
+  /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/lib/python3.13/site-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+6 passed, 14 warnings in 4.03s
+2 files already formatted
+baseline config lock: PASS
+git diff --check: PASS

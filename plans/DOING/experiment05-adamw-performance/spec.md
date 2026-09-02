@@ -127,6 +127,13 @@ Thus a nonfinite process-local training result still fails before authority
 exposure and is recovered through the same Learner replacement boundary. Adapter
 mathematics, diagnostic norm reporting, and shared failure behavior are unchanged.
 
+When installing one validated flat vector into a model, each indexed source slice
+must be copied directly into its destination parameter so that `copy_` performs
+any required device or dtype conversion. The loader must not first allocate and
+convert a full temporary slice and then perform a second same-dtype copy. Parameter
+name and shape validation, index ordering, blocking completion, and resulting
+parameter values remain unchanged.
+
 ## OPT-05: Validation and completion
 
 Before each formal run, use a clean detached checkout of the exact candidate,

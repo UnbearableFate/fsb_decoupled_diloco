@@ -1,9 +1,9 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T05:23:53+09:00`
+- Updated: `2026-09-03T05:44:47+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 05 candidate accepted; formal submission pending
+- Current phase: attempt 06 direct-parameter-copy adjustment
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
@@ -14,7 +14,7 @@
   candidate was `1db8cff`; valid attempt-03 candidate was `105dc4b`; valid
   attempt-02 candidate was `a84fa73`; valid attempt-01 candidate was `94128fe`;
   valid baseline candidate was `6fa11710`
-- Records commit `R`: pending for candidate `0c3e33d`; prior R was `e1ae22c`
+- Records commit `R`: `9847ded` for candidate `0c3e33d`
 
 ## Scope
 
@@ -375,3 +375,26 @@ Spec contract are removed, so it does not consume attempt 05.
 - Formal evidence impact: prior metric evidence remains applicable; the fault
   boundary and strict two-metric outcome require a fresh normal AdamW run and
   production readback.
+
+Candidate `0c3e33d1b6dcfc963a21124049ea602e453c1854` produced a valid
+product-PASS run with loss `3.0696551251411437`, training time
+`621.6372404098511` seconds, loss ratio and score `1.0003465687570385`, and time
+ratio `0.9975535826591424`. It is the fifth valid unsuccessful attempt.
+
+## Attempt 06 design
+
+- Intervention: copy each validated flat source slice directly into its indexed
+  model parameter, allowing one `copy_` to perform dtype conversion instead of
+  allocating a converted temporary followed by another copy.
+- Measured basis: the actual 148-shape CUDA float32-to-bfloat16 benchmark reduced
+  median installation latency from `0.0028370` to `0.0015162` seconds.
+- Validation scope: `fs_diloco/modeling/param_index.py`, its existing test owner,
+  exact config lock, static validator, and clean detached preflight.
+- Formal evidence impact: prior metrics remain applicable; direct-copy runtime
+  performance and the strict two-metric outcome require a fresh normal AdamW run
+  and production readback.
+
+The representative benchmark, focused dtype-conversion regression, all 6 tests
+in the parameter-index owner, Ruff check and format check, all 11 Experiment 05
+static checks, exact baseline-config lock, and `git diff --check` passed on
+`mg0002`. Candidate creation and clean detached preflight remain required.

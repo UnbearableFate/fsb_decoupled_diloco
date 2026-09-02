@@ -72,6 +72,8 @@ def load_flat_into_model(
     *,
     strict_shape: bool = True,
 ) -> None:
+    """Copy one validated flat vector directly into indexed model parameters."""
+
     if int(flat.numel()) != int(param_index["total_numel"]):
         raise ValueError(
             f"flat tensor has {flat.numel()} values, expected {param_index['total_numel']}"
@@ -84,11 +86,7 @@ def load_flat_into_model(
         shape = tuple(entry["shape"])
         if strict_shape and tuple(param.shape) != shape:
             raise ValueError(f"shape mismatch for {entry['name']}: {tuple(param.shape)} != {shape}")
-        view = (
-            flat[offset : offset + numel]
-            .to(device=param.device, dtype=param.dtype)
-            .reshape(param.shape)
-        )
+        view = flat[offset : offset + numel].reshape(param.shape)
         param.copy_(view)
 
 
