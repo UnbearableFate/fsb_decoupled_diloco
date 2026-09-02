@@ -1,0 +1,13 @@
+post_move_paths=PASS
+requirement_locators=15
+job_rows=28
+active_jobs=0
+relocation_targets=7
+formal_artifacts=11
+production_readbacks=11
+candidate_commit=34877d4170cd604970a2e12cf6a4b6f179aa9e74
+candidate_clean=true
+candidate_detached=true
+baseline_config_diff_empty=true
+obsolete_active_external_references=0
+git_diff_check=PASS

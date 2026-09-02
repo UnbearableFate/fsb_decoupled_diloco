@@ -26,6 +26,7 @@
 | attempt-03 | Remove duplicate trusted reads while preserving the accepted optimizer schedule | 105dc4b | valid product-PASS | 3.069300036430359 | 625.6419010162354 | 1.003979940791417 | rejected; both metrics above baseline |
 | attempt-04 | Publish exact bootstrap requests before timed MPI startup | 1db8cff | valid product-PASS | 3.070951371192932 | 615.5385682582855 | 1.0007689925269114 | rejected; time improved but loss exceeded baseline |
 | attempt-05 | Remove duplicate process-local adapter value scans | 0c3e33d | valid product-PASS | 3.0696551251411437 | 621.6372404098511 | 1.0003465687570385 | rejected; time improved but loss exceeded baseline |
+| attempt-06 | Copy flat slices directly into destination parameters | 34877d4 | valid product-PASS | 3.0684180855751038 | 596.082142829895 | 0.9999434393386327 | accepted; first strict two-metric success |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -1038,3 +1039,58 @@ the successor commit must pass the gate before candidate selection.
 - Interactive allocation `3283924.opbs` ended normally after `00:08:29`, exit 0,
   with no abnormal node. One exact normal AdamW formal submission and production
   readback remain.
+
+## 2026-09-03T05:47:49+09:00 — Attempt 06 submitted (`34877d4`)
+
+- Records commit `R` is `6909c8f`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283928.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_054745`.
+- Intended evidence: `formal/20260903_054745_e1_adamw_normal.json`.
+- PBS began at `05:47:48+09:00` on nine distinct nodes with the candidate checkout
+  unchanged and detached.
+
+## 2026-09-03T06:03:43+09:00 — Attempt 06 valid and successful
+
+- Production immutable-evidence and authority readers verified status PASS,
+  every validity condition, product pass, finalized G=25, eight terminal Learner
+  slots, and the exact persisted metric tuple. Evidence:
+  `formal/readback-attempt06.log`.
+- Attempt 06 loss is `3.0684180855751038` and training time is
+  `596.082142829895` seconds. Against the locked baseline, loss ratio and score
+  are `0.9999434393386327`, time ratio is `0.9565448118054503`, loss delta is
+  `-0.00017356157302872433`, and time delta is `-27.07961130142212` seconds.
+  Both metrics are strictly lower, so the sixth valid attempt is accepted and the
+  bounded optimization loop stops immediately.
+- PBS job `3283928.opbs` ended after `00:10:30`, exit 0, with no abnormal nodes.
+  Readback allocation `3283932.opbs` ended after `00:01:38`, exit 0, with no
+  abnormal node according to `tracejob`.
+- Candidate `34877d4170cd604970a2e12cf6a4b6f179aa9e74` is retained. The result
+  is one formal execution under the required stop-first contract; no repeat was
+  run to estimate stochastic variance.
+
+## 2026-09-03T06:03:43+09:00 — Pre-move completion audit passed
+
+- All 28 task job-ledger rows are terminal; none is queued, running, or left as
+  not submitted. Six distinct valid attempts, 11 formal artifacts, and 11
+  production readbacks are present.
+- Every current requirement except `OPT-05` is PASS; retired designs are
+  SUPERSEDED. `OPT-05` remains deferred only to the required post-move gate.
+- Explicit baseline and accepted run roots exist, accepted evidence is valid and
+  product-PASS, both strict comparisons pass, package-relative evidence counts
+  match, and `git diff --check` passes.
+
+## 2026-09-03T06:07:38+09:00 — Post-move gate passed
+
+- The Spec is complete at `plans/DONE/experiment05-adamw-performance/spec.md`
+  and the report package is complete at
+  `reports/checked/experiment05-adamw-performance/`.
+- All 15 requirement source and evidence locators resolve from their final
+  locations; all 28 job rows remain terminal; all 7 relocation targets resolve;
+  and the package retains 11 formal artifacts and 11 production readbacks.
+- The candidate checkout is clean, detached, and pinned to full candidate `C`;
+  the AdamW config diff from the locked baseline is empty; no obsolete active
+  external path remains; and `git diff --check` passes. Evidence:
+  `validation/post-move-gate.log`.
+- Every current requirement is now PASS and every retired requirement is
+  SUPERSEDED. The package is ready for finalization commit `F`.

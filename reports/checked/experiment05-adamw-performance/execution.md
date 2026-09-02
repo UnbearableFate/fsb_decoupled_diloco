@@ -1,12 +1,12 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T05:46:31+09:00`
+- Updated: `2026-09-03T06:07:38+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 06 candidate ready for records checkpoint and formal run
+- Current phase: post-move gate passed; create finalization commit `F`
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
-- Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
+- Authoritative Spec: `plans/DONE/experiment05-adamw-performance/spec.md`
 - Spec state: committed in candidate `34877d4`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
@@ -15,8 +15,7 @@
   attempt-03 candidate was `105dc4b`; valid attempt-02 candidate was `a84fa73`;
   valid attempt-01 candidate was `94128fe`; valid baseline candidate was
   `6fa11710`
-- Records commit `R`: pending records-only checkpoint for candidate `34877d4`;
-  prior `R` was `9847ded` for candidate `0c3e33d`
+- Records commit `R`: `6909c8f` for candidate `34877d4`
 
 ## Scope
 
@@ -407,3 +406,38 @@ preflight checks. Evidence: `preflight/candidate-34877d4-validation.json`.
 Interactive allocation `3283924.opbs` finished in `00:08:29`, exit 0, with no
 abnormal node. Prior formal evidence remains applicable under the recorded impact
 analysis; attempt 06 requires one fresh normal AdamW formal run and readback.
+
+Attempt 06 is PBS job `3283928.opbs`, run
+`experiment05_e1_adamw_normal_20260903_054745`, submitted once at
+`05:47:45+09:00` and started at `05:47:48+09:00` on nine distinct nodes. Its
+intended create-only artifact is
+`formal/20260903_054745_e1_adamw_normal.json`.
+
+The create-only artifact and production readback are valid and product-PASS.
+Loss `3.0684180855751038` and training time `596.082142829895` seconds yield
+ratios `0.9999434393386327` and `0.9565448118054503`; the maximum score is
+`0.9999434393386327 < 1.0`. This is the first strict success, at valid attempt 06,
+so the optimization loop is closed without another submission. Evidence:
+`formal/20260903_054745_e1_adamw_normal.json` and
+`formal/readback-attempt06.log`.
+
+The pre-move audit found 28 terminal job rows, six valid attempts, 11 formal
+artifacts, 11 production readbacks, no active task job, no missing explicit run
+input, no current requirement pending except the post-move `OPT-05` gate, and no
+`git diff --check` error. `relocation.csv` inventories every current external and
+immutable execution locator needed for final package relocation.
+
+## Final package
+
+- Authoritative Spec: `plans/DONE/experiment05-adamw-performance/spec.md`.
+- Checked report package: `reports/checked/experiment05-adamw-performance/`.
+- All 15 requirement rows resolve from the final locations and are PASS or
+  SUPERSEDED; no current requirement is pending or failed.
+- All 28 task job rows are terminal. The candidate checkout is clean, detached,
+  pinned to `34877d4170cd604970a2e12cf6a4b6f179aa9e74`, and retains an empty
+  AdamW-config diff from baseline `6fa11710`.
+- Package paths, internal evidence locators, relocation targets, formal/readback
+  counts, obsolete active paths, and `git diff --check` passed the post-move gate.
+  Evidence: `validation/post-move-gate.log`.
+- Finalization commit `F` deliberately is not recorded inside itself; the final
+  handoff owns its identity.
