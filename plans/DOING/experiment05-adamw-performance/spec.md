@@ -126,14 +126,16 @@ static checks and tests on a confirmed Miyabi compute allocation. Submit and
 monitor only one task formal run at a time. Read every completed formal artifact
 through the production reader before using its metrics.
 
-The normal-scenario launch window begins only after rank eight has read and
-validated all eight already-submitted immutable bootstrap requests from authority
-and published one create-only allocation manifest. Each Learner rank must read
-that manifest, validate the run, PBS, stream, and request identity of its own
-entry, and only then enter the nine-rank barrier that establishes the shared
-scenario origin. This single authority snapshot avoids eight concurrent runtime
-and SQLite reader setups while preserving per-rank launch authorization. After
-the origin, each Learner rank may perform only its configured scenario delay and
+The allocation runner must publish one create-only bootstrap manifest immediately
+after it creates and advances all eight exact requests to `submitted` in the run
+authority and before it starts MPI. The manifest is built from the request IDs
+owned by that initialization operation; rank wrappers must not reopen runtime
+configuration or query SQLite to reconstruct the same data. Each Learner rank
+must read the manifest, validate its allocation owner, run, PBS, stream, and
+request identity, and only then enter the nine-rank barrier that establishes the
+shared scenario origin. This preserves per-rank launch authorization while
+removing all bootstrap authority setup from the timed MPI startup path. After the
+origin, each Learner rank may perform only its configured scenario delay and
 direct child launch before publishing its start receipt. All prerequisite latency
 remains inside formal training time. A missing, malformed, stale, or inconsistent
 manifest fails within the existing wrapper deadline and cannot launch a Learner.

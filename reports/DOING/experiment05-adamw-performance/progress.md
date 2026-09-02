@@ -23,6 +23,7 @@
 | attempt-01-invalid-01 | Remove producer self-readback and an identical device-anchor clone | 4af7b08 | invalid product failure | — | — | — | not counted; startup path blocked finalization |
 | attempt-01 | Remove producer self-readback and an identical device-anchor clone | 94128fe | valid product-PASS | 3.070099153518677 | 668.901082277298 | 1.0733988051139967 | rejected; both metrics above baseline |
 | attempt-02 | Overlap adapter work with successor publication | a84fa73 | valid product-PASS | 3.080410051345825 | 655.9083378314972 | 1.0525490909592623 | rejected; both metrics above baseline |
+| attempt-03 | Remove duplicate trusted reads while preserving the accepted optimizer schedule | 105dc4b | valid product-PASS | 3.069300036430359 | 625.6419010162354 | 1.003979940791417 | rejected; both metrics above baseline |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -711,3 +712,89 @@ the successor commit must pass the gate before candidate selection.
 - Interactive allocation `3283841.opbs` ended normally after `00:15:02`, exit 0,
   with no abnormal node. The next required action is one exact normal AdamW
   formal submission followed by production readback and strict comparison.
+
+## 2026-09-03T04:36:14+09:00 — Attempt 03 submitted (`105dc4b`)
+
+- Records commit `R` is `3e503ea`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283862.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_043610`.
+- Intended evidence: `formal/20260903_043610_e1_adamw_normal.json`.
+- PBS began at `04:36:11+09:00` on nine distinct nodes with the candidate checkout
+  unchanged and detached.
+
+## 2026-09-03T04:50:17+09:00 — Attempt 03 valid and unsuccessful
+
+- Production readback on `mg0003` verified immutable status PASS, every validity
+  condition including the bootstrap-manifest gate, product pass, finalized G=25,
+  eight terminal Learners, and the exact authority metric tuple. Evidence:
+  `formal/readback-attempt03.log`.
+- Attempt 03 loss is `3.069300036430359` and training time is
+  `625.6419010162354` seconds. Against the locked baseline, the loss ratio is
+  `1.0002308515969809`, time ratio and score are `1.003979940791417`, loss delta
+  is `0.0007083892822263849`, and time delta is `2.480146884918213` seconds. The
+  third valid attempt is rejected.
+- The trusted-reader intervention passed its formal fault and product boundaries.
+  From first actor start to finalization, attempt 03 took `614.968` seconds versus
+  baseline `621.583`, but its rank-eight manifest producer delayed the first actor
+  until `10.674` seconds after authority creation versus baseline `1.579`.
+- PBS job `3283862.opbs` ended after `00:11:04`, exit 0, with no abnormal nodes.
+
+## 2026-09-03T04:50:17+09:00 — Attempt 04 allocation-owned bootstrap adjustment
+
+- Trigger: workflow Section 6 category 3, based on valid attempt-03 timing and a
+  CodeGraph/direct review of the allocation initializer, rank wrapper, manifest
+  oracle, and immutable evidence path.
+- Measured evidence: attempt 03 created authority at `1788377809.715`, but rank
+  eight did not publish its reconstructed bootstrap manifest until
+  `1788377820.084`, a `10.368`-second timed delay. The manifest-to-origin interval
+  was only `0.290` seconds. First-actor-to-finalization was already `6.615`
+  seconds faster than baseline, so this redundant pre-origin setup explains more
+  than the remaining `2.480`-second training-time deficit.
+- Old contract: the allocation runner creates all eight request UUIDs and advances
+  them through `submitted`, discards its exact in-memory mapping, then starts MPI.
+  Rank eight reopens the complete runtime configuration and SQLite authority,
+  rereads those same slots, and publishes the manifest while training time is
+  already running.
+- Complete new contract: the allocation runner retains the exact request IDs it
+  creates, publishes their one create-only allocation-owned manifest only after
+  all eight `submitted` transitions succeed and before MPI, and identifies the
+  allocation owner and host. Every wrapper reads and structurally validates that
+  immutable manifest; each Learner selects only its own stream entry before the
+  origin barrier. Wrappers never reconstruct bootstrap authorization from
+  authority. Missing, malformed, wrong-run, wrong-job, duplicate, or noncanonical
+  request evidence remains a bounded hard failure. Formal evidence still maps all
+  eight requests to direct actor commands and proves manifest publication precedes
+  every barrier arrival.
+- Rationale and alternatives: retaining rank eight as a validating query preserves
+  no extra supported-fault protection because the same allocation-owned operation
+  has just committed the transitions or failed before MPI. An extra post-publish
+  authority check would recreate the measured critical-path cost. Async actor
+  publication remains unjustified while this earlier owner can publish the exact
+  data synchronously without new lifecycle or failure ownership.
+- Owners and impact: current Spec `OPT-05`, superseded `OPT-05B`, new `OPT-05C`,
+  `do_experiments/full_protocol/experiment05/allocation_runner.py`,
+  `rank_wrapper.py`, `evidence.py`, and the Experiment 05 static validator. The
+  locked configuration, workload, optimizer math, accepted reader optimization,
+  and prior comparison evidence remain unchanged. Attempt 04 requires affected
+  static validation, a clean candidate preflight, and a fresh normal AdamW run.
+- Expected effect: remove approximately `10.368` seconds from formal training time
+  without changing model tensors or training order. Final loss remains subject to
+  observed nondeterminism; strict improvement in both metrics must still be shown
+  by formal readback.
+
+## 2026-09-03T04:55:09+09:00 — Attempt 04 affected validation passed
+
+- The allocation runner now publishes the exact submitted-request mapping before
+  MPI from the same process and request values that performed initialization.
+  Rank wrappers validate the immutable allocation owner, run, job, stream set,
+  UUID canonicality, and uniqueness without runtime or SQLite setup.
+- The evidence oracle still proves create-only manifest ownership, publication
+  before every barrier arrival, and exact request, stream, and parent-job mapping
+  in each direct Learner command. Its in-memory checks now also exercise one real
+  rank-wrapper manifest consumption.
+- On `mg0003` in allocation `3283878.opbs`, Ruff passed for all four affected
+  harness modules; all 11 Experiment 05 static checks, `git diff --check`, and the
+  baseline-config lock passed. Evidence: `validation/interactive-09.log`.
+- No production module or pytest behavior owner changed. A clean detached
+  candidate preflight and fresh normal AdamW formal comparison remain required.

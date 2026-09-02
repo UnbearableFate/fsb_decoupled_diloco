@@ -1,19 +1,20 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T04:34:51+09:00`
+- Updated: `2026-09-03T04:50:17+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 03 records and formal submission gate
+- Current phase: attempt 04 allocation-owned bootstrap-manifest adjustment
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: committed in candidate `105dc4b`
+- Spec state: worktree adjustment prepared for attempt 04
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `105dc4bcc07500bf49edc909aa4ea6016160e476`; valid
-  attempt-02 candidate was `a84fa73`; valid attempt-01 candidate was `94128fe`;
-  valid baseline candidate was `6fa11710`
-- Records commit `R`: `c6226d3` for candidate `a84fa73`
+- Candidate `C`: pending for attempt 04; valid attempt-03 candidate was
+  `105dc4b`; valid attempt-02 candidate was `a84fa73`; valid attempt-01 candidate
+  was `94128fe`; valid baseline candidate was `6fa11710`
+- Records commit `R`: `3e503ea` for attempt-03 candidate `105dc4b`; attempt-04 R
+  remains pending until clean detached preflight passes
 
 ## Scope
 
@@ -313,3 +314,26 @@ the supported fault model, and centralizes pre-barrier bootstrap authority reads
 - Evidence impact: baseline and prior valid attempts remain comparison sources;
   reader and bootstrap behavior require a fresh normal AdamW formal run and
   production readback.
+
+Candidate `105dc4bcc07500bf49edc909aa4ea6016160e476` produced a valid
+product-PASS run with loss `3.069300036430359`, training time
+`625.6419010162354` seconds, ratios `1.0002308515969809` and
+`1.003979940791417`, and score `1.003979940791417`. It is the third valid
+unsuccessful attempt. Attempt 04 retains its reader optimization and accepted
+optimizer schedule but moves bootstrap-manifest publication from rank eight to
+the allocation operation that owns the exact request submissions.
+
+## Attempt 04 design
+
+- Intervention: retain the eight request UUIDs while initialization advances
+  them to `submitted`, then publish the allocation-owned immutable manifest before
+  MPI; rank wrappers only validate and consume it before their origin barrier.
+- Measured basis: attempt 03 spent `10.368` seconds reconstructing this manifest
+  after authority creation, while its first-actor-to-finalization interval was
+  already `6.615` seconds faster than baseline.
+- Validation scope: Experiment 05 allocation, wrapper, evidence, and static-
+  validator owners; exact config lock and clean detached preflight. No production
+  module or established pytest behavior owner changes.
+- Formal evidence impact: baseline and prior attempts remain comparison sources;
+  allocation-owned manifest identity, pre-barrier consumption, schedule, and
+  performance require one fresh normal AdamW run and production readback.

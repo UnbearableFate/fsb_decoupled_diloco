@@ -523,63 +523,26 @@ def _sigkill_actor(context: RankContext, actor: ActorChild) -> tuple[float, dict
     return requested_at, exit_receipt
 
 
-def _bootstrap_requests(context: RankContext) -> tuple[dict[str, Any], ...]:
-    """Read and validate all submitted bootstrap requests through one authority query."""
-
-    with _analysis(context) as authority:
-        slots = authority.list_slots()
-    if len(slots) != LEARNER_COUNT:
-        raise RuntimeError("authority lacks the exact bootstrap stream set")
-    requests: list[dict[str, Any]] = []
-    for stream_id, slot in enumerate(slots):
-        request_id = slot.pending_launch_request_id
-        try:
-            parsed_request = uuid.UUID(str(request_id), version=4)
-        except (AttributeError, ValueError) as exc:
-            raise RuntimeError(f"stream {stream_id} has an invalid bootstrap request") from exc
-        if (
-            slot.stream_id != stream_id
-            or slot.owner_state != "vacant"
-            or slot.pending_launch_source != "bootstrap"
-            or slot.pending_launch_state != "submitted"
-            or request_id is None
-            or str(parsed_request) != request_id
-            or slot.pending_pbs_job_id != context.pbs_job_id
-        ):
-            raise RuntimeError(f"stream {stream_id} lacks its submitted bootstrap request")
-        requests.append({"stream_id": stream_id, "request_id": request_id})
-    return tuple(requests)
-
-
 def _bootstrap_request_from_manifest(context: RankContext) -> str | None:
-    """Publish or consume the one allocation-scoped bootstrap request manifest."""
+    """Validate and consume the allocation-owned bootstrap request manifest."""
 
     path = context.harness_root / "bootstrap_requests.json"
-    if context.rank == SYNCER_RANK:
-        publish_immutable_json(
-            path,
-            {
-                "kind": "bootstrap_request_manifest",
-                "run_id": context.run_id,
-                "pbs_job_id": context.pbs_job_id,
-                "publisher_rank": context.rank,
-                "publisher_hostname": context.hostname,
-                "requests": list(_bootstrap_requests(context)),
-                "observed_at": time.time(),
-            },
-        )
     manifest = wait_until(
         lambda: read_immutable_json(path) if path.is_file() else None,
         deadline=_remaining_deadline(context, AUTHORITY_TIMEOUT_SECONDS),
         description="bootstrap request manifest",
     )
+    allocation = read_immutable_json(context.harness_root / "allocation.json")
     requests = manifest.get("requests")
     if (
         manifest.get("kind") != "bootstrap_request_manifest"
         or manifest.get("run_id") != context.run_id
         or manifest.get("pbs_job_id") != context.pbs_job_id
-        or manifest.get("publisher_rank") != SYNCER_RANK
-        or not isinstance(manifest.get("publisher_hostname"), str)
+        or manifest.get("publisher") != "allocation_runner"
+        or manifest.get("publisher_hostname") != allocation.get("parent_hostname")
+        or manifest.get("publisher_pid") != allocation.get("parent_pid")
+        or allocation.get("run_id") != context.run_id
+        or str(allocation.get("pbs_job_id", "")).split(".", 1)[0] != context.pbs_job_id
         or not isinstance(requests, list)
         or len(requests) != LEARNER_COUNT
     ):

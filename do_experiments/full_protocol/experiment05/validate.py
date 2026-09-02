@@ -43,6 +43,7 @@ from evidence import (  # noqa: E402
     schedule_conditions,
 )
 from harness_io import publish_immutable_json, read_immutable_json  # noqa: E402
+from rank_wrapper import RankContext, _bootstrap_request_from_manifest  # noqa: E402
 from scenarios import (  # noqa: E402
     BATCH_DELAY_SECONDS,
     LEARNER_COUNT,
@@ -411,6 +412,8 @@ def _check_evidence_helpers() -> None:
         allocation = {
             "run_id": "manifest-run",
             "pbs_job_id": "1234",
+            "parent_hostname": "mg0000",
+            "parent_pid": 100,
             "hosts": [f"mg{rank:04d}" for rank in range(WORLD_SIZE)],
         }
         requests = [
@@ -420,14 +423,16 @@ def _check_evidence_helpers() -> None:
             }
             for rank in range(LEARNER_COUNT)
         ]
+        publish_immutable_json(harness / "allocation.json", allocation)
         publish_immutable_json(
             harness / "bootstrap_requests.json",
             {
                 "kind": "bootstrap_request_manifest",
                 "run_id": allocation["run_id"],
                 "pbs_job_id": allocation["pbs_job_id"],
-                "publisher_rank": SYNCER_RANK,
-                "publisher_hostname": allocation["hosts"][SYNCER_RANK],
+                "publisher": "allocation_runner",
+                "publisher_hostname": allocation["parent_hostname"],
+                "publisher_pid": allocation["parent_pid"],
                 "requests": requests,
                 "observed_at": 1.0,
             },
@@ -454,7 +459,23 @@ def _check_evidence_helpers() -> None:
             for rank in range(LEARNER_COUNT)
         ]
         if not _bootstrap_manifest_matches_launches(harness, allocation, manifest_starts):
-            raise RuntimeError("valid centralized bootstrap manifest failed its oracle")
+            raise RuntimeError("valid allocation-owned bootstrap manifest failed its oracle")
+        context = RankContext(
+            project_root=PROJECT_ROOT,
+            python_bin=Path(sys.executable),
+            run_root=harness / "run",
+            log_root=harness / "logs",
+            harness_root=harness,
+            run_id=allocation["run_id"],
+            scenario_name="normal",
+            pbs_job_id=allocation["pbs_job_id"],
+            rank=0,
+            hostname=allocation["hosts"][0],
+            placement_id="1234:rank:0",
+            deadline=math.inf,
+        )
+        if _bootstrap_request_from_manifest(context) != requests[0]["request_id"]:
+            raise RuntimeError("rank wrapper did not consume its allocated request")
         manifest_starts[0]["command"][2] = requests[1]["request_id"]
         if _bootstrap_manifest_matches_launches(harness, allocation, manifest_starts):
             raise RuntimeError("mismatched bootstrap launch passed its manifest oracle")

@@ -122,9 +122,10 @@ def _initialize_run(
     project_root: Path,
     run_id: str,
     run_root: Path,
+    harness_root: Path,
     pbs_job_id: str,
 ) -> Path:
-    """Initialize a current run and authorize eight bootstrap Learner processes."""
+    """Initialize a run and publish its exact submitted bootstrap requests."""
 
     from fs_diloco.core.config import resolve_config
     from fs_diloco.runtime.pbs_scheduler import normalize_job_id
@@ -142,6 +143,7 @@ def _initialize_run(
     config = resolved.config
     parent_job_id = normalize_job_id(pbs_job_id)
     paths = RunPaths(run_root)
+    requests: list[dict[str, Any]] = []
     with LaunchAuthority(
         paths.sqlite_db,
         busy_timeout_ms=config.leader.business_busy_timeout_ms,
@@ -171,6 +173,20 @@ def _initialize_run(
                 pbs_job_id=parent_job_id,
                 observed_at=time.time(),
             )
+            requests.append({"stream_id": stream_id, "request_id": request_id})
+    publish_immutable_json(
+        harness_root / "bootstrap_requests.json",
+        {
+            "kind": "bootstrap_request_manifest",
+            "run_id": run_id,
+            "pbs_job_id": parent_job_id,
+            "publisher": "allocation_runner",
+            "publisher_hostname": socket.gethostname(),
+            "publisher_pid": os.getpid(),
+            "requests": requests,
+            "observed_at": time.time(),
+        },
+    )
     return run_root / "config.yaml"
 
 
@@ -290,6 +306,7 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
         project_root=project_root,
         run_id=str(args.run_id),
         run_root=run_root,
+        harness_root=harness_root,
         pbs_job_id=pbs_job_id,
     )
     command = _mpi_command(

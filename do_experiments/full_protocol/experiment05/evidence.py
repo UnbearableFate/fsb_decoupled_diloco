@@ -18,7 +18,6 @@ from scenarios import (
     LOSS_THRESHOLD,
     SCENARIOS,
     SCHEDULE_LATE_TOLERANCE_SECONDS,
-    SYNCER_RANK,
     SYNCER_RESTART_DELAY_SECONDS,
     TRAINING_TIME_THRESHOLD_SECONDS,
     WORLD_SIZE,
@@ -1041,16 +1040,14 @@ def _bootstrap_manifest_matches_launches(
             and command[command.index("--pbs-job-id") + 1]
             == str(allocation.get("pbs_job_id", "")).split(".", 1)[0]
         )
-    hosts = allocation.get("hosts", [])
     observed_at = manifest.get("observed_at")
     return bool(
         manifest.get("kind") == "bootstrap_request_manifest"
         and manifest.get("run_id") == allocation.get("run_id")
         and manifest.get("pbs_job_id") == str(allocation.get("pbs_job_id", "")).split(".", 1)[0]
-        and manifest.get("publisher_rank") == SYNCER_RANK
-        and isinstance(hosts, list)
-        and len(hosts) == WORLD_SIZE
-        and manifest.get("publisher_hostname") == hosts[SYNCER_RANK]
+        and manifest.get("publisher") == "allocation_runner"
+        and manifest.get("publisher_hostname") == allocation.get("parent_hostname")
+        and manifest.get("publisher_pid") == allocation.get("parent_pid")
         and set(request_index) == set(range(LEARNER_COUNT))
         and len(set(request_index.values())) == LEARNER_COUNT
         and _is_number(observed_at)
