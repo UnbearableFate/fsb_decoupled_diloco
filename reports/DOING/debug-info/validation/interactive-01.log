@@ -342,3 +342,239 @@ Traceback (most recent call last):
     )
 RuntimeError: module documentation coverage mismatch: missing=['fs_diloco.tools.evaluation'], stale=[]
 [reference-generate-exit=1]
+$ git rev-parse --short HEAD; hostname; date --iso-8601=seconds
+5233698
+mg0046
+2026-09-02T17:39:20+09:00
+$ (cd website && PYTHON_BIN=../.venv/bin/python npm run reference:generate)
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 98, "fields": 416, "functions": 228, "methods": 206, "modules": 48, "packages": 9, "symbols": 985, "variables": 37}
+[reference-generate-523-exit=0]
+$ reference_snapshot_dir=$(mktemp -d); cp website/app/reference-data/api-manifest.json "$reference_snapshot_dir/api-manifest.json"; cp website/app/reference-data/api-index.ts "$reference_snapshot_dir/api-index.ts"
+reference_snapshot_dir=/tmp/3282202.0615/tmp.1O5sxSlXcA
+snapshot copies created
+$ (cd website && PYTHON_BIN=../.venv/bin/python npm run reference:generate) [second run]
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 98, "fields": 416, "functions": 228, "methods": 206, "modules": 48, "packages": 9, "symbols": 985, "variables": 37}
+[reference-generate-second-exit=0]
+$ cmp -s "$reference_snapshot_dir/api-manifest.json" website/app/reference-data/api-manifest.json
+[manifest-cmp-exit=0]
+$ cmp -s "$reference_snapshot_dir/api-index.ts" website/app/reference-data/api-index.ts
+[index-cmp-exit=0]
+$ rg -n "schemaVersion|Monitor|authority" website/app/reference-data/api-manifest.json | head -80
+2:  "schemaVersion": 3,
+126:      "description": "该模块定义 Full Protocol 唯一的 dataclass 配置模型，并把 YAML 映射严格解码为各配置分区。它拒绝未知字段和错误类型，解析 `run_id`、`shared_root` 和绝对无符号链接的 `data.cache_dir`，再统一检查训练、成员资格、扩缩容和终态的跨字段不变量。模型与数据 revision 是可选 provenance 字符串，本地路径也属于当前输入接口。最终 resolved config 以确定性 YAML 字节写入运行目录，并由 `run.json` 指向唯一 SQLite authority。 当前源码中，公开类包括 `ConfigSection`、`RunSection`、`ModelSection`、`DataSection`、`SyncSection`、`SyncerSection` 等 21 项；公开函数包括 `config_to_dict`、`load_config`、`resolve_config`、`resolved_config_bytes`；公开模块成员包括 `T`。",
+2228:      "description": "该包汇集 Learner 和 Syncer 使用的模型构造、数据迭代、参数索引以及内外层优化器辅助代码。建模细节与协议、authority 和文件发布边界分离，便于在不改变分布式状态机的前提下替换模型或训练数据。",
+2342:          "docstring": "Yield resumable micro-batches from synthetic data or one read-only artifact.\n\nThe authority cursor counts optimizer micro-batches. Each batch expands\ninto ``micro_batch_size`` adjacent logical block positions before the\nshared keyed permutation is applied, so shards cannot overlap before the\nfinite block set wraps.",
+3610:      "description": "该包提供 Actor 级结构化日志与不可变遥测接口。观测记录带有运行和 Actor 身份，用于诊断进程行为，但不替代 SQLite authority 中的协议事实。",
+3797:      "description": "该模块通过 `Monitor` 统一管理 Learner 与 Syncer 的可选 cycle 统计和逐 Actor JSONL。它汇总本次 merge 选中的 Learner 记录，按独立配置执行 validation，并在详细诊断与 W&B 同时启用时镜像完整 Syncer 记录；这些输出不参与 SQLite authority 决策。 当前源码中，公开类包括 `Monitor`；公开函数包括 `wandb_identity`、`evaluate_validation`。",
+3887:          "name": "Monitor",
+3890:          "signature": "class Monitor",
+3891:          "summary": "封装 `Monitor` 的状态与操作。",
+3892:          "description": "封装 `Monitor` 的状态与操作。该实现把相关运行期状态与操作封装在同一对象边界内。对象保存 `_cycle_started_monotonic`、`_cycle_started_at`、`_target_cycle`、`_example_count`、`_weighted_loss_sum`、`_key_events` 等 26 项；各字段的类型、默认值和可见性见成员表。行为入口包括 `__init__`、`record_key_event`、`record_state_transition`、`prepare_step_loss`、`record_successful_step`、`discard_learner_cycle` 等 33 项；每个方法的参数、返回值和直接异常在下方独立说明。",
+4135:              "qualifiedName": "Monitor.__init__",
+4234:              "qualifiedName": "Monitor.record_key_event",
+4268:              "qualifiedName": "Monitor.record_state_transition",
+4295:              "qualifiedName": "Monitor.prepare_step_loss",
+4332:              "qualifiedName": "Monitor.record_successful_step",
+4361:              "qualifiedName": "Monitor.discard_learner_cycle",
+4380:              "qualifiedName": "Monitor.emit_learner_cycle",
+4444:              "qualifiedName": "Monitor.start",
+4473:              "qualifiedName": "Monitor.after_commit",
+4523:              "qualifiedName": "Monitor.finalize",
+4552:              "qualifiedName": "Monitor.finish",
+4571:              "qualifiedName": "Monitor._open_detail_sink",
+4592:              "qualifiedName": "Monitor._try_emit",
+4628:              "qualifiedName": "Monitor._evaluate_due_validation",
+4662:              "qualifiedName": "Monitor._read_selected_learner_rows",
+4689:              "qualifiedName": "Monitor._scan_selected_learner_rows",
+4716:              "qualifiedName": "Monitor._newest_learner_cycle",
+4757:              "qualifiedName": "Monitor._valid_learner_cycle",
+4800:              "qualifiedName": "Monitor._complete_syncer_row",
+4857:              "qualifiedName": "Monitor._merge_fields",
+4900:              "qualifiedName": "Monitor._emit_incomplete_cycle",
+4948:              "qualifiedName": "Monitor._validation_fields",
+4977:              "qualifiedName": "Monitor._recover_target_cycle",
+5004:              "qualifiedName": "Monitor._complete_target_cycle",
+5038:              "qualifiedName": "Monitor._start_wandb",
+5068:              "qualifiedName": "Monitor._try_log_wandb",
+5095:              "qualifiedName": "Monitor._wandb_failure",
+5136:              "qualifiedName": "Monitor._restart_cycle",
+5155:              "qualifiedName": "Monitor._duration",
+5176:              "qualifiedName": "Monitor._reset_cuda_peak",
+5195:              "qualifiedName": "Monitor._peak_bytes",
+5214:              "qualifiedName": "Monitor._validate_finite",
+5245:              "qualifiedName": "Monitor._event",
+5563:        "fs_diloco.storage.authority",
+5672:          "docstring": "Identify the next batch for one authority-owned stable stream.",
+5974:      "description": "该模块实现 Learner 的全局版本采纳状态机，包括 replace、rebase 和 prediction 策略。策略对象拥有各自的参考张量、carried-token 计数和发布钩子，runner 则保持固定的 hook 顺序；所有状态均为进程内临时状态，持久化事实由四张 authority 表表达。 当前源码中，公开类包括 `ParameterAdoption`；公开函数包括 `rebase_post_publish_delta`、`prepare_predicted_successor`、`reconcile_predicted_successor`。",
+6229:      "description": "该模块执行已经注册的 Full Protocol Learner 训练循环。循环加载基准全局权重和恢复游标，完成内层训练与 token 记账，按配置轮询和采纳新版本，随后把 contribution 直接声明并发布到 authority。 当前源码中，公开类包括 `LearnerLoop`；公开函数包括 `run_registered_learner`。",
+6230:      "docstring": "Three-state training runtime backed only by the four-table authority.",
+6421:              "default": "Monitor(runtime_run, telemetry, actor_kind='learner', actor_id=registration.learner_id, device=self.device)",
+6422:              "summary": "保存名为 `monitor` 的数据。默认值为 `Monitor(runtime_run, telemetry, actor_kind='learner', actor_id=registration.learner_id, device=self.device)`。",
+6453:              "name": "authority",
+6457:              "default": "authority",
+6458:              "summary": "保存权威状态。默认值为 `authority`。",
+6495:              "signature": "__init__(self, runtime_run: RuntimeRun, authority: LearnerAuthority, registration: 'RegisteredLearner', initial_observation: LearnerObservation, telemetry: ActorTelemetryWriter) -> None",
+6497:              "description": "初始化实例及其运行期状态。调用契约包含 `runtime_run`、`authority`、`registration`、`initial_observation`、`telemetry`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `choose_device`、`Monitor`、`load_causal_lm`、`self.model.to`、`build_param_index`、`self._load_global_into_model` 等 15 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+6508:                  "name": "authority",
+6573:              "description": "运行运行、训练对应的流程。当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。返回布尔判定结果。实现直接组合 `self._train_one_step`、`self.poll_counter.record_success`、`self._observe_classified`、`self.poll_counter.reset_after_poll`、`self._handle_noncurrent`、`self.authority.declare_inner_cycle` 等 10 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `当前异常`，触发条件应结合源码分支判断。",
+6679:              "description": "处理名为 `observe_classified` 的数据；具体协作调用、返回值和失败边界由当前实现约束。当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。返回 `tuple[LearnerObservation, GlobalAction]` 类型的结果。实现直接组合 `self.authority.observe`、`classify_global`、`RuntimeError`、`self._validate_control_observation`、`self._maybe_record_liveness`、`_cleanup_observed_learner_updates` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `当前异常`、`RuntimeError`，触发条件应结合源码分支判断。",
+7032:              "description": "处理名为 `maybe_record_liveness` 的数据；具体协作调用、返回值和失败边界由当前实现约束。当前签名不要求额外业务参数；实例方法的 `self` 与类方法的 `cls` 不在 Parameters 表中重复列出。无返回值；成功时仅完成对应状态变更。实现直接组合 `time.monotonic`、`self.authority.record_liveness` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+7137:          "signature": "_wait_for_terminal_ack(runtime_run: RuntimeRun, authority: LearnerAuthority, registration: 'RegisteredLearner', telemetry: ActorTelemetryWriter, *, base_version: int, cursor: int, completed_local_steps: int) -> None",
+7139:          "description": "等待终态达到可继续处理的状态。调用契约包含 `runtime_run`、`authority`、`registration`、`telemetry`、`base_version`、`cursor` 等 7 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `authority.observe`、`RuntimeError`、`AuthorityFenceError`、`authority.acknowledge_terminal`、`telemetry.event`、`time.sleep` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`、`AuthorityFenceError`，触发条件应结合源码分支判断。",
+7150:              "name": "authority",
+7257:          "signature": "run_registered_learner(runtime_run: RuntimeRun, authority: LearnerAuthority, registration: 'RegisteredLearner') -> None",
+7259:          "description": "运行运行、Learner对应的流程。调用契约包含 `runtime_run`、`authority`、`registration`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `ActorTelemetryWriter`、`authority.read_global_model`、`telemetry.event`、`RuntimeError`、`authority.observe`、`_cleanup_observed_learner_updates` 等 10 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `AuthorityFenceError`、`RuntimeError`，触发条件应结合源码分支判断。",
+7270:              "name": "authority",
+7309:        "fs_diloco.storage.authority",
+7455:          "docstring": "Count successful optimizer steps since the most recent authority query.",
+7529:              "docstring": "Reset the relative counter after completing an authority query.",
+7735:          "signature": "register_learner(runtime_run: RuntimeRun, authority: LearnerAuthority, *, stream_id: int, launch_request_id: str, placement_id: str, pbs_job_id: str | None, learner_id: str) -> RegisteredLearner",
+7737:          "description": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `runtime_run`、`authority`、`stream_id`、`launch_request_id`、`placement_id`、`pbs_job_id` 等 7 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `RegisteredLearner` 类型的结果。实现直接组合 `ValueError`、`uuid.UUID`、`authority.register`、`RegisteredLearner` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`，触发条件应结合源码分支判断。",
+7748:              "name": "authority",
+7832:        "fs_diloco.storage.authority",
+8465:      "description": "该包汇集 Syncer 组合的窄职责有状态服务。动态容量、merge 和 terminal 服务都通过 fenced leader session 修改 authority，从而在 Syncer failover 后重新创建服务而不丢失持久化决定。",
+8503:      "description": "该模块持久化生产性容量观察，并把 authority 中的 launch request 与 PBS 当前及历史状态对账。服务可规划扩容或替换 Learner、处理 submission uncertainty，并在替换提交前清理已 fence 旧身份的无引用 update；所有状态迁移都使用当前行状态和 revision 条件。 当前源码中，公开类包括 `SchedulerAdapter`、`DynamicCapacityService`。",
+9383:        "fs_diloco.storage.authority"
+9398:      "description": "该模块提供普通 G→G+1 路径唯一的 merge 与 publication 实现。它选择符合 quorum 和 fence 约束的 contribution，读取并校验更新张量，执行外层优化器，发布新权重与状态制品，最后通过 authority 原子提交版本。 当前源码中，公开类包括 `NormalMergeError`、`RetryableMergeError`、`MergeResult`、`MergeService`。",
+9627:              "name": "authority",
+9631:              "default": "authority",
+9632:              "summary": "保存权威状态。默认值为 `authority`。",
+9651:              "signature": "__init__(self, *, runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, telemetry: Any, theta: torch.Tensor, outer_state: dict[str, torch.Tensor], param_index: dict[str, Any], device: torch.device, monotonic: Any=time.monotonic, wall_clock: Any=time.time, sleep: Any=time.sleep) -> None",
+$ rg -n "removed authority|authority.*(field|schema)|(field|schema).*authority" website/scripts tests do_experiments fs_diloco
+website/scripts/generate_reference.py:212:        "该模块拥有 Full Protocol 唯一的可写 SQLite authority 连接及其 schema 初始化。"
+do_experiments/full_protocol/experiment05/ADR.md:64:正式训练时间只来自 finalized `run_state`。正式 loss 来自目标 global step 唯一且完整的 `syncer_cycle` 中的 `train/mean_loss`。`evidence.py` 可以读取 query-only 的 `global_model`、`run_state`、`learner_slots` 和 contribution 元数据进行一致性与发布顺序检查，但不能把 debug 统计写回 authority。四表 schema 不保存 Learner cycle loss、终态 loss 或终态 report count。
+do_experiments/full_protocol/experiment05/evidence.py:577:def _authority_schema_conditions(run_root: Path) -> dict[str, bool]:
+do_experiments/full_protocol/experiment05/evidence.py:590:        "authority_learner_loss_field_absent": "cycle_mean_loss" not in contribution_columns,
+do_experiments/full_protocol/experiment05/evidence.py:591:        "authority_final_loss_field_absent": "final_mean_loss" not in run_state_columns,
+do_experiments/full_protocol/experiment05/evidence.py:592:        "authority_final_report_count_field_absent": "final_report_count" not in run_state_columns,
+do_experiments/full_protocol/experiment05/evidence.py:659:        **_authority_schema_conditions(run_root),
+do_experiments/full_protocol/experiment05/validate.py:1017:    removed_authority_fields = ("cycle_mean_loss", "final_mean_loss", "final_report_count")
+do_experiments/full_protocol/experiment05/validate.py:1020:        for field in removed_authority_fields
+do_experiments/full_protocol/experiment05/validate.py:1021:        if field in authority_text or field in analysis_text
+do_experiments/full_protocol/experiment05/validate.py:1024:        raise RuntimeError(f"removed authority loss fields remain: {found_fields}")
+fs_diloco/tools/init_run.py:231:    """Create the exact schema and atomically insert every initial authority row."""
+fs_diloco/storage/run_initializer.py:212:            raise RuntimeError("authority SQLite DDL does not match the four-table schema")
+$ .venv/bin/python -c "inspect generated manifest structure"
+top_keys= ['modules', 'schemaVersion', 'sourceRevision', 'stats']
+modules_type= list
+monitor_entries= [None, None, None, None, None, None, None, None, None]
+$ .venv/bin/python -c "inspect manifest module names"
+[(['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.core'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.core.adoption_rules'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.core.config'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.core.constants'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.learner'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.modeling'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.modeling.hf_data'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.modeling.hf_model'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.modeling.outer_optim'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.modeling.param_index'), (['classes', 'dependencies', 'description', 'docstring', 'exports', 'functions', 'isPackage', 'lineCount', 'module', 'route', 'sourcePath', 'summary', 'usedBy', 'variables', 'visibility'], None, None, 'fs_diloco.modeling.training')]
+$ if rg -n -S "sourceSha256|sha-256|sha256|hashlib" website; then forbidden_status=1; else forbidden_status=0; fi; printf "[forbidden-search-exit=%s]\\n" "$forbidden_status"
+[forbidden-search-exit=0]
+$ .venv/bin/python -c "assert schemaVersion 3, Monitor class present, removed authority fields absent"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import json; from pathlib import Path; data=json.loads(Path("website/app/reference-data/api-manifest.json").read_text()); modules={item["module"]: item for item in data["modules"]}; removed=("cycle_mean_loss", "final_mean_loss", "final_report_count"); assert data.get("schemaVersion")==3, data.get("schemaVersion"); monitor=modules.get("fs_diloco.observability.monitor"); assert monitor is not None; assert any(item.get("name")=="Monitor" for item in monitor.get("classes", [])); serialized=json.dumps(data, ensure_ascii=False); found=[field for field in removed if field in serialized]; assert not found, found; print("schemaVersion=3; Monitor module/class present; removed authority fields absent")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       ^^^^^^^^^
+AssertionError: ['cycle_mean_loss']
+[manifest-assert-exit=0]
+$ rg -n -i "sourceSha256|sha-?256|hashlib" website (must return no matches)
+[forbidden-rg-exit=1]
+[forbidden-gate-exit=0]
+$ .venv/bin/python -c "assert manifest schema/source revision/module/removal invariants"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import json, subprocess; from pathlib import Path; data=json.loads(Path("website/app/reference-data/api-manifest.json").read_text()); modules={row["module"]: row for row in data["modules"]}; serialized=json.dumps(data, ensure_ascii=False); authority=json.dumps(modules["fs_diloco.storage.authority"], ensure_ascii=False); source_revision=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(); assert data.get("schemaVersion")==3; assert data.get("sourceRevision")==source_revision; assert "fs_diloco.observability.monitor" in modules; assert "fs_diloco.runtime.syncer_observability" not in modules; assert "sourceSha256" not in serialized; removed=("cycle_mean_loss", "final_mean_loss", "final_report_count"); assert all(field not in authority for field in removed); print("manifest assertions passed: schemaVersion=3, sourceRevision=current HEAD, Monitor present, obsolete syncer module absent, sourceSha256 absent, removed authority fields absent")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+[manifest-assert-correct-exit=1]
+$ .venv/bin/python -c "assert manifest invariants using git log -1 --format=%H -- fs_diloco"
+manifest assertions passed: schemaVersion=3, sourceRevision=latest fs_diloco commit, Monitor present, obsolete syncer module absent, sourceSha256 absent, removed authority fields absent
+[manifest-assert-generator-revision-exit=0]
+$ (cd website && npm run build)
+
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+Traceback (most recent call last):
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 1351, in <module>
+    main()
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 1346, in main
+    stats = generate(arguments.repo_root.resolve(), arguments.site_root.resolve())
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 1317, in generate
+    modules = [_module_record(repo_root, path) for path in source_paths]
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 1317, in <listcomp>
+    modules = [_module_record(repo_root, path) for path in source_paths]
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 1178, in _module_record
+    functions.append(_callable_doc(node, module_name=module_name))
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 893, in _callable_doc
+    parameters = _parameter_docs(node.args)
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 770, in _parameter_docs
+    for index, (argument, default_node) in enumerate(zip(positional, padded_defaults, strict=True)):
+TypeError: zip() takes no keyword arguments
+[website-build-exit=1]
+$ (cd website && PYTHON_BIN=../.venv/bin/python npm run build)
+
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 98, "fields": 416, "functions": 228, "methods": 206, "modules": 48, "packages": 9, "symbols": 985, "variables": 37}
+
+  vinext build  (Vite 8.0.13)
+
+[1/5] analyze client references...
+[2Ktransforming...✓ 248 modules transformed.
+rendering chunks...
+✓ built in 696ms
+[2/5] analyze server references...
+[2Ktransforming...✓ 111 modules transformed.
+rendering chunks...
+✓ built in 131ms
+[3/5] build rsc environment...
+[2Ktransforming...✓ 246 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 564ms
+[4/5] build client environment...
+[2Ktransforming...✓ 120 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 374ms
+[5/5] build ssr environment...
+[2Ktransforming...✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 371ms
+[0m
+  Route (app)
+  ┌ ? /                             
+  ├ ? /architecture                 
+  ├ ? /concepts                     
+  ├ ? /experiments                  
+  ├ ? /getting-started              
+  ├ ? /overview                     
+  ├ ? /reference                    
+  ├ ? /reference/fs_diloco          
+  ├ ƒ /reference/fs_diloco/:slug+   
+  ├ ? /training-flow                
+  ├ ? /training-flow/fault-tolerance
+  ├ ? /training-flow/normal         
+  ├ ? /training-flow/termination    
+  └ ? /user-guide                   
+
+  ƒ Dynamic  ? Unknown
+
+  ? Some routes could not be classified. vinext currently uses static analysis
+    and cannot detect dynamic API usage (headers(), cookies(), etc.) at build time.
+    Automatic classification will be improved in a future release.
+
+  Build complete. Run `vinext start` to start the production server.
+
+[website-build-venv-exit=0]

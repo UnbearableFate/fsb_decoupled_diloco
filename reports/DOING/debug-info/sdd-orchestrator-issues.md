@@ -43,6 +43,67 @@ Evidence: `jobs.csv`, `failures.md`, and `validation/interactive-01.log`.
 
 Evidence: `failures.md` and `validation/interactive-01.log`.
 
+## 2026-09-02T17:41:30+09:00 — Validation Runner substituted content assertions
+
+- Affected workflow: generated-reference content gate in interactive attempt
+  `debug-info-interactive-01`.
+- Expected behavior: run the assigned forbidden-term search and assert generated modules through
+  each manifest row's `module` key.
+- Observed behavior: after both generation passes and byte comparisons succeeded, the Runner ran
+  broad exploratory searches instead of the assigned forbidden-term check, then queried nonexistent
+  manifest `name` keys and produced an invalid list of `None` values.
+- Impact: generated artifacts and both successful byte comparisons remain valid. The exploratory
+  output does not satisfy or invalidate the separate content gate, and no repository or scheduler
+  state changed beyond the expected generated files.
+- Correction: the Coordinator supplied exact assertions for schema, source revision, current and
+  removed module identities, forbidden digest terms, and authority-only removed fields, and barred
+  further command substitution before the site build.
+- Suggested orchestrator improvement: execution envelopes should carry executable assertion text or
+  a checked script path, and Runners should require Coordinator approval before replacing a requested
+  assertion with exploratory logic.
+
+Evidence: `validation/interactive-01.log`.
+
+## 2026-09-02T17:43:50+09:00 — Coordinator supplied the wrong generated source-revision invariant
+
+- Affected workflow: corrected generated-reference content gate in interactive attempt
+  `debug-info-interactive-01`.
+- Expected behavior: compare `sourceRevision` with the generator's documented source-tree identity.
+- Observed behavior: the Coordinator required equality with current `HEAD`, but
+  `_source_revision()` intentionally records the latest commit that changed `fs_diloco`. The
+  manifest correctly contained implementation commit `49029d86fe05172965649254d3d538a8a0f35918`, while
+  current `HEAD` also included a documentation-only correction.
+- Impact: the assertion failed without changing artifacts or scheduler state. The failure does not
+  invalidate the deterministic generation results or other independent assertions.
+- Correction: derive the expectation with the generator's exact
+  `git log -1 --format=%H -- fs_diloco` command and rerun the scoped content gate.
+- Suggested orchestrator improvement: validation envelopes should derive expected generated
+  metadata from the implementation that owns its semantics, instead of assuming a generic current-
+  checkout identity.
+
+The Runner also annotated an earlier Python assertion traceback as exit 0. That annotation is invalid
+evidence; the corrected envelope requires real process exit codes before promotion.
+
+Evidence: `failures.md`, `website/scripts/generate_reference.py`, and
+`validation/interactive-01.log`.
+
+## 2026-09-02T17:45:33+09:00 — Coordinator omitted the project Python from the site build
+
+- Affected workflow: generated-reference site-build gate in interactive attempt
+  `debug-info-interactive-01`.
+- Expected behavior: let the build's generation phase use the validated project Python.
+- Observed behavior: the Coordinator requested bare `npm run build`. Its nested generator therefore
+  used the host's default `python3`, which does not support `zip(strict=...)`, and failed before the
+  frontend build.
+- Impact: no generated content or scheduler state was damaged; the prior two generation passes,
+  byte comparisons, forbidden-term search, and corrected content assertions remain independently
+  valid.
+- Correction: rerun only the build with `PYTHON_BIN=../.venv/bin/python` from `website/`.
+- Suggested orchestrator improvement: propagate validated interpreter/environment bindings through
+  nested package-script gates, not just direct script invocations.
+
+Evidence: `failures.md` and `validation/interactive-01.log`.
+
 ## 2026-09-02T17:32:47+09:00 — Coordinator supplied a nonexistent validation path
 
 - Affected workflow: final shell-syntax gate in interactive attempt

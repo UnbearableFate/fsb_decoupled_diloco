@@ -57,3 +57,34 @@ No correctness, validity, scheduler, cleanup, or evidence failures recorded as o
   bytewise determinism comparison without hashing, content assertions, and the site build.
 - Classification: task integration failure exposed by the required generated-reference gate; no
   runtime or scheduler state changed.
+
+## 2026-09-02T17:41:30+09:00 — Invalid generated-content inspection (`5233698`)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`.
+- Result: after two successful deterministic generation passes, the Runner substituted exploratory
+  searches for the assigned content gate and queried nonexistent manifest `name` keys, yielding an
+  invalid list of `None` values.
+- Correction: run exact forbidden-term, schema, revision, module-presence, removed-module, and
+  authority-field assertions before the site build.
+- Classification: invalid evidence attempt only; the generated artifacts and prior bytewise
+  comparisons remain valid, and the orchestration deviation is recorded separately.
+
+## 2026-09-02T17:43:50+09:00 — Wrong source-revision assertion (`5233698`)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`.
+- Result: the Coordinator required generated `sourceRevision` to equal current `HEAD`; the generator
+  deliberately records the latest commit touching `fs_diloco`, so the otherwise-correct manifest
+  held implementation commit `49029d86fe05172965649254d3d538a8a0f35918` and the assertion failed.
+- Correction: use `_source_revision()`'s exact source-tree Git query for the expectation, retain all
+  other scoped assertions, and then run the site build.
+- Classification: Coordinator orchestration assertion error only; generated artifacts and prior
+  deterministic byte comparisons remain unchanged.
+
+## 2026-09-02T17:45:33+09:00 — Site build used the wrong Python (`5233698`)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`.
+- Result: bare `npm run build` invoked its nested generator with the host default `python3`, which
+  lacks support for `zip(strict=...)`; it failed before frontend compilation.
+- Correction: rerun the same build with `PYTHON_BIN=../.venv/bin/python` from `website/`.
+- Classification: Coordinator environment-binding error only; prior generated-reference gates
+  remain valid and the issue is also recorded in `sdd-orchestrator-issues.md`.

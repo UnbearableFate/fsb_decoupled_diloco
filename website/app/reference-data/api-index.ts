@@ -47,9 +47,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.core",
     "counts": {
-      "classes": 17,
-      "functions": 16,
-      "methods": 3
+      "classes": 21,
+      "functions": 14,
+      "methods": 2
     }
   },
   {
@@ -100,7 +100,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.modeling",
     "counts": {
       "classes": 1,
-      "functions": 2,
+      "functions": 1,
       "methods": 1
     }
   },
@@ -126,7 +126,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.modeling",
     "counts": {
       "classes": 0,
-      "functions": 4,
+      "functions": 5,
       "methods": 0
     }
   },
@@ -139,7 +139,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.modeling",
     "counts": {
       "classes": 0,
-      "functions": 8,
+      "functions": 6,
       "methods": 0
     }
   },
@@ -151,9 +151,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.modeling",
     "counts": {
-      "classes": 0,
-      "functions": 3,
-      "methods": 0
+      "classes": 1,
+      "functions": 6,
+      "methods": 5
     }
   },
   {
@@ -180,6 +180,19 @@ export const apiModuleIndex = [
       "classes": 1,
       "functions": 0,
       "methods": 2
+    }
+  },
+  {
+    "module": "fs_diloco.observability.monitor",
+    "route": "/reference/fs_diloco/observability/monitor",
+    "summary": "统一管理 Learner 与 Syncer 的可选详细诊断、验证和 W&B 输出。",
+    "isPackage": false,
+    "visibility": "public",
+    "package": "fs_diloco.observability",
+    "counts": {
+      "classes": 2,
+      "functions": 8,
+      "methods": 34
     }
   },
   {
@@ -269,7 +282,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 1,
-      "functions": 2,
+      "functions": 3,
       "methods": 24
     }
   },
@@ -281,9 +294,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime",
     "counts": {
-      "classes": 4,
+      "classes": 3,
       "functions": 1,
-      "methods": 6
+      "methods": 3
     }
   },
   {
@@ -308,8 +321,8 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 3,
-      "functions": 6,
-      "methods": 5
+      "functions": 5,
+      "methods": 6
     }
   },
   {
@@ -335,7 +348,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 2,
       "functions": 0,
-      "methods": 18
+      "methods": 20
     }
   },
   {
@@ -346,9 +359,9 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime.services",
     "counts": {
-      "classes": 3,
+      "classes": 4,
       "functions": 0,
-      "methods": 7
+      "methods": 8
     }
   },
   {
@@ -372,8 +385,8 @@ export const apiModuleIndex = [
     "visibility": "public",
     "package": "fs_diloco.runtime",
     "counts": {
-      "classes": 5,
-      "functions": 10,
+      "classes": 6,
+      "functions": 12,
       "methods": 3
     }
   },
@@ -425,7 +438,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 0,
-      "functions": 1,
+      "functions": 5,
       "methods": 0
     }
   },
@@ -438,7 +451,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 1,
-      "functions": 10,
+      "functions": 8,
       "methods": 0
     }
   },
@@ -464,7 +477,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 5,
-      "functions": 11,
+      "functions": 12,
       "methods": 6
     }
   },
@@ -560,6 +573,19 @@ export const apiModuleIndex = [
     }
   },
   {
+    "module": "fs_diloco.tools.evaluation",
+    "route": "/reference/fs_diloco/tools/evaluation",
+    "summary": "准备跨训练系统的评测输入，运行固定版本 lm-eval，并发布规范结果 CSV。",
+    "isPackage": false,
+    "visibility": "public",
+    "package": "fs_diloco.tools",
+    "counts": {
+      "classes": 1,
+      "functions": 23,
+      "methods": 0
+    }
+  },
+  {
     "module": "fs_diloco.tools.init_run",
     "route": "/reference/fs_diloco/tools/init_run",
     "summary": "在提交 PBS Actor 前初始化不可变 Full Protocol 运行。",
@@ -601,12 +627,12 @@ export const apiModuleIndex = [
 ] as const;
 
 export const apiReferenceStats = {
-  "modules": 46,
+  "modules": 48,
   "packages": 9,
-  "classes": 89,
-  "functions": 193,
-  "methods": 167,
-  "fields": 343,
-  "variables": 23,
-  "symbols": 815
+  "classes": 98,
+  "functions": 228,
+  "methods": 206,
+  "fields": 416,
+  "variables": 37,
+  "symbols": 985
 } as const;

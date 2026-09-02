@@ -76,3 +76,15 @@
 - This is a generator completeness issue, not a runtime contract change. Code ownership received the
   minimum correction: document that existing module in both required maps, then repeat the original
   compute gates without changing the evaluation implementation.
+
+## 2026-09-02 — Generated-reference gates passed (`5233698`, worktree-only output)
+
+- Two consecutive generator runs each reported 48 modules and 985 symbols; bytewise `cmp` proved
+  both the full manifest and lightweight index identical without computing a digest.
+- The corrected content gate proved schema version 3, the generator-defined `fs_diloco` source
+  revision, current Monitor presence, obsolete Syncer observability absence, forbidden digest
+  metadata absence, and all removed loss fields absent from the authority module reference.
+- The first site-build attempt used the wrong default Python and is retained as invalid evidence.
+  With the project Python explicitly bound, all five Vinext build stages completed successfully.
+- The API manifest and index generated from these validated inputs are now ready to enter the clean
+  candidate checkpoint.
