@@ -173,3 +173,8 @@
   passed all 35 tests in `2.99` seconds, and `git diff --check` passed.
 - The complete AdamW configuration has an empty diff from baseline candidate
   `6fa11710`. Evidence: `validation/interactive-03.log`.
+
+The first commit command continued after `git diff --cached --check` identified
+trailing spaces in two generated module-list lines. Commit `a123103` is therefore
+not an accepted candidate. The log-only correction is recorded in `failures.md`;
+the successor commit must pass the gate before candidate selection.

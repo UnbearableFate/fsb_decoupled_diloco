@@ -37,3 +37,14 @@ Recorded execution and evidence failures follow.
 - The allocation target and command were task-owned and bounded, and the baseline
   production readback passed. Every later PBS submission must again have its row
   pre-created before `qsub`.
+
+## 2026-09-03T01:58:24+09:00 — Unaccepted candidate commit after check failure
+
+- Classification: pre-candidate record-format failure; no formal submission used
+  the affected commit.
+- `git diff --cached --check` reported two trailing-space lines copied from
+  Environment Modules output in generated `validation/interactive-03.log`, but
+  the shell was not fail-fast and continued to create commit `a123103`.
+- Removed only those two generated trailing-space suffixes. Commit `a123103` is
+  retained in history but is not an accepted candidate; the corrected successor
+  must pass `git diff --check` before detached preflight.
