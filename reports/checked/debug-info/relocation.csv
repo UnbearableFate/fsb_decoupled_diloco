@@ -1,0 +1,7 @@
+artifact,execution_location,current_location,classification,notes
+authoritative_spec,plans/DOING/spec/debug-info.md,plans/DONE/debug-info/debug-info.md,current-external-locator,"Move the sole authoritative Spec without renaming its file"
+report_package,reports/DOING/debug-info,reports/checked/debug-info,current-external-locator,"Package-relative evidence locators remain unchanged"
+formal_normal,reports/DOING/debug-info/formal/20260902_180245_e1_normal.json,reports/checked/debug-info/formal/20260902_180245_e1_normal.json,current-external-locator,"Execution-time path remains immutable historical context"
+formal_candidate,/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate,/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate,immutable-source-locator,"Clean detached checkout pinned to C d89c2d8"
+formal_run,/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245,/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245,immutable-execution-locator,"Explicit production-reader input"
+formal_logs,/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245,/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245,immutable-execution-locator,"Nine rank completion artifacts and actor logs"

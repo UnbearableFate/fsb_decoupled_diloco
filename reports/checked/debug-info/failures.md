@@ -112,3 +112,14 @@ No correctness, validity, scheduler, cleanup, or evidence failures recorded as o
   an unfinished job; do not claim unavailable historical fields.
 - Classification: scheduler-interface limitation during reconciliation; validation and preflight
   evidence are unaffected.
+
+## 2026-09-02T18:27:09+09:00 — First formal production-reader call (`d89c2d8`)
+
+- Verification action: call the production immutable evidence reader after formal job terminal
+  reconciliation.
+- Result: the Verification role passed a string where `read_immutable_json` requires a `Path`; the
+  call raised before opening the evidence artifact.
+- Correction: call the same production reader with the required `Path`. The corrected guarded read
+  succeeded and independently established all 43 validity conditions and all 5 product gates.
+- Classification: caller misuse only; no artifact, product run, or scheduler state changed, and the
+  failed call is not promoted as readback evidence.

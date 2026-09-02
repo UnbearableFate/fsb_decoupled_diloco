@@ -24,6 +24,43 @@
 
 Evidence: `jobs.csv`, `failures.md`, and `validation/interactive-01.log`.
 
+## 2026-09-02T18:02:45+09:00 — Formal Runner could not use direct collaboration messaging
+
+- Affected workflow: immediate formal-submission identity handoff for job `3282351.opbs`.
+- Expected behavior: the Verification-owned execution Runner sends the job ID and immutable paths to
+  its parent immediately after the single submission.
+- Observed behavior: the mandated low-cost Runner reported that the collaboration `send_message`
+  capability was unavailable in its context. It preserved the create-only submit captures and later
+  returned the identity through its normal parent channel; the Verification parent detected those
+  captures and notified the Coordinator while the job was running.
+- Impact: the jobs row was pre-created before `R`, submission occurred exactly once, and no identity,
+  evidence, or scheduler state was lost. Direct Runner-to-parent notification was delayed but
+  independently recovered before terminal state.
+- Correction: the Verification parent monitored the create-only captures and owned all subsequent
+  bounded waits and Runner cleanup; no retry or resubmission occurred.
+- Suggested orchestrator improvement: guarantee `send_message` availability to mandated execution
+  Runners, or define normal child output as the supported immediate handoff channel in the lifecycle.
+
+Evidence: `formal/debug-info-formal-normal-01-submit.stdout`, `jobs.csv`, and the Verification role's
+Runner handoff.
+
+## 2026-09-02T18:27:09+09:00 — Verification role supplied the wrong reader argument type
+
+- Affected workflow: mandatory production-reader adjudication of formal evidence.
+- Expected behavior: pass the immutable evidence path as `pathlib.Path` to
+  `harness_io.read_immutable_json`.
+- Observed behavior: the Verification role first passed a string. The reader raised before artifact
+  access; the role then corrected the call and completed the adjudication successfully.
+- Impact: no evidence bytes or scheduler state changed. The failed call is retained but cannot
+  satisfy readback; the corrected guarded call proves the immutable artifact valid and product-PASS.
+- Correction: only the contract-valid `Path` call appears in `formal/production-readback.md` as
+  promoted evidence.
+- Suggested orchestrator improvement: production-readback envelopes should include the reader's
+  exact typed invocation, not only its symbol name and artifact location.
+
+Evidence: `failures.md`, `formal/production-readback.md`, and the Verification role's final
+adjudication.
+
 ## 2026-09-02T17:30:06+09:00 — Validation Runner path-fidelity deviation
 
 - Affected workflow: post-correction Ruff gates in interactive attempt

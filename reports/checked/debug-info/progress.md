@@ -3,7 +3,7 @@
 ## 2026-09-02 — Initialization (`47553553`, worktree-only)
 
 - Created independent task branch `work/debug-info` without altering the protected unrelated worktree changes.
-- Fixed the authoritative boundary to `plans/DOING/spec/debug-info.md`.
+- Fixed the authoritative boundary to the single Spec now at `plans/DONE/debug-info/debug-info.md`.
 - Classified the active shell as Miyabi login/control plane; no project runtime checks have been run there.
 - Started the three independent SDD first passes. No production implementation has begun.
 - Identified one material product-contract dependency for consensus: current terminal finalization reads the column the Spec removes.
@@ -103,3 +103,44 @@
 - Closed interactive job `3282202.opbs` cleanly at 17:57:30 JST. Plain `qstat` confirmed no unfinished
   job; this scheduler's attempted historical-query variants were unsupported and are retained in the
   failure and SDD issue records.
+
+## 2026-09-02 — Records-only checkpoint (`e746b12`)
+
+- Created records-only `R` after candidate preflight. Its diff contains only the active report
+  package, including both invalid preflight history and valid create-only attempt 03.
+- Formal implementation, harness, tests, and acceptance remain pinned to candidate `C` `d89c2d8`;
+  no candidate source change requires a rerun.
+
+## 2026-09-02 — Formal normal submitted (`d89c2d8`)
+
+- The Verification role's execution-only Runner submitted the pre-created normal attempt exactly
+  once at 18:02:45 JST from the detached clean candidate.
+- PBS job `3282351.opbs` requested nine GPU nodes for 25 minutes through `regular-g` and was routed to
+  `small-g`; the immutable run identity is `experiment05_e1_normal_20260902_180245`.
+- Expected create-only product evidence is `formal/20260902_180245_e1_normal.json`; production
+  validity and metric decisions remain deferred until terminal reconciliation and reader readback.
+
+## 2026-09-02 — Formal normal passed (`d89c2d8`)
+
+- Job `3282351.opbs` reached scheduler `FINISH` with exit status 0 and walltime 13 minutes 32
+  seconds; all nine rank completion artifacts and the allocation log are present.
+- The production immutable reader accepted the create-only mode-0444 evidence. All 43 validity
+  conditions and all 5 product gates are true: final global version 25, target mean loss
+  `0.32010723723991563`, and training time `774.6163620948792` seconds.
+- Formal configuration proves detailed debug enabled, validation enabled, and W&B online. Eight
+  Learner files contain 193 complete cycles plus 8 lifecycle rows; one Syncer file contains 25 cycle
+  rows plus one finalized row. Exact selected aggregates, ordering, terminal copy, W&B rows/finish, schema removal, and
+  `summary.json` absence all passed without diagnostic parse or SDK failures.
+- No rerun or resubmission occurred. Final requirement/job audits and package relocation remain.
+
+## 2026-09-02 — Final relocation
+
+- Moved the sole authoritative Spec to `plans/DONE/debug-info/debug-info.md` and the complete report
+  package to `reports/checked/debug-info/`.
+- Preserved package-relative evidence locators, immutable execution-time paths, and the explicit
+  current/execution mapping in `relocation.csv`.
+- Relocation changes no code, configuration, test, harness, candidate, or formal evidence semantics;
+  no runtime or experiment rerun is warranted.
+- Post-move audit resolved all 17 requirements and all package-relative evidence links, found both
+  jobs terminal and no live task job, reconfirmed the detached clean candidate, and limited old
+  active-path strings to explicit immutable execution history and relocation mappings.

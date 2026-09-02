@@ -1,0 +1,132 @@
+{
+  "acceptance_profile": "full_experiment05",
+  "candidate_commit": "d89c2d84061d5e4033a74bcd7d97770c25b73155",
+  "configuration": {
+    "detail_debug_info": true,
+    "learner_count": 8,
+    "quorum_max": 8,
+    "quorum_min": 4,
+    "target_global_version": 25,
+    "validation_enabled": true,
+    "wandb_enabled": true,
+    "wandb_mode": "online"
+  },
+  "diagnostics": {
+    "actor_exit_count": 9,
+    "actor_start_count": 9,
+    "artifact_inventory": {
+      "global_files": [
+        "globals/e1/8aa8a908-3681-4c4e-a354-b9076eb0c597/g25/fa9bd89c-4f2a-4e1d-a6b3-4a981dcf9620.safetensors",
+        "globals/e1/8aa8a908-3681-4c4e-a354-b9076eb0c597/g25/fa9bd89c-4f2a-4e1d-a6b3-4a981dcf9620.safetensors.outer"
+      ],
+      "published_authority_path_count": 193,
+      "update_files": []
+    },
+    "committed_selection_event_count": 25,
+    "debug_inventory": {
+      "files": {
+        "learner": [
+          "diagnostics/learner/37159d55-ffed-496b-a561-88b109e66b93.debug.jsonl",
+          "diagnostics/learner/5c34c215-1699-4153-9d8e-72b3fc214e35.debug.jsonl",
+          "diagnostics/learner/6b130cc9-69da-4067-bd04-bb0b8a415cfd.debug.jsonl",
+          "diagnostics/learner/81182b5a-d326-4381-a8c1-350eb63bed5a.debug.jsonl",
+          "diagnostics/learner/93997570-7124-4445-9e95-c728644b46ca.debug.jsonl",
+          "diagnostics/learner/9640b333-aedb-41b2-aae1-c515a69f8638.debug.jsonl",
+          "diagnostics/learner/d8d97127-841f-424b-b981-9721f72f26b7.debug.jsonl",
+          "diagnostics/learner/dc2a020e-5629-42cd-8767-57defaf12146.debug.jsonl"
+        ],
+        "syncer": [
+          "diagnostics/syncer/8aa8a908-3681-4c4e-a354-b9076eb0c597.debug.jsonl"
+        ]
+      },
+      "parse_errors": [],
+      "row_counts": {
+        "learner": 201,
+        "syncer": 26
+      }
+    },
+    "errors": []
+  },
+  "experiment": "experiment05",
+  "first_actor_started_at": 1788339908.3467789,
+  "format_version": 3,
+  "metrics": {
+    "created_at": 1788339906.598767,
+    "finalized_at": 1788340681.2151291,
+    "global_version": 25,
+    "scenario_elapsed_seconds": 776.0498368740082,
+    "target_mean_loss": 0.32010723723991563,
+    "training_time_seconds": 774.6163620948792
+  },
+  "pbs_job_id": "3282351.opbs",
+  "product_gates": {
+    "final_syncer_exit_zero": true,
+    "finite_target_mean_loss_below_3_15": true,
+    "finite_training_time_below_1200": true,
+    "global_version_equals_target": true,
+    "run_finalized": true
+  },
+  "product_pass": true,
+  "raw_evidence_paths": [
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/harness/allocation.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/scenario_config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/control/run.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/control/authority.sqlite3",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/diagnostics",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/wandb",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/metrics",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/d89c2d84061d/experiment05_e1_normal_20260902_180245/harness"
+  ],
+  "run_id": "experiment05_e1_normal_20260902_180245",
+  "scenario": "normal",
+  "status": "PASS",
+  "validity": {
+    "conditions": {
+      "all_actor_process_groups_reaped": true,
+      "all_learner_cycles_complete": true,
+      "all_rank_wrappers_completed": true,
+      "authority_final_loss_field_absent": true,
+      "authority_final_report_count_field_absent": true,
+      "authority_learner_loss_field_absent": true,
+      "clean_detached_candidate": true,
+      "committed_selections_within_configured_quorum": true,
+      "current_direct_actor_commands": true,
+      "debug_jsonl_files_parse_completely": true,
+      "detail_debug_info_enabled": true,
+      "detail_debug_no_reported_failure": true,
+      "eight_terminal_slots_without_pending_launches": true,
+      "exact_actor_attempts": true,
+      "exact_nine_node_allocation": true,
+      "final_global_pair_retained": true,
+      "final_learners_exit_zero": true,
+      "learner_debug_file_per_actor": true,
+      "learner_rows_cover_committed_publications_after_sqlite": true,
+      "learner_start_schedule_observed": true,
+      "mpirun_exit_zero": true,
+      "no_learner_update_artifact_retained": true,
+      "no_unrequested_dynamic_launch": true,
+      "one_commit_event_per_global_version": true,
+      "one_complete_syncer_cycle_per_global": true,
+      "only_final_global_version_retained": true,
+      "published_authority_metadata_retained": true,
+      "run_identity_consistent": true,
+      "scenario_config_matches_final_root": true,
+      "selected_learner_aggregates_match": true,
+      "simultaneous_start_dispersion_bounded": true,
+      "summary_file_absent": true,
+      "syncer_debug_files_present": true,
+      "syncer_finalized_copies_target_without_recompute": true,
+      "syncer_rows_follow_global_commits": true,
+      "unique_complete_target_cycle_recoverable": true,
+      "validation_enabled": true,
+      "wandb_exact_debug_rows": true,
+      "wandb_exact_terminal_row_and_finish": true,
+      "wandb_initialization_identity": true,
+      "wandb_no_sdk_failure": true,
+      "wandb_online_enabled": true,
+      "wandb_run_root_directory": true
+    },
+    "valid": true
+  }
+}

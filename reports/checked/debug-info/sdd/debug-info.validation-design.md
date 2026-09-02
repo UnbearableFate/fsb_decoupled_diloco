@@ -2,7 +2,7 @@
 
 ## Basis
 
-Derived from `plans/DOING/spec/debug-info.md` without reading the Coordinator shadow, Code
+Derived from `plans/DONE/debug-info/debug-info.md` without reading the Coordinator shadow, Code
 design, implementation changes, or implementation tests. Repository inspection was limited to:
 
 - config: `fs_diloco/core/config.py`, `tests/test_config.py`;

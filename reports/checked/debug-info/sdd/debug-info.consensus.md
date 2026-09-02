@@ -44,7 +44,7 @@ Accepted against the adjusted authoritative Spec on 2026-09-02T15:51:40+09:00.
 
 ## File ownership and integration order
 
-- Coordinator: authoritative Spec; `reports/DOING/debug-info/**`; consensus/integration review; exact staging/commits; PBS/job ledger; relocation.
+- Coordinator: authoritative Spec; `reports/checked/debug-info/**`; consensus/integration review; exact staging/commits; PBS/job ledger; relocation.
 - Code Agent: `pyproject.toml`; `configs/*.yaml` only as required; `fs_diloco/**`; all affected unit-test files including the Monitor test rename; Experiment 05 workload config; current runtime/schema documentation.
 - Verification Agent: `do_experiments/full_protocol/experiment05/evidence.py`, `validate.py`, `README.md`, and `ADR.md` acceptance changes. It reviews Code-owned unit tests without editing them.
 - Order: Code production/interface and unit tests; Verification binds the stable interface into Experiment 05 acceptance; Coordinator reviews integration/diff before validation.
