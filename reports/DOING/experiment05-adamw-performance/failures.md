@@ -104,3 +104,20 @@ Recorded execution and evidence failures follow.
 - That corrected resource request was also rejected before job creation because
   it omitted Miyabi's required `-W group_list=xg24i002`; `validation-06` records
   exit 32. The `validation-07` replacement adds the explicit task group.
+
+## 2026-09-03T03:21:33+09:00 — Attempt 01 excluded by normal-start window
+
+- Classification: formal-validity failure with product pass; invalid and not
+  counted as an optimization attempt.
+- Candidate `808f5c9`; job `3283775.opbs`; run
+  `experiment05_e1_adamw_normal_20260903_030944`; immutable evidence
+  `formal/20260903_030944_e1_adamw_normal.json`.
+- Rank 3's actor child started `25.430` seconds after the scenario barrier origin,
+  beyond the normal schedule's seven-second late boundary. Consequently
+  `learner_start_schedule_observed=false` and
+  `simultaneous_start_dispersion_bounded=false`; all other validity conditions and
+  all product gates passed.
+- The finalized loss `3.068465378284454` and training time
+  `613.5129899978638` are diagnostic only and excluded from scoring. Preserve the
+  artifact, verify it through production readers, and rerun unchanged candidate
+  `808f5c9`; no code or configuration adjustment is supported by this evidence.

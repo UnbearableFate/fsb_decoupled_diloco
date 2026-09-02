@@ -367,3 +367,43 @@ the successor commit must pass the gate before candidate selection.
   with no abnormal node. Candidates `4af7b08` and `3bf5614` remain invalid and
   must not be resubmitted; candidate `808f5c9` requires the first valid attempt-01
   formal execution.
+
+## 2026-09-03T03:09:52+09:00 — Attempt 01 corrected replacement submitted (`808f5c9`)
+
+- Records commit `R` is `066940f`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283775.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_030944`.
+- Intended evidence: `formal/20260903_030944_e1_adamw_normal.json`.
+- PBS began the allocation at `03:09:46+09:00` on nine nodes.
+
+## 2026-09-03T03:21:33+09:00 — Attempt 01 execution excluded by start schedule
+
+- Candidate `808f5c9`, job `3283775.opbs`, and every actor completed normally;
+  authority finalized at G=25 and all product gates passed. PBS ended after
+  `00:10:48`, exit 0, with no abnormal nodes.
+- Rank 3 on `mg0037` launched its Learner child `25.430` seconds after the barrier
+  origin while the other seven launched between `1.823` and `5.202` seconds.
+  This exceeded the normal scenario's `5.0`-second late tolerance plus `2.0`
+  seconds of configured clock skew and also exceeded the simultaneous-dispersion
+  bound. Formal status is therefore FAIL and validity is false.
+- Diagnostic-only metrics are validation loss `3.068465378284454` and training
+  time `613.5129899978638` seconds. Both are numerically below baseline, but the
+  invalid run is excluded from comparison and does not count toward the 15 valid
+  attempts.
+- The candidate, resolved workload, product behavior, and measurement readers did
+  not fail. Preserve this immutable evidence, read it through production readers,
+  and repeat the unchanged accepted candidate once for its first valid execution.
+
+## 2026-09-03T03:23:22+09:00 — Schedule-invalid execution read back
+
+- On `mg0009` in allocation `3283776.opbs`, `read_immutable_json` verified the
+  create-only evidence, `read_finalized_metrics` reproduced the authority time,
+  and `summarize_run` confirmed finalized G=25 with eight terminal Learners.
+- The reader reproduced status FAIL, product pass, validation loss
+  `3.068465378284454`, training time `613.5129899978638`, and both false schedule
+  conditions. Evidence: `formal/readback-attempt01-schedule-invalid.log`.
+- Allocation `3283776.opbs` ended after `00:00:56`, exit 0, with no abnormal node.
+  No candidate input changed, so affected tests and preflight remain applicable;
+  the next formal reruns the same accepted candidate solely because the prior
+  execution was invalid.

@@ -129,6 +129,9 @@ apart from create-only run identity and path materialization.
 - `preflight/candidate-808f5c9-validation.json`: clean detached corrected
   candidate `808f5c9` passed all 13 executable preflight checks without formal
   output or PBS submission.
+- `formal/readback-attempt01-schedule-invalid.log`: production readers verified
+  the finalized product-pass metrics while preserving the formal FAIL caused by
+  two false normal-start schedule conditions; those metrics are excluded.
 
 ## Baseline candidate
 
@@ -213,3 +216,9 @@ restores the bounded non-startup loader while retaining the startup reread. Its
 two focused recovery regressions, Ruff checks, config lock, and 13-check clean
 detached preflight pass. It is the sole candidate eligible for the next attempt-01
 formal execution.
+
+Its first completed execution is immutable but formally invalid because one
+actor-child launch exceeded the normal start window. All product gates passed,
+and production readback confirmed finalized authority, but the diagnostic metrics
+must not be scored. Candidate content and preflight remain unchanged and
+applicable; one replacement formal execution is required.
