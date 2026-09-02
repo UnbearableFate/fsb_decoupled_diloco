@@ -122,7 +122,7 @@ fi
 ACTOR_PYTHON_BIN="$CONTROL_ROOT/.venv/bin/python"
 CONFIG="$(readlink -f -- "$CONFIG")"
 PBS_SCRIPT="$SCRIPT_DIR/run_experiment.pbs"
-QUEUE=regular-g
+QUEUE=debug-g
 WALLTIME=00:25:00
 TIMEOUT_SECONDS=1380
 CANDIDATE_SHORT="${CANDIDATE_COMMIT:0:12}"

@@ -46,3 +46,29 @@
   `validation/interactive-01.log`.
 - Interactive allocation `3283609.opbs` ended normally with exit status 0 after
   `00:03:39`; it is retained as valid validation evidence.
+
+## 2026-09-03T01:28:24+09:00 — Baseline submitted (`29a80984`)
+
+- Records commit `R` is `b79a0d3a`.
+- Submitted the clean detached candidate through `submit.sh normal adamw` as PBS
+  job `3283634.opbs`, requesting nine nodes and `00:25:00` in `regular-g`.
+- PBS assigned destination `small-g`; the job is queued. This is the baseline and
+  does not consume one of the 15 optimization attempts.
+
+## 2026-09-03T01:31:12+09:00 — Queued baseline canceled before workload (`29a80984`)
+
+- PBS predicted a `2026-09-03T14:58:10+09:00` start for job `3283634.opbs`
+  because `regular-g` had only 6 free nodes for a 9-node request.
+- An attempted queued-job move to `debug-g` was rejected with permission denied;
+  the job remained queued and unchanged.
+- After re-confirming the task-owned job identity and queued state, canceled it.
+  `tracejob` records the delete request; no host, run root, allocation log, or
+  formal evidence was created, so the run is `infra-invalid` and does not count as
+  the baseline or an optimization attempt.
+- Current `debug-g` capacity and the valid prior `00:13:40` normal runtime support
+  a nine-node `00:25:00` request. Updated the candidate-owned submitter and PBS
+  directive to use `debug-g`; this changes only queue placement and requires a
+  replacement candidate and preflight, not a training-config change.
+- The affected Experiment 05 static validator passed all 11 checks on `mg0003` in
+  interactive allocation `3283636.opbs`. Evidence:
+  `validation/interactive-02.log`.

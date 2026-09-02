@@ -3,7 +3,7 @@
 - Updated: `2026-09-03T01:25:00+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: baseline formal submission gate
+- Current phase: replacement baseline candidate establishment
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
@@ -11,7 +11,7 @@
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
 - Candidate `C`: `29a80984`
-- Records commit `R`: pending
+- Records commit `R`: `b79a0d3a`
 
 ## Scope
 
@@ -68,7 +68,10 @@ apart from create-only run identity and path materialization.
 
 1. Make the measurement contract capable of retaining final validation loss and
    accepting the required W&B-disabled profile.
-2. Establish and run the valid baseline with no task optimization applied.
+2. Establish and run the valid baseline with no task optimization applied. Use
+   `debug-g` with nine nodes and `00:25:00`; the prior comparable normal run used
+   `00:13:40`, so this remains inside the queue's 30-minute limit with teardown
+   margin.
 3. Review observed cycle metrics and current code hot paths.
 4. For each intervention, record a design adjustment before production edits,
    validate only affected behavior, establish a replacement candidate, and run
