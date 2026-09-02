@@ -48,8 +48,19 @@ def test_algorithm_defaults_match_the_current_design() -> None:
     assert config.learner.post_publish_latest_wait_seconds == 2.0
     assert config.learner.final_wait_poll_seconds == 2.0
     assert config.wandb.enabled is False
+    assert config.detail_debug_info is False
     assert config.wandb.mode == "offline"
     assert config.validation.enabled is False
+
+
+def test_detail_debug_switch_rejects_non_boolean_values() -> None:
+    """The top-level detail collection gate must not accept truthy scalar aliases."""
+
+    config = synthetic_config()
+    config.detail_debug_info = 1  # type: ignore[assignment]
+
+    with pytest.raises(ValueError, match="detail_debug_info must be a boolean"):
+        config.validate()
 
 
 def test_structural_validation_reports_the_canonical_field_path() -> None:

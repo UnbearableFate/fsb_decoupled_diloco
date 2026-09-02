@@ -1,0 +1,323 @@
+$ hostname
+mg0046
+$ date --iso-8601=seconds
+2026-09-02T17:13:11+09:00
+$ env | grep ... PBS variables
+PBS_ENVIRONMENT=PBS_INTERACTIVE
+PBS_JOB_CORE_LIMIT=0
+PBS_JOBDIR=/home/x10041
+PBS_JOBID=3282202.opbs
+PBS_JOBNAME=STDIN
+PBS_MAIL_EVENTS=a
+PBS_MOMPORT=15003
+PBS_NODEFILE=/var/spool/pbs/aux/3282202.opbs
+PBS_NODENUM=0
+PBS_O_HOME=/home/x10041
+PBS_O_HOST=miyabi-g1
+PBS_O_INTERACTIVE_AUTH_METHOD=resvport
+PBS_O_LANG=en_US.UTF-8
+PBS_O_LOGNAME=x10041
+PBS_O_MAIL=/var/spool/mail/x10041
+PBS_O_PATH=/work/xg24i002/x10041/.codex/packages/standalone/releases/0.152.1-aarch64-unknown-linux-musl/codex-path:/home/x10041/.opencode/bin:/home/x10041/.opencode/bin:/home/x10041/.codex/tmp/arg0/codex-arg07vflZ7:/work/xg24i002/x10041/.codex/packages/standalone/releases/0.152.1-aarch64-unknown-linux-musl/codex-path:/work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin:/home/x10041/.opencode/bin:/home/x10041/.nvm/versions/node/v24.19.0/bin:/home/x10041/.opencode/bin:/home/x10041/.local/bin:/home/x10041/bin:/work/opt/local/aarch64/cores/nvidia/25.9/Linux_aarch64/25.9/comm_libs/hpcx/bin:/work/opt/local/aarch64/cores/nvidia/25.9/Linux_aarch64/25.9/compilers/extras/qd/bin:/work/opt/local/aarch64/cores/nvidia/25.9/Linux_aarch64/25.9/compilers/bin:/work/opt/local/aarch64/cores/nvidia/25.9/Linux_aarch64/25.9/cuda/bin:/usr/share/Modules/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/opt/pbs/bin:/opt/pbs/bin:/opt/pbs/bin
+PBS_O_QUEUE=interact-g_n1
+PBS_O_SHELL=/bin/bash
+PBS_O_SYSTEM=Linux
+PBS_O_WORKDIR=/work/xg24i002/x10041/fsb_decoupled_diloco
+PBS_QUEUE=interact-g_n1
+PBS_TASKNUM=1
+$ module list
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9  
+
+Key:
+(symbolic-version)  
+$ .venv/bin/python --version
+Python 3.13.13
+$ uv --version
+uv 0.11.26 (aarch64-unknown-linux-gnu)
+$ uv pip install --python .venv/bin/python orjson==3.12.0 structlog==26.1.0
+Checked 2 packages in 79ms
+[exit=0]
+$ git diff --name-only --diff-filter=ACMRTUXB HEAD -- "*.py"
+do_experiments/full_protocol/experiment05/evidence.py
+do_experiments/full_protocol/experiment05/validate.py
+fs_diloco/core/config.py
+fs_diloco/runtime/learner.py
+fs_diloco/runtime/learner_control.py
+fs_diloco/runtime/services/merge.py
+fs_diloco/runtime/services/terminal.py
+fs_diloco/runtime/syncer.py
+fs_diloco/runtime/syncer_entrypoint.py
+fs_diloco/storage/authority.py
+fs_diloco/storage/run_initializer.py
+fs_diloco/tools/analysis.py
+tests/runtime/test_learner_control.py
+tests/runtime/test_syncer_composition.py
+tests/runtime/test_syncer_fault_boundary.py
+tests/runtime/test_syncer_startup.py
+tests/runtime/test_terminal_service.py
+tests/storage/test_authority_membership.py
+tests/storage/test_publication.py
+tests/storage/test_schema.py
+tests/storage/test_state_machine.py
+tests/test_clean_run.py
+tests/test_config.py
+tests/test_merge.py
+tests/tools/test_analysis.py
+website/scripts/generate_reference.py
+$ git ls-files --others --exclude-standard -- "*.py"
+fs_diloco/observability/monitor.py
+tests/runtime/test_monitor.py
+$ command -v ruff; .venv/bin/ruff --version
+ruff 0.15.21
+$ git diff --name-only -z ... | xargs -0 .venv/bin/ruff check [untracked paths]
+All checks passed!
+[ruff-check-exit=0]
+$ git diff --name-only -z ... | xargs -0 .venv/bin/ruff format --check [untracked paths]
+Would reformat: do_experiments/full_protocol/experiment05/evidence.py
+Would reformat: do_experiments/full_protocol/experiment05/validate.py
+Would reformat: fs_diloco/observability/monitor.py
+Would reformat: fs_diloco/runtime/learner.py
+Would reformat: fs_diloco/runtime/syncer_entrypoint.py
+Would reformat: fs_diloco/storage/authority.py
+Would reformat: fs_diloco/tools/analysis.py
+Would reformat: tests/runtime/test_learner_control.py
+Would reformat: tests/runtime/test_monitor.py
+Would reformat: tests/storage/test_schema.py
+10 files would be reformatted, 18 files already formatted
+[ruff-format-check-exit=123]
+$ date --iso-8601=seconds
+2026-09-02T17:14:59+09:00
+$ .venv/bin/pytest -q tests/test_config.py tests/runtime/test_learner_control.py tests/runtime/test_monitor.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_fault_boundary.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/storage/test_authority_membership.py tests/storage/test_publication.py tests/storage/test_schema.py tests/storage/test_state_machine.py tests/test_clean_run.py tests/test_merge.py tests/tools/test_analysis.py
+F....................................................................... [ 38%]
+...................................F.................................... [ 77%]
+.........................................                                [100%]
+=================================== FAILURES ===================================
+_ test_repository_configs_use_the_current_strict_schema[gpt2_causal_0shot.yaml] _
+
+path = PosixPath('/work/xg24i002/x10041/fsb_decoupled_diloco/configs/evaluation/gpt2_causal_0shot.yaml')
+
+    @pytest.mark.parametrize("path", CONFIGS, ids=lambda path: path.name)
+    def test_repository_configs_use_the_current_strict_schema(path: Path) -> None:
+        """Tracked runtime configs must parse without any removed field."""
+    
+>       config = load_config(path)
+                 ^^^^^^^^^^^^^^^^^
+
+tests/test_config.py:32: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+fs_diloco/core/config.py:393: in load_config
+    return _normalize_and_validate(_parse_config(path))
+                                   ^^^^^^^^^^^^^^^^^^^
+fs_diloco/core/config.py:387: in _parse_config
+    return _from_dict(Config, loaded)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'fs_diloco.core.config.Config'>
+data = {'model': 'hf', 'model_args': {'pretrained': None, 'dtype': 'bfloat16', 'trust_remote_code': False}, 'tasks': ['wikitext', 'lambada_openai', 'hellaswag', 'piqa', 'arc_easy'], 'num_fewshot': 0, ...}
+path = ()
+
+    def _from_dict(
+        cls: type[T],
+        data: dict[str, Any],
+        *,
+        path: tuple[str, ...] = (),
+    ) -> T:
+        type_hints = get_type_hints(cls)
+        field_names = {field_info.name for field_info in dataclasses.fields(cls)}
+        unknown = sorted(set(data) - field_names)
+        if unknown:
+            dotted = [".".join((*path, key)) for key in unknown]
+>           raise ValueError("unknown config keys: " + ", ".join(dotted))
+E           ValueError: unknown config keys: apply_chat_template, batch_size, cache_requests, device, gen_kwargs, include_path, log_samples, metadata, model_args, num_fewshot, output_path, seed, tasks, use_cache
+
+fs_diloco/core/config.py:356: ValueError
+_____ test_invalid_finalization_enters_error_without_changing_participant ______
+
+tmp_path = PosixPath('/tmp/3282202.0615/pytest-of-x10041/pytest-0/test_invalid_finalization_ente0')
+
+    def test_invalid_finalization_enters_error_without_changing_participant(
+        tmp_path: Path,
+    ) -> None:
+        """N=0 must roll back metrics and preserve the acknowledged closing slot."""
+    
+        runtime = _runtime(tmp_path, slots=1)
+        _activate(runtime, stream_id=0, learner_id="learner-0")
+        clock = Clock()
+        authority, fence = _leader(runtime, clock)
+        _commit_horizon(authority, fence, clock)
+        service = _service(runtime, authority, fence, clock)
+        assert service.tick() == "preclosing"
+        clock.now = 25.0
+        assert service.tick() == "draining"
+        learner = LearnerAuthority(runtime.paths.sqlite_db)
+        learner.acknowledge_terminal(
+            stream_id=0,
+            learner_id="learner-0",
+            terminal_generation=1,
+            target_global_version=1,
+            terminal_ack_cursor=0,
+            completed_local_optimizer_steps=0,
+        )
+    
+>       with pytest.raises(TerminalFinalizationError, match="no terminal"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE TerminalFinalizationError
+
+tests/runtime/test_terminal_service.py:374: Failed
+=========================== short test summary info ============================
+FAILED tests/test_config.py::test_repository_configs_use_the_current_strict_schema[gpt2_causal_0shot.yaml]
+FAILED tests/runtime/test_terminal_service.py::test_invalid_finalization_enters_error_without_changing_participant
+2 failed, 183 passed in 5.69s
+[pytest-exit=1]
+$ .venv/bin/ruff format do_experiments/full_protocol/experiment05/evidence.py do_experiments/full_protocol/experiment05/validate.py fs_diloco/observability/monitor.py fs_diloco/runtime/learner.py fs_diloco/runtime/syncer_entrypoint.py fs_diloco/storage/authority.py fs_diloco/tools/analysis.py tests/runtime/test_learner_control.py tests/runtime/test_monitor.py tests/storage/test_schema.py
+10 files reformatted
+[format-exit=0]
+$ git diff --name-only -z ... | xargs -0 .venv/bin/ruff check [untracked paths] (post-format)
+All checks passed!
+[ruff-check-post-format-exit=0]
+$ git diff --name-only -z ... | xargs -0 .venv/bin/ruff format --check [untracked paths] (post-format)
+28 files already formatted
+[ruff-format-check-post-format-exit=0]
+$ .venv/bin/pytest -q tests/test_config.py tests/runtime/test_learner_control.py tests/runtime/test_monitor.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_fault_boundary.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/storage/test_authority_membership.py tests/storage/test_publication.py tests/storage/test_schema.py tests/storage/test_state_machine.py tests/test_clean_run.py tests/test_merge.py tests/tools/test_analysis.py (post-format)
+F....................................................................... [ 38%]
+...................................F.................................... [ 77%]
+.........................................                                [100%]
+=================================== FAILURES ===================================
+_ test_repository_configs_use_the_current_strict_schema[gpt2_causal_0shot.yaml] _
+
+path = PosixPath('/work/xg24i002/x10041/fsb_decoupled_diloco/configs/evaluation/gpt2_causal_0shot.yaml')
+
+    @pytest.mark.parametrize("path", CONFIGS, ids=lambda path: path.name)
+    def test_repository_configs_use_the_current_strict_schema(path: Path) -> None:
+        """Tracked runtime configs must parse without any removed field."""
+    
+>       config = load_config(path)
+                 ^^^^^^^^^^^^^^^^^
+
+tests/test_config.py:32: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+fs_diloco/core/config.py:393: in load_config
+    return _normalize_and_validate(_parse_config(path))
+                                   ^^^^^^^^^^^^^^^^^^^
+fs_diloco/core/config.py:387: in _parse_config
+    return _from_dict(Config, loaded)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'fs_diloco.core.config.Config'>
+data = {'model': 'hf', 'model_args': {'pretrained': None, 'dtype': 'bfloat16', 'trust_remote_code': False}, 'tasks': ['wikitext', 'lambada_openai', 'hellaswag', 'piqa', 'arc_easy'], 'num_fewshot': 0, ...}
+path = ()
+
+    def _from_dict(
+        cls: type[T],
+        data: dict[str, Any],
+        *,
+        path: tuple[str, ...] = (),
+    ) -> T:
+        type_hints = get_type_hints(cls)
+        field_names = {field_info.name for field_info in dataclasses.fields(cls)}
+        unknown = sorted(set(data) - field_names)
+        if unknown:
+            dotted = [".".join((*path, key)) for key in unknown]
+>           raise ValueError("unknown config keys: " + ", ".join(dotted))
+E           ValueError: unknown config keys: apply_chat_template, batch_size, cache_requests, device, gen_kwargs, include_path, log_samples, metadata, model_args, num_fewshot, output_path, seed, tasks, use_cache
+
+fs_diloco/core/config.py:356: ValueError
+_____ test_invalid_finalization_enters_error_without_changing_participant ______
+
+tmp_path = PosixPath('/tmp/3282202.0615/pytest-of-x10041/pytest-1/test_invalid_finalization_ente0')
+
+    def test_invalid_finalization_enters_error_without_changing_participant(
+        tmp_path: Path,
+    ) -> None:
+        """N=0 must roll back metrics and preserve the acknowledged closing slot."""
+    
+        runtime = _runtime(tmp_path, slots=1)
+        _activate(runtime, stream_id=0, learner_id="learner-0")
+        clock = Clock()
+        authority, fence = _leader(runtime, clock)
+        _commit_horizon(authority, fence, clock)
+        service = _service(runtime, authority, fence, clock)
+        assert service.tick() == "preclosing"
+        clock.now = 25.0
+        assert service.tick() == "draining"
+        learner = LearnerAuthority(runtime.paths.sqlite_db)
+        learner.acknowledge_terminal(
+            stream_id=0,
+            learner_id="learner-0",
+            terminal_generation=1,
+            target_global_version=1,
+            terminal_ack_cursor=0,
+            completed_local_optimizer_steps=0,
+        )
+    
+>       with pytest.raises(TerminalFinalizationError, match="no terminal"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE TerminalFinalizationError
+
+tests/runtime/test_terminal_service.py:374: Failed
+=========================== short test summary info ============================
+FAILED tests/test_config.py::test_repository_configs_use_the_current_strict_schema[gpt2_causal_0shot.yaml]
+FAILED tests/runtime/test_terminal_service.py::test_invalid_finalization_enters_error_without_changing_participant
+2 failed, 183 passed in 2.63s
+[pytest-post-format-exit=1]
+$ .venv/bin/ruff check [28 changed Python paths]
+All checks passed!
+[ruff-check-final-exit=0]
+$ .venv/bin/ruff format --check [28 changed Python paths]
+error: Failed to format fs_diloco/run_initializer.py: No such file or directory (os error 2)
+Would reformat: tests/runtime/test_monitor.py
+1 file would be reformatted, 26 files already formatted
+[ruff-format-check-final-exit=2]
+$ .venv/bin/ruff format tests/runtime/test_monitor.py
+1 file reformatted
+[monitor-format-exit=0]
+$ { git diff --name-only -z --diff-filter=ACMRTUXB HEAD -- "*.py"; git ls-files --others --exclude-standard -z -- "*.py"; } | xargs -0 -r .venv/bin/ruff check
+All checks passed!
+[git-derived-ruff-check-exit=0]
+$ { git diff --name-only -z --diff-filter=ACMRTUXB HEAD -- "*.py"; git ls-files --others --exclude-standard -z -- "*.py"; } | xargs -0 -r .venv/bin/ruff format --check
+28 files already formatted
+[git-derived-ruff-format-check-exit=0]
+$ .venv/bin/pytest -q tests/runtime/test_monitor.py tests/runtime/test_terminal_service.py
+..............................                                           [100%]
+30 passed in 4.69s
+[targeted-pytest-exit=0]
+$ .venv/bin/pytest -q --deselect tests/test_config.py::test_repository_configs_use_the_current_strict_schema[gpt2_causal_0shot.yaml] tests/test_config.py tests/runtime/test_learner_control.py tests/runtime/test_monitor.py tests/runtime/test_syncer_composition.py tests/runtime/test_syncer_fault_boundary.py tests/runtime/test_syncer_startup.py tests/runtime/test_terminal_service.py tests/storage/test_authority_membership.py tests/storage/test_publication.py tests/storage/test_schema.py tests/storage/test_state_machine.py tests/test_clean_run.py tests/test_merge.py tests/tools/test_analysis.py
+........................................................................ [ 37%]
+........................................................................ [ 75%]
+...............................................                          [100%]
+191 passed, 1 deselected in 2.60s
+[focused-deselected-pytest-exit=0]
+$ .venv/bin/python do_experiments/full_protocol/experiment05/validate.py
+{
+  "checks": {
+    "debug_evidence_counterexamples": true,
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
+[validator-exit=0]
+$ bash -n scripts/miyabi/agent/*.pbs
+[scripts-bash-n-exit=0]
+$ bash -n do_experiments/full_protocol/experiment05/run.sh do_experiments/full_protocol/experiment05/submit.sh
+bash: do_experiments/full_protocol/experiment05/run.sh: No such file or directory
+[experiment05-bash-n-exit=127]
+$ bash -n do_experiments/full_protocol/experiment05/submit.sh do_experiments/full_protocol/experiment05/run_experiment.pbs
+[experiment05-actual-bash-n-exit=0]
+$ date --iso-8601=seconds
+2026-09-02T17:33:09+09:00

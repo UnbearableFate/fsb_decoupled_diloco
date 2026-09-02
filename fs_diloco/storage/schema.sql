@@ -10,7 +10,6 @@ CREATE TABLE learner_contributions (
     payload_relative_path TEXT,
     steps_since_base_at_snapshot INTEGER,
     token_from_base_at_snapshot INTEGER,
-    cycle_mean_loss REAL,
     inner_cycle_declared_at REAL NOT NULL CHECK (
         inner_cycle_declared_at >= 0
     ),
@@ -24,7 +23,6 @@ CREATE TABLE learner_contributions (
             payload_relative_path IS NULL
             AND steps_since_base_at_snapshot IS NULL
             AND token_from_base_at_snapshot IS NULL
-            AND cycle_mean_loss IS NULL
             AND local_update_published_at IS NULL
         )
         OR
@@ -35,9 +33,6 @@ CREATE TABLE learner_contributions (
             AND steps_since_base_at_snapshot > 0
             AND token_from_base_at_snapshot IS NOT NULL
             AND token_from_base_at_snapshot > 0
-            AND cycle_mean_loss IS NOT NULL
-            AND cycle_mean_loss >= 0.0
-            AND cycle_mean_loss <= 1.7976931348623157e308
             AND local_update_published_at IS NOT NULL
         )
     )
@@ -86,16 +81,6 @@ CREATE TABLE run_state (
             training_time_seconds >= 0.0
             AND training_time_seconds <= 1.7976931348623157e308
         )
-    ),
-    final_mean_loss REAL CHECK (
-        final_mean_loss IS NULL
-        OR (
-            final_mean_loss >= 0.0
-            AND final_mean_loss <= 1.7976931348623157e308
-        )
-    ),
-    final_report_count INTEGER CHECK (
-        final_report_count IS NULL OR final_report_count > 0
     ),
     capacity_low_streak INTEGER NOT NULL DEFAULT 0 CHECK (
         capacity_low_streak >= 0
@@ -153,8 +138,6 @@ CREATE TABLE run_state (
             AND close_reason IS NULL
             AND finalized_at IS NULL
             AND training_time_seconds IS NULL
-            AND final_mean_loss IS NULL
-            AND final_report_count IS NULL
         )
         OR
         (
@@ -163,8 +146,6 @@ CREATE TABLE run_state (
             AND drain_deadline IS NULL
             AND finalized_at IS NULL
             AND training_time_seconds IS NULL
-            AND final_mean_loss IS NULL
-            AND final_report_count IS NULL
         )
         OR
         (
@@ -173,8 +154,6 @@ CREATE TABLE run_state (
             AND drain_deadline IS NOT NULL
             AND finalized_at IS NULL
             AND training_time_seconds IS NULL
-            AND final_mean_loss IS NULL
-            AND final_report_count IS NULL
         )
         OR
         (
@@ -184,8 +163,6 @@ CREATE TABLE run_state (
             AND finalized_at IS NOT NULL
             AND training_time_seconds IS NOT NULL
             AND training_time_seconds = finalized_at - created_at
-            AND final_mean_loss IS NOT NULL
-            AND final_report_count IS NOT NULL
         )
         OR
         (
@@ -193,8 +170,6 @@ CREATE TABLE run_state (
             AND close_reason IS NOT NULL
             AND finalized_at IS NULL
             AND training_time_seconds IS NULL
-            AND final_mean_loss IS NULL
-            AND final_report_count IS NULL
         )
     )
 );

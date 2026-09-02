@@ -114,7 +114,7 @@ test("indexes every Python source file as a unique API module page", () => {
 
 // Every Reference page and callable entry must carry a multi-sentence source-derived explanation.
 test("generates detailed descriptions for every module, class, function, and method", () => {
-  assert.equal(apiManifest.schemaVersion, 2);
+  assert.equal(apiManifest.schemaVersion, 3);
   const sentenceCount = (value) => (value.match(/[。！？]/g) ?? []).length;
   let classCount = 0;
   let callableCount = 0;

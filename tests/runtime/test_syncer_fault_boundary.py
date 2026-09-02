@@ -139,7 +139,7 @@ def test_stable_referenced_payload_failure_moves_run_to_error(
     authority = SimpleNamespace(
         observe_control=lambda: control,
         list_base_contributions=lambda _base: (
-            SyncerContribution(0, "learner", "updates/g0/learner/bad", 1, 1, 1.0),
+            SyncerContribution(0, "learner", "updates/g0/learner/bad", 1, 1),
         ),
         transition_to_error=lambda _fence, **kwargs: transitions.append(str(kwargs["reason"])),
     )

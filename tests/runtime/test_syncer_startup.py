@@ -55,15 +55,15 @@ def _runtime_run(tmp_path: Path) -> SimpleNamespace:
     )
 
 
-def _fake_observability_module() -> ModuleType:
+def _fake_monitor_module() -> ModuleType:
     """Return a lifecycle no-op for startup tests that replace the tensor runtime."""
 
-    observability_module = ModuleType("fs_diloco.runtime.syncer_observability")
+    monitor_module = ModuleType("fs_diloco.observability.monitor")
 
-    class FakeObservability:
-        """Accept entrypoint lifecycle calls outside observability behavior tests."""
+    class FakeMonitor:
+        """Accept entrypoint lifecycle calls outside Monitor behavior tests."""
 
-        def __init__(self, *_args: object) -> None:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
             """Accept immutable runtime and telemetry inputs."""
 
         def finalize(self, _control: object) -> None:
@@ -72,8 +72,8 @@ def _fake_observability_module() -> ModuleType:
         def finish(self) -> None:
             """Accept deterministic resource cleanup."""
 
-    observability_module.SyncerObservability = FakeObservability  # type: ignore[attr-defined]
-    return observability_module
+    monitor_module.Monitor = FakeMonitor  # type: ignore[attr-defined]
+    return monitor_module
 
 
 def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
@@ -170,8 +170,8 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
     monkeypatch.setitem(
         sys.modules,
-        "fs_diloco.runtime.syncer_observability",
-        _fake_observability_module(),
+        "fs_diloco.observability.monitor",
+        _fake_monitor_module(),
     )
     monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
     monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)
@@ -350,8 +350,8 @@ def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
     monkeypatch.setitem(
         sys.modules,
-        "fs_diloco.runtime.syncer_observability",
-        _fake_observability_module(),
+        "fs_diloco.observability.monitor",
+        _fake_monitor_module(),
     )
     monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
     monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)

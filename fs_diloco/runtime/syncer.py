@@ -346,15 +346,15 @@ def run_normal_syncer(
     renewer: Any,
     telemetry: Any,
     capacity_service: CapacityService | None = None,
-    observability: Any | None = None,
+    monitor: Any | None = None,
 ) -> bool:
     """Run normal merges and report whether this leader observed committed ``K``."""
 
     config = runtime_run.config
     target = config.sync.stop_after_outer_steps
     prepared = prepare_fresh_leader(runtime_run, authority, fence, renewer, telemetry)
-    if observability is not None:
-        observability.start(prepared)
+    if monitor is not None:
+        monitor.start(prepared)
     control = prepared.control
     if control.global_model.version == target:
         telemetry.event("normal_horizon_already_committed", version=target)
@@ -493,9 +493,9 @@ def run_normal_syncer(
         base_version = result.global_model.version
         if base_version > target:
             raise RuntimeError("normal merge committed beyond the configured horizon")
-        if observability is not None:
+        if monitor is not None:
             try:
-                observability.after_commit(
+                monitor.after_commit(
                     result.global_model,
                     frozen.candidates,
                     merge_service.theta,
@@ -504,7 +504,7 @@ def run_normal_syncer(
             except Exception as exc:
                 try:
                     telemetry.event(
-                        "syncer_observability_failed",
+                        "syncer_monitor_failed",
                         global_version=base_version,
                         error_category=type(exc).__name__,
                         error=str(exc),

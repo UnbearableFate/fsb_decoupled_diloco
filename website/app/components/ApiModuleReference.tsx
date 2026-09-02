@@ -362,8 +362,7 @@ export function ApiModuleReference({ moduleDoc }: { moduleDoc: ApiModuleDoc }) {
         <DetailedDescription value={moduleDoc.description} />
         <SourceDocstring value={moduleDoc.docstring} />
         <p className="api-source-identity">
-          本页由当前 Python AST 生成，对应源码 revision <code>{apiManifest.sourceRevision.slice(0, 12)}</code>，
-          文件 SHA-256 为 <code>{moduleDoc.sourceSha256}</code>。
+          本页由当前 Python AST 生成，对应源码 revision <code>{apiManifest.sourceRevision.slice(0, 12)}</code>。
         </p>
       </section>
 

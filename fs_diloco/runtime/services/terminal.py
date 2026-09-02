@@ -204,8 +204,6 @@ class TerminalService:
             "terminal_finalized",
             finalized_at=metrics.finalized_at,
             training_time_seconds=metrics.training_time_seconds,
-            final_mean_loss=metrics.final_mean_loss,
-            final_report_count=metrics.final_report_count,
         )
         return metrics
 
@@ -255,15 +253,9 @@ def _awaiting_resolution(slot: LearnerSlot, *, generation: int) -> bool:
 def _metrics_from_finalized_state(state: RunState) -> FinalizedMetrics:
     """Validate and return the complete already-committed metric tuple."""
 
-    values = (
-        state.finalized_at,
-        state.training_time_seconds,
-        state.final_mean_loss,
-    )
+    values = (state.finalized_at, state.training_time_seconds)
     if (
         any(value is None or not math.isfinite(value) for value in values)
-        or state.final_report_count is None
-        or state.final_report_count <= 0
         or state.finalized_at is None
         or state.training_time_seconds != state.finalized_at - state.created_at
     ):
@@ -271,6 +263,4 @@ def _metrics_from_finalized_state(state: RunState) -> FinalizedMetrics:
     return FinalizedMetrics(
         state.finalized_at,
         state.training_time_seconds,
-        state.final_mean_loss,
-        state.final_report_count,
     )

@@ -74,7 +74,6 @@ class LearnerContribution:
     payload_relative_path: str | None  # Published update, or null while declared.
     steps_since_base_at_snapshot: int | None  # Local steps represented by payload.
     token_from_base_at_snapshot: int | None  # Tokens represented by payload.
-    cycle_mean_loss: float | None  # Finite nonnegative loss published with payload.
     inner_cycle_declared_at: float  # First committed declaration time.
     local_update_published_at: float | None  # First committed publication time.
 
@@ -88,7 +87,6 @@ class SyncerContribution:
     payload_relative_path: str | None  # Null declaration or published payload.
     steps_since_base_at_snapshot: int | None  # Positive only for publications.
     token_from_base_at_snapshot: int | None  # Positive only for publications.
-    cycle_mean_loss: float | None = None  # Finite publication loss used by merge reporting.
 
 
 @dataclass(frozen=True)
@@ -108,8 +106,6 @@ class RunState:
     drain_deadline: float | None  # Participant evidence deadline.
     finalized_at: float | None  # Formal terminal time.
     training_time_seconds: float | None  # Finalized duration.
-    final_mean_loss: float | None  # Finalized last-report mean.
-    final_report_count: int | None  # Positive count used by the mean.
     capacity_low_streak: int  # Current low-capacity streak.
     next_capacity_observation_at: float  # Earliest next observation.
     next_dynamic_launch_at: float  # Earliest next dynamic request.
@@ -154,12 +150,10 @@ class AuthoritySnapshot:
 
 @dataclass(frozen=True)
 class FinalizedMetrics:
-    """Return the four formal metrics committed by finalization."""
+    """Return the two authority metrics committed by finalization."""
 
     finalized_at: float  # Formal terminal wall-clock value.
     training_time_seconds: float  # Difference from immutable ``created_at``.
-    final_mean_loss: float  # Mean of terminal identities' last losses.
-    final_report_count: int  # Positive report count.
 
 
 @dataclass(frozen=True)
@@ -364,7 +358,6 @@ def _contribution(row: sqlite3.Row) -> LearnerContribution:
         cast(str | None, row["payload_relative_path"]),
         cast(int | None, row["steps_since_base_at_snapshot"]),
         cast(int | None, row["token_from_base_at_snapshot"]),
-        cast(float | None, row["cycle_mean_loss"]),
         float(row["inner_cycle_declared_at"]),
         cast(float | None, row["local_update_published_at"]),
     )
@@ -387,8 +380,6 @@ def _state(row: sqlite3.Row) -> RunState:
         cast(float | None, row["drain_deadline"]),
         cast(float | None, row["finalized_at"]),
         cast(float | None, row["training_time_seconds"]),
-        cast(float | None, row["final_mean_loss"]),
-        cast(int | None, row["final_report_count"]),
         int(row["capacity_low_streak"]),
         float(row["next_capacity_observation_at"]),
         float(row["next_dynamic_launch_at"]),
@@ -809,13 +800,11 @@ class SyncerAuthority(_AuthorityRole):
                 cast(str | None, row["payload_relative_path"]),
                 cast(int | None, row["steps_since_base_at_snapshot"]),
                 cast(int | None, row["token_from_base_at_snapshot"]),
-                cast(float | None, row["cycle_mean_loss"]),
             )
             for row in self._query(
                 """
                 SELECT learner_id, payload_relative_path,
-                       steps_since_base_at_snapshot, token_from_base_at_snapshot,
-                       cycle_mean_loss
+                       steps_since_base_at_snapshot, token_from_base_at_snapshot
                 FROM learner_contributions
                 WHERE base_global_version=?
                 ORDER BY learner_id
@@ -1074,7 +1063,6 @@ class SyncerAuthority(_AuthorityRole):
               AND leader_owner_id=? AND leader_epoch=?
               AND leader_lease_expires_at > ?
               AND finalized_at IS NULL AND training_time_seconds IS NULL
-              AND final_mean_loss IS NULL AND final_report_count IS NULL
             """,
             (stable_reason, fence.owner_id, fence.epoch, now + skew),
             recover,
@@ -1263,7 +1251,7 @@ class SyncerAuthority(_AuthorityRole):
         target_global_version: int,
         max_clock_skew_seconds: float,
     ) -> FinalizedMetrics:
-        """Select terminal last reports and persist every formal metric atomically."""
+        """Persist finalized time metrics without reading diagnostic artifacts."""
 
         generation = _positive(terminal_generation, "terminal_generation")
         skew = _time(max_clock_skew_seconds, "max_clock_skew_seconds")
@@ -1280,17 +1268,11 @@ class SyncerAuthority(_AuthorityRole):
                 and state.leader_lease_expires_at is None
                 and state.finalized_at is not None
                 and state.training_time_seconds == state.finalized_at - state.created_at
-                and state.final_mean_loss is not None
-                and math.isfinite(state.final_mean_loss)
-                and state.final_report_count is not None
-                and state.final_report_count > 0
                 and self.read_global_model().version == target_global_version
             ):
                 return FinalizedMetrics(
                     state.finalized_at,
                     cast(float, state.training_time_seconds),
-                    state.final_mean_loss,
-                    state.final_report_count,
                 )
             if (
                 state.phase == "draining"
@@ -1302,7 +1284,7 @@ class SyncerAuthority(_AuthorityRole):
             raise AuthorityFenceError("finalization phase, generation, or fence changed")
 
         def body(connection: sqlite3.Connection) -> FinalizedMetrics:
-            """Recheck closure and compute the sole formal metric oracle."""
+            """Recheck terminal closure and commit authoritative time metrics."""
 
             rows = _materialize(
                 connection,
@@ -1333,42 +1315,6 @@ class SyncerAuthority(_AuthorityRole):
             if state.leader_lease_expires_at is None:
                 raise AuthorityFenceError("finalization has no leader lease")
             lease_expiry[:] = [state.leader_lease_expires_at]
-            identities = [
-                str(row["current_learner_id"])
-                for row in _materialize(
-                    connection,
-                    """
-                    SELECT current_learner_id FROM learner_slots
-                    WHERE terminal_generation=? AND terminal_resolution IS NOT NULL
-                    ORDER BY stream_id
-                    """,
-                    (generation,),
-                )
-            ]
-            losses: list[float] = []
-            for learner_id in identities:
-                reports = _materialize(
-                    connection,
-                    """
-                    SELECT cycle_mean_loss FROM learner_contributions
-                    WHERE learner_id=? AND payload_relative_path IS NOT NULL
-                    ORDER BY base_global_version DESC LIMIT 1
-                    """,
-                    (learner_id,),
-                )
-                if reports:
-                    loss = float(reports[0]["cycle_mean_loss"])
-                    if not math.isfinite(loss) or loss < 0.0:
-                        raise AuthorityFinalizationError("terminal loss is invalid")
-                    losses.append(loss)
-            if not losses:
-                raise AuthorityFinalizationError("no terminal Learner has a published report")
-            try:
-                mean_loss = math.fsum(losses) / len(losses)
-            except OverflowError as exc:
-                raise AuthorityFinalizationError("terminal loss mean is not finite") from exc
-            if not math.isfinite(mean_loss) or mean_loss < 0.0:
-                raise AuthorityFinalizationError("terminal loss mean is invalid")
             try:
                 finalized_at = _time(self.wall_clock(), "finalized_at")
             except ValueError as exc:
@@ -1380,7 +1326,6 @@ class SyncerAuthority(_AuthorityRole):
                 """
                 UPDATE run_state
                 SET phase='finalized', finalized_at=?, training_time_seconds=?,
-                    final_mean_loss=?, final_report_count=?,
                     leader_owner_id=NULL, leader_lease_expires_at=NULL
                 WHERE singleton=1 AND phase='draining' AND terminal_generation=?
                   AND leader_owner_id=? AND leader_epoch=?
@@ -1392,8 +1337,6 @@ class SyncerAuthority(_AuthorityRole):
                 (
                     finalized_at,
                     training_time,
-                    mean_loss,
-                    len(losses),
                     generation,
                     fence.owner_id,
                     fence.epoch,
@@ -1404,7 +1347,7 @@ class SyncerAuthority(_AuthorityRole):
             if changed != 1:
                 raise AuthorityFenceError("finalization fence changed before commit")
             self._fault("after_finalization_write")
-            return FinalizedMetrics(finalized_at, training_time, mean_loss, len(losses))
+            return FinalizedMetrics(finalized_at, training_time)
 
         def commit_safe() -> bool:
             """Prevent a delayed finalization commit after safe lease expiry."""
@@ -2015,7 +1958,6 @@ class LearnerAuthority(_LearnerProgressRole):
                 contribution.payload_relative_path AS contribution_payload,
                 contribution.steps_since_base_at_snapshot AS contribution_steps,
                 contribution.token_from_base_at_snapshot AS contribution_tokens,
-                contribution.cycle_mean_loss AS contribution_loss,
                 contribution.inner_cycle_declared_at AS contribution_declared_at,
                 contribution.local_update_published_at AS contribution_published_at
             FROM global_model AS global
@@ -2060,7 +2002,6 @@ class LearnerAuthority(_LearnerProgressRole):
                 cast(str | None, row["contribution_payload"]),
                 cast(int | None, row["contribution_steps"]),
                 cast(int | None, row["contribution_tokens"]),
-                cast(float | None, row["contribution_loss"]),
                 float(row["contribution_declared_at"]),
                 cast(float | None, row["contribution_published_at"]),
             )
@@ -2150,9 +2091,7 @@ class LearnerAuthority(_LearnerProgressRole):
             if changed != 1:
                 raise AuthorityFenceError("declaration progress fence changed")
             self._fault("after_progress_write")
-            return LearnerContribution(
-                base_global_version, learner_id, None, None, None, None, now, None
-            )
+            return LearnerContribution(base_global_version, learner_id, None, None, None, now, None)
 
         existing = recover()
         if existing is not _RETRY:
@@ -2168,20 +2107,16 @@ class LearnerAuthority(_LearnerProgressRole):
         payload_relative_path: str,
         steps_since_base_at_snapshot: int,
         token_from_base_at_snapshot: int,
-        cycle_mean_loss: float,
         resume_cursor: int,
         completed_local_optimizer_steps: int,
         published_at: float | None = None,
     ) -> LearnerContribution:
-        """Commit publication metadata, loss, time, and progress atomically."""
+        """Commit publication metadata, time, and progress atomically."""
 
         _nonempty(learner_id, "learner_id")
         path = _relative_path(payload_relative_path)
         snapshot_steps = _positive(steps_since_base_at_snapshot, "snapshot steps")
         snapshot_tokens = _positive(token_from_base_at_snapshot, "snapshot tokens")
-        loss = float(cycle_mean_loss)
-        if not math.isfinite(loss) or loss < 0.0:
-            raise ValueError("cycle_mean_loss must be finite and nonnegative")
         cursor_value = _progress(resume_cursor, "resume_cursor")
         step_value = _progress(completed_local_optimizer_steps, "completed steps")
         now = _time(self.wall_clock() if published_at is None else published_at, "published_at")
@@ -2194,7 +2129,6 @@ class LearnerAuthority(_LearnerProgressRole):
                 and contribution.payload_relative_path == path
                 and contribution.steps_since_base_at_snapshot == snapshot_steps
                 and contribution.token_from_base_at_snapshot == snapshot_tokens
-                and contribution.cycle_mean_loss == loss
                 and contribution.local_update_published_at is not None
             )
 
@@ -2250,8 +2184,7 @@ class LearnerAuthority(_LearnerProgressRole):
                 """
                 UPDATE learner_contributions
                 SET payload_relative_path=?, steps_since_base_at_snapshot=?,
-                    token_from_base_at_snapshot=?, cycle_mean_loss=?,
-                    local_update_published_at=?
+                    token_from_base_at_snapshot=?, local_update_published_at=?
                 WHERE base_global_version=? AND learner_id=?
                   AND payload_relative_path IS NULL
                 """,
@@ -2259,7 +2192,6 @@ class LearnerAuthority(_LearnerProgressRole):
                     path,
                     snapshot_steps,
                     snapshot_tokens,
-                    loss,
                     now,
                     base_global_version,
                     learner_id,
@@ -2293,7 +2225,6 @@ class LearnerAuthority(_LearnerProgressRole):
                 path,
                 snapshot_steps,
                 snapshot_tokens,
-                loss,
                 declared_at,
                 now,
             )

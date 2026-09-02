@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import math
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +11,6 @@ import torch
 from fs_diloco.modeling.hf_data import Batch
 from fs_diloco.runtime import learner as learner_module
 from fs_diloco.runtime.learner_control import (
-    CycleLoss,
     GlobalAction,
     LearnerState,
     SuccessfulStepPollCounter,
@@ -71,7 +70,13 @@ def _optimizer_step_loop(
         )
         for _loss in losses
     )
-    loop.cycle_loss = CycleLoss()
+    loop.monitor = SimpleNamespace(
+        enabled=True,
+        prepare_step_loss=lambda values, *, examples: (
+            actions.append(f"prepare:{len(values)}:{examples}") or (2.0, examples)
+        ),
+        record_successful_step=lambda _prepared: actions.append("monitor"),
+    )
     loop.completed_local_steps = 0
     loop.steps_since_base = 0
     loop.tokens_since_base = 0
@@ -179,82 +184,40 @@ def test_poll_counter_uses_successes_since_query_instead_of_absolute_step_modulo
     assert counter.steps_since_poll == 3
 
 
-def test_cycle_loss_weights_successful_step_means_by_actual_examples() -> None:
-    """Different micro-batch counts must contribute by examples, not step count."""
-
-    loss = CycleLoss()
-    first = loss.add_successful_step([1.0, 3.0], examples=2)
-    second = loss.add_successful_step([4.0, 6.0], examples=6)
-
-    assert first == 2.0
-    assert second == 5.0
-    assert loss.mean() == pytest.approx((2.0 * 2 + 5.0 * 6) / 8)
-
-
-@pytest.mark.parametrize("invalid", [float("nan"), float("inf"), -0.1])
-def test_invalid_microbatch_loss_never_enters_the_publication_mean(invalid: float) -> None:
-    """Non-finite or negative work must leave the cycle accumulator unchanged."""
-
-    loss = CycleLoss()
-    with pytest.raises(ValueError, match="finite and nonnegative"):
-        loss.add_successful_step([1.0, invalid], examples=2)
-
-    assert loss.example_count == 0
-    assert math.isclose(loss.weighted_loss_sum, 0.0)
-
-
-def test_optimizer_step_materializes_all_microbatch_losses_in_one_transfer(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """One batched host transfer must replace synchronization after every micro-batch."""
+def test_optimizer_step_hands_all_losses_to_monitor_before_commit() -> None:
+    """The Monitor must receive one batch before optimizer and scheduler success."""
 
     loop, actions = _optimizer_step_loop((1.0, 3.0))
-    original_stack = torch.stack
-    transfers: list[tuple[object, object]] = []
-
-    class TransferProbe:
-        """Count the sole explicit device-to-host materialization after stacking."""
-
-        def __init__(self, tensor: torch.Tensor) -> None:
-            """Wrap the real stacked tensor until its host transfer is requested."""
-
-            self.tensor = tensor  # Real loss vector returned after the counted transfer.
-
-        def to(self, *, device: object, dtype: object) -> torch.Tensor:
-            """Record the target and delegate conversion to the real tensor."""
-
-            transfers.append((device, dtype))
-            return self.tensor.to(device=device, dtype=dtype)
-
-    def stack_once(values: list[torch.Tensor]) -> TransferProbe:
-        """Wrap exactly the loss-vector stack used by the production step."""
-
-        return TransferProbe(original_stack(values))
-
-    monkeypatch.setattr(learner_module.torch, "stack", stack_once)
 
     loop._train_one_step()
 
-    assert transfers == [("cpu", torch.float64)]
-    assert actions == ["zero:True", "optimizer", "scheduler"]
-    assert loop.cycle_loss.mean() == pytest.approx(2.0)
+    assert actions == ["zero:True", "prepare:2:2", "optimizer", "scheduler", "monitor"]
     assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (1, 1, 2)
     assert loop.cursor == 2
 
 
-@pytest.mark.parametrize("invalid", [float("nan"), -0.1])
-def test_invalid_batched_step_loss_stops_before_optimizer_and_counters(invalid: float) -> None:
-    """A bad accumulated loss may backpropagate but must not mutate successful-step state."""
+def test_optimizer_step_validates_loss_even_when_detail_is_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Disabled detail must reject invalid loss without collecting Monitor statistics."""
 
-    loop, actions = _optimizer_step_loop((1.0, invalid))
+    loop, actions = _optimizer_step_loop((float("nan"),))
+    loop.monitor = SimpleNamespace(
+        enabled=False,
+        prepare_step_loss=lambda *_args, **_kwargs: pytest.fail("loss was collected"),
+        record_successful_step=lambda _prepared: pytest.fail("invalid loss was recorded"),
+    )
+    monkeypatch.setattr(
+        learner_module.torch,
+        "stack",
+        lambda *_args, **_kwargs: pytest.fail("loss statistics were materialized"),
+    )
 
     with pytest.raises(RuntimeError, match="non-finite or negative"):
         loop._train_one_step()
 
     assert actions == ["zero:True"]
-    assert loop.cycle_loss.example_count == 0
     assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (0, 0, 0)
-    assert loop.cursor == 0
 
 
 def test_second_optimizer_failure_stops_before_schedulers_and_success_counters() -> None:
@@ -273,25 +236,125 @@ def test_second_optimizer_failure_stops_before_schedulers_and_success_counters()
     with pytest.raises(RuntimeError, match="fallback optimizer failed"):
         loop._train_one_step()
 
-    assert actions == ["zero:True", "muon", "fallback_adamw"]
-    assert loop.cycle_loss.example_count == 0
+    assert actions == ["zero:True", "prepare:1:1", "muon", "fallback_adamw"]
     assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (0, 0, 0)
     assert loop.cursor == 0
 
 
-def test_declaration_preserves_loss_and_publication_reset_starts_next_cycle() -> None:
-    """Only a committed publication boundary resets formal loss accounting."""
+def test_learner_detail_row_follows_sql_commit_and_precedes_wait_and_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Selected contributions must never race their post-commit Learner detail row."""
 
-    loss = CycleLoss()
-    loss.add_successful_step([2.0], examples=3)
-    declared_mean = loss.mean()
-    loss.add_successful_step([4.0], examples=1)
+    order: list[str] = []
+    observation = SimpleNamespace(declaration_count=1)
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.config = SimpleNamespace(
+        sync=SimpleNamespace(quorum_min=1, stop_after_outer_steps=2),
+        io=SimpleNamespace(tensor_dtype="float32"),
+        learner=SimpleNamespace(
+            post_publish_latest_wait_seconds=0.5,
+            local_continue_poll_interval=1,
+            global_adoption_strategy="replace",
+        ),
+    )
+    loop.device = torch.device("cpu")
+    loop.param_index = {"total_numel": 1, "params": []}
+    loop.base_version = 0
+    loop.steps_since_base = 2
+    loop.tokens_since_base = 8
+    loop.cursor = 2
+    loop.completed_local_steps = 2
+    loop.registration = SimpleNamespace(stream_id=0, learner_id="learner")
+    loop.paths = SimpleNamespace(
+        update_path=lambda *_args: tmp_path / "update.safetensors",
+        relative=lambda _path: "updates/update.safetensors",
+    )
+    loop.authority = SimpleNamespace(
+        publish_local_update=lambda **_kwargs: order.append("sql_commit")
+    )
+    loop.monitor = SimpleNamespace(
+        record_key_event=lambda *_args, **_kwargs: None,
+        record_state_transition=lambda *_args, **_kwargs: None,
+        emit_learner_cycle=lambda **_kwargs: order.append("detail"),
+    )
+    loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
+    loop._model = lambda: torch.nn.Linear(1, 1)
+    loop._observe_classified = lambda: (order.append("read") or observation, GlobalAction.CURRENT)
+    monkeypatch.setattr(
+        learner_module,
+        "flatten_trainable_params",
+        lambda *_args, **_kwargs: torch.ones(1),
+    )
+    monkeypatch.setattr(
+        learner_module,
+        "publish_local_update",
+        lambda *_args, **_kwargs: order.append("payload"),
+    )
+    monkeypatch.setattr(learner_module.time, "sleep", lambda _seconds: order.append("sleep"))
 
-    assert declared_mean == 2.0
-    assert loss.mean() == pytest.approx(2.5)
-    loss.reset()
-    with pytest.raises(ValueError, match="no successful examples"):
-        loss.mean()
+    assert not loop._publish_update()
+    assert order == ["read", "payload", "sql_commit", "detail", "sleep", "read"]
+
+
+def test_failed_sqlite_publication_emits_nothing_and_keeps_monitor_cycle(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed contribution commit must stop before detail emission or reset."""
+
+    order: list[str] = []
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.config = SimpleNamespace(
+        sync=SimpleNamespace(quorum_min=1),
+        io=SimpleNamespace(tensor_dtype="float32"),
+    )
+    loop.device = torch.device("cpu")
+    loop.param_index = {"total_numel": 1, "params": []}
+    loop.base_version = 0
+    loop.steps_since_base = 2
+    loop.tokens_since_base = 8
+    loop.cursor = 2
+    loop.completed_local_steps = 2
+    loop.registration = SimpleNamespace(stream_id=0, learner_id="learner")
+    loop.paths = SimpleNamespace(
+        update_path=lambda *_args: tmp_path / "update.safetensors",
+        relative=lambda _path: "updates/update.safetensors",
+    )
+
+    def fail_commit(**_kwargs: object) -> None:
+        """Model a failed authoritative contribution publication."""
+
+        order.append("sql_commit")
+        raise RuntimeError("commit failed")
+
+    loop.authority = SimpleNamespace(publish_local_update=fail_commit)
+    loop.monitor = SimpleNamespace(
+        record_key_event=lambda *_args, **_kwargs: pytest.fail("event was recorded"),
+        record_state_transition=lambda *_args, **_kwargs: pytest.fail("transition was recorded"),
+        emit_learner_cycle=lambda **_kwargs: pytest.fail("detail row was emitted"),
+    )
+    loop._model = lambda: torch.nn.Linear(1, 1)
+    loop._observe_classified = lambda: (
+        SimpleNamespace(declaration_count=1),
+        GlobalAction.CURRENT,
+    )
+    monkeypatch.setattr(
+        learner_module,
+        "flatten_trainable_params",
+        lambda *_args, **_kwargs: torch.ones(1),
+    )
+    monkeypatch.setattr(
+        learner_module,
+        "publish_local_update",
+        lambda *_args, **_kwargs: order.append("payload"),
+    )
+
+    with pytest.raises(RuntimeError, match="commit failed"):
+        loop._publish_update()
+
+    assert order == ["payload", "sql_commit"]
 
 
 def test_final_wait_sleeps_its_positive_interval_before_every_query(
@@ -343,6 +406,10 @@ def test_inner_state_polls_by_relative_success_count_and_forces_cycle_end_query(
     loop.base_version = 4
     loop.registration = SimpleNamespace(stream_id=1, learner_id="learner")
     loop.state = LearnerState.INNER_TRAINING
+    loop.monitor = SimpleNamespace(
+        record_key_event=lambda *_args, **_kwargs: None,
+        record_state_transition=lambda *_args, **_kwargs: None,
+    )
     loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
     loop.authority = SimpleNamespace(
         declare_inner_cycle=lambda **kwargs: events.append(f"declare:{kwargs['resume_cursor']}")

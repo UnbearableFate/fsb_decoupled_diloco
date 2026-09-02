@@ -55,7 +55,6 @@ export type ApiModuleDoc = {
   module: string;
   route: string;
   sourcePath: string;
-  sourceSha256: string;
   isPackage: boolean;
   visibility: string;
   summary: string;

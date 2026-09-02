@@ -103,10 +103,9 @@ def _terminal_run(tmp_path: Path, *, phase: str = "finalized") -> Path:
                 INSERT INTO run_state(
                     singleton, run_id, phase, created_at, leader_epoch, close_reason,
                     terminal_generation, close_requested_at, registration_deadline,
-                    drain_deadline, finalized_at, training_time_seconds,
-                    final_mean_loss, final_report_count
+                    drain_deadline, finalized_at, training_time_seconds
                 ) VALUES (1, ?, 'finalized', 10.0, 2, 'target reached',
-                          1, 20.0, 21.0, 30.0, 40.0, 30.0, 2.0, 1)
+                          1, 20.0, 21.0, 30.0, 40.0, 30.0)
                 """,
                 (run.name,),
             )
@@ -140,7 +139,7 @@ def _terminal_run(tmp_path: Path, *, phase: str = "finalized") -> Path:
             (owner_state, *terminal),
         )
         connection.execute(
-            "INSERT INTO learner_contributions VALUES (0, 'learner-0', ?, 1, 10, 2.0, 13.0, 14.0)",
+            "INSERT INTO learner_contributions VALUES (0, 'learner-0', ?, 1, 10, 13.0, 14.0)",
             (paths.relative(contribution),),
         )
         connection.commit()

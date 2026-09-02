@@ -18,6 +18,7 @@ from ..modeling.param_index import (
 )
 from ..modeling.training import LocalOptimizerSet, build_local_optimizer_set
 from ..observability.logging_utils import ActorTelemetryWriter
+from ..observability.monitor import Monitor
 from ..protocol.data_cursor import IndexedBlockCursor
 from ..storage.authority import (
     AuthorityFenceError,
@@ -40,7 +41,6 @@ from .adoption import (
     reconcile_predicted_successor,
 )
 from .learner_control import (
-    CycleLoss,
     GlobalAction,
     LearnerState,
     SuccessfulStepPollCounter,
@@ -71,6 +71,13 @@ class LearnerLoop:
         self.registration = registration  # Fresh identity and registered slot.
         self.telemetry = telemetry  # Non-authoritative process diagnostics.
         self.device = choose_device()  # Model and adapter compute device.
+        self.monitor = Monitor(  # Sole optional detail and cycle-loss owner.
+            runtime_run,
+            telemetry,
+            actor_kind="learner",
+            actor_id=registration.learner_id,
+            device=self.device,
+        )
         self.model = load_causal_lm(self.config.model)  # Sole trainable model instance.
         self.model.to(self.device)
         self.param_index = build_param_index(  # Deterministic in-memory tensor structure.
@@ -79,6 +86,7 @@ class LearnerLoop:
         )
         self.base_version = initial_observation.global_model.version  # Current parameter base.
         self._load_global_into_model(initial_observation.global_model.weight_relative_path)
+        self.monitor.record_key_event("global_model_loaded", version=self.base_version)
         self.completed_local_steps = (  # Stable cumulative scheduler coordinate.
             registration.slot.completed_local_optimizer_steps
         )
@@ -106,7 +114,6 @@ class LearnerLoop:
         self.inner_cycle_progress = 0  # Successful steps in the required base cycle.
         self.steps_since_base = 0  # Effective local steps represented by current lineage.
         self.tokens_since_base = 0  # Effective tokens represented by current lineage.
-        self.cycle_loss = CycleLoss()  # Loss not yet committed in a contribution.
         self.poll_counter = SuccessfulStepPollCounter(
             self.config.learner.inner_cycle_poll_interval_steps
         )
@@ -121,14 +128,17 @@ class LearnerLoop:
             time.monotonic() + self.liveness_interval_seconds
         )
         self.force_poll = False  # Converts a lost liveness fence into a fresh full query.
+        self.monitor.record_state_transition(LearnerState.INNER_TRAINING.value)
 
     def run(self) -> None:
         """Execute stable states until version ``K`` is observed and acknowledged."""
 
+        completed = False
         try:
             observation, action = self._observe_classified()
             if action is not GlobalAction.CURRENT:
                 if self._handle_noncurrent(observation, action):
+                    completed = True
                     return
             while True:
                 if self.state is LearnerState.INNER_TRAINING:
@@ -139,8 +149,14 @@ class LearnerLoop:
                     completed = self._run_published_continuing()
                 if completed:
                     return
+        except Exception:
+            self.monitor.record_state_transition("error")
+            raise
         finally:
+            if completed:
+                self.monitor.record_state_transition("completed")
             self.release_training()
+            self.monitor.finish()
 
     def _run_inner_training(self) -> bool:
         """Finish one full base cycle, polling only by successful-step count."""
@@ -171,7 +187,12 @@ class LearnerLoop:
             if action is GlobalAction.CURRENT:
                 raise
             return self._handle_noncurrent(observation, action)
+        self.monitor.record_key_event(
+            "inner_cycle_completed",
+            base_global_version=self.base_version,
+        )
         self.state = LearnerState.DECLARED_CONTINUING
+        self.monitor.record_state_transition(self.state.value)
         self.poll_counter = SuccessfulStepPollCounter(
             self.config.learner.local_continue_poll_interval
         )
@@ -222,7 +243,6 @@ class LearnerLoop:
         )
         snapshot_steps = self.steps_since_base
         snapshot_tokens = self.tokens_since_base
-        snapshot_loss = self.cycle_loss.mean()
         attempt_uuid = str(uuid.uuid4())
         payload_path = self.paths.update_path(
             self.base_version,
@@ -244,7 +264,6 @@ class LearnerLoop:
                 payload_relative_path=relative_path,
                 steps_since_base_at_snapshot=snapshot_steps,
                 token_from_base_at_snapshot=snapshot_tokens,
-                cycle_mean_loss=snapshot_loss,
                 resume_cursor=self.cursor,
                 completed_local_optimizer_steps=self.completed_local_steps,
             )
@@ -253,27 +272,40 @@ class LearnerLoop:
             if action is GlobalAction.CURRENT:
                 raise
             return self._handle_noncurrent(observation, action)
+        self.monitor.record_key_event(
+            "update_published",
+            base_global_version=self.base_version,
+        )
+        self.monitor.record_state_transition("post_publish_wait")
+        self.monitor.emit_learner_cycle(
+            base_global_version=self.base_version,
+            update_relative_path=relative_path,
+            steps_since_base_at_snapshot=snapshot_steps,
+            tokens_since_base_at_snapshot=snapshot_tokens,
+            resume_cursor=self.cursor,
+            completed_local_optimizer_steps=self.completed_local_steps,
+        )
         self.published_anchor = snapshot.detach().clone()
         self.predicted_anchor = None
         self.steps_since_base = 0
         self.tokens_since_base = 0
-        self.cycle_loss.reset()
         self.telemetry.event(
             "local_update_published",
             base_global_version=self.base_version,
             payload_relative_path=relative_path,
             steps_since_base_at_snapshot=snapshot_steps,
             token_from_base_at_snapshot=snapshot_tokens,
-            cycle_mean_loss=snapshot_loss,
         )
         time.sleep(self.config.learner.post_publish_latest_wait_seconds)
         observation, action = self._observe_classified()
         if action is not GlobalAction.CURRENT:
             return self._handle_noncurrent(observation, action)
         if self.base_version == self.config.sync.stop_after_outer_steps - 1:
+            self.monitor.record_state_transition("final_wait")
             self.release_training()
             return self._final_wait()
         self.state = LearnerState.PUBLISHED_CONTINUING
+        self.monitor.record_state_transition(self.state.value)
         self.poll_counter = SuccessfulStepPollCounter(
             self.config.learner.local_continue_poll_interval
         )
@@ -331,16 +363,24 @@ class LearnerLoop:
                 raise RuntimeError("model did not return a training loss")
             if output.loss.numel() != 1:
                 raise RuntimeError("model training loss must be scalar")
+            detached_loss = output.loss.detach()
+            if not self.monitor.enabled:
+                valid = torch.logical_and(
+                    torch.isfinite(detached_loss),
+                    detached_loss >= 0.0,
+                )
+                if not bool(valid.item()):
+                    raise RuntimeError("model returned a non-finite or negative training loss")
             (output.loss / accumulation).backward()
-            device_losses.append(output.loss.detach())
+            if self.monitor.enabled:
+                device_losses.append(detached_loss)
             tokens += batch.num_tokens
             examples += batch.num_examples
-        materialized_losses = torch.stack(device_losses).to(device="cpu", dtype=torch.float64)
-        if not bool(torch.isfinite(materialized_losses).all()) or bool(
-            (materialized_losses < 0.0).any()
-        ):
-            raise RuntimeError("model returned a non-finite or negative training loss")
-        losses = materialized_losses.tolist()
+        prepared_loss = (
+            self.monitor.prepare_step_loss(device_losses, examples=examples)
+            if self.monitor.enabled
+            else None
+        )
         if self.config.training.grad_clip is not None:
             torch.nn.utils.clip_grad_norm_(
                 model.parameters(),
@@ -348,7 +388,7 @@ class LearnerLoop:
             )
         optimizer_set.step()
         optimizer_set.step_schedulers()
-        self.cycle_loss.add_successful_step(losses, examples=examples)
+        self.monitor.record_successful_step(prepared_loss)
         self.completed_local_steps += 1
         self.steps_since_base += 1
         self.tokens_since_base += tokens
@@ -459,16 +499,18 @@ class LearnerLoop:
         discarded_tokens = self.tokens_since_base
         self._load_global_into_model(observation.global_model.weight_relative_path)
         self.base_version = new_version
+        self.monitor.discard_learner_cycle()
+        self.monitor.record_key_event("global_model_loaded", version=new_version)
         self.optimizer_set = build_local_optimizer_set(
             self._model(),
             self.config.inner_optimizer,
             completed_local_steps=self.completed_local_steps,
         )
         self.state = LearnerState.INNER_TRAINING
+        self.monitor.record_state_transition(self.state.value)
         self.inner_cycle_progress = 0
         self.steps_since_base = 0
         self.tokens_since_base = 0
-        self.cycle_loss.reset()
         self.published_anchor = None
         self.predicted_anchor = None
         self.poll_counter = SuccessfulStepPollCounter(
@@ -557,7 +599,9 @@ class LearnerLoop:
             raise RuntimeError("replace strategy must use direct replacement")
         load_flat_into_model(self._model(), outcome.parameters, self.param_index)
         self.base_version = new_version
+        self.monitor.record_key_event("global_model_loaded", version=new_version)
         self.state = LearnerState.INNER_TRAINING
+        self.monitor.record_state_transition(self.state.value)
         self.inner_cycle_progress = 0
         self.published_anchor = None
         self.predicted_anchor = None

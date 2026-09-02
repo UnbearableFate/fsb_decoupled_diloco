@@ -1,3 +1,5 @@
+detail_debug_info: true
+
 run:
   name: experiment05_short_gate
 model:

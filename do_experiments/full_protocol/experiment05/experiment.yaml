@@ -1,3 +1,5 @@
+detail_debug_info: true
+
 run:
   name: experiment05_full_protocol
 model:

@@ -50,7 +50,7 @@ def _candidate(
 
     relative = f"updates/g0/{learner_id}/attempt.safetensors"
     publish_local_update(root / relative, torch.tensor([value]), _index())
-    return SyncerContribution(0, learner_id, relative, steps, tokens, 1.0)
+    return SyncerContribution(0, learner_id, relative, steps, tokens)
 
 
 class _Authority:
@@ -194,7 +194,6 @@ def test_invalid_referenced_payload_never_publishes_or_commits_global(tmp_path: 
         "updates/g0/learner-a/missing.safetensors",
         1,
         1,
-        1.0,
     )
     authority = _Authority(tmp_path)
     service = _service(tmp_path, authority, (missing,))
@@ -205,34 +204,6 @@ def test_invalid_referenced_payload_never_publishes_or_commits_global(tmp_path: 
 
     assert authority.commit_calls == []
     assert list((tmp_path / "globals").rglob("*.safetensors")) == []
-
-
-@pytest.mark.parametrize("loss", [None, -1.0, math.nan, math.inf])
-def test_invalid_selected_loss_never_reaches_merge_publication(
-    loss: float | None,
-    tmp_path: Path,
-) -> None:
-    """Every selected contribution needs finite nonnegative post-commit reporting loss."""
-
-    candidate = _candidate(tmp_path, "learner-a", 1.0, steps=1, tokens=1)
-    candidate = SyncerContribution(
-        candidate.base_global_version,
-        candidate.learner_id,
-        candidate.payload_relative_path,
-        candidate.steps_since_base_at_snapshot,
-        candidate.token_from_base_at_snapshot,
-        loss,
-    )
-    authority = _Authority(tmp_path)
-
-    with pytest.raises(NormalMergeError, match="cycle mean loss"):
-        _service(tmp_path, authority, (candidate,)).merge_once(
-            base_global_version=0,
-            candidates=(candidate,),
-        )
-
-    assert authority.commit_calls == []
-    assert not (tmp_path / "globals").exists()
 
 
 @pytest.mark.parametrize("invalid_output", ["weights", "outer"])
@@ -441,7 +412,7 @@ def test_torch_oom_retries_the_same_frozen_candidate_set(
 def test_stable_payload_error_is_not_classified_as_resource_retry(tmp_path: Path) -> None:
     """Referenced payload exhaustion must remain a stable frozen-input failure."""
 
-    missing = SyncerContribution(0, "learner-a", "updates/g0/learner-a/missing", 1, 1, 1.0)
+    missing = SyncerContribution(0, "learner-a", "updates/g0/learner-a/missing", 1, 1)
     authority = _Authority(tmp_path)
     service = _service(tmp_path, authority, (missing,))
     service.runtime_run.config.leader.learner_recovery_wait_seconds = 0.0

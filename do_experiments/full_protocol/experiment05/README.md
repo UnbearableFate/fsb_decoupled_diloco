@@ -23,20 +23,19 @@ Experiment 05 在一个 9 节点 PBS allocation 中运行 8 个 Learner 和 1 �
   `sync.stop_after_outer_steps` 的值。当前配置值为 `25`。
 - 最终 Syncer 的退出码为 `0`。
 - `run_state.training_time_seconds` 是有限值，且严格小于 `1200.0` 秒。
-- `run_state.final_mean_loss` 是有限值，且严格小于 `3.15`。
+- 目标 global step 的完整 `syncer_cycle` 中，`train/mean_loss` 是有限值，且严格小于 `3.15`。
 - 9 个 rank wrapper 全部完成，并且所有已记录的 actor 进程组均已回收。
 - 每个已提交 global version 的诊断事件都使用 final run 的 resolved config
   允许的 quorum。
 - 场景专属的启动、终止、替换或 leader 接管证据完整。
 
-共享训练路径至少需要三次独立测量的时间优化尝试；当前批量 loss/去除逐 step I/O、cache-free forward 和 pre-index compile 已满足该条件，fused AdamW 的无收益结果也保留为负证据。若某个有效场景在最多五次优化后仍无法低于 1200 秒，保留其最短且 loss 合格的结果并记录用户接受的时间限制；不得以 `final_mean_loss >= 3.15` 换取更短时间。
+共享训练路径至少需要三次独立测量的时间优化尝试；当前批量 loss/去除逐 step I/O、cache-free forward 和 pre-index compile 已满足该条件，fused AdamW 的无收益结果也保留为负证据。若某个有效场景在最多五次优化后仍无法低于 1200 秒，保留其最短且 loss 合格的结果并记录用户接受的时间限制；不得以 `train/mean_loss >= 3.15` 换取更短时间。
 
-正式指标只通过 `fs_diloco.tools.analysis.read_finalized_metrics` 读取 finalized `run_state`。Harness 不从 Learner contribution 重新计算时间或 loss。生产 Syncer 生成的 `summary.json` 只是 validation 和终态字段的非权威派生快照，不参与通过判定或恢复。
+正式训练时间通过 `fs_diloco.tools.analysis.read_finalized_metrics` 从 finalized `run_state` 读取。Loss 门槛读取 `diagnostics/syncer/*.debug.jsonl` 中目标 global step 唯一且完整的 `syncer_cycle`。Harness 使用被选 Learner 的完整 `learner_cycle` 独立复算三项均值，但不把结果写回 authority。SQLite 中不得存在 `learner_contributions.cycle_mean_loss`、`run_state.final_mean_loss` 或 `run_state.final_report_count`。
 
-完整 `normal` 运行使用官方 Muon 与 fallback AdamW，启用 W&B `online` mode，并在
-`G=5,10,15,20,25` 执行 validation。W&B 初始化、history、summary 或 `finish()` 失败不改变
-四表 authority；缺失对应证据时，运行不能满足 W&B 门槛。validation 结果先原子更新 run root 的
-`summary.json`，再与同一 global step 的 merge 指标写入 W&B。
+完整 `normal` 运行将 `detail_debug_info`、W&B `online` mode 和 validation 全部启用，并在 `G=5,10,15,20,25` 执行 validation。每次 global commit 先写入完整的本地 `syncer_cycle`，再把同一行写入 W&B。终态 `syncer_finalized` 原样复制目标 `syncer_cycle` 的 `train/*`、`learner/*`、`merge/*`、`learning_rate/*` 和 `validation/*` 字段。新 Syncer 在已到达目标版本时，必须从全部 Syncer debug 文件恢复唯一的完整目标行；缺失或出现多行时，不得从 Learner 文件重新计算。W&B 初始化、history、terminal summary 或 `finish()` 失败不改变四表 authority，但会使正式 W&B 证据无效。当前设计不创建 `summary.json`。
+
+详细文件固定为 `diagnostics/learner/<learner-id>.debug.jsonl` 和 `diagnostics/syncer/<leader-owner-id>.debug.jsonl`。每个成功 contribution 的 Learner 行必须晚于 SQLite publication commit；每个 Syncer 行必须晚于对应 global commit，并包含被选 Learner 的来源 ID、三项均值、Syncer 自身时长与 `torch.cuda.max_memory_allocated` 峰值字节数。
 
 ## 启动时间有效性
 

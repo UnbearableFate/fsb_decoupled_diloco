@@ -30,7 +30,7 @@
 
 ## Formal metrics
 
-Finalized `run_state` 中的 `run_id`、`created_at`、`finalized_at`、`training_time_seconds`、`final_mean_loss` 和 `final_report_count`。Experiment 05 通过 `read_finalized_metrics` 读取这些值，不从其他表或 telemetry 推导。
+Finalized `run_state` 中的 `run_id`、`created_at`、`finalized_at` 和 `training_time_seconds`。Experiment 05 通过 `read_finalized_metrics` 读取这些 authority 值。Loss 门槛读取目标 global step 的完整 `syncer_cycle` 中的 `train/mean_loss`；SQLite finalization 不读取 debug JSONL。
 
 ## Harness evidence
 
@@ -46,7 +46,7 @@ Finalized `run_state` 中的 `run_id`、`created_at`、`finalized_at`、`trainin
 
 ## Product gate
 
-判断场景是否满足正式目标的条件：最终 Syncer 正常退出、run finalized、global version 等于 25、训练时间严格小于 1200.0 秒、final mean loss 严格小于 3.15。两个数值上界都不包含边界值。
+判断场景是否满足正式目标的条件：最终 Syncer 正常退出、run finalized、global version 等于 25、训练时间严格小于 1200.0 秒，并且目标 global step 的完整 `syncer_cycle` 中 `train/mean_loss` 严格小于 3.15。两个数值上界都不包含边界值。
 
 ## Query-only reader
 

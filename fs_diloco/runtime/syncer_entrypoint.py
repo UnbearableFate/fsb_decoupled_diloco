@@ -151,8 +151,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         renewer.start()
         capacity_roles: list[CapacityAuthority | LaunchAuthority] = []
         try:
+            from ..observability.monitor import Monitor
             from .syncer import run_normal_syncer
-            from .syncer_observability import SyncerObservability
 
             scheduler = PBSScheduler()
             from .services.dynamic_capacity import DynamicCapacityService
@@ -192,7 +192,12 @@ def main(argv: Sequence[str] | None = None) -> None:
                 max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
                 cleanup_fenced_learner=cleanup_fenced_learner,
             )
-            observability = SyncerObservability(runtime_run, telemetry)
+            monitor = Monitor(
+                runtime_run,
+                telemetry,
+                actor_kind="syncer",
+                actor_id=owner_id,
+            )
             try:
                 reached_horizon = run_normal_syncer(
                     runtime_run,
@@ -201,7 +206,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     renewer,
                     telemetry,
                     capacity_service,
-                    observability,
+                    monitor,
                 )
                 if reached_horizon:
                     TerminalService(
@@ -227,11 +232,11 @@ def main(argv: Sequence[str] | None = None) -> None:
                             keep_versions=1,
                             removed_paths=removed,
                         )
-                    observability.finalize(control)
+                    monitor.finalize(control)
                 else:
                     renewer.raise_if_failed()
             finally:
-                observability.finish()
+                monitor.finish()
         finally:
             for role in reversed(capacity_roles):
                 role.close()

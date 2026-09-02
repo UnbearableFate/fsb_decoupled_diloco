@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -25,6 +24,7 @@ MODULE_SUMMARIES = {
     "fs_diloco.modeling.training": "构造 Full Protocol Learner 使用的内层优化器和学习率调度器。",
     "fs_diloco.observability": "提供结构化进程日志和不可变 Actor 遥测。",
     "fs_diloco.observability.logging_utils": "将带有唯一 Actor 身份的运行证明写入 JSONL。",
+    "fs_diloco.observability.monitor": "统一管理 Learner 与 Syncer 的可选详细诊断、验证和 W&B 输出。",
     "fs_diloco.protocol": "定义不依赖运行时和存储实现的 Full Protocol 值对象。",
     "fs_diloco.protocol._validation": "提供协议边界使用的严格、无外部依赖校验原语。",
     "fs_diloco.protocol.data_cursor": "定义索引化或物化训练数据的确定性游标和恢复状态。",
@@ -120,6 +120,12 @@ MODULE_DESCRIPTIONS = {
     "fs_diloco.observability.logging_utils": (
         "该模块把 Actor 生命周期和业务事件追加写入 JSONL 日志。"
         "`ActorTelemetryWriter` 在每条记录中绑定稳定身份与时间信息，并采用显式刷新策略，使运行检查能够区分不同 Actor incarnation 的输出。"
+    ),
+    "fs_diloco.observability.monitor": (
+        "该模块通过 `Monitor` 统一管理 Learner 与 Syncer 的可选 cycle 统计和逐 Actor JSONL。"
+        "它汇总本次 merge 选中的 Learner 记录，按独立配置执行 validation，"
+        "并在详细诊断与 W&B 同时启用时镜像完整 Syncer 记录；"
+        "这些输出不参与 SQLite authority 决策。"
     ),
     "fs_diloco.protocol": (
         "该包定义不依赖具体运行时和存储实现的 Full Protocol 值对象。"
@@ -722,8 +728,6 @@ def _field_summary(name: str, annotation: str, default: str | None) -> str:
         return f"保存{target}的时间边界，单位为秒。"
     if clean.endswith("_ms"):
         return f"保存{target}的时间边界，单位为毫秒。"
-    if clean.endswith("_sha256") or clean == "sha256":
-        return f"保存{target}的 SHA-256 内容身份。"
     if clean.endswith("_path") or clean.endswith("_root"):
         return f"保存{target}的路径。"
     if clean.startswith(("is_", "has_", "allow_", "enable_", "enabled")) or annotation == "bool":
@@ -1183,7 +1187,6 @@ def _module_record(repo_root: Path, path: Path) -> dict[str, Any]:
         "module": module_name,
         "route": route,
         "sourcePath": relative_path,
-        "sourceSha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
         "isPackage": is_package,
         "visibility": "internal"
         if any(part.startswith("_") for part in module_name.split("."))
@@ -1311,7 +1314,7 @@ def generate(repo_root: Path, site_root: Path) -> dict[str, int]:
     _link_dependencies(modules)
     stats = _statistics(modules)
     manifest = {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "sourceRevision": _source_revision(repo_root),
         "stats": stats,
         "modules": modules,

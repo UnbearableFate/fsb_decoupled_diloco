@@ -98,8 +98,8 @@ export default function TerminationPage() {
             kind="method"
           />
           只在 phase=draining、G=K、全部 slot 已解决、没有 pending launch 且 leader fence 仍有效时提交。
-          同一 transaction 写入 <code>phase=finalized</code>、最终时间、训练时长、mean loss、报告数，
-          并清空 leader owner 与 lease。
+          同一 transaction 写入 <code>phase=finalized</code>、最终时间和训练时长，
+          并清空 leader owner 与 lease。SQLite finalization 不读取 debug JSONL。
         </p>
       </section>
 
@@ -107,10 +107,12 @@ export default function TerminationPage() {
         <h2>6. 正式指标</h2>
         <p>
           <CodeReference module="fs_diloco.tools.analysis" symbol="read_finalized_metrics" />
-          只从 finalized <code>run_state</code> 复制
-          <code>created_at</code>、<code>finalized_at</code>、<code>training_time_seconds</code>、
-          <code>final_mean_loss</code> 和 <code>final_report_count</code>。Reader 验证完整、有限和时间自洽，
-          但不查询 contribution、日志或 metrics 来重算。
+          只从 finalized <code>run_state</code> 复制 <code>created_at</code>、
+          <code>finalized_at</code> 和 <code>training_time_seconds</code>。Reader 验证字段完整、
+          数值有限且时间自洽，但不查询 contribution、日志或 metrics 来重算。详细 debug 开启时，
+          <CodeReference module="fs_diloco.observability.monitor" symbol="Monitor" />
+          将 Learner loss 写入每个 actor 的 debug JSONL，并由 Syncer 从目标 global step 的完整
+          <code>syncer_cycle</code> 中提供 <code>train/mean_loss</code>。
         </p>
       </section>
     </DocsPage>

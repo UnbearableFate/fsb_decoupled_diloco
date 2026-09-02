@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import signal
+import sqlite3
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -26,14 +27,56 @@ PRODUCT_GATE_KEYS = (
     "run_finalized",
     "global_version_equals_target",
     "finite_training_time_below_1200",
-    "finite_final_mean_loss_below_3_15",
+    "finite_target_mean_loss_below_3_15",
 )
 SHORT_PRODUCT_GATE_KEYS = (
     "final_syncer_exit_zero",
     "run_finalized",
     "global_version_equals_target",
     "finite_training_time",
-    "finite_final_mean_loss",
+    "finite_target_mean_loss",
+)
+
+_COMMON_DEBUG_FIELDS = {"timestamp", "actor_kind", "actor_id", "event_type"}
+_LEARNER_CYCLE_FIELDS = {
+    *_COMMON_DEBUG_FIELDS,
+    "base_global_version",
+    "update_relative_path",
+    "steps_since_base_at_snapshot",
+    "tokens_since_base_at_snapshot",
+    "resume_cursor",
+    "completed_local_optimizer_steps",
+    "cycle_started_at",
+    "cycle_ended_at",
+    "cycle_duration_seconds",
+    "cycle_peak_gpu_memory_allocated_bytes",
+    "cycle_mean_loss",
+    "key_events",
+}
+_SYNCER_CYCLE_FIELDS = {
+    *_COMMON_DEBUG_FIELDS,
+    "global/step",
+    "merge/learner_count",
+    "merge/token_count",
+    "merge/local_optimizer_steps",
+    "merge/duration_seconds",
+    "learning_rate/configured_outer",
+    "train/mean_loss",
+    "learner/mean_cycle_peak_gpu_memory_allocated_bytes",
+    "learner/mean_cycle_duration_seconds",
+    "learner/source_count",
+    "learner/source_ids",
+    "syncer/cycle_started_at",
+    "syncer/cycle_ended_at",
+    "syncer/cycle_duration_seconds",
+    "syncer/cycle_peak_gpu_memory_allocated_bytes",
+}
+_FINAL_COPY_PREFIXES = (
+    "train/",
+    "learner/",
+    "merge/",
+    "learning_rate/",
+    "validation/",
 )
 
 
@@ -43,15 +86,15 @@ def evaluate_product_gates(
     run_finalized: bool,
     global_version: int | None,
     expected_global_version: int | None,
-    final_mean_loss: float | None,
+    target_mean_loss: float | None,
     training_time_seconds: float | None,
 ) -> dict[str, bool]:
     """Evaluate the exact strict Experiment 05 product boundaries."""
 
     finite_loss = (
-        final_mean_loss is not None
-        and math.isfinite(final_mean_loss)
-        and final_mean_loss < LOSS_THRESHOLD
+        target_mean_loss is not None
+        and math.isfinite(target_mean_loss)
+        and target_mean_loss < LOSS_THRESHOLD
     )
     finite_time = (
         training_time_seconds is not None
@@ -67,7 +110,7 @@ def evaluate_product_gates(
             and global_version == expected_global_version
         ),
         "finite_training_time_below_1200": finite_time,
-        "finite_final_mean_loss_below_3_15": finite_loss,
+        "finite_target_mean_loss_below_3_15": finite_loss,
     }
 
 
@@ -77,7 +120,7 @@ def evaluate_short_product_gates(
     run_finalized: bool,
     global_version: int | None,
     expected_global_version: int | None,
-    final_mean_loss: float | None,
+    target_mean_loss: float | None,
     training_time_seconds: float | None,
 ) -> dict[str, bool]:
     """Evaluate the finite terminal contract of the 100-by-5 wiring gate."""
@@ -95,10 +138,10 @@ def evaluate_short_product_gates(
             and math.isfinite(training_time_seconds)
             and training_time_seconds >= 0.0
         ),
-        "finite_final_mean_loss": (
-            final_mean_loss is not None
-            and math.isfinite(final_mean_loss)
-            and final_mean_loss >= 0.0
+        "finite_target_mean_loss": (
+            target_mean_loss is not None
+            and math.isfinite(target_mean_loss)
+            and target_mean_loss >= 0.0
         ),
     }
 
@@ -115,7 +158,7 @@ def expected_actor_attempt_count(scenario_name: str) -> int:
 def resolved_runtime_facts(config: Any, *, created_at: float) -> dict[str, Any]:
     """Return the sole runtime-owned target, quorum, and schedule-skew facts."""
 
-    from fs_diloco.runtime.syncer_observability import wandb_identity
+    from fs_diloco.observability.monitor import wandb_identity
 
     project, run_name = wandb_identity(config, created_at)
     return {
@@ -123,6 +166,7 @@ def resolved_runtime_facts(config: Any, *, created_at: float) -> dict[str, Any]:
         "quorum_min": int(config.sync.quorum_min),
         "quorum_max": int(config.sync.quorum_max),
         "max_clock_skew_seconds": float(config.leader.max_clock_skew_seconds),
+        "detail_debug_info": bool(config.detail_debug_info),
         "wandb_enabled": bool(config.wandb.enabled),
         "wandb_mode": config.wandb.mode,
         "wandb_project": project,
@@ -167,28 +211,31 @@ def _read_rank_records(harness_root: Path) -> list[dict[str, Any]]:
     ]
 
 
-def _read_syncer_events(run_root: Path) -> list[dict[str, Any]]:
-    """Read all Syncer diagnostic events without deriving authoritative metrics."""
+def _read_operational_events(run_root: Path) -> list[dict[str, Any]]:
+    """Read Learner and Syncer operational events without deriving metrics."""
 
     events: list[dict[str, Any]] = []
-    metrics_root = run_root / "metrics" / "syncer"
-    for path in sorted(metrics_root.glob("*.jsonl")):
-        with path.open("r", encoding="utf-8") as handle:
-            for line_number, line in enumerate(handle, start=1):
-                try:
-                    row = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    raise RuntimeError(f"invalid Syncer telemetry {path}:{line_number}") from exc
-                if not isinstance(row, dict):
-                    raise RuntimeError(f"non-object Syncer telemetry {path}:{line_number}")
-                events.append(row)
+    for actor_kind in ("learner", "syncer"):
+        metrics_root = run_root / "metrics" / actor_kind
+        for path in sorted(metrics_root.glob("*.jsonl")):
+            with path.open("r", encoding="utf-8") as handle:
+                for line_number, line in enumerate(handle, start=1):
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError as exc:
+                        raise RuntimeError(
+                            f"invalid operational telemetry {path}:{line_number}"
+                        ) from exc
+                    if not isinstance(row, dict):
+                        raise RuntimeError(f"non-object operational telemetry {path}:{line_number}")
+                    events.append(row)
     return events
 
 
 def _runtime_facts(
     run_root: Path,
     scenario_config: Path,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, int | float], bool]:
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any], bool]:
     """Read formal metrics and current authority facts through production readers."""
 
     from fs_diloco.core.config import config_to_dict, resolve_config
@@ -277,33 +324,177 @@ def _artifact_retention(
     )
 
 
-def _observability_conditions(
-    run_root: Path,
-    snapshot: dict[str, Any],
-    runtime_facts: dict[str, Any],
-    events: list[dict[str, Any]],
-) -> dict[str, bool]:
-    """Validate W&B call evidence and the non-authoritative validation snapshot."""
+def _is_number(value: Any, *, minimum: float = 0.0) -> bool:
+    """Return whether a value is a finite non-boolean number above a boundary."""
 
-    target = int(runtime_facts["target_global_version"])
-    initialization = [row for row in events if row.get("event_type") == "wandb_initialized"]
-    history = [row for row in events if row.get("event_type") == "wandb_history_logged"]
-    terminal_summaries = [row for row in events if row.get("event_type") == "wandb_summary_updated"]
-    failures = [
-        row
-        for row in events
-        if str(row.get("event_type", "")).startswith("wandb_")
-        and str(row.get("event_type", "")).endswith("_failed")
-    ]
-    expected_versions = list(range(1, target + 1))
-    required_history_fields = {
-        "train/mean_loss",
-        "merge/learner_count",
-        "merge/token_count",
-        "merge/local_optimizer_steps",
-        "merge/duration_seconds",
-        "learning_rate/configured_outer",
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+        and float(value) >= minimum
+    )
+
+
+def _is_positive_int(value: Any) -> bool:
+    """Return whether a value is a strictly positive non-boolean integer."""
+
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _all_json_numbers_finite(value: Any) -> bool:
+    """Reject non-finite numbers anywhere in a parsed diagnostic row."""
+
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return True
+    if isinstance(value, (int, float)):
+        return math.isfinite(float(value))
+    if isinstance(value, list):
+        return all(_all_json_numbers_finite(item) for item in value)
+    if isinstance(value, dict):
+        return all(
+            isinstance(key, str) and _all_json_numbers_finite(item) for key, item in value.items()
+        )
+    return False
+
+
+def _read_debug_rows(
+    run_root: Path,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
+    """Parse actor-owned debug JSONL files without accepting partial final lines."""
+
+    rows = {"learner": [], "syncer": []}
+    files: dict[str, list[str]] = {"learner": [], "syncer": []}
+    errors: list[str] = []
+    suffix = ".debug.jsonl"
+    for actor_kind in rows:
+        root = run_root / "diagnostics" / actor_kind
+        if not root.is_dir():
+            errors.append(f"missing directory: {root.relative_to(run_root)}")
+            continue
+        for path in sorted(root.iterdir()):
+            relative = path.relative_to(run_root).as_posix()
+            if path.is_symlink() or not path.is_file() or not path.name.endswith(suffix):
+                errors.append(f"unexpected diagnostic entry: {relative}")
+                continue
+            actor_id = path.name[: -len(suffix)]
+            files[actor_kind].append(relative)
+            try:
+                content = path.read_bytes()
+            except OSError as exc:
+                errors.append(f"unreadable diagnostic file {relative}: {type(exc).__name__}")
+                continue
+            if not content or not content.endswith(b"\n"):
+                errors.append(f"empty or truncated diagnostic file: {relative}")
+                continue
+            for line_number, line in enumerate(content.splitlines(), start=1):
+                try:
+                    row = json.loads(line)
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    errors.append(f"invalid JSON: {relative}:{line_number}")
+                    continue
+                if not isinstance(row, dict) or not _all_json_numbers_finite(row):
+                    errors.append(f"invalid JSON object or number: {relative}:{line_number}")
+                    continue
+                if (
+                    not _COMMON_DEBUG_FIELDS <= set(row)
+                    or row.get("actor_kind") != actor_kind
+                    or row.get("actor_id") != actor_id
+                    or not _is_number(row.get("timestamp"))
+                ):
+                    errors.append(f"invalid row identity: {relative}:{line_number}")
+                    continue
+                rows[actor_kind].append(row)
+    return rows, {
+        "files": files,
+        "row_counts": {kind: len(kind_rows) for kind, kind_rows in rows.items()},
+        "parse_errors": errors,
     }
+
+
+def _duration_is_consistent(row: dict[str, Any], *, prefix: str) -> bool:
+    """Validate wall-clock endpoints and a separately monotonic duration."""
+
+    started = row.get(f"{prefix}cycle_started_at")
+    ended = row.get(f"{prefix}cycle_ended_at")
+    duration = row.get(f"{prefix}cycle_duration_seconds")
+    return (
+        _is_number(started)
+        and _is_number(ended)
+        and _is_number(duration)
+        and float(ended) >= float(started)
+    )
+
+
+def _learner_cycle_is_complete(row: dict[str, Any]) -> bool:
+    """Validate the exact observable contract of one successful Learner publication."""
+
+    events = row.get("key_events")
+    if not isinstance(events, list) or not events:
+        return False
+    required_names = {
+        "global_model_loaded",
+        "inner_cycle_completed",
+        "update_published",
+        "state_transition",
+    }
+    event_names = [event.get("name") for event in events if isinstance(event, dict)]
+    event_times = [event.get("timestamp") for event in events if isinstance(event, dict)]
+    transition_states = [
+        event.get("state")
+        for event in events
+        if isinstance(event, dict) and event.get("name") == "state_transition"
+    ]
+    allowed_states = {
+        "inner_training",
+        "declared_continuing",
+        "post_publish_wait",
+        "published_continuing",
+        "final_wait",
+        "completed",
+        "error",
+    }
+    return (
+        _LEARNER_CYCLE_FIELDS <= set(row)
+        and row.get("event_type") == "learner_cycle"
+        and isinstance(row.get("update_relative_path"), str)
+        and bool(row["update_relative_path"])
+        and isinstance(row.get("base_global_version"), int)
+        and not isinstance(row["base_global_version"], bool)
+        and row["base_global_version"] >= 0
+        and all(
+            _is_positive_int(row.get(field))
+            for field in (
+                "steps_since_base_at_snapshot",
+                "tokens_since_base_at_snapshot",
+            )
+        )
+        and all(
+            isinstance(row.get(field), int) and not isinstance(row[field], bool) and row[field] >= 0
+            for field in ("resume_cursor", "completed_local_optimizer_steps")
+        )
+        and _duration_is_consistent(row, prefix="")
+        and isinstance(row.get("cycle_peak_gpu_memory_allocated_bytes"), int)
+        and not isinstance(row["cycle_peak_gpu_memory_allocated_bytes"], bool)
+        and row["cycle_peak_gpu_memory_allocated_bytes"] >= 0
+        and _is_number(row.get("cycle_mean_loss"))
+        and len(event_names) == len(events)
+        and required_names <= set(event_names)
+        and bool(transition_states)
+        and all(state in allowed_states for state in transition_states)
+        and all(_is_number(value) for value in event_times)
+        and event_times == sorted(event_times)
+        and float(row["cycle_started_at"]) <= float(event_times[0])
+        and float(event_times[-1]) <= float(row["cycle_ended_at"])
+    )
+
+
+def _syncer_cycle_is_complete(
+    row: dict[str, Any],
+    *,
+    runtime_facts: dict[str, Any],
+) -> bool:
+    """Validate one canonical Syncer cycle, including due validation metrics."""
+
     optimizer_fields = (
         {"learning_rate/configured_adamw"}
         if runtime_facts["optimizer"] == "adamw"
@@ -312,36 +503,324 @@ def _observability_conditions(
             "learning_rate/configured_fallback_adamw",
         }
     )
-    wandb_enabled = bool(runtime_facts["wandb_enabled"])
-    complete_history = (
-        len(history) == target
-        and sorted(int(row["global/step"]) for row in history) == expected_versions
-        and all(required_history_fields | optimizer_fields <= set(row) for row in history)
+    version = row.get("global/step")
+    if not _is_positive_int(version):
+        return False
+    target = int(runtime_facts["target_global_version"])
+    interval = int(runtime_facts["validation_interval_global_steps"])
+    validation_due = bool(runtime_facts["validation_enabled"]) and (
+        version % interval == 0 or version == target
+    )
+    validation_fields = {key for key in row if key.startswith("validation/")}
+    validation_complete = not validation_due and not validation_fields
+    if validation_due:
+        validation_complete = (
+            row.get("validation/status") == "succeeded"
+            and all(
+                _is_number(row.get(field))
+                for field in (
+                    "validation/loss",
+                    "validation/ppl",
+                    "validation/duration_seconds",
+                )
+            )
+            and float(row["validation/ppl"]) > 0.0
+            and all(
+                _is_positive_int(row.get(field))
+                for field in (
+                    "validation/dataset_size",
+                    "validation/configured_max_examples",
+                    "validation/selected_examples",
+                    "validation/batch_count",
+                    "validation/target_token_count",
+                )
+            )
+        )
+    source_ids = row.get("learner/source_ids")
+    return (
+        _SYNCER_CYCLE_FIELDS | optimizer_fields <= set(row)
+        and row.get("event_type") == "syncer_cycle"
         and all(
-            isinstance(row[field], (int, float))
-            and not isinstance(row[field], bool)
-            and math.isfinite(float(row[field]))
-            and float(row[field]) >= 0.0
-            for row in history
-            for field in required_history_fields | optimizer_fields
+            _is_number(row.get(field))
+            for field in {
+                "merge/duration_seconds",
+                "learning_rate/configured_outer",
+                "train/mean_loss",
+                "learner/mean_cycle_peak_gpu_memory_allocated_bytes",
+                "learner/mean_cycle_duration_seconds",
+                "syncer/cycle_started_at",
+                "syncer/cycle_ended_at",
+                "syncer/cycle_duration_seconds",
+            }
+            | optimizer_fields
         )
         and all(
-            isinstance(row[field], int) and not isinstance(row[field], bool) and row[field] > 0
-            for row in history
+            _is_positive_int(row.get(field))
             for field in (
                 "merge/learner_count",
                 "merge/token_count",
                 "merge/local_optimizer_steps",
+                "learner/source_count",
             )
         )
+        and isinstance(row.get("syncer/cycle_peak_gpu_memory_allocated_bytes"), int)
+        and not isinstance(row["syncer/cycle_peak_gpu_memory_allocated_bytes"], bool)
+        and row["syncer/cycle_peak_gpu_memory_allocated_bytes"] >= 0
+        and isinstance(source_ids, list)
+        and len(source_ids) == len(set(source_ids))
+        and all(isinstance(actor_id, str) and actor_id for actor_id in source_ids)
+        and _duration_is_consistent(row, prefix="syncer/")
+        and validation_complete
     )
+
+
+def _authority_schema_conditions(run_root: Path) -> dict[str, bool]:
+    """Verify removed debug-derived columns are absent from the SQLite authority."""
+
+    database = run_root / "control" / "authority.sqlite3"
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        connection.execute("PRAGMA query_only=ON")
+        contribution_columns = {
+            str(row[1]) for row in connection.execute("PRAGMA table_info(learner_contributions)")
+        }
+        run_state_columns = {
+            str(row[1]) for row in connection.execute("PRAGMA table_info(run_state)")
+        }
+    return {
+        "authority_learner_loss_field_absent": "cycle_mean_loss" not in contribution_columns,
+        "authority_final_loss_field_absent": "final_mean_loss" not in run_state_columns,
+        "authority_final_report_count_field_absent": "final_report_count" not in run_state_columns,
+    }
+
+
+def _selected_aggregates_match(
+    cycle: dict[str, Any],
+    selected_ids: list[str],
+    selected_rows: list[dict[str, Any]],
+) -> bool:
+    """Recompute selected-Learner means independently from complete source rows."""
+
+    count = len(selected_ids)
+    if count == 0 or len(selected_rows) != count:
+        return False
+    return (
+        cycle.get("learner/source_ids") == selected_ids
+        and cycle.get("learner/source_count") == count
+        and cycle.get("merge/learner_count") == count
+        and cycle.get("train/mean_loss")
+        == math.fsum(float(row["cycle_mean_loss"]) for row in selected_rows) / count
+        and cycle.get("learner/mean_cycle_peak_gpu_memory_allocated_bytes")
+        == math.fsum(float(row["cycle_peak_gpu_memory_allocated_bytes"]) for row in selected_rows)
+        / count
+        and cycle.get("learner/mean_cycle_duration_seconds")
+        == math.fsum(float(row["cycle_duration_seconds"]) for row in selected_rows) / count
+    )
+
+
+def _observability_conditions(
+    run_root: Path,
+    snapshot: dict[str, Any],
+    runtime_facts: dict[str, Any],
+    events: list[dict[str, Any]],
+    commits: list[dict[str, Any]],
+) -> tuple[dict[str, bool], float | None, dict[str, Any]]:
+    """Validate local debug rows, independent aggregates, order, and W&B mirroring."""
+
+    target = int(runtime_facts["target_global_version"])
+    rows, inventory = _read_debug_rows(run_root)
+    learner_cycles = [row for row in rows["learner"] if row.get("event_type") == "learner_cycle"]
+    syncer_cycles = [row for row in rows["syncer"] if row.get("event_type") == "syncer_cycle"]
+    finalized_rows = [row for row in rows["syncer"] if row.get("event_type") == "syncer_finalized"]
+    history = [row for row in events if row.get("event_type") == "wandb_history_logged"]
+    summaries = [row for row in events if row.get("event_type") == "wandb_summary_updated"]
+    failures = [
+        row
+        for row in events
+        if str(row.get("event_type", "")).startswith("wandb_")
+        and str(row.get("event_type", "")).endswith("_failed")
+    ]
+    detail_failures = [
+        row
+        for row in events
+        if row.get("event_type")
+        in {
+            "detail_debug_initialization_failed",
+            "detail_debug_write_failed",
+            "detail_debug_close_failed",
+            "detail_debug_sources_incomplete",
+            "detail_debug_target_recovery_failed",
+            "syncer_monitor_failed",
+        }
+    ]
+    detail_enabled = bool(runtime_facts["detail_debug_info"])
+    wandb_enabled = detail_enabled and bool(runtime_facts["wandb_enabled"])
+    common_conditions = {
+        "summary_file_absent": not (run_root / "summary.json").exists(),
+        **_authority_schema_conditions(run_root),
+    }
+    if not detail_enabled:
+        no_debug_entries = not any(inventory["files"].values())
+        return (
+            {
+                **common_conditions,
+                "detail_disabled_no_debug_files": no_debug_entries,
+                "detail_disabled_no_wandb_rows": not history and not summaries,
+            },
+            None,
+            inventory,
+        )
+
+    learner_complete = {id(row): _learner_cycle_is_complete(row) for row in learner_cycles}
+    syncer_complete = {
+        id(row): _syncer_cycle_is_complete(row, runtime_facts=runtime_facts)
+        for row in syncer_cycles
+    }
+    learner_by_key: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    for row in learner_cycles:
+        if learner_complete[id(row)]:
+            learner_by_key.setdefault(
+                (str(row["actor_id"]), int(row["base_global_version"])), []
+            ).append(row)
+    published = [
+        contribution
+        for contribution in snapshot["learner_contributions"]
+        if contribution["payload_relative_path"] is not None
+    ]
+    published_by_key = {
+        (str(contribution["learner_id"]), int(contribution["base_global_version"])): contribution
+        for contribution in published
+    }
+    publication_matches: list[bool] = []
+    for contribution in published:
+        key = (str(contribution["learner_id"]), int(contribution["base_global_version"]))
+        matching = learner_by_key.get(key, [])
+        row = matching[0] if len(matching) == 1 else {}
+        update_events = [
+            event
+            for event in row.get("key_events", [])
+            if isinstance(event, dict) and event.get("name") == "update_published"
+        ]
+        publication_matches.append(
+            len(matching) == 1
+            and row.get("update_relative_path") == contribution["payload_relative_path"]
+            and row.get("steps_since_base_at_snapshot")
+            == contribution["steps_since_base_at_snapshot"]
+            and row.get("tokens_since_base_at_snapshot")
+            == contribution["token_from_base_at_snapshot"]
+            and contribution["local_update_published_at"] is not None
+            and float(row["timestamp"]) >= float(contribution["local_update_published_at"])
+            and len(update_events) == 1
+            and float(update_events[0]["timestamp"])
+            >= float(contribution["local_update_published_at"])
+        )
+
+    commits_by_target: dict[int, list[dict[str, Any]]] = {}
+    for commit in commits:
+        commits_by_target.setdefault(int(commit["target_global_version"]), []).append(commit)
+    complete_cycles_by_target: dict[int, list[dict[str, Any]]] = {}
+    for row in syncer_cycles:
+        if syncer_complete[id(row)]:
+            complete_cycles_by_target.setdefault(int(row["global/step"]), []).append(row)
+    aggregate_matches: list[bool] = []
+    order_matches: list[bool] = []
+    for version in range(1, target + 1):
+        version_commits = commits_by_target.get(version, [])
+        version_cycles = complete_cycles_by_target.get(version, [])
+        if len(version_commits) != 1 or len(version_cycles) != 1:
+            aggregate_matches.append(False)
+            order_matches.append(False)
+            continue
+        commit = version_commits[0]
+        cycle = version_cycles[0]
+        selected_ids = list(commit.get("selected_learner_ids", []))
+        selected_rows: list[dict[str, Any]] = []
+        selected_contributions: list[dict[str, Any]] = []
+        for learner_id in selected_ids:
+            key = (str(learner_id), int(commit["base_global_version"]))
+            candidates = learner_by_key.get(key, [])
+            if candidates:
+                selected_rows.append(candidates[-1])
+            if key in published_by_key:
+                selected_contributions.append(published_by_key[key])
+        aggregate_matches.append(
+            _selected_aggregates_match(cycle, selected_ids, selected_rows)
+            and len(selected_contributions) == len(selected_ids)
+            and cycle.get("merge/token_count")
+            == sum(int(row["token_from_base_at_snapshot"]) for row in selected_contributions)
+            and cycle.get("merge/local_optimizer_steps")
+            == sum(int(row["steps_since_base_at_snapshot"]) for row in selected_contributions)
+        )
+        order_matches.append(
+            _is_number(commit.get("timestamp"))
+            and float(cycle["timestamp"]) >= float(commit["timestamp"])
+        )
+
+    target_cycles = complete_cycles_by_target.get(target, [])
+    target_cycle = target_cycles[0] if len(target_cycles) == 1 else None
     state = snapshot["run_state"]
-    terminal_summary_matches = any(
-        row.get("final_global_version") == target
-        and row.get("training_time_seconds") == state["training_time_seconds"]
-        and row.get("final_mean_train_loss") == state["final_mean_loss"]
-        and row.get("final_report_count") == state["final_report_count"]
-        for row in terminal_summaries
+    final_row = finalized_rows[0] if len(finalized_rows) == 1 else None
+    copied_fields = (
+        {key: value for key, value in target_cycle.items() if key.startswith(_FINAL_COPY_PREFIXES)}
+        if target_cycle is not None
+        else {}
+    )
+    final_prefixed_fields = (
+        {key: value for key, value in final_row.items() if key.startswith(_FINAL_COPY_PREFIXES)}
+        if final_row is not None
+        else {}
+    )
+    expected_validation_status = (
+        target_cycle.get("validation/status", "missing") if target_cycle is not None else None
+    )
+    final_matches = (
+        final_row is not None
+        and _COMMON_DEBUG_FIELDS <= set(final_row)
+        and final_row.get("actor_kind") == "syncer"
+        and final_row.get("global/step") == target
+        and final_row.get("global_weights_path") == snapshot["global_model"]["weight_relative_path"]
+        and final_row.get("finalized_at") == state["finalized_at"]
+        and final_row.get("training_time_seconds") == state["training_time_seconds"]
+        and final_row.get("final_validation_status") == expected_validation_status
+        and _is_number(final_row.get("finalized_at"))
+        and _is_number(final_row.get("training_time_seconds"))
+        and _is_number(final_row.get("timestamp"))
+        and target_cycle is not None
+        and float(final_row["timestamp"]) >= float(target_cycle["timestamp"])
+        and final_prefixed_fields == copied_fields
+    )
+
+    initialization = [row for row in events if row.get("event_type") == "wandb_initialized"]
+    history_matches = len(history) == target and all(
+        len(complete_cycles_by_target.get(version, [])) == 1
+        and len(
+            [event for event in history if event.get("debug_row", {}).get("global/step") == version]
+        )
+        == 1
+        and next(
+            event for event in history if event.get("debug_row", {}).get("global/step") == version
+        )["debug_row"]
+        == complete_cycles_by_target[version][0]
+        and float(
+            next(
+                event
+                for event in history
+                if event.get("debug_row", {}).get("global/step") == version
+            )["timestamp"]
+        )
+        >= float(complete_cycles_by_target[version][0]["timestamp"])
+        for version in range(1, target + 1)
+    )
+    final_wandb_matches = (
+        final_row is not None
+        and len(summaries) == 1
+        and summaries[0].get("debug_row") == final_row
+        and float(summaries[0]["timestamp"]) >= float(final_row["timestamp"])
+        and any(
+            row.get("event_type") == "wandb_finished"
+            and _is_number(row.get("timestamp"))
+            and float(row["timestamp"]) >= float(summaries[0]["timestamp"])
+            for row in events
+        )
     )
     wandb_conditions = {
         "wandb_initialization_identity": not wandb_enabled
@@ -356,91 +835,42 @@ def _observability_conditions(
             .is_relative_to((run_root / "wandb").resolve())
             for row in initialization
         ),
-        "wandb_one_complete_row_per_global": not wandb_enabled or complete_history,
+        "wandb_exact_debug_rows": not wandb_enabled or history_matches,
+        "wandb_exact_terminal_row_and_finish": not wandb_enabled or final_wandb_matches,
         "wandb_no_sdk_failure": not wandb_enabled or not failures,
         "wandb_run_root_directory": not wandb_enabled or (run_root / "wandb").is_dir(),
-        "wandb_final_summary_and_finish": not wandb_enabled
-        or terminal_summary_matches
-        and any(row.get("event_type") == "wandb_finished" for row in events),
     }
-    if not runtime_facts["validation_enabled"]:
-        if wandb_enabled:
-            wandb_conditions["wandb_final_summary_and_finish"] = wandb_conditions[
-                "wandb_final_summary_and_finish"
-            ] and any(row.get("final_validation_status") == "missing" for row in terminal_summaries)
-        return {
-            **wandb_conditions,
-            "validation_summary_complete": True,
-            "validation_wandb_rows_match": True,
-        }
-    try:
-        summary = json.loads((run_root / "summary.json").read_text(encoding="utf-8"))
-        records = summary["validation_by_global_version"]
-    except (OSError, KeyError, TypeError, json.JSONDecodeError):
-        summary = {}
-        records = {}
-    interval = int(runtime_facts["validation_interval_global_steps"])
-    due_versions = sorted({*range(interval, target + 1, interval), target})
-    record_complete = set(records) == {str(version) for version in due_versions} and all(
-        isinstance(record, dict)
-        and record.get("status") == "succeeded"
-        and record.get("global_version") == version
-        and all(
-            isinstance(record.get(field), (int, float))
-            and not isinstance(record.get(field), bool)
-            and math.isfinite(float(record[field]))
-            and float(record[field]) >= 0.0
-            for field in ("loss", "ppl", "duration_seconds")
-        )
-        and record["ppl"] > 0.0
-        and all(
-            isinstance(record.get(field), int)
-            and not isinstance(record.get(field), bool)
-            and record[field] > 0
-            for field in (
-                "dataset_size",
-                "configured_max_examples",
-                "selected_examples",
-                "batch_count",
-                "target_token_count",
+    conditions = {
+        **common_conditions,
+        "detail_debug_info_enabled": detail_enabled,
+        "wandb_online_enabled": bool(runtime_facts["wandb_enabled"])
+        and runtime_facts["wandb_mode"] == "online",
+        "validation_enabled": bool(runtime_facts["validation_enabled"]),
+        "debug_jsonl_files_parse_completely": not inventory["parse_errors"],
+        "detail_debug_no_reported_failure": not detail_failures,
+        "learner_debug_file_per_actor": (
+            len(inventory["files"]["learner"]) == len({row["actor_id"] for row in rows["learner"]})
+            and len(inventory["files"]["learner"]) >= LEARNER_COUNT
+        ),
+        "syncer_debug_files_present": bool(inventory["files"]["syncer"]),
+        "all_learner_cycles_complete": bool(learner_cycles) and all(learner_complete.values()),
+        "learner_rows_cover_committed_publications_after_sqlite": bool(published)
+        and all(publication_matches),
+        "one_complete_syncer_cycle_per_global": (
+            len(syncer_cycles) == target
+            and all(
+                len(complete_cycles_by_target.get(version, [])) == 1
+                for version in range(1, target + 1)
             )
-        )
-        for version, record in ((version, records.get(str(version))) for version in due_versions)
-    )
-    final_fields_match = (
-        summary.get("schema_version") == 1
-        and summary.get("run_id") == snapshot["run_state"]["run_id"]
-        and summary.get("training_status") == "finalized"
-        and summary.get("latest_global_version") == target
-        and summary.get("global_weights_path") == snapshot["global_model"]["weight_relative_path"]
-        and summary.get("created_at") == snapshot["run_state"]["created_at"]
-        and summary.get("finalized_at") == snapshot["run_state"]["finalized_at"]
-        and summary.get("training_time_seconds") == snapshot["run_state"]["training_time_seconds"]
-        and summary.get("final_mean_train_loss") == snapshot["run_state"]["final_mean_loss"]
-        and summary.get("final_report_count") == snapshot["run_state"]["final_report_count"]
-    )
-    history_by_version = {int(row["global/step"]): row for row in history}
-    wandb_validation_matches = not wandb_enabled or all(
-        version in history_by_version
-        and history_by_version[version].get("validation/status") == "succeeded"
-        and all(
-            history_by_version[version].get(f"validation/{field}") == value
-            for field, value in records[str(version)].items()
-            if field not in {"global_version", "error"}
-        )
-        for version in due_versions
-        if str(version) in records
-    )
-    if wandb_enabled:
-        final_status = records.get(str(target), {}).get("status")
-        wandb_conditions["wandb_final_summary_and_finish"] = wandb_conditions[
-            "wandb_final_summary_and_finish"
-        ] and any(row.get("final_validation_status") == final_status for row in terminal_summaries)
-    return {
+        ),
+        "selected_learner_aggregates_match": bool(aggregate_matches) and all(aggregate_matches),
+        "syncer_rows_follow_global_commits": bool(order_matches) and all(order_matches),
+        "unique_complete_target_cycle_recoverable": len(target_cycles) == 1,
+        "syncer_finalized_copies_target_without_recompute": final_matches,
         **wandb_conditions,
-        "validation_summary_complete": record_complete and final_fields_match,
-        "validation_wandb_rows_match": wandb_validation_matches and record_complete,
     }
+    target_loss = float(target_cycle["train/mean_loss"]) if target_cycle is not None else None
+    return conditions, target_loss, inventory
 
 
 def _actor_conditions(
@@ -682,10 +1112,19 @@ def build_evidence(
         exits,
         rank_records,
     )
-    syncer_events = _read_syncer_events(run_root)
-    commits = [row for row in syncer_events if row.get("event_type") == "normal_global_committed"]
+    operational_events = _read_operational_events(run_root)
+    commits = [
+        row for row in operational_events if row.get("event_type") == "normal_global_committed"
+    ]
     slots = snapshot["learner_slots"]
     retention_conditions, artifact_inventory = _artifact_retention(run_root, snapshot)
+    observability_conditions, target_mean_loss, debug_inventory = _observability_conditions(
+        run_root,
+        snapshot,
+        runtime_facts,
+        operational_events,
+        commits,
+    )
     validity_conditions = {
         "mpirun_exit_zero": mpirun_returncode == 0,
         "clean_detached_candidate": allocation.get("source", {}).get("clean") is True
@@ -725,7 +1164,7 @@ def build_evidence(
             quorum_min=quorum_min,
             quorum_max=quorum_max,
         ),
-        **_observability_conditions(run_root, snapshot, runtime_facts, syncer_events),
+        **observability_conditions,
         **retention_conditions,
     }
     state = snapshot["run_state"]
@@ -735,7 +1174,7 @@ def build_evidence(
         "run_finalized": state["phase"] == "finalized",
         "global_version": global_version,
         "expected_global_version": target,
-        "final_mean_loss": float(formal_metrics["final_mean_loss"]),
+        "target_mean_loss": target_mean_loss,
         "training_time_seconds": float(formal_metrics["training_time_seconds"]),
     }
     acceptance_profile = "short_100x5" if target == 5 else "full_experiment05"
@@ -751,7 +1190,7 @@ def build_evidence(
         release["scenario_time_origin"]
     )
     result = {
-        "format_version": 2,
+        "format_version": 3,
         "experiment": "experiment05",
         "scenario": scenario_name,
         "run_id": snapshot["run_state"]["run_id"],
@@ -767,8 +1206,7 @@ def build_evidence(
             "created_at": formal_metrics["created_at"],
             "finalized_at": formal_metrics["finalized_at"],
             "training_time_seconds": formal_metrics["training_time_seconds"],
-            "final_mean_loss": formal_metrics["final_mean_loss"],
-            "final_report_count": formal_metrics["final_report_count"],
+            "target_mean_loss": target_mean_loss,
             "scenario_elapsed_seconds": scenario_elapsed,
         },
         "configuration": {
@@ -776,12 +1214,17 @@ def build_evidence(
             "quorum_min": quorum_min,
             "quorum_max": quorum_max,
             "learner_count": LEARNER_COUNT,
+            "detail_debug_info": runtime_facts["detail_debug_info"],
+            "wandb_enabled": runtime_facts["wandb_enabled"],
+            "wandb_mode": runtime_facts["wandb_mode"],
+            "validation_enabled": runtime_facts["validation_enabled"],
         },
         "diagnostics": {
             "actor_start_count": len(starts),
             "actor_exit_count": len(exits),
             "committed_selection_event_count": len(commits),
             "artifact_inventory": artifact_inventory,
+            "debug_inventory": debug_inventory,
             "errors": [
                 f"{name}=false" for name, passed in validity_conditions.items() if not passed
             ],
@@ -792,7 +1235,7 @@ def build_evidence(
             str(run_root / "config.yaml"),
             str(run_root / "control" / "run.json"),
             str(run_root / "control" / "authority.sqlite3"),
-            str(run_root / "summary.json"),
+            str(run_root / "diagnostics"),
             str(run_root / "wandb"),
             str(run_root / "metrics"),
             str(harness_root),
@@ -816,13 +1259,13 @@ def build_failure_evidence(
         run_finalized=False,
         global_version=None,
         expected_global_version=None,
-        final_mean_loss=None,
+        target_mean_loss=None,
         training_time_seconds=None,
     )
     return publish_immutable_json(
         output,
         {
-            "format_version": 2,
+            "format_version": 3,
             "experiment": "experiment05",
             "scenario": scenario_name,
             "run_id": run_id,

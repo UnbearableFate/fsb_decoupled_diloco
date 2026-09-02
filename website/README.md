@@ -94,7 +94,7 @@ AST 生成只能同步 API 表面，教程、概念、架构和操作语义仍�
    docstring；缺少 docstring 时只能根据签名和实现结构生成保守说明。
 2. 在最终生成前提交并推送项目根目录中的代码。生成器读取工作区文件内容，但
    `sourceRevision` 来自当前 `HEAD` 历史中最后一个修改 `fs_diloco` 的提交；如果
-   `fs_diloco` 仍有未提交修改，页面内容、文件 SHA-256 和 GitHub 源码链接可能不对应。
+   `fs_diloco` 仍有未提交修改，页面内容和 GitHub 源码链接可能不对应。
 3. 在 `website/` 中运行 `npm run reference:generate`，检查两个生成文件的差异，并使用上面的
    路径规则打开受影响的模块页面。
 4. 根据变更类型更新手写章节。只修改 API 签名并不足以同步概念、架构、训练流程、操作步骤或状态语义。正文中的函数、类和方法使用 `CodeReference` 链接到对应 Reference 锚点；需要解释的专用术语使用 `GlossaryTerm` 就地弹出解释。

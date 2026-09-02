@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from enum import Enum
 
@@ -74,42 +73,3 @@ class SuccessfulStepPollCounter:
         """Reset the relative counter after completing an authority query."""
 
         self.steps_since_poll = 0
-
-
-@dataclass
-class CycleLoss:
-    """Accumulate successful-step loss weighted by actual example counts."""
-
-    weighted_loss_sum: float = 0.0  # ``step_mean_loss * step_examples`` terms.
-    example_count: int = 0  # Matching positive denominator.
-
-    def add_successful_step(self, unscaled_losses: list[float], *, examples: int) -> float:
-        """Add one fully successful optimizer step or reject invalid statistics."""
-
-        if not unscaled_losses:
-            raise ValueError("a successful step must contain at least one micro-batch loss")
-        if isinstance(examples, bool) or not isinstance(examples, int) or examples <= 0:
-            raise ValueError("a successful step must contain a positive example count")
-        losses = [float(value) for value in unscaled_losses]
-        if any(not math.isfinite(value) or value < 0.0 for value in losses):
-            raise ValueError("micro-batch losses must be finite and nonnegative")
-        step_mean = math.fsum(losses) / len(losses)
-        self.weighted_loss_sum = math.fsum((self.weighted_loss_sum, step_mean * examples))
-        self.example_count += examples
-        return step_mean
-
-    def mean(self) -> float:
-        """Return the finite publication mean for a nonempty cycle."""
-
-        if self.example_count <= 0:
-            raise ValueError("cycle loss has no successful examples")
-        result = self.weighted_loss_sum / self.example_count
-        if not math.isfinite(result) or result < 0.0:
-            raise ValueError("cycle mean loss is invalid")
-        return result
-
-    def reset(self) -> None:
-        """Begin the next publication cycle after a successful update commit."""
-
-        self.weighted_loss_sum = 0.0
-        self.example_count = 0

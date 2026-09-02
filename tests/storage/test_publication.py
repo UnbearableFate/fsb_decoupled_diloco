@@ -196,7 +196,7 @@ def test_active_learner_cleanup_retains_one_base_then_removes_every_update(
         publish_create_only_bytes(path, path.name.encode())
     with sqlite3.connect(database) as connection:
         connection.executemany(
-            "INSERT INTO learner_contributions VALUES (?, 'learner-0', ?, 1, 1, 1.0, 1.0, 2.0)",
+            "INSERT INTO learner_contributions VALUES (?, 'learner-0', ?, 1, 1, 1.0, 2.0)",
             [(base, paths.relative(path)) for base, path in enumerate(owned)],
         )
         before = connection.execute(
@@ -257,7 +257,7 @@ def test_fenced_learner_cleanup_preserves_every_published_update(
         connection.execute(
             """
             INSERT INTO learner_contributions VALUES (
-                0, 'learner-0', ?, 1, 4, 2.0, 13.0, 14.0
+                0, 'learner-0', ?, 1, 4, 13.0, 14.0
             )
             """,
             (paths.relative(protected),),

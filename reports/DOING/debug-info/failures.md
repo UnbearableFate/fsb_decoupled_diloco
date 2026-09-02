@@ -1,3 +1,48 @@
 # Debug-info failures
 
 No correctness, validity, scheduler, cleanup, or evidence failures recorded as of initialization on 2026-09-02 (`47553553`, worktree-only).
+
+## 2026-09-02T17:15:02+09:00 — Unsupported scheduler query (`d181941`, worktree-only)
+
+- Command: `qstat -u x10041`.
+- Result: the Miyabi `qstat` implementation rejected the unsupported `-u` option and printed usage; no scheduler state changed.
+- Correction: plain `qstat` immediately confirmed interactive attempt `3282202` was `RUNNING` in `interact-g_n1` from 17:12:17 JST.
+- Classification: control-plane command error only; it does not affect allocation validity or candidate evidence.
+
+## 2026-09-02T17:14:59+09:00 — Initial Ruff format gate (`d181941`, worktree-only)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`, Python 3.13.13, Ruff 0.15.21.
+- Result: change-scoped `ruff check` passed, but `ruff format --check` reported 10 modified Python paths needing canonical formatting and returned 123. No pytest, validator, or formal workload had run.
+- Correction: Coordinator authorized the same execution-only Runner to format exactly those 10 reported paths, then rerun both Ruff gates before continuing the planned checks.
+- Classification: pre-candidate formatting failure; it is retained in `validation/interactive-01.log` and cannot satisfy validation by itself.
+
+## 2026-09-02T17:19:05+09:00 — Initial focused pytest gate (`d181941`, worktree-only)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`; the Runner ran the command despite the preceding format-gate stop condition, then repeated it after formatting.
+- Result: both invocations reported 2 failures and 183 passes.
+- Pre-existing failure: unchanged `tests/test_config.py::test_repository_configs_use_the_current_strict_schema` includes the already-tracked lm-eval configuration `configs/evaluation/gpt2_causal_0shot.yaml` in its runtime-config glob. The unchanged test and input both exist at `P`; this task will not modify production behavior or the unrelated test to mask it.
+- Task failure: `tests/runtime/test_terminal_service.py::test_invalid_finalization_enters_error_without_changing_participant` retained the superseded requirement that finalization fail when no Learner loss report exists. The adjusted current contract intentionally removed that dependency; Code Agent is revising the existing test owner to assert successful time-only finalization.
+- Correction: after the Code-owned test correction, rerun the two directly affected test files first, then the focused set while excluding only the named pre-existing configuration case. Retain the unfiltered failures as negative evidence.
+- Classification: one unrelated pre-existing test failure and one obsolete task-owned test expectation; neither invocation satisfies the pytest gate.
+
+## 2026-09-02T17:30:06+09:00 — Post-correction Ruff path error (`d181941`, worktree-only)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`.
+- Result: `ruff check` passed. `ruff format --check` received the nonexistent
+  `fs_diloco/run_initializer.py` instead of `fs_diloco/storage/run_initializer.py` and also
+  reported the newly edited `tests/runtime/test_monitor.py` as needing formatting; the command
+  returned 2 before pytest.
+- Correction: format only the reported task-owned test, then derive the exact existing changed
+  Python paths from Git and rerun both Ruff gates before tests.
+- Classification: execution-command error plus a bounded task formatting failure; retained as
+  negative evidence and reported in `sdd-orchestrator-issues.md`.
+
+## 2026-09-02T17:32:47+09:00 — Experiment 05 shell-gate path error (`d181941`, worktree-only)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`.
+- Result: the Coordinator-supplied `bash -n` command named nonexistent Experiment 05 `run.sh`, so
+  the combined invocation returned 127 before it could satisfy the shell gate.
+- Correction: repository file inspection identified `run_experiment.pbs` as the actual wrapper;
+  rerun the gate for it and `submit.sh`.
+- Classification: Coordinator orchestration command error only; no runtime or scheduler state
+  changed, and the issue is also recorded in `sdd-orchestrator-issues.md`.

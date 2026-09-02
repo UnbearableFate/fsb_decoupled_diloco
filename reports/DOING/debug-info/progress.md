@@ -26,3 +26,45 @@
 - Code and Verification reviewed all designs; material conflicts were resolved through the adjusted Spec and repository evidence.
 - Exact JSONL fields, ordering, selected-candidate population, error behavior, dependency versions, test ownership, external validation, and file ownership are fixed in `sdd/debug-info.consensus.md`.
 - Coordinator, Code Agent, and Verification Agent explicitly accepted coherent scope, implementability, and independent testability. Implementation may begin after preparation checkpoint `P`.
+
+## 2026-09-02 — Preparation checkpoint (`d181941`)
+
+- Created append-only `P` with the authoritative Spec, all four preparation artifacts, and initialized durable records.
+- Confirmed the commit excludes protected unrelated `AGENTS.md` and `plans/DOING/reviews/ponytail-audit.md` worktree changes.
+- Integration review clarified restart-safe terminal output: a fresh leader at the committed horizon recovers the unique complete target-step Syncer row from prior per-owner debug files and never recomputes Learner aggregates.
+
+## 2026-09-02 — Implementation integration review (`d181941`, worktree-only)
+
+- Code and Verification completed their initial owned implementation and acceptance changes; no project-environment check was run on the login host.
+- Coordinator review found and returned pre-candidate corrections for disabled-detail loss safety, direct-replacement cycle windows, first-Syncer-cycle CUDA peaks, complete source-row classification, incomplete-cycle validation fields, and target-row recovery validation.
+- Verification independently found missing negative-path and ordering coverage and returned it to Code before candidate validation.
+- Generated current API documentation still contained removed authority fields. The three roles accepted a narrow integration amendment: remove the generator's repository-forbidden source digest feature, increment its schema, add Monitor coverage, and regenerate on compute. This changes no runtime contract and adds no compatibility path.
+- Login/control-plane resource inspection found `interact-g_n1` enabled with two-hour maximum elapsed time and available capacity. No allocation has yet been submitted.
+
+## 2026-09-02 — Interactive validation started (`d181941`, worktree-only)
+
+- Pre-created the job ledger row, then started `3282202.opbs` on `mg0046` in `interact-g_n1` for one continuous two-hour validation window.
+- Exact dependency installation and change-scoped `ruff check` passed. The first format gate found 10 task paths needing canonical formatting; the failure and bounded correction are recorded in `failures.md`.
+- The Runner omitted its immediate identity handoff and changed the requested first-check order. The observed SDD Runner issue is reported in the user-required new file `sdd-orchestrator-issues.md`; the allocation and evidence remain valid for corrected checks.
+- A later post-correction Ruff invocation used one mistyped path and found one newly edited test
+  needing formatting. The failed gate and second Runner command-fidelity issue are retained; the
+  Coordinator limited the correction to that file and required Git-derived existing paths on the
+  rerun.
+
+## 2026-09-02 — Source validation accepted (`d181941`, worktree-only)
+
+- Coordinator and Verification integration review accepted the corrected production, tests, and
+  handwritten documentation against the three-role consensus.
+- On interactive job `3282202.opbs`, Git-derived Ruff check and format check passed for all 28
+  changed Python paths; the directly affected Monitor/terminal owners passed 30 tests.
+- The focused affected set passed 191 tests with only the proven pre-existing lm-eval configuration
+  case explicitly deselected. The earlier unfiltered failure remains retained in `failures.md`.
+- Experiment 05 static validation passed all 11 checks. Repository PBS syntax and the actual
+  Experiment 05 `submit.sh`/`run_experiment.pbs` syntax passed.
+- Verification classified Experiment 04's harness and rerun instructions as already frozen and
+  broadly dependent on a superseded protocol; only its `experiment.yaml` is an intentional
+  read-only Experiment 05 input. Removing that historical runnable surface is a separate follow-up,
+  not an isolated compatibility patch or an expansion of this task.
+- The generated API manifest remains deliberately stale until the validated source is committed;
+  the same compute allocation will then regenerate it twice, compare bytes without hashing, and run
+  the site build before candidate `C`.

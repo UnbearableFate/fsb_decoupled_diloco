@@ -53,6 +53,7 @@
 - `model.compile`：固定为 `true`；正式性能证据要求所有 model-loading 角色使用同一 pre-index compiled execution path，语义 workload 字段保持不变。
 - `inner_optimizer`：使用当前唯一的嵌套配置，选择官方 Muon 与 fallback AdamW，并让两组 scheduler 共享累计本地 step 坐标。
 - `syncer.device`：validation 启用时固定为 `cuda`，不允许 CPU fallback。
+- `detail_debug_info`：完整 `normal` 运行固定为 `true`，启用本地逐周期详细统计。
 - `wandb.*`：完整 `normal` 运行使用 `online` mode、稳定 run ID 和 run-root W&B 目录。
 - `validation.*`：使用独立 validation split、独立预处理 artifact、每 5 个 global step 的 cadence，以及固定的 batch 上限。
 
@@ -60,7 +61,7 @@
 
 实验只通过 `AnalysisAuthority`、`LaunchAuthority`、`CapacityAuthority` 和其他当前生产 authority 访问控制状态。Harness 不维护平行的成员表、leader 表、global version 表或 launch history。
 
-正式 metric tuple 只来自 finalized `run_state`。`evidence.py` 可以读取 query-only 的 `global_model`、`run_state` 和 `learner_slots` 进行一致性检查，但不能从 contribution 重新计算正式指标。
+正式训练时间只来自 finalized `run_state`。正式 loss 来自目标 global step 唯一且完整的 `syncer_cycle` 中的 `train/mean_loss`。`evidence.py` 可以读取 query-only 的 `global_model`、`run_state`、`learner_slots` 和 contribution 元数据进行一致性与发布顺序检查，但不能把 debug 统计写回 authority。四表 schema 不保存 Learner cycle loss、终态 loss 或终态 report count。
 
 ## 决定 3：bootstrap 和 replacement 使用生产接口
 
@@ -85,3 +86,11 @@ Run root 的 `control/` 只包含当前生产初始化产物。Experiment 05 不
 正式运行只接受 clean、detached 的 candidate worktree。每个 allocation 在启动时重新验证 HEAD 和 candidate commit。Run、log、数据输入和 evidence 全部写到 candidate worktree 之外。
 
 独立 control worktree 在第一个正式场景前记录 revision `R`。`R` 保存 candidate `C` 和验证事实，但不会改变 `C`。7 个正式场景必须共享同一个 `C`。
+
+## 决定 7：详细诊断是单一非权威数据流
+
+`Monitor` 为每个 actor 身份写一个 `diagnostics/{learner,syncer}/<actor-id>.debug.jsonl` 文件。`detail_debug_info=false` 时，不采集 loss、时长或 CUDA 峰值，不写详细文件，也不产生 W&B 周期或终态输出。Validation 是否运行仍只由 `validation.enabled` 控制。
+
+Learner 在 SQLite contribution publication commit 成功后、下一次等待或读取 global model 之前同步写入 `learner_cycle`。Syncer 只使用当前 merge 冻结选择的 Learner，并按 learner ID 与 base 读取最新完整行；三项均值均使用 `math.fsum(values) / count`。每次 global commit 后，Syncer 写入包含 validation、被选 Learner 均值及自身周期指标的 `syncer_cycle`。只有 `detail_debug_info` 与 `wandb.enabled` 同时为 `true` 时，才把同一行写入 W&B。
+
+Authority finalization 后，`syncer_finalized` 复制目标 `syncer_cycle` 的统计字段，不重新计算。新 leader 在启动时若 authority 已到达目标版本，必须从全部 Syncer debug 文件恢复唯一完整的目标行；缺失或歧义均使详细证据无效。当前设计不创建 `summary.json`。

@@ -9,10 +9,7 @@ import pytest
 
 from fs_diloco.core.config import Config
 from fs_diloco.runtime.pbs_scheduler import PBSJobObservation
-from fs_diloco.runtime.services.terminal import (
-    TerminalFinalizationError,
-    TerminalService,
-)
+from fs_diloco.runtime.services.terminal import TerminalService
 from fs_diloco.storage.authority import (
     AuthorityFenceError,
     FinalizedMetrics,
@@ -320,7 +317,7 @@ def test_deadline_never_replaces_terminal_evidence_before_hard_crash(
     try:
         connection.execute(
             "INSERT INTO learner_contributions VALUES "
-            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 2.0, 11.0, 12.0)"
+            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 11.0, 12.0)"
         )
         connection.commit()
     finally:
@@ -342,16 +339,15 @@ def test_deadline_never_replaces_terminal_evidence_before_hard_crash(
 
     assert isinstance(result, FinalizedMetrics)
     assert result.training_time_seconds == 30.0
-    assert result.final_mean_loss == 2.0
     assert authority.read_slot(0).terminal_resolution == "hard_crash"
     assert service.tick() == result
     authority.close()
 
 
-def test_invalid_finalization_enters_error_without_changing_participant(
+def test_acknowledged_participant_finalizes_without_contribution_loss(
     tmp_path: Path,
 ) -> None:
-    """N=0 must roll back metrics and preserve the acknowledged closing slot."""
+    """An acknowledged slot may finalize without any contribution loss metric."""
 
     runtime = _runtime(tmp_path, slots=1)
     _activate(runtime, stream_id=0, learner_id="learner-0")
@@ -371,19 +367,18 @@ def test_invalid_finalization_enters_error_without_changing_participant(
         terminal_ack_cursor=0,
         completed_local_optimizer_steps=0,
     )
+    acknowledged = authority.read_slot(0)
 
-    with pytest.raises(TerminalFinalizationError, match="no terminal"):
-        service.tick()
+    result = service.tick()
 
     state = authority.read_run_state()
-    slot = authority.read_slot(0)
-    assert state.phase == "error"
+    assert result == FinalizedMetrics(finalized_at=25.0, training_time_seconds=15.0)
+    assert state.phase == "finalized"
     assert state.terminal_generation == 1
-    assert state.finalized_at is None
-    assert slot.terminal_resolution == "acked"
-    with pytest.raises(TerminalFinalizationError, match="run entered error"):
-        service.tick()
-    assert authority.read_run_state() == state
+    assert state.finalized_at == 25.0
+    assert state.training_time_seconds == 15.0
+    assert authority.read_slot(0) == acknowledged
+    assert service.tick() == result
     learner.close()
     authority.close()
 

@@ -146,7 +146,6 @@ def test_declaration_and_publication_commit_progress_and_metrics_atomically(
             payload_relative_path="updates/g0/learner-0/attempt.safetensors",
             steps_since_base_at_snapshot=4,
             token_from_base_at_snapshot=128,
-            cycle_mean_loss=2.5,
             resume_cursor=32,
             completed_local_optimizer_steps=8,
             published_at=22.0,
@@ -156,7 +155,6 @@ def test_declaration_and_publication_commit_progress_and_metrics_atomically(
     assert declaration.inner_cycle_declared_at == 21.0
     assert publication.inner_cycle_declared_at == 21.0
     assert publication.local_update_published_at == 22.0
-    assert publication.cycle_mean_loss == 2.5
     assert slot.resume_cursor == 32
     assert slot.completed_local_optimizer_steps == 8
 
@@ -293,7 +291,6 @@ def test_publication_fault_preserves_declaration_and_prior_progress(
             payload_relative_path="updates/g0/learner-0/attempt.safetensors",
             steps_since_base_at_snapshot=3,
             token_from_base_at_snapshot=48,
-            cycle_mean_loss=2.0,
             resume_cursor=20,
             completed_local_optimizer_steps=5,
             published_at=22.0,
@@ -302,7 +299,6 @@ def test_publication_fault_preserves_declaration_and_prior_progress(
     contribution = learner.read_contribution(0, "learner-0")
     assert contribution is not None
     assert contribution.payload_relative_path is None
-    assert contribution.cycle_mean_loss is None
     assert learner.read_slot(0).resume_cursor == 10
     learner.close()
 
@@ -359,7 +355,6 @@ def test_published_contribution_survives_later_slot_replacement(
         payload_relative_path="updates/g0/learner-0/attempt.safetensors",
         steps_since_base_at_snapshot=1,
         token_from_base_at_snapshot=16,
-        cycle_mean_loss=1.0,
         resume_cursor=8,
         completed_local_optimizer_steps=2,
         published_at=22.0,

@@ -71,10 +71,9 @@ def _finalized_run(tmp_path: Path) -> Path:
             INSERT INTO run_state(
                 singleton, run_id, phase, created_at, leader_epoch, close_reason,
                 terminal_generation, close_requested_at, registration_deadline,
-                drain_deadline, finalized_at, training_time_seconds,
-                final_mean_loss, final_report_count
+                drain_deadline, finalized_at, training_time_seconds
             ) VALUES (1, 'run-current', 'finalized', 10.0, 1, 'target reached',
-                      1, 20.0, 21.0, 30.0, 40.0, 30.0, 2.5, 2)
+                      1, 20.0, 21.0, 30.0, 40.0, 30.0)
             """
         )
         connection.execute(
@@ -92,8 +91,8 @@ def _finalized_run(tmp_path: Path) -> Path:
             INSERT INTO learner_contributions(
                 base_global_version, learner_id, payload_relative_path,
                 steps_since_base_at_snapshot, token_from_base_at_snapshot,
-                cycle_mean_loss, inner_cycle_declared_at, local_update_published_at
-            ) VALUES (0, 'learner-0', ?, 1, 4, 2.5, 15.0, 16.0)
+                inner_cycle_declared_at, local_update_published_at
+            ) VALUES (0, 'learner-0', ?, 1, 4, 15.0, 16.0)
             """,
             (paths.relative(contribution),),
         )
@@ -107,7 +106,7 @@ def test_finalized_metrics_are_copied_without_a_contribution_query(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The formal reader must return identity and five values without another oracle."""
+    """The formal reader must return identity and authority time without another oracle."""
 
     run = _finalized_run(tmp_path)
     with AnalysisAuthority(RunPaths(run).sqlite_db) as authority:
@@ -145,8 +144,6 @@ def test_finalized_metrics_are_copied_without_a_contribution_query(
         "created_at": 10.0,
         "finalized_at": 40.0,
         "training_time_seconds": 30.0,
-        "final_mean_loss": 2.5,
-        "final_report_count": 2,
     }
 
 
@@ -164,7 +161,7 @@ def test_summary_reads_current_control_with_historical_contributions(
     assert summary["run"]["run_id"] == "run-current"
     assert summary["global_model"]["version"] == 1
     assert summary["run_state"]["phase"] == "finalized"
-    assert summary["formal_metrics"]["final_mean_loss"] == 2.5
+    assert summary["formal_metrics"]["training_time_seconds"] == 30.0
     assert summary["retained_artifacts"] == [
         "globals/e1/syncer-0/g1/attempt.safetensors",
         "globals/e1/syncer-0/g1/attempt.safetensors.outer",
@@ -222,10 +219,10 @@ def test_formal_reader_rejects_nonfinal_or_invalid_persisted_fields(
         if corruption == "phase":
             connection.execute(
                 "UPDATE run_state SET phase='draining', finalized_at=NULL, "
-                "training_time_seconds=NULL, final_mean_loss=NULL, final_report_count=NULL"
+                "training_time_seconds=NULL"
             )
         elif corruption == "missing":
-            connection.execute("UPDATE run_state SET final_mean_loss=NULL")
+            connection.execute("UPDATE run_state SET training_time_seconds=NULL")
         else:
             connection.execute("UPDATE run_state SET training_time_seconds=29.0")
         connection.commit()

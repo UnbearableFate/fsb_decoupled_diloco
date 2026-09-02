@@ -22,7 +22,7 @@ Accepted against the adjusted authoritative Spec on 2026-09-02T15:51:40+09:00.
 10. One `syncer_cycle` row is attempted for every committed target global step, after any due validation and before W&B. It contains `global/step`; the existing `merge/*`, `learning_rate/*`, and applicable `validation/*` fields; `train/mean_loss`; `learner/mean_cycle_peak_gpu_memory_allocated_bytes`; `learner/mean_cycle_duration_seconds`; `learner/source_count`; `learner/source_ids`; and the Syncer's `syncer/cycle_started_at`, `syncer/cycle_ended_at`, `syncer/cycle_duration_seconds`, and `syncer/cycle_peak_gpu_memory_allocated_bytes`.
 11. For each frozen selected candidate, Syncer reads the newest complete `learner_cycle` matching exact learner ID and merge base. It never includes another base, an unselected/historical actor, malformed/truncated rows, or nonfinite values. The three means use `math.fsum(values) / count`. A temporarily absent post-commit row may be retried for at most one existing Syncer scan interval. Missing/invalid sources yield a diagnosed incomplete row, never a partial mean, and do not roll back the committed global.
 12. If detail and W&B are enabled, W&B receives the same complete successful `syncer_cycle` row after local JSONL emission; it is not recomputed. No per-cycle W&B call occurs in the other flag combinations.
-13. Delete `summary.json` behavior. After authority finalization, emit one `syncer_finalized` row with a new identity/timestamp plus `global/step`, `global_weights_path`, `finalized_at`, `training_time_seconds`, and final validation status. Copy the target-step `train/*`, `learner/*`, `merge/*`, `learning_rate/*`, and `validation/*` values exactly from the retained target `syncer_cycle`; do not aggregate or reread Learner files. The same values feed W&B terminal summary when both flags are enabled.
+13. Delete `summary.json` behavior. After authority finalization, emit one `syncer_finalized` row with a new identity/timestamp plus `global/step`, `global_weights_path`, `finalized_at`, `training_time_seconds`, and final validation status. Copy the target-step `train/*`, `learner/*`, `merge/*`, `learning_rate/*`, and `validation/*` values exactly from the retained target `syncer_cycle`; do not aggregate or reread Learner files. A Syncer that itself committed the target uses its in-memory row; a fresh leader starting at the already-committed horizon must recover the unique complete target `syncer_cycle` from `diagnostics/syncer/*.debug.jsonl`. Missing or ambiguous recovery is diagnosed and invalidates required detail evidence rather than recomputing. The same values feed W&B terminal summary when both flags are enabled.
 14. Remove `learner_contributions.cycle_mean_loss`, `run_state.final_mean_loss`, and `run_state.final_report_count` from DDL, DTOs, APIs, SQL, finalization, analysis, tests, current documentation, and Experiment 05 authority gates. Finalized authority retains `finalized_at` and `training_time_seconds`; SQLite never reads debug JSONL.
 15. Experiment 05's loss threshold reads `train/mean_loss` from the complete `syncer_cycle` at configured target global step. Formal evidence requires detail true, W&B online, validation true, complete local rows/aggregates/order, no W&B failure, no `summary.json`, and absence of all three removed authority fields.
 
@@ -59,6 +59,23 @@ Accepted against the adjusted authoritative Spec on 2026-09-02T15:51:40+09:00.
 
 - Detail JSONL is deliberately non-authoritative. A missing row cannot invalidate a protocol commit, but it invalidates this task's formal debug evidence.
 - Current-design-only schema means pre-change run databases are unsupported; no compatibility or migration layer is retained.
+
+## Integration amendment — generated current API documentation
+
+Accepted by all three roles on 2026-09-02T16:53:29+09:00 after integration review found
+that the generated current API reference still exposed the three removed authority fields.
+
+- Regenerate the current API reference after the source implementation is committed so its
+  source revision and symbols are accurate.
+- The existing generator's source digest computation cannot be executed because the repository
+  prohibits SHA-256. Remove that computation, its generic documentation branch, the required
+  manifest field, TypeScript type, rendered display, and README contract; do not add another
+  digest or compatibility field. Increment the manifest schema version for the removed required
+  field.
+- Add generator coverage for `fs_diloco.observability.monitor`, then require the regenerated
+  manifest to contain the new module and no obsolete module or removed authority field.
+- Generate and validate this documentation only on the Miyabi compute allocation. A second
+  generation must be byte-identical, and the website typecheck/build must pass.
 
 ## Role acceptance
 

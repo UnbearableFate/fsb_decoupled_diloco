@@ -296,6 +296,7 @@ class LeaderSection(ConfigSection):
 class Config(ConfigSection):
     """Aggregate the sole current configuration sections for one run."""
 
+    detail_debug_info: bool = False  # Enable per-cycle local diagnostics and W&B output.
     run: RunSection = field(default_factory=RunSection)
     model: ModelSection = field(default_factory=ModelSection)
     data: DataSection = field(default_factory=DataSection)

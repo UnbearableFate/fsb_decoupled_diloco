@@ -39,7 +39,6 @@ def _formal_metrics(state: RunState) -> dict[str, float | int | str]:
         state.created_at,
         state.finalized_at,
         state.training_time_seconds,
-        state.final_mean_loss,
     )
     if state.phase != "finalized":
         raise RuntimeError("formal metrics require phase='finalized'")
@@ -50,22 +49,13 @@ def _formal_metrics(state: RunState) -> dict[str, float | int | str]:
         or state.training_time_seconds != state.finalized_at - state.created_at
     ):
         raise RuntimeError("finalized training time is inconsistent with run_state")
-    if (
-        state.training_time_seconds is None
-        or state.training_time_seconds < 0.0
-        or state.final_mean_loss is None
-        or state.final_mean_loss < 0.0
-        or state.final_report_count is None
-        or state.final_report_count <= 0
-    ):
+    if state.training_time_seconds is None or state.training_time_seconds < 0.0:
         raise RuntimeError("finalized metric values are invalid")
     return {
         "run_id": state.run_id,
         "created_at": state.created_at,
         "finalized_at": state.finalized_at,
         "training_time_seconds": state.training_time_seconds,
-        "final_mean_loss": state.final_mean_loss,
-        "final_report_count": state.final_report_count,
     }
 
 

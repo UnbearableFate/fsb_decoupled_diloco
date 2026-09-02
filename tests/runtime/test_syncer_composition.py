@@ -75,7 +75,6 @@ def _row(learner_id: str, *, published: bool) -> SyncerContribution:
         f"updates/g0/{learner_id}/attempt.safetensors",
         1,
         1,
-        1.0,
     )
 
 

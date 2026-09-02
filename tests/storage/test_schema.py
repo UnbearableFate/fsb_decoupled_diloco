@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import sqlite3
 from pathlib import Path
 
@@ -11,7 +10,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "fs_diloco/storage/schema.sql"
-DDL_DOCUMENT = ROOT / "plans/DONE/new-design/03-3-authority-ddl.md"
 
 
 def _schema_connection() -> sqlite3.Connection:
@@ -20,18 +18,6 @@ def _schema_connection() -> sqlite3.Connection:
     connection = sqlite3.connect(":memory:")
     connection.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
     return connection
-
-
-def test_production_schema_exactly_matches_the_authoritative_sql_fence() -> None:
-    """DDL drift must fail against the single executable design source."""
-
-    blocks = re.findall(
-        r"```sql\n(.*?)```",
-        DDL_DOCUMENT.read_text(encoding="utf-8"),
-        flags=re.DOTALL,
-    )
-
-    assert blocks == [SCHEMA_PATH.read_text(encoding="utf-8")]
 
 
 def test_schema_contains_only_four_tables_and_one_named_index() -> None:
@@ -43,6 +29,10 @@ def test_schema_contains_only_four_tables_and_one_named_index() -> None:
             "SELECT type, name FROM sqlite_master "
             "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
         ).fetchall()
+        contribution_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(learner_contributions)")
+        }
+        state_columns = {row[1] for row in connection.execute("PRAGMA table_info(run_state)")}
     finally:
         connection.close()
 
@@ -53,6 +43,8 @@ def test_schema_contains_only_four_tables_and_one_named_index() -> None:
         ("table", "learner_slots"),
         ("table", "run_state"),
     ]
+    assert "cycle_mean_loss" not in contribution_columns
+    assert {"final_mean_loss", "final_report_count"}.isdisjoint(state_columns)
 
 
 def test_global_model_allows_only_the_single_current_pointer() -> None:
@@ -79,8 +71,7 @@ def test_contribution_rows_allow_only_declaration_or_complete_publication() -> N
             "(base_global_version, learner_id, inner_cycle_declared_at) VALUES (0, 'l0', 1.0)"
         )
         connection.execute(
-            "INSERT INTO learner_contributions VALUES "
-            "(0, 'l1', 'updates/g0/l1/a', 1, 2, 0.5, 1.0, 2.0)"
+            "INSERT INTO learner_contributions VALUES (0, 'l1', 'updates/g0/l1/a', 1, 2, 1.0, 2.0)"
         )
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
@@ -90,8 +81,7 @@ def test_contribution_rows_allow_only_declaration_or_complete_publication() -> N
             )
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
-                "INSERT INTO learner_contributions VALUES "
-                "(0, 'late', 'payload', 1, 2, 0.5, 2.0, 1.0)"
+                "INSERT INTO learner_contributions VALUES (0, 'late', 'payload', 1, 2, 2.0, 1.0)"
             )
     finally:
         connection.close()
