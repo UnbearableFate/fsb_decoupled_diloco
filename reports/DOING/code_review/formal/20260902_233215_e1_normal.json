@@ -1,0 +1,132 @@
+{
+  "acceptance_profile": "full_experiment05",
+  "candidate_commit": "10115837ce2dd88485ab7f460ac779f6cc7e7430",
+  "configuration": {
+    "detail_debug_info": true,
+    "learner_count": 8,
+    "quorum_max": 8,
+    "quorum_min": 4,
+    "target_global_version": 25,
+    "validation_enabled": true,
+    "wandb_enabled": true,
+    "wandb_mode": "online"
+  },
+  "diagnostics": {
+    "actor_exit_count": 9,
+    "actor_start_count": 9,
+    "artifact_inventory": {
+      "global_files": [
+        "globals/e1/82c4c553-9464-4e81-bd53-95bac4680a2e/g25/4601da0a-77d5-4fd2-98c0-4ae526613908.safetensors",
+        "globals/e1/82c4c553-9464-4e81-bd53-95bac4680a2e/g25/4601da0a-77d5-4fd2-98c0-4ae526613908.safetensors.outer"
+      ],
+      "published_authority_path_count": 172,
+      "update_files": []
+    },
+    "committed_selection_event_count": 25,
+    "debug_inventory": {
+      "files": {
+        "learner": [
+          "diagnostics/learner/744983a1-c1f9-4d66-8cf8-263a33dc9660.debug.jsonl",
+          "diagnostics/learner/8c8da65e-d4be-4e02-a5a6-9ca6ec209f4a.debug.jsonl",
+          "diagnostics/learner/9fcb12e2-33e1-4507-a4ad-c3d396777356.debug.jsonl",
+          "diagnostics/learner/b0da794f-51b8-4784-8dd7-b362b215d83f.debug.jsonl",
+          "diagnostics/learner/b6350aeb-c6ea-4277-85c4-dd04dd8c0c5b.debug.jsonl",
+          "diagnostics/learner/bc68d8f0-bf9c-457f-8068-089ea2199196.debug.jsonl",
+          "diagnostics/learner/bcd709aa-710c-4f33-9e7e-d03b5462f04e.debug.jsonl",
+          "diagnostics/learner/e6876242-7b4e-4a59-9434-0195de9fdc9c.debug.jsonl"
+        ],
+        "syncer": [
+          "diagnostics/syncer/82c4c553-9464-4e81-bd53-95bac4680a2e.debug.jsonl"
+        ]
+      },
+      "parse_errors": [],
+      "row_counts": {
+        "learner": 180,
+        "syncer": 26
+      }
+    },
+    "errors": []
+  },
+  "experiment": "experiment05",
+  "first_actor_started_at": 1788359681.2995467,
+  "format_version": 3,
+  "metrics": {
+    "created_at": 1788359679.691857,
+    "finalized_at": 1788360462.863042,
+    "global_version": 25,
+    "scenario_elapsed_seconds": 784.8288712501526,
+    "target_mean_snapshot_last_step_loss": 0.3531643698612849,
+    "training_time_seconds": 783.1711850166321
+  },
+  "pbs_job_id": "3283204.opbs",
+  "product_gates": {
+    "final_syncer_exit_zero": true,
+    "finite_target_mean_snapshot_last_step_loss_below_3_15": true,
+    "finite_training_time_below_1200": true,
+    "global_version_equals_target": true,
+    "run_finalized": true
+  },
+  "product_pass": true,
+  "raw_evidence_paths": [
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/harness/allocation.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/scenario_config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/config.yaml",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/control/run.json",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/control/authority.sqlite3",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/diagnostics",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/wandb",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/metrics",
+    "/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/10115837ce2d/experiment05_e1_normal_20260902_233215/harness"
+  ],
+  "run_id": "experiment05_e1_normal_20260902_233215",
+  "scenario": "normal",
+  "status": "PASS",
+  "validity": {
+    "conditions": {
+      "all_actor_process_groups_reaped": true,
+      "all_learner_cycles_complete": true,
+      "all_rank_wrappers_completed": true,
+      "authority_final_loss_field_absent": true,
+      "authority_final_report_count_field_absent": true,
+      "authority_learner_loss_field_absent": true,
+      "clean_detached_candidate": true,
+      "committed_selections_within_configured_quorum": true,
+      "current_direct_actor_commands": true,
+      "debug_jsonl_files_parse_completely": true,
+      "detail_debug_info_enabled": true,
+      "detail_debug_no_reported_failure": true,
+      "eight_terminal_slots_without_pending_launches": true,
+      "exact_actor_attempts": true,
+      "exact_nine_node_allocation": true,
+      "final_global_pair_retained": true,
+      "final_learners_exit_zero": true,
+      "learner_debug_file_per_actor": true,
+      "learner_rows_cover_committed_publications_after_sqlite": true,
+      "learner_start_schedule_observed": true,
+      "mpirun_exit_zero": true,
+      "no_learner_update_artifact_retained": true,
+      "no_unrequested_dynamic_launch": true,
+      "one_commit_event_per_global_version": true,
+      "one_complete_syncer_cycle_per_global": true,
+      "only_final_global_version_retained": true,
+      "published_authority_metadata_retained": true,
+      "run_identity_consistent": true,
+      "scenario_config_matches_final_root": true,
+      "selected_learner_aggregates_match": true,
+      "simultaneous_start_dispersion_bounded": true,
+      "summary_file_absent": true,
+      "syncer_debug_files_present": true,
+      "syncer_finalized_copies_target_without_recompute": true,
+      "syncer_rows_follow_global_commits": true,
+      "unique_complete_target_cycle_recoverable": true,
+      "validation_enabled": true,
+      "wandb_exact_debug_rows": true,
+      "wandb_exact_terminal_row_and_finish": true,
+      "wandb_initialization_identity": true,
+      "wandb_no_sdk_failure": true,
+      "wandb_online_enabled": true,
+      "wandb_run_root_directory": true
+    },
+    "valid": true
+  }
+}

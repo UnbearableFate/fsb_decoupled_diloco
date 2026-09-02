@@ -4,7 +4,7 @@
 - 分支：`work/debug-info`
 - 基线提交：`f12dbcee`
 - 影响入口：`fs_diloco/runtime/learner.py::LearnerLoop._train_one_step`
-- 状态：后续实现要求；本文件只记录已确认的设计，不修改生产代码
+- 状态：已实现并通过目标单元测试和 Experiment 05 `normal` 正式场景验证
 
 ## 1. 结论
 
@@ -231,3 +231,23 @@ Authority schema 已不保存 debug loss，本次不把新字段加入 SQLite。
 先运行直接受影响的 Learner 和 Monitor 测试，再运行 Experiment 05 validator。只有直接影响
 这些行为的失败才扩大验证范围。项目环境检查和性能确认必须按仓库规定在 Miyabi 交互式
 计算节点执行；零 D2H 的运行时证据应覆盖 `gradient_accumulation_steps > 1` 的 CUDA 路径。
+
+## 10. 实现与验证结果
+
+生产代码、测试、Experiment 05 evidence contract 和当前文档已按本文件要求更新。实现提交为
+`f0f2ce3`，生成的 API reference 更新提交为 `1011583`。
+
+在 Miyabi-G 交互式计算节点 `mg0003` 的 PBS 作业 `3283173.opbs` 中完成以下检查：
+
+- Ruff 检查通过；
+- `tests/runtime/test_learner_control.py` 和 `tests/runtime/test_monitor.py` 共 46 项测试通过；
+- CUDA profiler 覆盖两个 accumulation micro-batch 的 `_train_one_step()` 路径，未观察到
+  `Memcpy DtoH`；
+- Experiment 05 静态 validator 通过；
+- detached candidate submission preflight 通过。
+
+Experiment 05 `normal` 正式场景使用 9 个 Miyabi-G 节点运行，PBS 作业为
+`3283204.opbs`，candidate 为 `10115837ce2dd88485ab7f460ac779f6cc7e7430`。正式 evidence
+结果为 `PASS`：global version 为 25，训练时间为 `783.1711850166321` 秒，
+`target_mean_snapshot_last_step_loss` 为 `0.3531643698612849`，严格低于 `3.15`。完整 evidence
+位于 `formal/20260902_233215_e1_normal.json`。
