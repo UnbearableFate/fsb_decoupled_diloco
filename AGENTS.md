@@ -69,7 +69,7 @@ Key repository areas:
 
 ## Subagent Usage
 
-Use subagents only when the task materially benefits from parallel execution. Avoid delegation for routine sequential work, and do not run more than five subagents concurrently within the same task.
+Use subagents only when the task materially benefits from parallel execution. Avoid delegation for routine sequential work, and do not run more than 12 subagents concurrently within the same task.
 
 ## Current-Design-Only Project Policy
 
