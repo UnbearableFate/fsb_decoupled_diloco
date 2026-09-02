@@ -578,3 +578,328 @@ computing gzip size...
   Build complete. Run `vinext start` to start the production server.
 
 [website-build-venv-exit=0]
+$ CONTROL=/work/xg24i002/x10041/fsb_decoupled_diloco; CANDIDATE=/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate; REPORT_ROOT=$CONTROL/reports/DOING/debug-info
+control=/work/xg24i002/x10041/fsb_decoupled_diloco
+candidate=/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate
+report_root=/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/debug-info
+$ git -C "$CANDIDATE" rev-parse HEAD
+d89c2d84061d5e4033a74bcd7d97770c25b73155
+[candidate-head-command-exit=0]
+$ git -C "$CANDIDATE" symbolic-ref --quiet --short HEAD (must be detached)
+[candidate-symbolic-ref-exit=1]
+$ git -C "$CANDIDATE" status --short (must be empty)
+[candidate-status-exit=0]
+$ test exact HEAD, detached branch, and empty status
+[candidate-preflight-state-exit=0]
+$ test ! -e "$REPORT_ROOT/preflight/candidate-validation.json"
+[candidate-validation-json-absent-exit=0]
+$ mkdir -p "$REPORT_ROOT/preflight"
+[preflight-dir-create-exit=0]
+$ PYTHONDONTWRITEBYTECODE=1 "$CONTROL/.venv/bin/python" do_experiments/full_protocol/experiment05/validate.py --preflight-control-root "$CONTROL" --preflight-report-root "$REPORT_ROOT" > "$REPORT_ROOT/preflight/candidate-validation.json" 2>> "$REPORT_ROOT/validation/interactive-01.log"
+[candidate-validator-exit=1]
+$ tail -80 "$REPORT_ROOT/validation/interactive-01.log" (capture validator failure)
+> fs-diloco-documentation@0.1.0 build
+> npm run reference:generate && WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build
+
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+{"classes": 98, "fields": 416, "functions": 228, "methods": 206, "modules": 48, "packages": 9, "symbols": 985, "variables": 37}
+
+  vinext build  (Vite 8.0.13)
+
+[1/5] analyze client references...
+[2Ktransforming...✓ 248 modules transformed.
+rendering chunks...
+✓ built in 696ms
+[2/5] analyze server references...
+[2Ktransforming...✓ 111 modules transformed.
+rendering chunks...
+✓ built in 131ms
+[3/5] build rsc environment...
+[2Ktransforming...✓ 246 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 564ms
+[4/5] build client environment...
+[2Ktransforming...✓ 120 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 374ms
+[5/5] build ssr environment...
+[2Ktransforming...✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+✓ built in 371ms
+[0m
+  Route (app)
+  ┌ ? /                             
+  ├ ? /architecture                 
+  ├ ? /concepts                     
+  ├ ? /experiments                  
+  ├ ? /getting-started              
+  ├ ? /overview                     
+  ├ ? /reference                    
+  ├ ? /reference/fs_diloco          
+  ├ ƒ /reference/fs_diloco/:slug+   
+  ├ ? /training-flow                
+  ├ ? /training-flow/fault-tolerance
+  ├ ? /training-flow/normal         
+  ├ ? /training-flow/termination    
+  └ ? /user-guide                   
+
+  ƒ Dynamic  ? Unknown
+
+  ? Some routes could not be classified. vinext currently uses static analysis
+    and cannot detect dynamic API usage (headers(), cookies(), etc.) at build time.
+    Automatic classification will be improved in a future release.
+
+  Build complete. Run `vinext start` to start the production server.
+
+[website-build-venv-exit=0]
+$ CONTROL=/work/xg24i002/x10041/fsb_decoupled_diloco; CANDIDATE=/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate; REPORT_ROOT=$CONTROL/reports/DOING/debug-info
+control=/work/xg24i002/x10041/fsb_decoupled_diloco
+candidate=/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate
+report_root=/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/debug-info
+$ git -C "$CANDIDATE" rev-parse HEAD
+d89c2d84061d5e4033a74bcd7d97770c25b73155
+[candidate-head-command-exit=0]
+$ git -C "$CANDIDATE" symbolic-ref --quiet --short HEAD (must be detached)
+[candidate-symbolic-ref-exit=1]
+$ git -C "$CANDIDATE" status --short (must be empty)
+[candidate-status-exit=0]
+$ test exact HEAD, detached branch, and empty status
+[candidate-preflight-state-exit=0]
+$ test ! -e "$REPORT_ROOT/preflight/candidate-validation.json"
+[candidate-validation-json-absent-exit=0]
+$ mkdir -p "$REPORT_ROOT/preflight"
+[preflight-dir-create-exit=0]
+$ PYTHONDONTWRITEBYTECODE=1 "$CONTROL/.venv/bin/python" do_experiments/full_protocol/experiment05/validate.py --preflight-control-root "$CONTROL" --preflight-report-root "$REPORT_ROOT" > "$REPORT_ROOT/preflight/candidate-validation.json" 2>> "$REPORT_ROOT/validation/interactive-01.log"
+[candidate-validator-exit=1]
+$ tail -80 "$REPORT_ROOT/validation/interactive-01.log" (capture validator failure)
+$ sed -n "1,220p" "$REPORT_ROOT/preflight/candidate-validation.json"
+{
+  "checks": {
+    "baseline_submission_preflight": false,
+    "debug_evidence_counterexamples": true,
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "formal_submission_preflight": false,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [
+    "formal_submission_preflight: prepare-only submission failed: The candidate and control worktrees must be different.",
+    "baseline_submission_preflight: baseline prepare-only submission failed: The candidate and control worktrees must be different.\n"
+  ],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "detached_candidate_preflight",
+  "status": "FAIL"
+}
+$ qstat -f 3282202.opbs | grep -E "Job Id|job_state|exec_host|resources_used.walltime"
+Job Id: 3282202.opbs
+    resources_used.walltime = 00:38:26
+    job_state = R
+    exec_host = mg0046/0*72
+[qstat-running-check-exit=0]
+$ git -C "$CANDIDATE" rev-parse HEAD; git -C "$CANDIDATE" symbolic-ref --quiet --short HEAD; git -C "$CANDIDATE" status --short; test ! -e "$REPORT_ROOT/preflight/candidate-validation.json"
+d89c2d84061d5e4033a74bcd7d97770c25b73155
+[candidate-head-check-exit=0]
+[candidate-detached-check-exit=1]
+[candidate-clean-check-exit=0]
+[candidate-validation-absent-exit=1]
+$ git -C /work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate rev-parse HEAD; symbolic-ref --quiet --short HEAD; status --short; test ! -e /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/debug-info/preflight/candidate-validation-attempt-03.json
+d89c2d84061d5e4033a74bcd7d97770c25b73155
+[candidate-head-pre-command-exit=0]
+[candidate-detached-pre-command-exit=1]
+[candidate-clean-pre-command-exit=0]
+[attempt-03-json-absent-exit=0]
+$ PYTHONDONTWRITEBYTECODE=1 /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python /work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/do_experiments/full_protocol/experiment05/validate.py --preflight-control-root /work/xg24i002/x10041/fsb_decoupled_diloco --preflight-report-root /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/debug-info > /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/debug-info/preflight/candidate-validation-attempt-03.json 2>> /work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/debug-info/validation/interactive-01.log
+[candidate-validator-attempt-03-exit=0]
+$ PYTHONDONTWRITEBYTECODE=1 /work/xg24i002/x10041/fsb_decoupled_diloco/.venv/bin/python -c "require candidate-validation-attempt-03.json status PASS and all checks true"
+candidate-validation-attempt-03 status PASS; all checks true; errors empty
+[candidate-json-assert-exit=0]
+$ postcheck: candidate-validation-attempt-03 status PASS/all checks; candidate exact/detached/clean; no formal/run/log outputs
+attempt-03 JSON status PASS; all checks true; errors empty
+[post-json-check-exit=0]
+d89c2d84061d5e4033a74bcd7d97770c25b73155
+[post-head-command-exit=0]
+[post-detached-command-exit=1]
+[post-clean-command-exit=0]
+$ find candidate and preflight for prepare-only formal/run/log outputs
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/DOING/debug-info/validation/interactive-01.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/functional_syncer_takeover_final_288f0c9.pbs.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate24.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate23.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate30.pbs.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate25.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate22.pbs.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate30.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate25.pbs.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate24.pbs.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/functional_no_failure_final_288f0c9.pbs.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate23.pbs.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/plan05/artifacts/validation_candidate22.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/faster_resume_syncer_failureous/validation/attempt08-targeted-tests-regular.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/faster_resume_syncer_failureous/validation/attempt03-targeted-tests.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/faster_resume_syncer_failureous/validation/attempt08-targeted-tests.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/spec03/summarize_runs.raw.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/phase1/validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/phase4/validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/phase4/validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/phase2/validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/phase3/validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/formal
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/formal/prior-evidence-validation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/formal/final-audit-pre-move.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/formal/readback.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design-review-repair/post-move-audit.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-threshold-gate.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p4-validation-5.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p1-format-apply.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p3-validation-4.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p7-validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p1-format-check.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-validation-4.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p4-validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p4-validation-4.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p3-gate-final.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p5-validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p1-validation-3.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-validation-7.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p7-gate-final-driver.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p6-validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-gate-final.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-gate-final.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-validation-3.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-validation-5.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-performance-fix-gate-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p4-validation-6.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p7-validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p7-post-commit-website.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p1-validation-4.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p3-validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-candidate2-gate.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p7-validation-3.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/phase8/formal
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/phase8/final-relocation-gate.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p1-validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-validation-5.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p7-validation-4.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-validation-3.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p5-validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-compiled-reference-gate-final.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-compiled-correction-gate-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-gate-final-current.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-validation-6.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p3-validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-validation-final.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p3-validation-5.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p3-validation-6.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-performance-diagnostic-candidate3.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p1-ddl-validation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-format.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-gate-final-superseding.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-compiled-correction-gate-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p4-validation-3.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p4-gate-final.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p1-validation-final.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/experiment05-compiled-reference-gate.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p3-validation-3.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p2-validation-4.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/phase7/validation-suite.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/phase7/validation-suite-final.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/new-design/p4-validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/model-retention-cleanup/g1/website-test.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/model-retention-cleanup/g1/website-lint.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/model-retention-cleanup/g1/format-check.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/model-retention-cleanup/g1/validation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/model-retention-cleanup/formal
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/model-retention-cleanup/formal/readback-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/model-retention-cleanup/formal/readback.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g4/online-preflight.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g1/validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g2/validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g5/validation-5.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g5/validation-3.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g5/validation-4.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g5/validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g5/validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g5/validation-6.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/formal
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/preflight/evaluation-candidate-02e957d-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/preflight/evaluation-candidate-6e3e1e8.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/preflight/evaluation-candidate-37a2b96/summary.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/preflight/evaluation-candidate-02e957d.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/jobs/periodic_average.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/jobs/periodic_average-v2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/jobs/ddp-v2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/jobs/ddp.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/jobs/fs_diloco.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/jobs/fs_diloco-v2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/cache-config-validation-2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/summarization.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations/fs_diloco/experiment05_e1_normal_20260901_195011/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations/fs_diloco/experiment05_e1_normal_20260901_195011/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations/periodic_average/20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations/periodic_average/20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations/ddp/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations/ddp/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations-v2/fs_diloco/experiment05_e1_normal_20260901_195011/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations-v2/fs_diloco/experiment05_e1_normal_20260901_195011/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations-v2/periodic_average/20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations-v2/periodic_average/20260901_143230_torch_periodic_average_gpt2_wikitext2_8n_5000/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations-v2/ddp/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/evaluations-v2/ddp/20260901_143230_torch_ddp_gpt2_wikitext2_8n_5000/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/summary-correction-validation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/preparation-readback.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g6/cache-config-validation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/jobs/periodic_average.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/jobs/ddp.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/jobs/fs_diloco.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/evaluation-preflight-v2.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/final-summary.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/preflight-evaluations/fs_diloco/experiment05_e1_normal_20260901_201340/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/preflight-evaluations/fs_diloco/experiment05_e1_normal_20260901_201340/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/evaluations/fs_diloco/experiment05_e1_normal_20260901_201340/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/evaluations/fs_diloco/experiment05_e1_normal_20260901_201340/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/evaluations/periodic_average/20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/evaluations/periodic_average/20260901_201212_torch_periodic_average_muon_gpt2_wikitext2_8n_5000/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/evaluations/ddp/20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000/stdout.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/evaluations/ddp/20260901_201212_torch_ddp_muon_gpt2_wikitext2_8n_5000/stderr.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/evaluation-preflight.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g7/preparation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/post-move-audit.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g0/validation-1.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g3/baseline-compiler-export-validation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g3/ddp-compile-diagnosis.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/training-validation/g3/pre-candidate-validation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/spec-new-design-review-01/formal
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/spec-new-design-review-01/preflight/interactive-validation.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/spec-new-design-review-01/preflight/formal-readback.log
+/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate/reports/checked/spec-new-design-review-01/preflight/post-move-audit.log
+[post-artifact-find-exit=0]
+$ exit
+$ date --iso-8601=seconds
+2026-09-02T17:57:30+09:00
+$ qstat -xf 3282202.opbs | grep -E "Job Id|job_state|Exit_status|resources_used.walltime|stime|obittime|mtime|exec_host"
+[qstat-terminal-reconciliation-exit=2]
+$ qstat -x -f 3282202.opbs | grep -E "Job Id|job_state|Exit_status|resources_used.walltime|stime|obittime|mtime|exec_host"
+[qstat-terminal-history-reconciliation-exit=2]
+$ qstat -f 3282202.opbs (terminal current-state reconciliation)
+Miyabi scheduled stop time: 2026/09/25(Fri) 09:00:00 (Remain: 22days 15:02:06)
+
+No unfinished job found. 
+[qstat-terminal-current-reconciliation-exit=0]

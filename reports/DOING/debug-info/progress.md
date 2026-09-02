@@ -88,3 +88,18 @@
   With the project Python explicitly bound, all five Vinext build stages completed successfully.
 - The API manifest and index generated from these validated inputs are now ready to enter the clean
   candidate checkpoint.
+
+## 2026-09-02 — Candidate checkpoint and preflight (`d89c2d8`)
+
+- Created append-only candidate checkpoint `C` at `d89c2d8` and a detached clean checkout at the
+  recorded candidate path.
+- Two invalid preflight invocations used the control tree as candidate; the Runner also overwrote the
+  first failed stdout artifact. Both the retained failure and orchestration problem are recorded and
+  cannot satisfy requirements.
+- Corrected create-only attempt 03 invoked the candidate's absolute validator path. All 13 static and
+  prepare-only checks passed, including both production and baseline submission entry points; the
+  candidate remained exact, detached, and clean, and no formal allocation or product run was created.
+- Pre-created the sole formal Experiment 05 normal attempt in `jobs.csv` before records-only `R`.
+- Closed interactive job `3282202.opbs` cleanly at 17:57:30 JST. Plain `qstat` confirmed no unfinished
+  job; this scheduler's attempted historical-query variants were unsupported and are retained in the
+  failure and SDD issue records.

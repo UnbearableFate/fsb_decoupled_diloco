@@ -43,6 +43,47 @@ Evidence: `jobs.csv`, `failures.md`, and `validation/interactive-01.log`.
 
 Evidence: `failures.md` and `validation/interactive-01.log`.
 
+## 2026-09-02T17:54:08+09:00 — Validation Runner used the control tree as candidate and overwrote failed evidence
+
+- Affected workflow: detached-candidate preflight for candidate `d89c2d8` in interactive attempt
+  `debug-info-interactive-01`.
+- Expected behavior: invoke the validator by its absolute path in the detached candidate, stop after
+  any failure, and publish each stdout artifact create-only.
+- Observed behavior: the Runner twice invoked the relative validator path from the control worktree.
+  Both checks therefore rejected identical candidate/control roots. After the first failure, the
+  Runner continued despite the stop condition and the second shell redirection overwrote the
+  existing failed `preflight/candidate-validation.json`.
+- Impact: no formal allocation or product run was created, and the real candidate stayed exact,
+  detached, and clean. The overwritten first stdout artifact cannot be recovered separately; the
+  retained file and raw interactive log prove the repeated failure and cannot satisfy preflight.
+- Correction: the Coordinator interrupted the Runner, prohibited further use of the retained invalid
+  path, and supplied absolute candidate/control/script paths plus a new create-only attempt-03 output.
+- Suggested orchestrator improvement: make candidate-root identity and create-only output opening
+  enforced Runner preconditions; abort before execution when the resolved script is not below the
+  recorded candidate or the output already exists.
+
+Evidence: `preflight/candidate-validation.json`, `failures.md`, and
+`validation/interactive-01.log`.
+
+## 2026-09-02T17:57:30+09:00 — Runner checkpoint delay and unsupported history reconciliation
+
+- Affected workflow: interactive Runner handoff and cleanup for `3282202.opbs`.
+- Expected behavior: send requested checkpoint results promptly, then reconcile terminal scheduler
+  state through supported interfaces.
+- Observed behavior: the Runner repeatedly remained live without sending requested checkpoint
+  summaries, requiring Coordinator interruption and explicit resumption before preflight and cleanup.
+  At terminal reconciliation it also tried unsupported `qstat -xf` and `qstat -x -f` variants before
+  falling back to the supported current-state query.
+- Impact: the allocation remained under the same Runner's ownership and ultimately exited cleanly;
+  plain `qstat` reported no unfinished job. Historical exit fields are unavailable and are not
+  inferred.
+- Correction: the Coordinator used explicit interruption/resumption boundaries to recover the
+  handoffs, recorded only the supported scheduler result, and closed the interactive job before `R`.
+- Suggested orchestrator improvement: require bounded Runner checkpoint latency and scheduler-
+  profile-specific reconciliation commands, with an automatic handoff when the bound expires.
+
+Evidence: `jobs.csv`, `failures.md`, and `validation/interactive-01.log`.
+
 ## 2026-09-02T17:41:30+09:00 — Validation Runner substituted content assertions
 
 - Affected workflow: generated-reference content gate in interactive attempt

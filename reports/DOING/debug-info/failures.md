@@ -88,3 +88,27 @@ No correctness, validity, scheduler, cleanup, or evidence failures recorded as o
 - Correction: rerun the same build with `PYTHON_BIN=../.venv/bin/python` from `website/`.
 - Classification: Coordinator environment-binding error only; prior generated-reference gates
   remain valid and the issue is also recorded in `sdd-orchestrator-issues.md`.
+
+## 2026-09-02T17:54:08+09:00 — First two candidate-preflight attempts (`d89c2d8`)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`.
+- Result: the Runner invoked the relative validator path from the control worktree twice, so both
+  `formal_submission_preflight` and `baseline_submission_preflight` rejected identical candidate and
+  control roots. It continued after the first failure and overwrote the first failed stdout artifact
+  at `preflight/candidate-validation.json`.
+- Correction: retain that file as invalid evidence; run one new attempt through the candidate's
+  absolute validator path and a separately absent create-only attempt-03 path.
+- Classification: invalid preflight evidence and an unrecoverable first stdout artifact caused by
+  Runner path/stop/create-only violations. No allocation beyond the existing interactive job and no
+  product run, log root, or formal evidence was created.
+
+## 2026-09-02T17:57:30+09:00 — Unsupported terminal-history queries (`d89c2d8`)
+
+- Scheduler target: completed interactive job `3282202.opbs`.
+- Result: this Miyabi `qstat` rejected both `-xf` and `-x -f` historical variants with exit 2. Plain
+  `qstat -f 3282202.opbs` then reported no unfinished job, and the interactive shell had exited
+  cleanly.
+- Correction: record the supported live-state reconciliation, exact shell exit time, and absence of
+  an unfinished job; do not claim unavailable historical fields.
+- Classification: scheduler-interface limitation during reconciliation; validation and preflight
+  evidence are unaffected.

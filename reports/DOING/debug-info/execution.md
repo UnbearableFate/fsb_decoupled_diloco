@@ -15,11 +15,13 @@
 - Persistence: durable records, append-only `P`, `C`, records-only `R`, and `F` checkpoints are required. Formal evidence is create-only. Candidate/preflight/formal work uses a clean detached checkout pinned to `C`.
 - External work: one continuous interactive PBS validation window, candidate preflight, then one formal Experiment 05 `normal` submission. Every allocation/submission attempt is pre-created in `jobs.csv`, reconciled terminally, and read through the production evidence reader.
 - Preparation checkpoint `P`: `d181941` on `work/debug-info`.
-- Current phase: validated implementation and deterministic generated references are ready for candidate `C`.
+- Current phase: clean candidate `C` passed detached preflight; records-only `R` and formal normal remain.
 - Resolved material contract: loss/report authority fields are removed and Experiment 05 uses the complete target-step Syncer detail row; the adjustment is recorded in `progress.md` and the authoritative Spec.
 - Completion gates: consensus accepted by all three roles; `P`; implementation and focused validation; `C`; clean-candidate preflight; `R`; formal normal terminal/read back; requirement/job audits; whole-package relocation; post-move gate; `F`.
 
 - Validated implementation commits before `C`: `49029d8` (runtime, tests, acceptance, and generator
   contract) and `5233698` (strict generator coverage for the existing evaluation module).
+- Candidate checkpoint `C`: `d89c2d8`, checked out detached and clean at
+  `/work/xg24i002/x10041/fsb_decoupled_diloco-debug-info-candidate`.
 
 Initialized 2026-09-02 on starting commit `47553553`; evidence before `P` is worktree-only.
