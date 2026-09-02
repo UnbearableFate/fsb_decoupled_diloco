@@ -34,6 +34,7 @@ from evidence import (  # noqa: E402
     _read_debug_rows,
     _selected_aggregates_match,
     _syncer_cycle_is_complete,
+    evaluate_optimization_score,
     evaluate_product_gates,
     evaluate_short_product_gates,
     expected_actor_attempt_count,
@@ -663,8 +664,8 @@ def _check_config_migration() -> None:
         expected_observability = {
             "detail_debug_info": True,
             "syncer.device": "cuda",
-            "wandb.enabled": True,
-            "wandb.mode": "online",
+            "wandb.enabled": optimizer != "adamw",
+            "wandb.mode": "offline" if optimizer == "adamw" else "online",
             "wandb.entity": None,
             "wandb.tags": ["training-validation", "experiment05", optimizer],
             "validation.enabled": True,
@@ -680,8 +681,7 @@ def _check_config_migration() -> None:
         if any(target[path] != value for path, value in expected_observability.items()):
             raise RuntimeError(f"Experiment 05 {optimizer} observability configuration changed")
         if any(
-            target[path] != value
-            for path, value in expected_inner_optimizers[optimizer].items()
+            target[path] != value for path, value in expected_inner_optimizers[optimizer].items()
         ):
             raise RuntimeError(f"Experiment 05 {optimizer} optimizer configuration changed")
         if target["data.cache_dir"] != expected_cache:
@@ -751,6 +751,37 @@ def _check_product_formula() -> None:
             values[field] = value
             if evaluate_short_product_gates(**values)[gate]:
                 raise RuntimeError(f"{gate} accepted excluded short value {value!r}")
+
+    score = evaluate_optimization_score(
+        baseline_validation_loss=2.0,
+        baseline_training_time_seconds=10.0,
+        attempt_validation_loss=math.nextafter(2.0, -math.inf),
+        attempt_training_time_seconds=math.nextafter(10.0, -math.inf),
+    )
+    if not score < 1.0:
+        raise RuntimeError("optimization score rejected strict two-metric improvement")
+    for field in ("attempt_validation_loss", "attempt_training_time_seconds"):
+        values = {
+            "baseline_validation_loss": 2.0,
+            "baseline_training_time_seconds": 10.0,
+            "attempt_validation_loss": math.nextafter(2.0, -math.inf),
+            "attempt_training_time_seconds": math.nextafter(10.0, -math.inf),
+        }
+        values[field] = 2.0 if field == "attempt_validation_loss" else 10.0
+        if evaluate_optimization_score(**values) < 1.0:
+            raise RuntimeError("optimization score accepted a non-improving component")
+    for value in (math.nan, math.inf, -math.inf, -math.ulp(0.0)):
+        try:
+            evaluate_optimization_score(
+                baseline_validation_loss=2.0,
+                baseline_training_time_seconds=10.0,
+                attempt_validation_loss=value,
+                attempt_training_time_seconds=9.0,
+            )
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError("optimization score accepted an invalid metric")
 
 
 def _check_short_gate_config() -> None:
@@ -979,7 +1010,9 @@ def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
             or values.get("optimizer") != optimizer
             or Path(values.get("config", "")) != (SCRIPT_DIR / config_name)
         ):
-            raise RuntimeError("prepare-only candidate, scenario, profile, or config identity changed")
+            raise RuntimeError(
+                "prepare-only candidate, scenario, profile, or config identity changed"
+            )
 
 
 def _check_baseline_submission_preflight(control_root: Path, report_root: Path) -> None:

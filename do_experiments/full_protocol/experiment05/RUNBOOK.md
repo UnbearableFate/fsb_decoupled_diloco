@@ -136,6 +136,9 @@ sed -n '1,260p' EVIDENCE_OUTPUT
 - `metrics.training_time_seconds` 严格小于 `1200.0`。
 - `metrics.target_mean_snapshot_last_step_loss` 严格小于 `3.15`。该值来自目标 global step
   的完整 `syncer_cycle` row 中的 `train/mean_snapshot_last_step_loss`。
+- `metrics.target_validation_loss` 是目标 global step 唯一且完整的
+  `syncer_cycle` 中有限、非负的 `validation/loss`；AdamW 优化循环以该值和
+  `metrics.training_time_seconds` 相对锁定 baseline 的严格双下降作为成功条件。
 - `candidate_commit` 等于 `C`。
 
 如果状态不是 `PASS`，停止后续提交。保留 run、log、harness 和 evidence，不要修改失败 run 的 authority 或补写证据。先根据 `validity.conditions`、`diagnostics.errors`、allocation log 和 actor log 分类问题。

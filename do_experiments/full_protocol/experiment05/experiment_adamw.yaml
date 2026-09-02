@@ -27,8 +27,8 @@ syncer:
   compute_dtype: float32
   publish_dtype: float32
 wandb:
-  enabled: true
-  mode: online
+  enabled: false
+  mode: offline
   entity: null
   tags: [training-validation, experiment05, adamw]
 validation:

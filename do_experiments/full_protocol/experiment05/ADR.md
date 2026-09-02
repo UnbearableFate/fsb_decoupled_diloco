@@ -59,7 +59,7 @@
 - `inner_optimizer`：`experiment_muon.yaml` 使用官方 Muon 与 fallback AdamW；`experiment_adamw.yaml` 仅使用 AdamW。两个完整配置共享累计本地 step 的 scheduler 坐标。AdamW 参数来自 commit `26ed382f5953817f5ab4bd7d6101ecf509fc7c5c` 中的 Experiment 05 配置，并按上表映射到当前 schema。Muon 与 fallback AdamW 参数属于 Muon profile 的当前设计新增字段。
 - `syncer.device`：validation 启用时固定为 `cuda`，不允许 CPU fallback。
 - `detail_debug_info`：完整 `normal` 运行固定为 `true`，启用本地逐周期详细统计。
-- `wandb.*`：完整 `normal` 运行使用 `online` mode、稳定 run ID 和 run-root W&B 目录。
+- `wandb.*`：Muon 的完整 `normal` 运行使用 `online` mode、稳定 run ID 和 run-root W&B 目录；AdamW 性能优化 profile 固定关闭 W&B，避免外部遥测影响计时。
 - `validation.*`：使用独立 validation split、独立预处理 artifact、每 5 个 global step 的 cadence，以及固定的 batch 上限。
 
 ## 决定 2：正式 authority 只有四张表

@@ -146,6 +146,37 @@ def evaluate_short_product_gates(
     }
 
 
+def evaluate_optimization_score(
+    *,
+    baseline_validation_loss: float,
+    baseline_training_time_seconds: float,
+    attempt_validation_loss: float,
+    attempt_training_time_seconds: float,
+) -> float:
+    """Return the strict two-metric optimization score or reject invalid inputs."""
+
+    values = {
+        "baseline_validation_loss": baseline_validation_loss,
+        "baseline_training_time_seconds": baseline_training_time_seconds,
+        "attempt_validation_loss": attempt_validation_loss,
+        "attempt_training_time_seconds": attempt_training_time_seconds,
+    }
+    if any(
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        or float(value) < 0.0
+        for value in values.values()
+    ):
+        raise ValueError("optimization metrics must be finite and nonnegative")
+    if baseline_validation_loss <= 0.0 or baseline_training_time_seconds <= 0.0:
+        raise ValueError("baseline optimization metrics must be positive")
+    return max(
+        attempt_validation_loss / baseline_validation_loss,
+        attempt_training_time_seconds / baseline_training_time_seconds,
+    )
+
+
 def expected_actor_attempt_count(scenario_name: str) -> int:
     """Return the exact actor-process count for one fixed scenario."""
 
@@ -623,7 +654,7 @@ def _observability_conditions(
     runtime_facts: dict[str, Any],
     events: list[dict[str, Any]],
     commits: list[dict[str, Any]],
-) -> tuple[dict[str, bool], float | None, dict[str, Any]]:
+) -> tuple[dict[str, bool], float | None, float | None, dict[str, Any]]:
     """Validate local debug rows, independent aggregates, order, and W&B mirroring."""
 
     target = int(runtime_facts["target_global_version"])
@@ -666,6 +697,7 @@ def _observability_conditions(
                 "detail_disabled_no_debug_files": no_debug_entries,
                 "detail_disabled_no_wandb_rows": not history and not summaries,
             },
+            None,
             None,
             inventory,
         )
@@ -843,8 +875,11 @@ def _observability_conditions(
     conditions = {
         **common_conditions,
         "detail_debug_info_enabled": detail_enabled,
-        "wandb_online_enabled": bool(runtime_facts["wandb_enabled"])
-        and runtime_facts["wandb_mode"] == "online",
+        "wandb_profile_matches": (
+            not runtime_facts["wandb_enabled"]
+            if runtime_facts["optimizer"] == "adamw"
+            else bool(runtime_facts["wandb_enabled"]) and runtime_facts["wandb_mode"] == "online"
+        ),
         "validation_enabled": bool(runtime_facts["validation_enabled"]),
         "debug_jsonl_files_parse_completely": not inventory["parse_errors"],
         "detail_debug_no_reported_failure": not detail_failures,
@@ -874,7 +909,12 @@ def _observability_conditions(
         if target_cycle is not None
         else None
     )
-    return conditions, target_mean_snapshot_last_step_loss, inventory
+    target_validation_loss = (
+        float(target_cycle["validation/loss"])
+        if target_cycle is not None and _is_number(target_cycle.get("validation/loss"))
+        else None
+    )
+    return conditions, target_mean_snapshot_last_step_loss, target_validation_loss, inventory
 
 
 def _actor_conditions(
@@ -1122,14 +1162,17 @@ def build_evidence(
     ]
     slots = snapshot["learner_slots"]
     retention_conditions, artifact_inventory = _artifact_retention(run_root, snapshot)
-    observability_conditions, target_mean_snapshot_last_step_loss, debug_inventory = (
-        _observability_conditions(
-            run_root,
-            snapshot,
-            runtime_facts,
-            operational_events,
-            commits,
-        )
+    (
+        observability_conditions,
+        target_mean_snapshot_last_step_loss,
+        target_validation_loss,
+        debug_inventory,
+    ) = _observability_conditions(
+        run_root,
+        snapshot,
+        runtime_facts,
+        operational_events,
+        commits,
     )
     validity_conditions = {
         "mpirun_exit_zero": mpirun_returncode == 0,
@@ -1196,7 +1239,7 @@ def build_evidence(
         release["scenario_time_origin"]
     )
     result = {
-        "format_version": 3,
+        "format_version": 4,
         "experiment": "experiment05",
         "scenario": scenario_name,
         "run_id": snapshot["run_state"]["run_id"],
@@ -1213,6 +1256,7 @@ def build_evidence(
             "finalized_at": formal_metrics["finalized_at"],
             "training_time_seconds": formal_metrics["training_time_seconds"],
             "target_mean_snapshot_last_step_loss": target_mean_snapshot_last_step_loss,
+            "target_validation_loss": target_validation_loss,
             "scenario_elapsed_seconds": scenario_elapsed,
         },
         "configuration": {
@@ -1271,7 +1315,7 @@ def build_failure_evidence(
     return publish_immutable_json(
         output,
         {
-            "format_version": 3,
+            "format_version": 4,
             "experiment": "experiment05",
             "scenario": scenario_name,
             "run_id": run_id,
