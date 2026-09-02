@@ -655,19 +655,23 @@ def _replace_learner(
     return replacement
 
 
-def _run_learner_rank(context: RankContext, origin: float, actors: list[ActorChild]) -> None:
-    """Run one scheduled Learner and, for fault ranks, its fenced successor."""
+def _run_learner_rank(
+    context: RankContext,
+    origin: float,
+    actors: list[ActorChild],
+    bootstrap_request_id: str,
+) -> None:
+    """Run one launch-ready Learner and, for fault ranks, its fenced successor."""
 
     scenario = SCENARIOS[context.scenario_name]
     sleep_until_wall_time(origin + scenario.learner_delays[context.rank])
-    request_id = _bootstrap_request(context, context.rank)
     actor = _start_actor(
         context,
         label="learner_bootstrap",
         role="learner",
         command=_learner_command(
             context,
-            launch_request_id=request_id,
+            launch_request_id=bootstrap_request_id,
             stream_id=context.rank,
         ),
     )
@@ -825,7 +829,7 @@ def _publish_rank_done(
 
 
 def main() -> None:
-    """Participate in the barrier, manage one rank's actors, and publish cleanup."""
+    """Resolve launch prerequisites, synchronize ranks, and publish cleanup."""
 
     args = _arguments()
     context = _context(args)
@@ -834,10 +838,15 @@ def main() -> None:
     actors: list[ActorChild] = []
     error: BaseException | None = None
     try:
+        bootstrap_request_id = (
+            _bootstrap_request(context, context.rank) if context.rank < LEARNER_COUNT else None
+        )
         release = _barrier(context)
         origin = float(release["scenario_time_origin"])
         if context.rank < LEARNER_COUNT:
-            _run_learner_rank(context, origin, actors)
+            if bootstrap_request_id is None:
+                raise AssertionError("Learner rank lacks its pre-barrier bootstrap request")
+            _run_learner_rank(context, origin, actors, bootstrap_request_id)
         elif context.rank == SYNCER_RANK:
             _run_syncer_rank(context, origin, actors)
         else:

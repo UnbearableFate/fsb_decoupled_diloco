@@ -132,6 +132,11 @@ apart from create-only run identity and path materialization.
 - `formal/readback-attempt01-schedule-invalid.log`: production readers verified
   the finalized product-pass metrics while preserving the formal FAIL caused by
   two false normal-start schedule conditions; those metrics are excluded.
+- `formal/readback-attempt01-schedule-invalid-02.log`: production readers verified
+  the exact repeated schedule-invalid evidence and finalized run state.
+- `validation/interactive-06.log`: on `mg0003` in allocation `3283784.opbs`, the
+  pre-barrier prerequisite change passed Ruff, Python compilation, all 11 static
+  Experiment 05 checks, `git diff --check`, and the baseline-config lock.
 
 ## Baseline candidate
 
@@ -170,6 +175,8 @@ apart from create-only run identity and path materialization.
   `progress.md#2026-09-03t0229170900--attempt-01-startup-delay-adjustment`.
 - Attempt 01 non-startup loader correction:
   `progress.md#2026-09-03t0301090900--attempt-01-non-startup-loader-correction`.
+- Normal-start prerequisite correction:
+  `progress.md#2026-09-03t0335460900--normal-start-prerequisite-adjustment`.
 
 ## Attempt 01 candidate
 
@@ -222,3 +229,12 @@ actor-child launch exceeded the normal start window. All product gates passed,
 and production readback confirmed finalized authority, but the diagnostic metrics
 must not be scored. Candidate content and preflight remain unchanged and
 applicable; one replacement formal execution is required.
+
+The unchanged replacement reproduced the same invalidity on the same host:
+`_bootstrap_request` performs a shared-authority read after the barrier-defined
+scenario origin, and that read took about 21 seconds on `mg0037` in both runs.
+OPT-05A now requires every Learner rank to complete that immutable request lookup
+before entering the barrier. Schedule tolerances and formal validity are not
+relaxed. Candidate `808f5c9` must not be rerun again; a replacement containing
+the completed harness adjustment, static validation, and clean preflight is
+required.

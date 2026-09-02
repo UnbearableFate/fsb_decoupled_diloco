@@ -407,3 +407,77 @@ the successor commit must pass the gate before candidate selection.
   No candidate input changed, so affected tests and preflight remain applicable;
   the next formal reruns the same accepted candidate solely because the prior
   execution was invalid.
+
+## 2026-09-03T03:24:34+09:00 — Attempt 01 schedule replacement submitted (`808f5c9`)
+
+- Records commit `R` is `50a42b4`.
+- Submitted unchanged detached candidate `808f5c9` with the exact
+  `submit.sh normal adamw` command once as PBS job `3283777.opbs`, requesting nine
+  `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_032430`.
+- Intended evidence: `formal/20260903_032430_e1_adamw_normal.json`.
+- PBS began the allocation at `03:24:32+09:00` on nine nodes.
+
+## 2026-09-03T03:35:46+09:00 — Normal-start prerequisite adjustment
+
+- Trigger: workflow Section 6 category 2. Two completed formal runs from the same
+  accepted candidate provide implementation evidence that the harness cannot
+  reliably satisfy its existing normal-start contract when a read-only authority
+  prerequisite occurs after the shared scenario origin.
+- Review scope: CodeGraph was used first for `rank_wrapper._barrier`,
+  `_bootstrap_request`, `_run_learner_rank`, `_start_actor`, `main`, and formal
+  `schedule_conditions`, including their call paths and static-validation owner.
+  Direct evidence is the barrier, actor-start receipts, and immutable formal files
+  for runs `20260903_030944` and `20260903_032430`, plus jobs `3283775.opbs` and
+  `3283777.opbs`.
+- Observed cost: both allocations included `mg0037`. Its Learner rank reached the
+  barrier normally, then spent about 21 seconds in the post-origin
+  `_bootstrap_request` authority lookup. Its actor start was respectively
+  `25.430` and `25.077` seconds after origin, while the other ranks started within
+  the intended window. Both runs finalized, passed every product gate, and failed
+  only `learner_start_schedule_observed` and
+  `simultaneous_start_dispersion_bounded`. The second diagnostic-only metrics are
+  loss `3.0683497381210327` and time `616.970231294632`; they remain excluded.
+- Old contract and implementation: the barrier defines the schedule origin, then
+  each Learner sleeps to its scenario offset, reads its immutable bootstrap
+  request through shared authority, and only then spawns the actor. Thus unrelated
+  filesystem/authority latency is incorrectly measured as scenario staggering.
+- Complete new contract: each Learner rank reads and validates its submitted
+  bootstrap request before entering the nine-rank barrier. The barrier therefore
+  absorbs prerequisite dispersion and establishes origin only after all ranks are
+  launch-ready. After origin, a Learner performs only its configured scenario
+  delay and direct child spawn before its start receipt. Request identity, rank
+  ownership, intentional stagger offsets, five-second late tolerance, clock-skew
+  allowance, validity gates, timeout, and evidence remain unchanged. Run creation
+  still precedes MPI, so prerequisite latency remains part of formal training
+  time rather than disappearing from the performance metric.
+- Alternatives: increasing the tolerance would weaken measurement validity and
+  accept unintended six-Learner early cycles; hard-coding `mg0037` exclusion
+  overfits transient infrastructure and contaminates scheduler policy; another
+  unchanged rerun is disproven by the exact repeat. Moving the immutable read
+  before synchronization is the direct ordering correction.
+- Owners and impact: Spec `OPT-05`, new requirement `OPT-05A`,
+  `do_experiments/full_protocol/experiment05/rank_wrapper.py`, its existing
+  self-checking static validator, normal-AdamW preflight, and the next formal
+  scenario. Production protocol/config and baseline metrics are unchanged. Both
+  invalid runs remain immutable and do not count.
+- Validation: update the harness ordering, run Python syntax/docs and the complete
+  Experiment 05 static validator on a compute allocation, retain the exact config
+  lock, establish a clean detached candidate, pass all 13 preflight checks, and
+  rerun only normal AdamW. Repository policy has no pytest owner for this harness
+  path. The formal start receipts are the observable regression gate. Residual
+  risk is a prerequisite failure before barrier; it already fails the bounded
+  wrapper and formal execution without publishing a false schedule.
+
+## 2026-09-03T03:39:13+09:00 — Pre-barrier prerequisite correction validated
+
+- On `mg0003` in allocation `3283784.opbs`, the repeated invalid artifact passed
+  immutable, finalized-metric, and run-summary readback. Evidence:
+  `formal/readback-attempt01-schedule-invalid-02.log`.
+- The wrapper now reads each Learner rank's immutable bootstrap request before the
+  barrier and passes that identity directly into its scheduled launch path. No
+  authority or filesystem read remains between the configured delay and spawn.
+- Ruff format/check, Python compilation, all 11 complete Experiment 05 static
+  checks, `git diff --check`, and the baseline-config lock passed. Evidence:
+  `validation/interactive-06.log`. No pytest was run because repository policy
+  assigns no pytest owner to the Experiment 05 harness.

@@ -121,3 +121,20 @@ Recorded execution and evidence failures follow.
   `613.5129899978638` are diagnostic only and excluded from scoring. Preserve the
   artifact, verify it through production readers, and rerun unchanged candidate
   `808f5c9`; no code or configuration adjustment is supported by this evidence.
+
+## 2026-09-03T03:35:46+09:00 — Repeated normal-start schedule invalidity
+
+- Classification: repeated formal-validity failure with product pass; invalid and
+  not counted as an optimization attempt.
+- Candidate `808f5c9`; job `3283777.opbs`; run
+  `experiment05_e1_adamw_normal_20260903_032430`; immutable evidence
+  `formal/20260903_032430_e1_adamw_normal.json`.
+- `mg0037` again completed the MPI barrier normally but launched its Learner child
+  only after the post-origin bootstrap-request read delayed it to `25.077` seconds
+  after origin. The same two schedule conditions are false; all other validity
+  conditions, actor exits, authority finalization, and product gates passed.
+- PBS finished after `00:10:55`, exit 0, with no abnormal nodes. Diagnostic loss
+  `3.0683497381210327` and time `616.970231294632` are excluded from scoring.
+- The exact recurrence disproves another unchanged rerun. The controlled
+  `2026-09-03T03:35:46+09:00` adjustment moves immutable request lookup before the
+  barrier without relaxing any schedule or product gate.

@@ -1,0 +1,51 @@
++ date --iso-8601=seconds
+2026-09-03T03:38:30+09:00
++ hostname
+mg0003
++ module list
++ local _mlredir=1
++ '[' -n '' ']'
++ case " $@ " in
++ '[' 1 -eq 0 ']'
++ _module_raw list
+++ /usr/bin/tclsh /usr/share/Modules/libexec/modulecmd.tcl bash list
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9
+
+Key:
+(symbolic-version)
++ eval ''
++ _mlstatus=0
++ return 0
++ python -m ruff format do_experiments/full_protocol/experiment05/rank_wrapper.py
+1 file reformatted
++ python -m ruff format --check do_experiments/full_protocol/experiment05/rank_wrapper.py
+1 file already formatted
++ python -m ruff check do_experiments/full_protocol/experiment05/rank_wrapper.py
+All checks passed!
++ python -m py_compile do_experiments/full_protocol/experiment05/rank_wrapper.py
++ python do_experiments/full_protocol/experiment05/validate.py
+{
+  "checks": {
+    "debug_evidence_counterexamples": true,
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}
++ git diff --check
++ git diff --quiet 6fa11710 -- do_experiments/full_protocol/experiment05/experiment_adamw.yaml
++ printf 'normal-start-prerequisite-config-lock=PASS\n'
+normal-start-prerequisite-config-lock=PASS

@@ -110,6 +110,17 @@ static checks and tests on a confirmed Miyabi compute allocation. Submit and
 monitor only one task formal run at a time. Read every completed formal artifact
 through the production reader before using its metrics.
 
+The normal-scenario launch window begins only after every Learner rank has read
+and validated its already-submitted immutable bootstrap request. Those read-only
+authority prerequisites must occur before the nine-rank barrier establishes the
+shared scenario origin. After that origin, each Learner rank may perform only its
+configured scenario delay and direct child launch before publishing its start
+receipt. Prerequisite latency remains inside formal training time because run
+creation precedes MPI startup, but it must not create an unintended stagger or
+invalidate an otherwise simultaneous normal scenario. The existing five-second
+late tolerance, clock-skew allowance, schedule validity checks, bootstrap request
+identity, and create-only evidence contract remain unchanged.
+
 Completion requires a valid baseline, at least one and at most 15 valid attempts,
 a successful attempt under OPT-02, an immutable configuration audit, terminal PBS
 accounting, an attempt-by-attempt report, final requirement audit, package
