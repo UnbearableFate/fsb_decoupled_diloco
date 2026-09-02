@@ -19,7 +19,7 @@
 
 | ID | Hypothesis | Candidate | Validity | Final val loss | Training time (s) | Score | Decision |
 |---|---|---|---|---:|---:|---:|---|
-| baseline | Current AdamW implementation with locked observability config | pending | pending | — | — | — | pending |
+| baseline | Current AdamW implementation with locked observability config | 6fa11710 | pending | — | — | — | pending |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -72,3 +72,14 @@
 - The affected Experiment 05 static validator passed all 11 checks on `mg0003` in
   interactive allocation `3283636.opbs`. Evidence:
   `validation/interactive-02.log`.
+
+## 2026-09-03T01:37:29+09:00 — Replacement baseline candidate accepted (`6fa11710`)
+
+- Candidate `6fa11710` retains the exact AdamW config from `29a80984`; its only
+  formal-procedure changes select `debug-g` and expose/assert the exact queue and
+  walltime in prepare-only output.
+- The clean detached checkout passed all 13 preflight checks. Evidence:
+  `preflight/candidate-6fa11710-validation.json` and
+  `validation/interactive-02.log`.
+- Interactive validation allocation `3283636.opbs` ended with exit status 0 after
+  `00:04:03`.

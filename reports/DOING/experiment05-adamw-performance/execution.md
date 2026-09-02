@@ -1,17 +1,17 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T01:25:00+09:00`
+- Updated: `2026-09-03T01:37:29+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: replacement baseline candidate establishment
+- Current phase: replacement baseline formal submission gate
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: committed in candidate `29a80984`
+- Spec state: committed in candidate `6fa11710`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `29a80984`
-- Records commit `R`: `b79a0d3a`
+- Candidate `C`: `6fa11710`
+- Records commit `R`: pending for current candidate; prior rejected-candidate record was `b79a0d3a`
 
 ## Scope
 
@@ -96,13 +96,16 @@ apart from create-only run identity and path materialization.
 - `preflight/candidate-validation.json`: the clean detached candidate passed all
   13 checks, including real `submit.sh` prepare-only materialization for every
   Experiment 05 profile and the production interpreter/dependency boundary.
+- `preflight/candidate-6fa11710-validation.json`: the replacement clean detached
+  candidate passed the same 13 checks, now including exact `debug-g`, nine-node,
+  and `00:25:00` resource assertions in the production submit path.
 - No pytest owner applies to this measurement-only change: the modified Python
   files are the Experiment 05 harness and its self-checking validator, outside the
   repository areas where new or revised pytest coverage is permitted.
 
 ## Baseline candidate
 
-- Candidate: `29a80984`.
+- Candidate: `6fa11710`.
 - Source branch: `work/experiment05-adamw-performance`.
 - Formal command: detached candidate `submit.sh normal adamw` with this control
   worktree and active report root.
@@ -112,4 +115,4 @@ apart from create-only run identity and path materialization.
   `do_experiments/full_protocol/experiment05/experiment_adamw.yaml`.
 - Expected configuration: `inner_optimizer.name=adamw`, target 25, validation
   enabled, detail debug enabled, W&B disabled.
-- Accepted preflight: `preflight/candidate-validation.json`.
+- Accepted preflight: `preflight/candidate-6fa11710-validation.json`.
