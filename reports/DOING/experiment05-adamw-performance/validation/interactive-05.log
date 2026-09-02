@@ -1,0 +1,32 @@
++ date --iso-8601=seconds
+2026-09-03T03:04:55+09:00
++ hostname
+mg0009
++ module list
++ local _mlredir=1
++ '[' -n '' ']'
++ case " $@ " in
++ '[' 1 -eq 0 ']'
++ _module_raw list
+++ /usr/bin/tclsh /usr/share/Modules/libexec/modulecmd.tcl bash list
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9
+
+Key:
+(symbolic-version)
++ eval ''
++ _mlstatus=0
++ return 0
++ python -m ruff format fs_diloco/runtime/learner.py tests/runtime/test_learner_control.py
+2 files left unchanged
++ python -m ruff format --check fs_diloco/runtime/learner.py tests/runtime/test_learner_control.py
+2 files already formatted
++ python -m ruff check fs_diloco/runtime/learner.py tests/runtime/test_learner_control.py
+All checks passed!
++ pytest -q tests/runtime/test_learner_control.py
+........................                                                 [100%]
+24 passed in 5.02s
++ git diff --check
++ git diff --quiet 6fa11710 -- do_experiments/full_protocol/experiment05/experiment_adamw.yaml
++ printf 'attempt01-direct-loader-config-lock=PASS\n'
+attempt01-direct-loader-config-lock=PASS

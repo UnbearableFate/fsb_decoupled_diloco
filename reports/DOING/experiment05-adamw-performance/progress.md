@@ -284,3 +284,72 @@ the successor commit must pass the gate before candidate selection.
 - Interactive allocation `3283741.opbs` ended normally after `00:03:52`, exit 0,
   with no abnormal node. Candidate `4af7b08` must not be resubmitted; the repaired
   candidate needs one replacement formal run before attempt 01 can be counted.
+
+## 2026-09-03T02:36:03+09:00 — Attempt 01 replacement submitted (`3bf5614`)
+
+- Records commit `R` is `e06a499f`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283753.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_023558`.
+- Intended evidence: `formal/20260903_023558_e1_adamw_normal.json`.
+- PBS began the allocation at `02:36:00+09:00` on nine nodes, including `mg0010`,
+  the host whose delayed model construction exposed the invalid prior run.
+
+## 2026-09-03T03:01:09+09:00 — Attempt 01 non-startup loader correction
+
+- Trigger: workflow Section 6 category 2, implementation and formal-runtime
+  evidence showing that the completed startup adjustment accidentally removed an
+  unchanged non-startup behavior required by OPT-04B.
+- Review scope: CodeGraph was used first for `LearnerLoop`,
+  `_load_global_into_model`, `_load_latest_startup_global`, `_direct_replace`,
+  their callers, and the existing Learner-control test owner. The current source,
+  baseline-to-candidate diff, all eight Learner bootstrap logs under
+  `logs/experiment05/3bf561410922/experiment05_e1_adamw_normal_20260903_023558/`,
+  Syncer diagnostics, PBS job `3283753.opbs`, and immutable artifact
+  `formal/20260903_023558_e1_adamw_normal.json` provide the direct evidence.
+- Failure: the startup repair replaced `_load_global_into_model` with
+  `_load_latest_startup_global` instead of retaining both helpers. Each Learner
+  started successfully, but every rank eventually observed a normal newer global
+  and `_direct_replace` called the missing helper. Four ranks initially allowed
+  quorum progress; after all eight failed with `AttributeError`, the Syncer could
+  not advance beyond G=9. The wrapper timed out after `00:23:37`, exit 1, with no
+  abnormal nodes. The artifact is INVALID with null metrics and does not count.
+- Old contract: OPT-04B states that the startup-only current-pointer reread does
+  not change non-startup adoption, but it does not explicitly name the bounded
+  direct-replacement loader. The implementation therefore failed to preserve
+  that existing behavior.
+- Complete current contract: startup rereads authority after model/index setup
+  and after each temporary missing path. Later direct replacements use the fresh
+  already-classified observation and retain bounded missing-file retries against
+  that committed path. Both paths share the same recovery deadline and artifact
+  validator; neither changes retention, ownership fences, phases, or config.
+- Alternatives: making direct replacement call the startup helper would perform
+  an unrelated authority reread after classification and could load a different
+  version than the classified action. Inlining the retry duplicates the existing
+  boundary. Restoring the focused helper is the simplest consistent design.
+- Owners and impact: Spec and requirement `OPT-04B`,
+  `fs_diloco/runtime/learner.py`, existing owner
+  `tests/runtime/test_learner_control.py`, and the normal-AdamW formal scenario.
+  Baseline and attempt-01 publication behavior are unaffected; prior invalid
+  artifacts remain immutable and inapplicable to scoring.
+- Validation: add a deterministic non-startup temporary-absence regression,
+  rerun only the Learner-control owner and Ruff on a compute allocation, retain
+  the exact config lock, establish a clean detached successor, pass the 13-check
+  preflight, and repeat attempt 01. Expected performance effect is neutral; the
+  correction restores reachability of the already designed direct-replacement
+  path. Residual risk is limited to another call path missing from the focused
+  owner, addressed by the formal normal scenario.
+
+## 2026-09-03T03:05:35+09:00 — Attempt 01 direct loader restored and validated
+
+- On `mg0009` in interactive allocation `3283772.opbs`, the second immutable
+  failure artifact read back as INVALID and the production metric reader rejected
+  its non-finalized authority exactly as expected. Evidence:
+  `formal/readback-attempt01-retry-invalid.log`.
+- Restored the bounded non-startup loader as a separate helper, leaving the
+  startup current-pointer reread intact. Added a deterministic regression proving
+  one temporary absence retries the same freshly observed committed path.
+- Ruff format and checks passed, all 24 Learner-control tests passed in `5.02`
+  seconds, `git diff --check` passed, and the complete AdamW config remains
+  identical to baseline `6fa11710`. Evidence:
+  `validation/interactive-05.log`.

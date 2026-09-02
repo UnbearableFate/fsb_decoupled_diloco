@@ -12,8 +12,8 @@
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
 - Candidate `C`: `3bf5614`; `4af7b08` produced an invalid blocked run; valid
   baseline candidate was `6fa11710`
-- Records commit `R`: pending replacement pre-submission record; invalid-run record
-  was `cd367552`; baseline record was `6f1b9c8b`
+- Records commit `R`: `e06a499f`; invalid-run record was `cd367552`; baseline
+  record was `6f1b9c8b`
 
 ## Scope
 
@@ -120,6 +120,12 @@ apart from create-only run identity and path materialization.
 - `preflight/candidate-3bf5614-validation.json`: clean detached repaired candidate
   `3bf5614` passed all 13 executable preflight checks without formal output or PBS
   submission.
+- `formal/readback-attempt01-retry-invalid.log`: immutable-reader verification of
+  the second attempt-01 failure and expected production-metrics rejection because
+  authority did not finalize.
+- `validation/interactive-05.log`: on `mg0009` in interactive allocation
+  `3283772.opbs`, the direct-loader correction passed Ruff, all 24 Learner-control
+  tests, `git diff --check`, and the baseline-config lock.
 
 ## Baseline candidate
 
@@ -156,6 +162,8 @@ apart from create-only run identity and path materialization.
 - Attempt 01: `progress.md#2026-09-03t0153180900--attempt-01-design-adjustment`.
 - Attempt 01 startup blocker:
   `progress.md#2026-09-03t0229170900--attempt-01-startup-delay-adjustment`.
+- Attempt 01 non-startup loader correction:
+  `progress.md#2026-09-03t0301090900--attempt-01-non-startup-loader-correction`.
 
 ## Attempt 01 candidate
 
@@ -187,3 +195,12 @@ and its regression. Its config is identical to baseline `6fa11710`; affected
 tests, Ruff, diff check, failure readback, and clean detached preflight pass. The
 invalid run remains inapplicable to the optimization score, so this replacement
 requires the first valid attempt-01 formal evidence.
+
+That replacement formal is also immutable invalid evidence. The startup helper
+was introduced by replacing, rather than supplementing, the existing
+`_load_global_into_model` helper. All eight Learners eventually took a normal
+direct-replacement path and failed with `AttributeError`; the Syncer stopped at
+G=9 and the wrapper timed out. The next candidate must restore the unchanged
+non-startup bounded loader, add its affected regression, and repeat the smallest
+validation and formal run. Neither invalid execution counts toward the 15 valid
+attempt ceiling.

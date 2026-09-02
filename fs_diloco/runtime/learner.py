@@ -655,6 +655,18 @@ class LearnerLoop:
                 continue
             return current.version
 
+    def _load_global_into_model(self, relative_path: str) -> None:
+        """Load one freshly observed non-startup global with bounded recovery."""
+
+        self._retry_missing_artifact(
+            lambda: load_global_weights_into_model(
+                self.paths.shared_root,
+                relative_path,
+                self._model(),
+                self.param_index,
+            )
+        )
+
     def _load_global_flat(self, relative_path: str, *, dtype: torch.dtype) -> torch.Tensor:
         """Load one committed global vector with bounded missing-file recovery."""
 

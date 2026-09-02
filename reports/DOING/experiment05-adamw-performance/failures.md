@@ -73,3 +73,34 @@ Recorded execution and evidence failures follow.
   current-global read after model construction and on each startup missing-path
   retry, followed by the smallest affected validation and a replacement formal
   candidate. Do not resubmit `4af7b08` unchanged.
+
+## 2026-09-03T03:01:09+09:00 — Attempt 01 replacement omitted direct loader
+
+- Classification: `product-failure`; immutable formal status `INVALID`; not a
+  valid optimization attempt and does not count toward the maximum 15.
+- Candidate `3bf5614`; job `3283753.opbs`; run
+  `experiment05_e1_adamw_normal_20260903_023558`; evidence
+  `formal/20260903_023558_e1_adamw_normal.json`.
+- The startup repair replaced the existing `_load_global_into_model` method. All
+  eight Learners started, then eventually failed with `AttributeError` when a
+  normal direct replacement called that now-missing method. The Syncer reached
+  G=9 before losing the last quorum.
+- PBS finished after `00:23:37`, exit 1, with no abnormal nodes. Authority could
+  not finalize, so the create-only artifact has null metrics and
+  `allocation_runner_completed=false`.
+- Root cause, clarified contract, affected test, and selective rerun are recorded
+  in the `2026-09-03T03:01:09+09:00` progress entry. Do not resubmit candidate
+  `3bf5614` unchanged.
+
+## 2026-09-03T03:03:02+09:00 — Interactive resource request rejected
+
+- Classification: submission-only infrastructure error; no PBS job was created
+  and no runtime validation started.
+- The pre-created `validation-05` request placed `ngpus=1` inside the
+  `interact-g` select specification. PBS rejected that queue-specific resource
+  form with exit 4.
+- The replacement `validation-06` row was pre-created before retrying with the
+  established `interact-g` one-chunk request, where the queue supplies the GPU.
+- That corrected resource request was also rejected before job creation because
+  it omitted Miyabi's required `-W group_list=xg24i002`; `validation-06` records
+  exit 32. The `validation-07` replacement adds the explicit task group.

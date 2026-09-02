@@ -98,6 +98,9 @@ wait on an obsolete path. The successfully loaded version becomes the sole
 process-local base. A version above the configured horizon remains an error, and
 phase and owner fences are rechecked before any training or contribution write.
 This startup rule changes neither the retention window nor the recovery deadline.
+Every later direct replacement retains its existing bounded missing-file recovery
+against the freshly observed committed path; the startup-only pointer reread must
+not remove or replace that non-startup loader.
 
 ## OPT-05: Validation and completion
 

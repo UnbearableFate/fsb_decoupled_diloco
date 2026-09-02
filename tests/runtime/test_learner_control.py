@@ -174,6 +174,45 @@ def test_startup_missing_global_rereads_the_current_authority_pointer(
     ]
 
 
+def test_nonstartup_global_load_retries_the_freshly_observed_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Direct replacement must retain bounded recovery without changing its observation."""
+
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.paths = SimpleNamespace(shared_root=tmp_path)
+    loop.config = SimpleNamespace(
+        leader=SimpleNamespace(learner_recovery_wait_seconds=1.0),
+        sync=SimpleNamespace(scan_interval_seconds=0.0),
+    )
+    loop.model = torch.nn.Linear(1, 1)
+    loop.param_index = {"total_numel": 2}
+    relative_path = "globals/e1/owner/g2/current.safetensors"
+    attempted_paths: list[str] = []
+
+    def load_global(
+        run_root: Path,
+        attempted_path: str,
+        model: torch.nn.Module,
+        param_index: dict[str, object],
+    ) -> None:
+        """Model one temporary absence followed by the committed path appearing."""
+
+        assert run_root == tmp_path
+        assert model is loop.model
+        assert param_index is loop.param_index
+        attempted_paths.append(attempted_path)
+        if len(attempted_paths) == 1:
+            raise FileNotFoundError(attempted_path)
+
+    monkeypatch.setattr(learner_module, "load_global_weights_into_model", load_global)
+
+    loop._load_global_into_model(relative_path)
+
+    assert attempted_paths == [relative_path, relative_path]
+
+
 @pytest.mark.parametrize(
     ("observed_version", "phase", "expected_action", "minimum_retained"),
     [
