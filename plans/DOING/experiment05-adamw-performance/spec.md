@@ -72,6 +72,22 @@ runtime defenses whose sole purpose is malicious tampering or other attacks, but
 must not weaken configuration locking, candidate/evidence validity, filesystem
 scope safety, or scheduler ownership checks.
 
+For task-owned local-update publication, the Learner must validate the exact
+element count and finiteness of the fresh source snapshot once before
+serialization. Serialization, a durable temporary write, and the immutable
+create-only target then constitute one publication attempt. The producer must not
+reopen and fully materialize its own just-written temporary file before linking
+it: deterministic serialization cannot add a tensor-value error, and an
+interrupted or failed publication remains absent from SQLite authority. Readers
+continue to enforce the complete path, tensor structure, dtype, size, and
+finiteness contract before consuming a committed update.
+
+The freshly flattened snapshot is immutable after publication begins and is the
+exact post-publication rebase anchor. The Learner must retain that tensor directly
+instead of allocating an identical device clone. A producer validation, write,
+link, or authority failure still raises at the existing boundary; no publication
+failure may reset counters or expose contribution metadata.
+
 ## OPT-05: Validation and completion
 
 Before each formal run, use a clean detached checkout of the exact candidate,

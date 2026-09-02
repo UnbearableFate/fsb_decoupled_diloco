@@ -25,3 +25,15 @@ Recorded execution and evidence failures follow.
 - Next action: select `debug-g` in the candidate-owned submitter, repeat the
   smallest shell/static/preflight checks, establish a replacement candidate, and
   submit exactly once.
+
+## 2026-09-03T01:53:18+09:00 — Interactive ledger row recorded after submission
+
+- Classification: workflow record-order error; runtime and baseline evidence are
+  unaffected.
+- Interactive allocation `3283678.opbs` was submitted at `01:51:45+09:00` for
+  baseline production readback and attempt-01 validation before its `jobs.csv`
+  row was pre-created. PBS live state supplied the exact job, queue, host, and
+  timestamps, and the row was reconstructed while the allocation remained live.
+- The allocation target and command were task-owned and bounded, and the baseline
+  production readback passed. Every later PBS submission must again have its row
+  pre-created before `qsub`.

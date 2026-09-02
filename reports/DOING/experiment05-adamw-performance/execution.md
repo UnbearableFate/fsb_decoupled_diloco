@@ -1,17 +1,17 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T01:37:29+09:00`
+- Updated: `2026-09-03T01:53:18+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: replacement baseline formal submission gate
+- Current phase: attempt 01 design adjustment and affected validation
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
 - Spec state: committed in candidate `6fa11710`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `6fa11710`
-- Records commit `R`: pending for current candidate; prior rejected-candidate record was `b79a0d3a`
+- Candidate `C`: `6fa11710` (valid baseline); attempt 01 replacement pending
+- Records commit `R`: `6f1b9c8b`; prior rejected-candidate record was `b79a0d3a`
 
 ## Scope
 
@@ -102,6 +102,10 @@ apart from create-only run identity and path materialization.
 - No pytest owner applies to this measurement-only change: the modified Python
   files are the Experiment 05 harness and its self-checking validator, outside the
   repository areas where new or revised pytest coverage is permitted.
+- `validation/interactive-03.log`: on `mg0046` in interactive allocation
+  `3283678.opbs`, attempt 01's two modified production files passed Ruff format
+  and checks; the existing tensor-codec and Learner-control owners passed all 35
+  tests; `git diff --check` and the baseline-config lock check passed.
 
 ## Baseline candidate
 
@@ -116,3 +120,23 @@ apart from create-only run identity and path materialization.
 - Expected configuration: `inner_optimizer.name=adamw`, target 25, validation
   enabled, detail debug enabled, W&B disabled.
 - Accepted preflight: `preflight/candidate-6fa11710-validation.json`.
+
+## Valid baseline result
+
+- Candidate `6fa11710`, job `3283643.opbs`, and run
+  `experiment05_e1_adamw_normal_20260903_013919` completed normally on the exact
+  nine-node `debug-g` allocation with PBS exit status 0 and no abnormal nodes.
+- Create-only evidence
+  `formal/20260903_013919_e1_adamw_normal.json` is valid and product-PASS. The
+  baseline final validation loss is `3.0685916471481325`; production training
+  time is `623.1617541313171` seconds.
+- `formal/readback-baseline.log` records an independent production-reader match
+  for finalized metrics, authority phase `finalized`, and global version 25.
+- The configuration lock is candidate `6fa11710`'s complete
+  `experiment_adamw.yaml`. Candidate `29a80984` and `6fa11710` have an empty diff
+  for that path; every optimization candidate must remain identical to
+  `6fa11710` there.
+
+## Design-adjustment index
+
+- Attempt 01: `progress.md#2026-09-03t0153180900--attempt-01-design-adjustment`.

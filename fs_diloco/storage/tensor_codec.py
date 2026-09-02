@@ -73,25 +73,15 @@ def publish_local_update(
 ) -> CreateOnlyPublication:
     """Publish one finite flat local-parameter snapshot at a fresh UUID path."""
 
-    flat = local_params.detach().cpu().contiguous()
+    flat = local_params.detach().contiguous()
     if dtype is not None:
         flat = flat.to(dtype=dtype)
     if int(flat.numel()) != int(param_index["total_numel"]):
         raise ValueError("local update size does not match the parameter index")
     if not bool(torch.isfinite(flat).all().item()):
         raise ValueError("local update contains non-finite values")
-    payload = save({"local_params": flat})
-
-    def validate_temporary(temporary: Path) -> None:
-        """Reopen the fsynced temporary file before its create-only link."""
-
-        _validated_update_tensor(temporary, param_index, device="cpu", dtype=flat.dtype)
-
-    return publish_create_only_bytes(
-        path,
-        payload,
-        validate_temporary=validate_temporary,
-    )
+    payload = save({"local_params": flat.cpu().contiguous()})
+    return publish_create_only_bytes(path, payload)
 
 
 def load_update_vector(

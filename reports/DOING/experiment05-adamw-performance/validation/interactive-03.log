@@ -1,0 +1,30 @@
++ date --iso-8601=seconds
+2026-09-03T01:57:04+09:00
++ hostname
+mg0046
++ module list
++ local _mlredir=1
++ '[' -n '' ']'
++ case " $@ " in
++ '[' 1 -eq 0 ']'
++ _module_raw list
+++ /usr/bin/tclsh /usr/share/Modules/libexec/modulecmd.tcl bash list
+Currently Loaded Modulefiles:
+ 1) nvidia/25.9(default)   2) nv-hpcx/25.9  
+
+Key:
+(symbolic-version)  
++ eval ''
++ _mlstatus=0
++ return 0
++ python -m ruff format --check fs_diloco/storage/tensor_codec.py fs_diloco/runtime/learner.py
+2 files already formatted
++ python -m ruff check fs_diloco/storage/tensor_codec.py fs_diloco/runtime/learner.py tests/test_tensor_codec.py tests/runtime/test_learner_control.py
+All checks passed!
++ pytest -q tests/test_tensor_codec.py tests/runtime/test_learner_control.py
+...................................                                      [100%]
+35 passed in 2.99s
++ git diff --check
++ git diff --quiet 6fa11710 -- do_experiments/full_protocol/experiment05/experiment_adamw.yaml
++ printf 'attempt01-config-lock=PASS\n'
+attempt01-config-lock=PASS

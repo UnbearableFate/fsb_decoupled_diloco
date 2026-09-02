@@ -19,7 +19,8 @@
 
 | ID | Hypothesis | Candidate | Validity | Final val loss | Training time (s) | Score | Decision |
 |---|---|---|---|---:|---:|---:|---|
-| baseline | Current AdamW implementation with locked observability config | 6fa11710 | pending | — | — | — | pending |
+| baseline | Current AdamW implementation with locked observability config | 6fa11710 | valid product-PASS | 3.0685916471481325 | 623.1617541313171 | 1.0 | locked comparison baseline |
+| attempt-01 | Remove producer self-readback and an identical device-anchor clone | pending | pending | — | — | — | pending implementation |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -83,3 +84,92 @@
   `validation/interactive-02.log`.
 - Interactive validation allocation `3283636.opbs` ended with exit status 0 after
   `00:04:03`.
+
+## 2026-09-03T01:39:24+09:00 — Replacement baseline submitted (`6fa11710`)
+
+- Records commit `R` is `6f1b9c8b`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  `3283643.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_013919`.
+- Intended evidence: `formal/20260903_013919_e1_adamw_normal.json`.
+- PBS currently reports the job queued with a predicted `01:55:21` start.
+
+## 2026-09-03T01:53:18+09:00 — Baseline valid and locked (`6fa11710`)
+
+- Job `3283643.opbs` ran on nine `debug-g` nodes, finished after `00:10:58`,
+  exited 0, and reported no abnormal nodes. The stale pre-start estimate did not
+  affect the actual `01:40:15` start.
+- Create-only evidence `formal/20260903_013919_e1_adamw_normal.json` is format 4,
+  valid, and product-PASS at global version 25. It reports final validation loss
+  `3.0685916471481325` and training time `623.1617541313171` seconds.
+- On `mg0046` in interactive allocation `3283678.opbs`, the production readers
+  `read_finalized_metrics` and `summarize_run` matched the evidence metrics,
+  finalized authority phase, and target version. Evidence:
+  `formal/readback-baseline.log`.
+- Candidate `6fa11710`'s complete AdamW YAML is now the configuration lock.
+  Queue-only candidates `29a80984` and `6fa11710` have an empty diff for that
+  file.
+
+## 2026-09-03T01:53:18+09:00 — Attempt 01 design adjustment
+
+- Trigger: workflow Section 6 category 3, a performance opportunity found during
+  review and confirmed on the baseline hot path.
+- Review scope: CodeGraph was used first for
+  `LearnerLoop._publish_update`, `publish_local_update`,
+  `publish_create_only_bytes`, `_validated_update_tensor`, and their callers and
+  test owners. Direct inspection covered `fs_diloco/runtime/learner.py`,
+  `fs_diloco/storage/tensor_codec.py`, `fs_diloco/storage/atomic_io.py`,
+  `tests/test_tensor_codec.py`, and `tests/runtime/test_learner_control.py`.
+  Baseline learner debug rows under
+  `runs/full_protocol/experiment05/6fa117100b66/experiment05_e1_adamw_normal_20260903_013919/diagnostics/learner/`
+  show the interval from `inner_cycle_completed` to `update_published` commonly
+  spanning about `0.13` to `1.30` seconds after startup. Every update is
+  `248879712` bytes, so full producer-side passes are material at the 200-step
+  cadence.
+- Opportunity: `publish_local_update` validates a fresh in-memory vector, writes
+  deterministic safetensors bytes, fsyncs them, and then reopens and fully
+  materializes that same temporary file through `_validated_update_tensor` before
+  its create-only link. The Learner then clones the unchanged fresh snapshot for
+  `published_anchor`. The readback repeats structure, size, dtype, and full
+  finiteness work before any external actor can reference the file, while the
+  clone repeats a full device copy.
+- Old contract: a producer validates the CPU publication vector, reopens and
+  validates its fsynced temporary artifact, links it create-only, commits SQLite
+  metadata, and retains a clone of the source snapshot as its rebase anchor.
+- New contract: validate source size and finiteness once before serialization;
+  retain the fsynced temporary write and immutable create-only link; do not
+  self-read the temporary file; retain the freshly allocated immutable snapshot
+  itself as the exact rebase anchor. Consumers keep all current path, structure,
+  dtype, size, and finiteness validation. Any validation, filesystem, or authority
+  failure still raises before publication counters reset, and an interrupted
+  file without SQLite metadata remains unreferenced. Configuration, stable
+  Learner states, SQL authority, payload bytes, merge math, and recovery lifecycle
+  do not change.
+- Alternatives: a background publication worker could overlap more work but
+  would add cross-thread snapshot lifetime, exception delivery, shutdown, and
+  authority-ordering state. Removing consumer validation would widen the first
+  attempt and alter the committed-reader failure boundary. Both are deferred
+  until this smaller intervention is measured.
+- Owners and impact: Spec `OPT-04` and new row `OPT-04A`; production paths
+  `fs_diloco/storage/tensor_codec.py` and `fs_diloco/runtime/learner.py`; existing
+  test owners `tests/test_tensor_codec.py` and
+  `tests/runtime/test_learner_control.py`; formal scenario `normal adamw` only.
+  Baseline evidence remains the immutable comparison source but cannot validate
+  the new implementation.
+- Validation: run Ruff and those two existing test owners on allocation
+  `3283678.opbs`, assert an empty AdamW-config diff from `6fa11710`, establish a
+  clean detached candidate, pass Experiment 05 preflight, and run one formal
+  attempt. Expected effect is less CPU/filesystem work before quorum visibility
+  and one fewer device-sized copy per cycle. Remaining risk is that the saved
+  latency is small relative to training or run variance; the formal comparison
+  will decide adoption.
+
+## 2026-09-03T01:58:00+09:00 — Attempt 01 affected validation passed
+
+- Implemented only the recorded publication-path adjustment in
+  `fs_diloco/storage/tensor_codec.py` and `fs_diloco/runtime/learner.py`.
+- On `mg0046` in allocation `3283678.opbs`, Ruff format/check passed, the existing
+  `tests/test_tensor_codec.py` and `tests/runtime/test_learner_control.py` owners
+  passed all 35 tests in `2.99` seconds, and `git diff --check` passed.
+- The complete AdamW configuration has an empty diff from baseline candidate
+  `6fa11710`. Evidence: `validation/interactive-03.log`.

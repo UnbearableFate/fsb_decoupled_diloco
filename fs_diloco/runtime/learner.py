@@ -285,7 +285,8 @@ class LearnerLoop:
             resume_cursor=self.cursor,
             completed_local_optimizer_steps=self.completed_local_steps,
         )
-        self.published_anchor = snapshot.detach().clone()
+        # The fresh flat snapshot is immutable, and publication never mutates it.
+        self.published_anchor = snapshot
         self.predicted_anchor = None
         self.steps_since_base = 0
         self.tokens_since_base = 0
