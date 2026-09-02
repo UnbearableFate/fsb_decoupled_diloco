@@ -1,17 +1,17 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T04:02:34+09:00`
+- Updated: `2026-09-03T04:05:05+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 02 candidate establishment
+- Current phase: attempt 02 records and formal submission gate
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: attempt-02 adjustment implemented in the worktree atop `9afc66e`
+- Spec state: committed in candidate `a84fa73`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: pending attempt-02 commit; valid attempt-01 candidate was
-  `94128fe`; valid baseline candidate was `6fa11710`
+- Candidate `C`: `a84fa737186c9755501675e391909291cfd47c64`; valid
+  attempt-01 candidate was `94128fe`; valid baseline candidate was `6fa11710`
 - Records commit `R`: `9afc66e` for valid attempt 01; attempt 02 requires a new
   records-only commit after its candidate and preflight are accepted
 
@@ -144,6 +144,9 @@ apart from create-only run identity and path materialization.
   attempt-02 Learner and field-contract changes passed Ruff format/check and all
   27 tests in the existing Learner-control owner; `git diff --check` and the
   exact baseline-config lock also passed.
+- `preflight/candidate-a84fa73-validation.json`: clean detached attempt-02
+  candidate `a84fa73` passed all 13 executable preflight checks without formal
+  output or PBS submission.
 
 ## Baseline candidate
 
@@ -259,3 +262,19 @@ time was `668.901082277298` seconds, yielding ratios `1.0004912697888444` and
 `1.0733988051139967`, score `1.0733988051139967`, and an unsuccessful decision.
 Attempt 02 keeps every accepted repair and replaces only the adapter strategy's
 fixed post-publication idle with immediate existing successor-wait work.
+
+## Attempt 02 candidate
+
+- Candidate: `a84fa737186c9755501675e391909291cfd47c64`.
+- Intervention: non-final rebase publication enters its existing useful short
+  training intervals without a fixed idle or redundant immediate authority read;
+  prediction performs its required fresh observation and setup immediately.
+  Replace and final publication retain the configured wait and classified read.
+- Validation: all 27 tests in the existing Learner-control owner, Ruff, diff
+  check, exact config lock, and the 13-check clean detached preflight pass.
+- Formal command: the exact detached candidate's `submit.sh normal adamw`, with
+  this control root and active report root; one nine-node `debug-g` job for
+  `00:25:00`.
+- Evidence impact: baseline and attempt-01 results remain applicable comparison
+  sources. The overlap behavior itself requires a fresh normal AdamW formal run
+  and production readback.

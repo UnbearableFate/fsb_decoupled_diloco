@@ -587,3 +587,15 @@ the successor commit must pass the gate before candidate selection.
 - This closes affected local validation only. A candidate commit, clean detached
   13-check preflight, records-only submission gate, and normal AdamW formal
   comparison remain required.
+
+## 2026-09-03T04:05:05+09:00 — Attempt 02 candidate accepted (`a84fa73`)
+
+- Candidate `a84fa737186c9755501675e391909291cfd47c64` contains the complete
+  recorded overlap adjustment, implementation, and affected test changes.
+- The dedicated checkout is clean and detached at that exact commit, and its
+  AdamW config has an empty diff from baseline `6fa11710`.
+- All 13 executable preflight checks passed without formal output or submission.
+  Evidence: `preflight/candidate-a84fa73-validation.json`.
+- Interactive allocation `3283798.opbs` ended normally after `00:09:11`, exit 0,
+  with no abnormal node. The next required action is one exact normal AdamW
+  formal submission followed by production readback and strict comparison.
