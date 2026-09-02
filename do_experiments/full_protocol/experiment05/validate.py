@@ -29,6 +29,7 @@ from evidence import (  # noqa: E402
     PRODUCT_GATE_KEYS,
     SHORT_PRODUCT_GATE_KEYS,
     _all_json_numbers_finite,
+    _bootstrap_manifest_matches_launches,
     _commit_conditions,
     _learner_cycle_is_complete,
     _read_debug_rows,
@@ -404,6 +405,59 @@ def _check_evidence_helpers() -> None:
     )
     if later_started["first_three_learners_do_not_form_quorum"]:
         raise RuntimeError("pre-quorum receipt passed after a later batch started")
+
+    with tempfile.TemporaryDirectory() as directory:
+        harness = Path(directory)
+        allocation = {
+            "run_id": "manifest-run",
+            "pbs_job_id": "1234",
+            "hosts": [f"mg{rank:04d}" for rank in range(WORLD_SIZE)],
+        }
+        requests = [
+            {
+                "stream_id": rank,
+                "request_id": f"00000000-0000-4000-8000-{rank + 1:012d}",
+            }
+            for rank in range(LEARNER_COUNT)
+        ]
+        publish_immutable_json(
+            harness / "bootstrap_requests.json",
+            {
+                "kind": "bootstrap_request_manifest",
+                "run_id": allocation["run_id"],
+                "pbs_job_id": allocation["pbs_job_id"],
+                "publisher_rank": SYNCER_RANK,
+                "publisher_hostname": allocation["hosts"][SYNCER_RANK],
+                "requests": requests,
+                "observed_at": 1.0,
+            },
+        )
+        for rank in range(WORLD_SIZE):
+            publish_immutable_json(
+                harness / "barrier" / "arrivals" / f"rank_{rank:03d}.json",
+                {"arrived_at": 2.0},
+            )
+        manifest_starts = [
+            {
+                "rank": rank,
+                "label": "learner_bootstrap",
+                "command": [
+                    "learner",
+                    "--launch-request-id",
+                    requests[rank]["request_id"],
+                    "--stream-id",
+                    str(rank),
+                    "--pbs-job-id",
+                    allocation["pbs_job_id"],
+                ],
+            }
+            for rank in range(LEARNER_COUNT)
+        ]
+        if not _bootstrap_manifest_matches_launches(harness, allocation, manifest_starts):
+            raise RuntimeError("valid centralized bootstrap manifest failed its oracle")
+        manifest_starts[0]["command"][2] = requests[1]["request_id"]
+        if _bootstrap_manifest_matches_launches(harness, allocation, manifest_starts):
+            raise RuntimeError("mismatched bootstrap launch passed its manifest oracle")
 
     facts = resolved_runtime_facts(
         SimpleNamespace(

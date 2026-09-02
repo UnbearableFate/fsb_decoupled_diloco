@@ -1,19 +1,19 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T04:05:05+09:00`
+- Updated: `2026-09-03T04:33:13+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 02 records and formal submission gate
+- Current phase: attempt 03 candidate establishment
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: committed in candidate `a84fa73`
+- Spec state: attempt-03 adjustment implemented in the worktree atop `c6226d3`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `a84fa737186c9755501675e391909291cfd47c64`; valid
-  attempt-01 candidate was `94128fe`; valid baseline candidate was `6fa11710`
-- Records commit `R`: `9afc66e` for valid attempt 01; attempt 02 requires a new
-  records-only commit after its candidate and preflight are accepted
+- Candidate `C`: pending attempt-03 commit; valid attempt-02 candidate was
+  `a84fa73`; valid attempt-01 candidate was `94128fe`; valid baseline candidate
+  was `6fa11710`
+- Records commit `R`: `c6226d3` for candidate `a84fa73`
 
 ## Scope
 
@@ -147,6 +147,12 @@ apart from create-only run identity and path materialization.
 - `preflight/candidate-a84fa73-validation.json`: clean detached attempt-02
   candidate `a84fa73` passed all 13 executable preflight checks without formal
   output or PBS submission.
+- `formal/readback-attempt02.log`: production immutable-evidence, finalized
+  metrics, run-summary, and strict-comparison readback for valid attempt 02.
+- `validation/interactive-08.log`: on `mg0003` in allocation `3283841.opbs`, the
+  attempt-03 reader, outer-state, Learner rollback, bootstrap-manifest, evidence,
+  and validator changes passed Ruff; all 53 affected tests; all 11 static checks;
+  `git diff --check`; and the exact baseline-config lock.
 
 ## Baseline candidate
 
@@ -189,6 +195,8 @@ apart from create-only run identity and path materialization.
   `progress.md#2026-09-03t0335460900--normal-start-prerequisite-adjustment`.
 - Attempt 02 post-publication overlap:
   `progress.md#2026-09-03t0356300900--attempt-02-post-publication-overlap-adjustment`.
+- Attempt 03 trusted-reader and bootstrap adjustment:
+  `progress.md#2026-09-03t0424420900--attempt-03-trusted-reader-and-bootstrap-adjustment`.
 
 ## Attempt 01 candidate
 
@@ -278,3 +286,11 @@ fixed post-publication idle with immediate existing successor-wait work.
 - Evidence impact: baseline and attempt-01 results remain applicable comparison
   sources. The overlap behavior itself requires a fresh normal AdamW formal run
   and production readback.
+
+Candidate `a84fa737186c9755501675e391909291cfd47c64` produced a valid
+product-PASS run with loss `3.080410051345825`, training time
+`655.9083378314972` seconds, ratios `1.0038514098833178` and
+`1.0525490909592623`, and score `1.0525490909592623`. It is the second valid
+unsuccessful attempt. Attempt 03 supersedes its immediate adapter overlap,
+restores the accepted fixed wait, removes redundant consumer value scans under
+the supported fault model, and centralizes pre-barrier bootstrap authority reads.

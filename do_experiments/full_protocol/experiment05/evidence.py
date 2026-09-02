@@ -6,6 +6,7 @@ import json
 import math
 import signal
 import sqlite3
+import uuid
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from scenarios import (
     LOSS_THRESHOLD,
     SCENARIOS,
     SCHEDULE_LATE_TOLERANCE_SECONDS,
+    SYNCER_RANK,
     SYNCER_RESTART_DELAY_SECONDS,
     TRAINING_TIME_THRESHOLD_SECONDS,
     WORLD_SIZE,
@@ -984,6 +986,81 @@ def _actor_conditions(
     )
 
 
+def _bootstrap_manifest_matches_launches(
+    harness_root: Path,
+    allocation: dict[str, Any],
+    starts: list[dict[str, Any]],
+) -> bool:
+    """Verify one pre-barrier request manifest against every bootstrap command."""
+
+    manifest = read_immutable_json(harness_root / "bootstrap_requests.json")
+    requests = manifest.get("requests")
+    if not isinstance(requests, list) or len(requests) != LEARNER_COUNT:
+        return False
+    request_index: dict[int, str] = {}
+    for entry in requests:
+        if not isinstance(entry, dict) or set(entry) != {"stream_id", "request_id"}:
+            return False
+        stream_id = entry["stream_id"]
+        request_id = entry["request_id"]
+        if (
+            isinstance(stream_id, bool)
+            or not isinstance(stream_id, int)
+            or not isinstance(request_id, str)
+            or not request_id
+            or stream_id in request_index
+        ):
+            return False
+        try:
+            parsed_request = uuid.UUID(request_id, version=4)
+        except ValueError:
+            return False
+        if str(parsed_request) != request_id:
+            return False
+        request_index[stream_id] = request_id
+    starts_index = _record_index(starts)
+    arrivals = [
+        read_immutable_json(harness_root / "barrier" / "arrivals" / f"rank_{rank:03d}.json")
+        for rank in range(WORLD_SIZE)
+    ]
+    commands_match = True
+    for rank in range(LEARNER_COUNT):
+        command = starts_index.get((rank, "learner_bootstrap"), {}).get("command", [])
+        expected = request_index.get(rank)
+        commands_match = (
+            commands_match
+            and isinstance(command, list)
+            and "--launch-request-id" in command
+            and command.index("--launch-request-id") + 1 < len(command)
+            and command[command.index("--launch-request-id") + 1] == expected
+            and "--stream-id" in command
+            and command.index("--stream-id") + 1 < len(command)
+            and command[command.index("--stream-id") + 1] == str(rank)
+            and "--pbs-job-id" in command
+            and command.index("--pbs-job-id") + 1 < len(command)
+            and command[command.index("--pbs-job-id") + 1]
+            == str(allocation.get("pbs_job_id", "")).split(".", 1)[0]
+        )
+    hosts = allocation.get("hosts", [])
+    observed_at = manifest.get("observed_at")
+    return bool(
+        manifest.get("kind") == "bootstrap_request_manifest"
+        and manifest.get("run_id") == allocation.get("run_id")
+        and manifest.get("pbs_job_id") == str(allocation.get("pbs_job_id", "")).split(".", 1)[0]
+        and manifest.get("publisher_rank") == SYNCER_RANK
+        and isinstance(hosts, list)
+        and len(hosts) == WORLD_SIZE
+        and manifest.get("publisher_hostname") == hosts[SYNCER_RANK]
+        and set(request_index) == set(range(LEARNER_COUNT))
+        and len(set(request_index.values())) == LEARNER_COUNT
+        and _is_number(observed_at)
+        and all(
+            float(item.get("arrived_at", float("-inf"))) >= float(observed_at) for item in arrivals
+        )
+        and commands_match
+    )
+
+
 def schedule_conditions(
     scenario_name: str,
     starts: list[dict[str, Any]],
@@ -1187,6 +1264,9 @@ def build_evidence(
             == allocation.get("run_id")
             == snapshot["run_state"]["run_id"]
             == formal_metrics["run_id"]
+        ),
+        "bootstrap_manifest_matches_authorized_launches": (
+            _bootstrap_manifest_matches_launches(harness_root, allocation, starts)
         ),
         "scenario_config_matches_final_root": config_matches,
         "eight_terminal_slots_without_pending_launches": (

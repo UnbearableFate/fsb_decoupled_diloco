@@ -104,9 +104,9 @@ def state_from_tensors(
     device: torch.device | str = "cpu",
     dtype: torch.dtype | None = None,
 ) -> dict[str, torch.Tensor]:
-    """Validate raw optimizer tensors before copying them to the compute device."""
+    """Validate trusted artifact structure before copying it to the compute device."""
 
-    validate_outer_state(
+    _validate_outer_state_structure(
         tensors,
         config,
         expected_numel=expected_numel,
@@ -129,7 +129,27 @@ def validate_outer_state(
     expected_numel: int,
     expected_version: int,
 ) -> None:
-    """Enforce the exact current optimizer-state schema and finite tensor values."""
+    """Enforce producer-side optimizer-state structure and finite tensor values."""
+
+    moments = _validate_outer_state_structure(
+        state,
+        config,
+        expected_numel=expected_numel,
+        expected_version=expected_version,
+    )
+    for moment in moments:
+        if not bool(torch.isfinite(moment).all().item()):
+            raise ValueError("outer optimizer state contains non-finite values")
+
+
+def _validate_outer_state_structure(
+    state: dict[str, torch.Tensor],
+    config: OuterOptimizerSection,
+    *,
+    expected_numel: int,
+    expected_version: int,
+) -> tuple[torch.Tensor, ...]:
+    """Return moments after validating schema without rescanning trusted values."""
 
     if config.name == "adamw":
         expected_keys = {"step", "exp_avg", "exp_avg_sq"}
@@ -145,7 +165,8 @@ def validate_outer_state(
     if int(step.item()) < 0 or int(step.item()) != expected_version:
         raise ValueError("outer optimizer step does not match the global version")
     moment_dtype: torch.dtype | None = None
-    for name in expected_keys - {"step"}:
+    moments: list[torch.Tensor] = []
+    for name in sorted(expected_keys - {"step"}):
         moment = state[name]
         if moment.ndim != 1 or int(moment.numel()) != expected_numel:
             raise ValueError("outer optimizer moment size is invalid")
@@ -153,6 +174,6 @@ def validate_outer_state(
             raise ValueError("outer optimizer moment dtype is not supported")
         if moment_dtype is not None and moment.dtype != moment_dtype:
             raise ValueError("outer optimizer state contains mixed moment dtypes")
-        if not bool(torch.isfinite(moment).all().item()):
-            raise ValueError("outer optimizer state contains non-finite values")
         moment_dtype = moment.dtype
+        moments.append(moment)
+    return tuple(moments)

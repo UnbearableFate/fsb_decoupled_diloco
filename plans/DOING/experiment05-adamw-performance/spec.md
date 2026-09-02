@@ -79,8 +79,15 @@ create-only target then constitute one publication attempt. The producer must no
 reopen and fully materialize its own just-written temporary file before linking
 it: deterministic serialization cannot add a tensor-value error, and an
 interrupted or failed publication remains absent from SQLite authority. Readers
-continue to enforce the complete path, tensor structure, dtype, size, and
-finiteness contract before consuming a committed update.
+continue to enforce the complete path, tensor structure, dtype, and size contract
+before consuming a committed update. They must not repeat a full-value finiteness
+scan over an immutable artifact produced and checked by a current trusted
+producer. The same producer-only value check applies to global weights and
+outer-optimizer state: their readers retain path, schema, dtype, shape, and
+version checks but do not rescan every committed value. Missing files and
+structural mismatches retain their existing bounded failure behavior. Arbitrary
+post-publication mutation and malicious payload construction are outside the
+supported runtime fault model.
 
 The freshly flattened snapshot is immutable after publication begins and is the
 exact post-publication rebase anchor. The Learner must retain that tensor directly
@@ -102,15 +109,12 @@ Every later direct replacement retains its existing bounded missing-file recover
 against the freshly observed committed path; the startup-only pointer reread must
 not remove or replace that non-startup loader.
 
-For `rebase_post_publish_delta` and `predict_post_publish_global`, a successful
-non-final local publication must enter useful successor-wait work immediately
-instead of performing the fixed no-training wait first. Rebase begins its existing
-short training intervals immediately and observes authority after each complete
-interval. Prediction performs its required fresh current-global observation and
-prepares its predicted successor immediately, then begins the same short training
-intervals. The fixed `post_publish_latest_wait_seconds` remains required for the
-`replace` strategy and after publication from base `K-1`, where speculative work
-cannot be adopted. Published-anchor identity, adapter mathematics, polling
+After every successful local publication, each adoption strategy performs the
+configured fixed wait followed by one classified current-global observation.
+This keeps the accepted publication-to-successor schedule and prevents extra
+post-publication optimizer steps from changing the merge trajectory. Non-final
+adapters then enter their existing short training intervals; final publication
+enters terminal waiting. Published-anchor identity, adapter mathematics, polling
 intervals, direct/jump/terminal classification, failure boundaries, and the
 locked configuration remain unchanged.
 
@@ -122,16 +126,19 @@ static checks and tests on a confirmed Miyabi compute allocation. Submit and
 monitor only one task formal run at a time. Read every completed formal artifact
 through the production reader before using its metrics.
 
-The normal-scenario launch window begins only after every Learner rank has read
-and validated its already-submitted immutable bootstrap request. Those read-only
-authority prerequisites must occur before the nine-rank barrier establishes the
-shared scenario origin. After that origin, each Learner rank may perform only its
-configured scenario delay and direct child launch before publishing its start
-receipt. Prerequisite latency remains inside formal training time because run
-creation precedes MPI startup, but it must not create an unintended stagger or
-invalidate an otherwise simultaneous normal scenario. The existing five-second
-late tolerance, clock-skew allowance, schedule validity checks, bootstrap request
-identity, and create-only evidence contract remain unchanged.
+The normal-scenario launch window begins only after rank eight has read and
+validated all eight already-submitted immutable bootstrap requests from authority
+and published one create-only allocation manifest. Each Learner rank must read
+that manifest, validate the run, PBS, stream, and request identity of its own
+entry, and only then enter the nine-rank barrier that establishes the shared
+scenario origin. This single authority snapshot avoids eight concurrent runtime
+and SQLite reader setups while preserving per-rank launch authorization. After
+the origin, each Learner rank may perform only its configured scenario delay and
+direct child launch before publishing its start receipt. All prerequisite latency
+remains inside formal training time. A missing, malformed, stale, or inconsistent
+manifest fails within the existing wrapper deadline and cannot launch a Learner.
+The existing five-second late tolerance, clock-skew allowance, schedule validity
+checks, request identities, and create-only evidence contract remain unchanged.
 
 Completion requires a valid baseline, at least one and at most 15 valid attempts,
 a successful attempt under OPT-02, an immutable configuration audit, terminal PBS

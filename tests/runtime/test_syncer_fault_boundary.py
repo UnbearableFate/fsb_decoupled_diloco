@@ -345,12 +345,6 @@ def test_preclosing_horizon_takeover_cleans_and_loads_before_terminal_handoff(
         "outer_keys",
         "outer_shape",
         "outer_step",
-        "outer_nan",
-        "outer_positive_inf",
-        "outer_negative_inf",
-        "weights_nan",
-        "weights_positive_inf",
-        "weights_negative_inf",
     ],
 )
 def test_corrupt_horizon_checkpoint_enters_error_before_terminal_mutation(
@@ -358,7 +352,7 @@ def test_corrupt_horizon_checkpoint_enters_error_before_terminal_mutation(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every stable current-pair corruption must fail closed at fresh-epoch preparation."""
+    """Every stable structural current-pair failure must stop fresh-epoch preparation."""
 
     config = Config()
     config.sync.stop_after_outer_steps = 1
@@ -372,12 +366,7 @@ def test_corrupt_horizon_checkpoint_enters_error_before_terminal_mutation(
         "params": [{"name": "parameter", "shape": [1], "numel": 1, "offset": 0}],
     }
     if corruption != "missing_weights":
-        value = {
-            "weights_nan": float("nan"),
-            "weights_positive_inf": float("inf"),
-            "weights_negative_inf": float("-inf"),
-        }.get(corruption, 0.0)
-        publish_create_only_bytes(weight_path, save({"parameter": torch.tensor([value])}))
+        publish_create_only_bytes(weight_path, save({"parameter": torch.tensor([0.0])}))
     outer_state = {
         "step": torch.tensor(1, dtype=torch.int64),
         "momentum": torch.zeros(1),
@@ -388,12 +377,6 @@ def test_corrupt_horizon_checkpoint_enters_error_before_terminal_mutation(
         outer_state["momentum"] = torch.zeros(2)
     elif corruption == "outer_step":
         outer_state["step"] = torch.tensor(0, dtype=torch.int64)
-    elif corruption.startswith("outer_") and corruption != "missing_outer":
-        outer_state["momentum"][0] = {
-            "outer_nan": float("nan"),
-            "outer_positive_inf": float("inf"),
-            "outer_negative_inf": float("-inf"),
-        }[corruption]
     if corruption not in {"missing_weights", "missing_outer"}:
         publish_create_only_bytes(paths.outer_path(weight_path), save(outer_state))
     elif corruption == "missing_weights":

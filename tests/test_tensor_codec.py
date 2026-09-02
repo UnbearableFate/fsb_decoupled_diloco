@@ -70,6 +70,53 @@ def test_nonfinite_local_parameters_never_reach_the_shared_namespace(
     assert not path.exists()
 
 
+def test_outer_encoder_rejects_nonfinite_moments_before_publication() -> None:
+    """The trusted outer-state producer must reject invalid values before serialization."""
+
+    config = OuterOptimizerSection(name="nesterov", momentum=0.9)
+    state = {
+        "step": torch.tensor(3, dtype=torch.int64),
+        "momentum": torch.tensor([float("nan")], dtype=torch.float32),
+    }
+
+    with pytest.raises(ValueError, match="non-finite"):
+        encode_outer_state(state, config, expected_numel=1, expected_version=3)
+
+
+def test_structural_readers_do_not_rescan_trusted_producer_values(tmp_path: Path) -> None:
+    """Committed artifact readers must avoid duplicate full-value finiteness scans."""
+
+    index = {
+        "total_numel": 1,
+        "params": [{"name": "parameter", "shape": [1], "numel": 1, "offset": 0}],
+    }
+    config = OuterOptimizerSection(name="nesterov", momentum=0.9)
+    local = "updates/g0/learner/current.safetensors"
+    global_weights = "globals/e1/owner/g3/current.safetensors"
+    outer = f"{global_weights}.outer"
+    publish_create_only_bytes(
+        tmp_path / local,
+        save({"local_params": torch.tensor([float("nan")])}),
+    )
+    publish_create_only_bytes(
+        tmp_path / global_weights,
+        save({"parameter": torch.tensor([float("nan")])}),
+    )
+    publish_create_only_bytes(
+        tmp_path / outer,
+        save(
+            {
+                "step": torch.tensor(3, dtype=torch.int64),
+                "momentum": torch.tensor([float("nan")]),
+            }
+        ),
+    )
+
+    assert torch.isnan(load_update_vector(tmp_path, local, index)).all()
+    assert torch.isnan(load_global_weights_flat(tmp_path, global_weights, index)).all()
+    assert torch.isnan(load_outer_state(tmp_path, outer, config, 1, 3)["momentum"]).all()
+
+
 def test_global_and_outer_loaders_use_path_structure_without_identity_metadata(
     tmp_path: Path,
 ) -> None:
@@ -139,13 +186,13 @@ def test_reader_rejects_path_traversal_and_wrong_tensor_structure(tmp_path: Path
 
 @pytest.mark.parametrize(
     "case",
-    ["missing", "extra", "shape", "step", "step_dtype", "nan", "positive_inf", "negative_inf"],
+    ["missing", "extra", "shape", "step", "step_dtype"],
 )
 def test_outer_loader_rejects_every_malformed_raw_state_before_conversion(
     case: str,
     tmp_path: Path,
 ) -> None:
-    """Committed outer state must match exact keys, version, shape, dtype, and finiteness."""
+    """Committed outer state must match exact keys, version, shape, and dtype."""
 
     config = OuterOptimizerSection(name="nesterov", momentum=0.9)
     tensors = {
@@ -162,12 +209,6 @@ def test_outer_loader_rejects_every_malformed_raw_state_before_conversion(
         tensors["step"] = torch.tensor(2, dtype=torch.int64)
     elif case == "step_dtype":
         tensors["step"] = torch.tensor(3.0, dtype=torch.float32)
-    else:
-        tensors["momentum"][0] = {
-            "nan": float("nan"),
-            "positive_inf": float("inf"),
-            "negative_inf": float("-inf"),
-        }[case]
     relative = "globals/e1/owner/g3/invalid.safetensors.outer"
     publish_create_only_bytes(tmp_path / relative, save(tensors))
 

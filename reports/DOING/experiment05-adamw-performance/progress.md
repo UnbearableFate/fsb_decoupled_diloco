@@ -21,7 +21,8 @@
 |---|---|---|---|---:|---:|---:|---|
 | baseline | Current AdamW implementation with locked observability config | 6fa11710 | valid product-PASS | 3.0685916471481325 | 623.1617541313171 | 1.0 | locked comparison baseline |
 | attempt-01-invalid-01 | Remove producer self-readback and an identical device-anchor clone | 4af7b08 | invalid product failure | — | — | — | not counted; startup path blocked finalization |
-| attempt-01 | Remove producer self-readback and an identical device-anchor clone | 3bf5614 | pending | — | — | — | repaired candidate awaiting formal rerun |
+| attempt-01 | Remove producer self-readback and an identical device-anchor clone | 94128fe | valid product-PASS | 3.070099153518677 | 668.901082277298 | 1.0733988051139967 | rejected; both metrics above baseline |
+| attempt-02 | Overlap adapter work with successor publication | a84fa73 | valid product-PASS | 3.080410051345825 | 655.9083378314972 | 1.0525490909592623 | rejected; both metrics above baseline |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -599,3 +600,102 @@ the successor commit must pass the gate before candidate selection.
 - Interactive allocation `3283798.opbs` ended normally after `00:09:11`, exit 0,
   with no abnormal node. The next required action is one exact normal AdamW
   formal submission followed by production readback and strict comparison.
+
+## 2026-09-03T04:06:34+09:00 — Attempt 02 submitted (`a84fa73`)
+
+- Records commit `R` is `c6226d3`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283824.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_040629`.
+- Intended evidence: `formal/20260903_040629_e1_adamw_normal.json`.
+- PBS began at `04:06:31+09:00` on nodes `mg0003` through `mg0010` plus `mg0015`.
+
+## 2026-09-03T04:24:42+09:00 — Attempt 02 valid and unsuccessful
+
+- Production readback on `mg0003` verified immutable status PASS, every validity
+  condition, product pass, finalized G=25, eight terminal Learners, and the exact
+  authority metric tuple. Evidence: `formal/readback-attempt02.log`.
+- Attempt 02 loss is `3.080410051345825` and training time is
+  `655.9083378314972` seconds. Against the locked baseline, the loss ratio is
+  `1.0038514098833178`, time ratio and score are `1.0525490909592623`, loss delta
+  is `0.011818404197692534`, and time delta is `32.746583700180054` seconds.
+  The second valid attempt is rejected.
+- Compared with valid attempt 01, first-actor-to-finalization time fell from
+  `639.908` to `626.901` seconds, but the extra carried post-publication steps
+  increased the final validation loss materially. The intervention therefore
+  does not remain in the current design.
+- PBS job `3283824.opbs` ended after `00:11:34`, exit 0, with no abnormal nodes.
+
+## 2026-09-03T04:24:42+09:00 — Attempt 03 trusted-reader and bootstrap adjustment
+
+- Trigger: workflow Section 6 category 3, based on the valid attempt-02 result
+  and a new CodeGraph/direct review of `tensor_codec`, outer-state validation,
+  Syncer merge loading, Learner global loading, and Experiment 05 rank startup.
+- Measured evidence: attempt 02 spent `29.007` seconds from authority creation to
+  first actor start versus baseline `1.579`. Eight pre-barrier Learner ranks each
+  independently construct a runtime reader and query SQLite; their arrivals span
+  `1.975` to `28.851` seconds. The sole tail moved from `mg0037` rank 5 in attempt
+  01 to `mg0010` rank 7 in attempt 02, so the cost is not host-specific. Attempt
+  02 also read 171 selected 62-million-element local vectors and spent `37.298`
+  seconds in the 25 measured merge windows. Every local, global, and outer-state
+  producer already performs a full finiteness check before deterministic
+  serialization and create-only publication.
+- Old contract: all eight Learner wrappers independently reopen runtime authority
+  before the barrier. Consumers then repeat full-value finiteness scans on every
+  immutable local update, global weight set, and outer moment, even though the
+  current trusted producer checked the exact values before authority exposure.
+  Attempt 02 also adds post-publication optimizer work that valid evidence shows
+  harms the quality metric.
+- Complete new contract: rank eight reads and validates all eight submitted
+  bootstrap slots once and publishes one immutable manifest. Each Learner rank
+  validates its own run, PBS, stream, and request identity from that manifest
+  before joining the barrier. Missing, malformed, or inconsistent evidence fails
+  within the existing wrapper deadline. Tensor readers retain canonical path,
+  immutable-file, tensor-name, dtype, shape, size, and outer-version validation,
+  but only trusted producers scan every value for finiteness. Producer failures,
+  temporary missing files, retry bounds, SQLite publication ordering, and
+  create-only semantics are unchanged. The accepted fixed post-publication wait
+  and classified read are restored for every adoption strategy.
+- Rationale and alternatives: merely centralizing bootstrap removes about 27
+  seconds but attempt 02 remains `5.318` seconds slower after first actor start.
+  Merely removing reader scans cannot recover the startup tail. Combining the two
+  independent redundant-read removals addresses both observed deficits without
+  changing tensors, workload, configuration, optimizer math, or recovery. Async
+  publication would add lifecycle and failure ownership not justified while
+  these synchronous duplicate scans remain. Post-publication overlap is retired
+  rather than retained as a compatibility mode because its valid loss result was
+  worse by `0.0118184`.
+- Owners and impact: current Spec `OPT-04` and `OPT-05`, superseded `OPT-04C`, new
+  `OPT-04D` and `OPT-05B`, `fs_diloco/storage/tensor_codec.py`,
+  `fs_diloco/modeling/outer_optim.py`, `fs_diloco/runtime/learner.py`,
+  `do_experiments/full_protocol/experiment05/rank_wrapper.py`, existing tests
+  `tests/test_tensor_codec.py`, `tests/runtime/test_syncer_fault_boundary.py`, and
+  the Experiment 05 static validator. Baseline and prior attempt metrics remain
+  comparison evidence; attempt 03 requires a new candidate and normal AdamW run.
+- Expected effect: remove the approximately 27-second pre-barrier tail and the
+  duplicate O(parameter-count) scans from both Learner and Syncer critical paths,
+  while restoring the lower-loss publication schedule. Exact improvement remains
+  to be measured. Residual risk is that an out-of-contract process or storage
+  mutation can inject nonfinite values after publication; malicious tampering is
+  explicitly outside the supported fault model, while structural and temporary
+  storage failures remain detected.
+
+## 2026-09-03T04:33:13+09:00 — Attempt 03 affected validation passed
+
+- Producer-side local, global, and outer-state finiteness checks remain. Trusted
+  readers now validate immutable path, names, dtype, shapes, sizes, and outer
+  version without an O(parameter-count) value rescan. The existing tests explicitly
+  cover both halves of that boundary.
+- Rank eight now uses one production query to validate the complete submitted
+  bootstrap set and publishes a create-only manifest. Every Learner wrapper
+  validates its own manifest entry before the barrier, and formal evidence maps
+  the manifest to all eight direct actor commands and pre-barrier receipts.
+- The failed attempt-02 overlap was removed rather than retained behind a mode;
+  Learner code, its field contract, and its existing behavioral test are byte-for-
+  byte identical to accepted candidate `94128fe`.
+- On `mg0003` in allocation `3283841.opbs`, Ruff passed; all 53 tests in the
+  tensor-codec, outer-optimizer, Syncer fault-boundary, and Learner-control owners
+  passed; all 11 Experiment 05 static checks passed; `git diff --check` and the
+  baseline-config lock passed. Evidence: `validation/interactive-08.log`.
+- Clean detached candidate preflight and a fresh normal AdamW formal comparison
+  remain required.

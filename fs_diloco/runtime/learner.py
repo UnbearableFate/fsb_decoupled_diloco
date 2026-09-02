@@ -274,10 +274,7 @@ class LearnerLoop:
             "update_published",
             base_global_version=self.base_version,
         )
-        strategy = self.config.learner.global_adoption_strategy
-        final_base = self.base_version == self.config.sync.stop_after_outer_steps - 1
-        if final_base or strategy == "replace":
-            self.monitor.record_state_transition("post_publish_wait")
+        self.monitor.record_state_transition("post_publish_wait")
         self.monitor.emit_learner_cycle(
             base_global_version=self.base_version,
             update_relative_path=relative_path,
@@ -298,17 +295,11 @@ class LearnerLoop:
             steps_since_base_at_snapshot=snapshot_steps,
             token_from_base_at_snapshot=snapshot_tokens,
         )
-        observation: LearnerObservation | None = None
-        if final_base or strategy == "replace":
-            time.sleep(self.config.learner.post_publish_latest_wait_seconds)
-            observation, action = self._observe_classified()
-            if action is not GlobalAction.CURRENT:
-                return self._handle_noncurrent(observation, action)
-        elif strategy == "predict_post_publish_global":
-            observation, action = self._observe_classified()
-            if action is not GlobalAction.CURRENT:
-                return self._handle_noncurrent(observation, action)
-        if final_base:
+        time.sleep(self.config.learner.post_publish_latest_wait_seconds)
+        observation, action = self._observe_classified()
+        if action is not GlobalAction.CURRENT:
+            return self._handle_noncurrent(observation, action)
+        if self.base_version == self.config.sync.stop_after_outer_steps - 1:
             self.monitor.record_state_transition("final_wait")
             self.release_training()
             return self._final_wait()
@@ -317,9 +308,7 @@ class LearnerLoop:
         self.poll_counter = SuccessfulStepPollCounter(
             self.config.learner.local_continue_poll_interval
         )
-        if strategy == "predict_post_publish_global":
-            if observation is None:
-                raise AssertionError("prediction requires its fresh post-publication observation")
+        if self.config.learner.global_adoption_strategy == "predict_post_publish_global":
             self._prepare_prediction(observation)
         return False
 

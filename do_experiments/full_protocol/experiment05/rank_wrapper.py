@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, IO
@@ -522,20 +523,92 @@ def _sigkill_actor(context: RankContext, actor: ActorChild) -> tuple[float, dict
     return requested_at, exit_receipt
 
 
-def _bootstrap_request(context: RankContext, stream_id: int) -> str:
-    """Read the exact submitted bootstrap request owned by the parent allocation."""
+def _bootstrap_requests(context: RankContext) -> tuple[dict[str, Any], ...]:
+    """Read and validate all submitted bootstrap requests through one authority query."""
 
     with _analysis(context) as authority:
-        slot = authority.read_slot(stream_id)
+        slots = authority.list_slots()
+    if len(slots) != LEARNER_COUNT:
+        raise RuntimeError("authority lacks the exact bootstrap stream set")
+    requests: list[dict[str, Any]] = []
+    for stream_id, slot in enumerate(slots):
+        request_id = slot.pending_launch_request_id
+        try:
+            parsed_request = uuid.UUID(str(request_id), version=4)
+        except (AttributeError, ValueError) as exc:
+            raise RuntimeError(f"stream {stream_id} has an invalid bootstrap request") from exc
+        if (
+            slot.stream_id != stream_id
+            or slot.owner_state != "vacant"
+            or slot.pending_launch_source != "bootstrap"
+            or slot.pending_launch_state != "submitted"
+            or request_id is None
+            or str(parsed_request) != request_id
+            or slot.pending_pbs_job_id != context.pbs_job_id
+        ):
+            raise RuntimeError(f"stream {stream_id} lacks its submitted bootstrap request")
+        requests.append({"stream_id": stream_id, "request_id": request_id})
+    return tuple(requests)
+
+
+def _bootstrap_request_from_manifest(context: RankContext) -> str | None:
+    """Publish or consume the one allocation-scoped bootstrap request manifest."""
+
+    path = context.harness_root / "bootstrap_requests.json"
+    if context.rank == SYNCER_RANK:
+        publish_immutable_json(
+            path,
+            {
+                "kind": "bootstrap_request_manifest",
+                "run_id": context.run_id,
+                "pbs_job_id": context.pbs_job_id,
+                "publisher_rank": context.rank,
+                "publisher_hostname": context.hostname,
+                "requests": list(_bootstrap_requests(context)),
+                "observed_at": time.time(),
+            },
+        )
+    manifest = wait_until(
+        lambda: read_immutable_json(path) if path.is_file() else None,
+        deadline=_remaining_deadline(context, AUTHORITY_TIMEOUT_SECONDS),
+        description="bootstrap request manifest",
+    )
+    requests = manifest.get("requests")
     if (
-        slot.owner_state != "vacant"
-        or slot.pending_launch_source != "bootstrap"
-        or slot.pending_launch_state != "submitted"
-        or slot.pending_launch_request_id is None
-        or slot.pending_pbs_job_id != context.pbs_job_id
+        manifest.get("kind") != "bootstrap_request_manifest"
+        or manifest.get("run_id") != context.run_id
+        or manifest.get("pbs_job_id") != context.pbs_job_id
+        or manifest.get("publisher_rank") != SYNCER_RANK
+        or not isinstance(manifest.get("publisher_hostname"), str)
+        or not isinstance(requests, list)
+        or len(requests) != LEARNER_COUNT
     ):
-        raise RuntimeError(f"stream {stream_id} lacks its submitted bootstrap request")
-    return slot.pending_launch_request_id
+        raise RuntimeError("bootstrap request manifest identity is invalid")
+    request_index: dict[int, str] = {}
+    for entry in requests:
+        if not isinstance(entry, dict) or set(entry) != {"stream_id", "request_id"}:
+            raise RuntimeError("bootstrap request manifest entry is invalid")
+        stream_id = entry["stream_id"]
+        request_id = entry["request_id"]
+        if (
+            isinstance(stream_id, bool)
+            or not isinstance(stream_id, int)
+            or not isinstance(request_id, str)
+            or stream_id in request_index
+        ):
+            raise RuntimeError("bootstrap request manifest stream entry is invalid")
+        try:
+            parsed_request = uuid.UUID(request_id, version=4)
+        except ValueError as exc:
+            raise RuntimeError("bootstrap request manifest contains an invalid request") from exc
+        if str(parsed_request) != request_id:
+            raise RuntimeError("bootstrap request manifest request identity is noncanonical")
+        request_index[stream_id] = request_id
+    if set(request_index) != set(range(LEARNER_COUNT)) or len(set(request_index.values())) != len(
+        request_index
+    ):
+        raise RuntimeError("bootstrap request manifest stream set is invalid")
+    return request_index[context.rank] if context.rank < LEARNER_COUNT else None
 
 
 def _learner_command(
@@ -838,9 +911,7 @@ def main() -> None:
     actors: list[ActorChild] = []
     error: BaseException | None = None
     try:
-        bootstrap_request_id = (
-            _bootstrap_request(context, context.rank) if context.rank < LEARNER_COUNT else None
-        )
+        bootstrap_request_id = _bootstrap_request_from_manifest(context)
         release = _barrier(context)
         origin = float(release["scenario_time_origin"])
         if context.rank < LEARNER_COUNT:

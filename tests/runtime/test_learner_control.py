@@ -383,67 +383,13 @@ def test_second_optimizer_failure_stops_before_schedulers_and_success_counters()
     assert loop.cursor == 0
 
 
-@pytest.mark.parametrize(
-    (
-        "strategy",
-        "base_version",
-        "expected_complete",
-        "expected_post_publish_wait",
-        "expected_order",
-    ),
-    [
-        (
-            "replace",
-            0,
-            False,
-            True,
-            ["read", "payload", "sql_commit", "detail", "sleep", "read"],
-        ),
-        (
-            "rebase_post_publish_delta",
-            0,
-            False,
-            False,
-            ["read", "payload", "sql_commit", "detail"],
-        ),
-        (
-            "predict_post_publish_global",
-            0,
-            False,
-            False,
-            ["read", "payload", "sql_commit", "detail", "read", "prepare"],
-        ),
-        (
-            "rebase_post_publish_delta",
-            1,
-            True,
-            True,
-            [
-                "read",
-                "payload",
-                "sql_commit",
-                "detail",
-                "sleep",
-                "read",
-                "release",
-                "final_wait",
-            ],
-        ),
-    ],
-)
-def test_publication_enters_strategy_specific_overlap_after_committed_detail(
-    strategy: str,
-    base_version: int,
-    expected_complete: bool,
-    expected_post_publish_wait: bool,
-    expected_order: list[str],
+def test_learner_detail_row_follows_sql_commit_and_precedes_wait_and_read(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Adapters overlap useful work while replace and the final base retain their wait."""
+    """Selected contributions must never race their post-commit Learner detail row."""
 
     order: list[str] = []
-    state_transitions: list[str] = []
     observation = SimpleNamespace(declaration_count=1)
     loop = object.__new__(learner_module.LearnerLoop)
     loop.config = SimpleNamespace(
@@ -452,12 +398,12 @@ def test_publication_enters_strategy_specific_overlap_after_committed_detail(
         learner=SimpleNamespace(
             post_publish_latest_wait_seconds=0.5,
             local_continue_poll_interval=1,
-            global_adoption_strategy=strategy,
+            global_adoption_strategy="replace",
         ),
     )
     loop.device = torch.device("cpu")
     loop.param_index = {"total_numel": 1, "params": []}
-    loop.base_version = base_version
+    loop.base_version = 0
     loop.steps_since_base = 2
     loop.tokens_since_base = 8
     loop.cursor = 2
@@ -472,15 +418,12 @@ def test_publication_enters_strategy_specific_overlap_after_committed_detail(
     )
     loop.monitor = SimpleNamespace(
         record_key_event=lambda *_args, **_kwargs: None,
-        record_state_transition=lambda state, **_kwargs: state_transitions.append(state),
+        record_state_transition=lambda *_args, **_kwargs: None,
         emit_learner_cycle=lambda **_kwargs: order.append("detail"),
     )
     loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
     loop._model = lambda: torch.nn.Linear(1, 1)
     loop._observe_classified = lambda: (order.append("read") or observation, GlobalAction.CURRENT)
-    loop.release_training = lambda: order.append("release")
-    loop._final_wait = lambda: order.append("final_wait") or True
-    loop._prepare_prediction = lambda _observation: order.append("prepare")
     monkeypatch.setattr(
         learner_module,
         "flatten_trainable_params",
@@ -493,9 +436,8 @@ def test_publication_enters_strategy_specific_overlap_after_committed_detail(
     )
     monkeypatch.setattr(learner_module.time, "sleep", lambda _seconds: order.append("sleep"))
 
-    assert loop._publish_update() is expected_complete
-    assert order == expected_order
-    assert ("post_publish_wait" in state_transitions) is expected_post_publish_wait
+    assert not loop._publish_update()
+    assert order == ["read", "payload", "sql_commit", "detail", "sleep", "read"]
 
 
 def test_failed_sqlite_publication_emits_nothing_and_keeps_monitor_cycle(

@@ -194,7 +194,7 @@ def _validated_update_tensor(
     device: str | torch.device,
     dtype: torch.dtype,
 ) -> torch.Tensor:
-    """Load one exact finite ``local_params`` vector."""
+    """Load one structurally exact producer-validated ``local_params`` vector."""
 
     tensors = _load_tensors(path)
     if set(tensors) != {"local_params"}:
@@ -204,8 +204,6 @@ def _validated_update_tensor(
         raise ValueError("update tensor size does not match the parameter index")
     if tensor.dtype not in {torch.float32, torch.bfloat16}:
         raise ValueError("update tensor dtype is not supported")
-    if not bool(torch.isfinite(tensor).all().item()):
-        raise ValueError("update tensor contains non-finite values")
     return tensor.detach().to(device=device, dtype=dtype)
 
 
@@ -216,7 +214,7 @@ def _validated_global_theta(
     device: str | torch.device,
     dtype: torch.dtype,
 ) -> torch.Tensor:
-    """Copy schema-valid named weights into one flat destination tensor."""
+    """Copy structurally valid producer-checked weights into one flat tensor."""
 
     expected_names = tuple(str(entry["name"]) for entry in param_index["params"])
     if set(tensors) != set(expected_names):
@@ -231,8 +229,6 @@ def _validated_global_theta(
             raise ValueError("weight artifact dtype is not supported")
         if published_dtype is not None and tensor.dtype != published_dtype:
             raise ValueError("weight artifact contains mixed tensor dtypes")
-        if not bool(torch.isfinite(tensor).all().item()):
-            raise ValueError("weight artifact contains non-finite values")
         published_dtype = tensor.dtype
         offset = int(entry["offset"])
         numel = int(entry["numel"])
