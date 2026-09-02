@@ -1025,3 +1025,16 @@ the successor commit must pass the gate before candidate selection.
   names, shapes, blocking completion, workload, configuration, adapter math,
   authority semantics, and formal acceptance are unchanged. A clean detached
   candidate preflight and one fresh normal AdamW comparison remain required.
+
+## 2026-09-03T05:46:31+09:00 — Attempt 06 candidate accepted (`34877d4`)
+
+- Candidate `34877d4170cd604970a2e12cf6a4b6f179aa9e74` contains the direct
+  parameter-installation change, its dtype-conversion regression, the current
+  Spec, and all prior accepted optimizations.
+- The dedicated checkout is clean and detached at that exact commit, and its
+  AdamW config has an empty diff from baseline `6fa11710`.
+- All 13 executable preflight checks passed without formal output or submission.
+  Evidence: `preflight/candidate-34877d4-validation.json`.
+- Interactive allocation `3283924.opbs` ended normally after `00:08:29`, exit 0,
+  with no abnormal node. One exact normal AdamW formal submission and production
+  readback remain.

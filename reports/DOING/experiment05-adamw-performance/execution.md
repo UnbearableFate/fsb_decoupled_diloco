@@ -1,20 +1,22 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T05:44:47+09:00`
+- Updated: `2026-09-03T05:46:31+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 06 direct-parameter-copy adjustment
+- Current phase: attempt 06 candidate ready for records checkpoint and formal run
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: committed in candidate `0c3e33d`
+- Spec state: committed in candidate `34877d4`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `0c3e33d1b6dcfc963a21124049ea602e453c1854`; valid attempt-04
-  candidate was `1db8cff`; valid attempt-03 candidate was `105dc4b`; valid
-  attempt-02 candidate was `a84fa73`; valid attempt-01 candidate was `94128fe`;
-  valid baseline candidate was `6fa11710`
-- Records commit `R`: `9847ded` for candidate `0c3e33d`
+- Candidate `C`: `34877d4170cd604970a2e12cf6a4b6f179aa9e74`; valid attempt-05
+  candidate was `0c3e33d`; valid attempt-04 candidate was `1db8cff`; valid
+  attempt-03 candidate was `105dc4b`; valid attempt-02 candidate was `a84fa73`;
+  valid attempt-01 candidate was `94128fe`; valid baseline candidate was
+  `6fa11710`
+- Records commit `R`: pending records-only checkpoint for candidate `34877d4`;
+  prior `R` was `9847ded` for candidate `0c3e33d`
 
 ## Scope
 
@@ -397,4 +399,11 @@ ratio `0.9975535826591424`. It is the fifth valid unsuccessful attempt.
 The representative benchmark, focused dtype-conversion regression, all 6 tests
 in the parameter-index owner, Ruff check and format check, all 11 Experiment 05
 static checks, exact baseline-config lock, and `git diff --check` passed on
-`mg0002`. Candidate creation and clean detached preflight remain required.
+`mg0002`.
+
+Candidate `34877d4170cd604970a2e12cf6a4b6f179aa9e74` is clean and detached,
+has an empty AdamW-config diff from baseline `6fa11710`, and passed all 13 clean
+preflight checks. Evidence: `preflight/candidate-34877d4-validation.json`.
+Interactive allocation `3283924.opbs` finished in `00:08:29`, exit 0, with no
+abnormal node. Prior formal evidence remains applicable under the recorded impact
+analysis; attempt 06 requires one fresh normal AdamW formal run and readback.
