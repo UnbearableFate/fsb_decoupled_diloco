@@ -1,0 +1,28 @@
+All checks passed!
+............                                                             [100%]
+12 passed in 1.68s
+{'benchmark': 'actual_gpt2_global_cpu_to_cuda_float32', 'tensor_count': 148, 'total_numel': 124439808, 'iterations': 7, 'old_median_seconds': 0.003922356991097331, 'packed_median_seconds': 0.0052789399633184075, 'median_ratio': 1.3458591289115565}
+{'benchmark': 'adapter_full_value_finiteness_scan', 'numel': 124439808, 'dtype': 'torch.float32', 'iterations': 20, 'median_seconds': 0.0008079399995040148, 'p95_seconds': 0.0008107239846140146}
+All checks passed!
+..................                                                       [100%]
+18 passed in 1.80s
+{
+  "checks": {
+    "debug_evidence_counterexamples": true,
+    "evidence_helper_counterexamples": true,
+    "experiment04_config_migration": true,
+    "immutable_publication": true,
+    "obsolete_protocol_absent": true,
+    "python_syntax_and_docs": true,
+    "runtime_entry_paths": true,
+    "scenarios_and_topology": true,
+    "shell_syntax_and_groups": true,
+    "short_gate_config": true,
+    "strict_product_formula": true
+  },
+  "errors": [],
+  "kind": "experiment05_static_validation",
+  "runtime_claims": [],
+  "scope": "definition_and_runtime_wiring",
+  "status": "PASS"
+}

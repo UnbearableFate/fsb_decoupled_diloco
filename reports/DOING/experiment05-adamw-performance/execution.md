@@ -1,19 +1,21 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T04:57:16+09:00`
+- Updated: `2026-09-03T05:22:13+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 04 candidate accepted; formal submission pending
+- Current phase: attempt 05 packed global-transfer adjustment
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: committed in candidate `1db8cff`
+- Spec state: worktree adjustment prepared for attempt 05
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `1db8cff7298f90d97f543cff9d98ba74bd670eea`; valid attempt-03
-  candidate was `105dc4b`; valid attempt-02 candidate was `a84fa73`; valid
-  attempt-01 candidate was `94128fe`; valid baseline candidate was `6fa11710`
-- Records commit `R`: pending for candidate `1db8cff`; prior R was `3e503ea`
+- Candidate `C`: pending for attempt 05; valid attempt-04 candidate was
+  `1db8cff`; valid attempt-03 candidate was `105dc4b`; valid attempt-02 candidate
+  was `a84fa73`; valid attempt-01 candidate was `94128fe`; valid baseline
+  candidate was `6fa11710`
+- Records commit `R`: `e1ae22c` for attempt-04 candidate `1db8cff`; attempt-05 R
+  remains pending until clean detached preflight passes
 
 ## Scope
 
@@ -336,3 +338,41 @@ the allocation operation that owns the exact request submissions.
 - Formal evidence impact: baseline and prior attempts remain comparison sources;
   allocation-owned manifest identity, pre-barrier consumption, schedule, and
   performance require one fresh normal AdamW run and production readback.
+
+Candidate `1db8cff7298f90d97f543cff9d98ba74bd670eea` produced a valid
+product-PASS run with loss `3.070951371192932`, training time
+`615.5385682582855` seconds, loss ratio and score `1.0007689925269114`, and time
+ratio `0.9877669227572249`. It is the fourth valid unsuccessful attempt: the
+manifest optimization remains accepted because time improved, but loss did not.
+
+## Attempt 05 rejected transfer design
+
+- Intervention: pack all structurally validated CPU tensors from one committed
+  global into the canonical flat CPU vector and perform one requested device and
+  dtype transfer, replacing 148 synchronous slice transfers per global load.
+- Measured basis: attempt 04 recorded 195 global loads, representing 28,860
+  synchronous host-to-device copies, and selected 131 contributions versus the
+  baseline's 155.
+- Validation scope: `fs_diloco/storage/tensor_codec.py`, its existing test owner,
+  exact config lock, static validator, and clean detached preflight.
+- Formal evidence impact: prior metric evidence remains applicable; packed-loader
+  performance and the strict two-metric outcome require a fresh normal AdamW run
+  and production readback.
+
+The retained-artifact benchmark rejected this intervention before candidacy:
+packing increased median load latency by `34.59%`. The implementation and current
+Spec contract are removed, so it does not consume attempt 05.
+
+## Attempt 05 current design
+
+- Intervention: retain dimensional and equal-shape adapter validation but remove
+  duplicate full-value scans over process-private, producer-validated inputs;
+  retain the sole finiteness gate at local-update publication.
+- Measured basis: one exact-size CUDA float32 scan costs `0.0008079` seconds at
+  median, and the rebase path performs three per direct adoption.
+- Validation scope: `fs_diloco/runtime/adoption.py`, its existing test owner,
+  local-publication behavior owner, exact config lock, static validator, and clean
+  detached preflight.
+- Formal evidence impact: prior metric evidence remains applicable; the fault
+  boundary and strict two-metric outcome require a fresh normal AdamW run and
+  production readback.

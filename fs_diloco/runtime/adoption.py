@@ -80,7 +80,7 @@ def reconcile_predicted_successor(
 
 
 def _require_matching_vectors(*values: torch.Tensor) -> None:
-    """Reject non-vector, differently shaped, or non-finite adapter inputs."""
+    """Reject non-vector or differently shaped adapter inputs."""
 
     if not values:
         raise ValueError("at least one parameter vector is required")
@@ -90,8 +90,6 @@ def _require_matching_vectors(*values: torch.Tensor) -> None:
     for value in values:
         if value.shape != shape:
             raise ValueError("parameter adapter inputs must have matching shapes")
-        if not bool(torch.isfinite(value).all().item()):
-            raise ValueError("parameter adapter inputs must be finite")
 
 
 def _norm(value: torch.Tensor) -> float:

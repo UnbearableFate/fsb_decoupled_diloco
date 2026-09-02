@@ -84,14 +84,8 @@ def test_prediction_rejects_outer_algorithms_outside_its_current_contract(
         prepare_predicted_successor(vector, vector, state, config, quorum_min=2)
 
 
-def test_adapters_reject_nonfinite_or_differently_shaped_parameters() -> None:
-    """Malformed committed or local tensors must stop before model mutation."""
+def test_adapters_reject_differently_shaped_parameters() -> None:
+    """Shape mismatches must stop before adapter arithmetic mutates the model."""
 
     with pytest.raises(ValueError, match="matching shapes"):
         rebase_post_publish_delta(torch.zeros(2), torch.zeros(3), torch.zeros(2))
-    with pytest.raises(ValueError, match="finite"):
-        reconcile_predicted_successor(
-            torch.tensor([float("nan")]),
-            torch.zeros(1),
-            torch.zeros(1),
-        )

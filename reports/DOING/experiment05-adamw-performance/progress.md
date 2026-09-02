@@ -24,6 +24,7 @@
 | attempt-01 | Remove producer self-readback and an identical device-anchor clone | 94128fe | valid product-PASS | 3.070099153518677 | 668.901082277298 | 1.0733988051139967 | rejected; both metrics above baseline |
 | attempt-02 | Overlap adapter work with successor publication | a84fa73 | valid product-PASS | 3.080410051345825 | 655.9083378314972 | 1.0525490909592623 | rejected; both metrics above baseline |
 | attempt-03 | Remove duplicate trusted reads while preserving the accepted optimizer schedule | 105dc4b | valid product-PASS | 3.069300036430359 | 625.6419010162354 | 1.003979940791417 | rejected; both metrics above baseline |
+| attempt-04 | Publish exact bootstrap requests before timed MPI startup | 1db8cff | valid product-PASS | 3.070951371192932 | 615.5385682582855 | 1.0007689925269114 | rejected; time improved but loss exceeded baseline |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -811,3 +812,129 @@ the successor commit must pass the gate before candidate selection.
 - Interactive allocation `3283878.opbs` ended normally after `00:08:53`, exit 0,
   with no abnormal node. The next required action is one exact normal AdamW
   formal submission followed by production readback and strict comparison.
+
+## 2026-09-03T04:58:36+09:00 — Attempt 04 submitted (`1db8cff`)
+
+- Records commit `R` is `e1ae22c`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283887.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_045828`.
+- Intended evidence: `formal/20260903_045828_e1_adamw_normal.json`.
+- PBS began at `04:58:31+09:00` on nine distinct nodes with the candidate checkout
+  unchanged and detached.
+
+## 2026-09-03T05:16:07+09:00 — Attempt 04 valid and unsuccessful
+
+- Production readback on `mg0002` verified immutable status PASS, every validity
+  condition including allocation-owned manifest authorization, product pass,
+  finalized G=25, eight terminal Learners, and the exact authority metric tuple.
+  Evidence: `formal/readback-attempt04.log`.
+- Attempt 04 loss is `3.070951371192932` and training time is
+  `615.5385682582855` seconds. Against the locked baseline, the loss ratio and
+  score are `1.0007689925269114`, time ratio is `0.9877669227572249`, loss delta
+  is `0.0023597240447994494`, and time delta is `-7.623185873031616` seconds.
+  The fourth valid attempt is rejected because loss is not strictly lower.
+- The allocation runner published its manifest only `0.396` seconds after
+  authority creation. The manifest-to-origin interval was `2.730` seconds and
+  first actor start followed origin by `0.015` seconds. The intervention therefore
+  removed the attempt-03 bootstrap critical-path defect and remains accepted.
+- PBS job `3283887.opbs` ended after `00:10:55`, exit 0, with no abnormal nodes.
+
+## 2026-09-03T05:16:07+09:00 — Attempt 05 global-transfer adjustment
+
+- Trigger: workflow Section 6 category 3, based on valid attempt-04 readback and
+  a CodeGraph/direct review of Learner global adoption, tensor decoding, and the
+  retained debug and authority histories from baseline, attempts 03 and 04.
+- Measured evidence: attempt 04 recorded 195 global-load events. Its GPT-2 global
+  file has 148 named tensors, so `_validated_global_theta` issued 28,860
+  synchronous `non_blocking=False` CPU-to-device slice copies. Baseline and
+  attempt 03 each recorded 200 loads, or 29,600 such transfers. This launch count
+  is independent of tensor size and is repeated on all eight Learners throughout
+  the critical path. Attempt 04 selected only 131 contributions versus 155 in
+  baseline and 160 in attempt 03, showing that remaining per-Learner latency also
+  changes how many already-valid updates reach short grace windows.
+- Old contract: safetensors materializes all named tensors on CPU, then the loader
+  allocates the destination flat vector on the compute device and performs one
+  synchronous host-to-device `copy_` for every name while validating it.
+- Complete new contract: validate the identical name set, order, shapes, and
+  uniform published dtype; pack those CPU tensors into one canonical flat CPU
+  vector; then perform one transfer to the requested device and dtype. The
+  returned tensor values and layout, missing or malformed artifact failures, and
+  producer validation boundary remain unchanged. No transfer is asynchronous and
+  no buffer is exposed before completion.
+- Rationale and alternatives: pinning and asynchronous transfer would add stream
+  and lifetime ownership without useful compute available inside this blocking
+  loader. One packed transfer removes 147 launches per load with a direct
+  completion boundary. Changing quorum grace or selecting contributors by loss
+  would change the locked runtime policy or training algorithm and is rejected.
+- Owners and impact: current Spec `OPT-04`, new `OPT-04E`,
+  `fs_diloco/storage/tensor_codec.py`, and existing owner
+  `tests/test_tensor_codec.py`. Existing value and structural tests cover the
+  stable behavior boundary; performance requires the exact normal AdamW formal
+  run. The locked configuration and all accepted prior changes remain unchanged.
+- Expected effect: reduce recurrent global-adoption latency and CPU-to-GPU launch
+  overhead without changing numeric inputs. This should retain attempt 04's time
+  improvement and may allow more contemporaneous contributions into existing
+  grace windows; strict loss improvement remains a formal-run requirement.
+
+## 2026-09-03T05:16:07+09:00 — Attempt 05 global-transfer intervention rejected
+
+- A seven-iteration benchmark on `mg0002` used the retained 148-tensor,
+  124,439,808-element GPT-2 global artifact and the runtime's CUDA float32 target.
+  The existing direct slice-transfer path had a `0.0039224`-second median; CPU
+  packing followed by one device transfer had a `0.0052789`-second median, or
+  `1.3459` times the latency. Evidence: `validation/interactive-10.log`.
+- The measured result disproves the intervention before candidate or formal-run
+  cost. Its worktree implementation and Spec contract are removed, `OPT-04E` is
+  superseded, and no valid attempt is consumed. The existing direct transfer path
+  remains canonical.
+
+## 2026-09-03T05:16:07+09:00 — Attempt 05 adapter-scan adjustment
+
+- Trigger: workflow Section 6 category 3 after the packed-transfer rejection,
+  using the same CodeGraph review of the direct-successor adoption path and an
+  isolated scan benchmark on the exact model vector size.
+- Measured evidence: one 124,439,808-element CUDA float32 finiteness reduction and
+  host synchronization had a `0.0008079`-second median across 20 iterations.
+  Each rebase performs three such scans before adapter arithmetic even though the
+  successor was producer-validated before immutable publication, the anchor is
+  the exact previously validated local publication snapshot, and the current
+  local vector remains process-private. Across roughly 195 direct global loads,
+  these scans impose about `0.47` seconds of serialized GPU and host work.
+- Old contract: every pure parameter-adapter call checks dimensionality, equal
+  shapes, and finiteness of every full vector. A nonfinite process-local value
+  fails immediately inside the adapter.
+- Complete new contract: adapters retain dimensional and equal-shape validation
+  but do not scan values. Derived parameters remain process-private. Before any
+  result can enter shared authority, `publish_local_update` performs the existing
+  exact size and finiteness validation; a nonfinite Learner therefore still exits
+  before authority exposure and is replaced through the same supported recovery
+  boundary. Committed globals and anchors remain producer-validated, and adapter
+  formulas and diagnostic norm reporting do not change.
+- Rationale and alternatives: removing producer validation would weaken the
+  shared publication boundary and is rejected. Removing the carried-delta norm
+  would reduce required detail observability and is rejected. Deferring duplicate
+  process-local scans to the sole shared publication boundary removes work with a
+  clear failure invariant and no new concurrency or lifecycle state.
+- Owners and impact: current Spec `OPT-04`, new `OPT-04F`,
+  `fs_diloco/runtime/adoption.py`, existing owner
+  `tests/test_adoption_strategy.py`, and existing local-publication coverage in
+  `tests/test_tensor_codec.py`. The locked configuration and all accepted prior
+  changes remain unchanged. Attempt 05 requires focused validation, clean
+  preflight, and a fresh normal AdamW formal run.
+- Expected effect: remove serialized full-vector scans from direct adoption while
+  preserving shared numerical safety. The estimated time saving is smaller than
+  attempt 04's margin; strict loss improvement remains subject to the formal run.
+
+## 2026-09-03T05:22:13+09:00 — Attempt 05 affected validation passed
+
+- The final worktree retains the measured-faster direct global transfer code and
+  changes only adapter value validation ownership. Dimensional and shape errors
+  still fail at the pure adapter boundary; the existing publication tests retain
+  the sole full-value rejection before shared exposure.
+- On `mg0002` in allocation `3283901.opbs`, Ruff passed; all 18 tests in the
+  adoption and tensor-codec owners passed; all 11 Experiment 05 static checks,
+  `git diff --check`, and the baseline-config lock passed. The benchmark, rejected
+  alternative, and final checks are retained in `validation/interactive-10.log`.
+- Clean detached candidate preflight and a fresh normal AdamW formal comparison
+  remain required.

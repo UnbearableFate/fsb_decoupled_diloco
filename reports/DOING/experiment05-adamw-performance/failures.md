@@ -138,3 +138,14 @@ Recorded execution and evidence failures follow.
 - The exact recurrence disproves another unchanged rerun. The controlled
   `2026-09-03T03:35:46+09:00` adjustment moves immutable request lookup before the
   barrier without relaxing any schedule or product gate.
+
+## 2026-09-03T05:11:27+09:00 — Repeated interactive resource request error
+
+- Classification: submission-only infrastructure error; no PBS job was created
+  and no runtime validation started.
+- The pre-created `validation-13` request incorrectly specified the read-only
+  `ngpus` resource separately for `interact-g`. PBS rejected it with exit 155.
+- The error repeated the already recorded queue constraint from `validation-05`.
+  Replacement `validation-14` is pre-created and uses only the established
+  one-chunk `interact-g` request plus the required task group. No formal run or
+  optimization-attempt count is affected.

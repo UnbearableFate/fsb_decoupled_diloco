@@ -118,6 +118,15 @@ enters terminal waiting. Published-anchor identity, adapter mathematics, polling
 intervals, direct/jump/terminal classification, failure boundaries, and the
 locked configuration remain unchanged.
 
+Parameter adapters validate vector dimensionality and equal shapes, but do not
+repeat full-value finiteness scans over process-local model snapshots, exact
+published or predicted anchors, or structurally validated committed globals.
+Adapter results remain private to one Learner until the existing local-update
+producer performs its required size and finiteness validation before publication.
+Thus a nonfinite process-local training result still fails before authority
+exposure and is recovered through the same Learner replacement boundary. Adapter
+mathematics, diagnostic norm reporting, and shared failure behavior are unchanged.
+
 ## OPT-05: Validation and completion
 
 Before each formal run, use a clean detached checkout of the exact candidate,
