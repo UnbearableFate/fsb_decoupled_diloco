@@ -938,3 +938,16 @@ the successor commit must pass the gate before candidate selection.
   alternative, and final checks are retained in `validation/interactive-10.log`.
 - Clean detached candidate preflight and a fresh normal AdamW formal comparison
   remain required.
+
+## 2026-09-03T05:23:53+09:00 — Attempt 05 candidate accepted (`0c3e33d`)
+
+- Candidate `0c3e33d1b6dcfc963a21124049ea602e453c1854` contains the adapter
+  validation-boundary change and retains every accepted attempt-04 change while
+  excluding the benchmark-rejected packed global loader.
+- The dedicated checkout is clean and detached at that exact commit, and its
+  AdamW config has an empty diff from baseline `6fa11710`.
+- All 13 executable preflight checks passed without formal output or submission.
+  Evidence: `preflight/candidate-0c3e33d-validation.json`.
+- Interactive allocation `3283901.opbs` ended normally after `00:11:57`, exit 0,
+  with no abnormal node. The next required action is one exact normal AdamW
+  formal submission followed by production readback and strict comparison.
