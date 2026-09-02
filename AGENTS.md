@@ -2,13 +2,30 @@
 
 ## Instruction and Workflow Boundary
 
-This file supplements the personal agent instructions with repository-specific policy. The latest user instruction and authoritative Spec define required behavior. This file defines repository constraints. For long-running Spec implementation, follow `plans/workflow-v2.md`, which defines execution records, phase transitions, experiments, and completion.
+This file supplements the personal agent instructions with repository-specific policy. The latest user instruction and authoritative Spec define required behavior. This file defines repository constraints.
 
 Use the global CodeGraph rule for code understanding when `.codegraph/` exists. Do not duplicate the managed CodeGraph instructions in this file.
 
-## Skill Usage
+<!-- SDD_ORCHESTRATOR_START -->
+## SDD Orchestrator Repository Profile
 
-Follow the standard skill-loading rules. Invoke the `miyabi-development` skill only when the user request or an applicable scoped instruction explicitly requires testing or experimentation. Do not invoke it for work limited to static source inspection, documentation analysis, or file-only editing.
+This block defines repository-local overrides for `sdd-orchestrator`. All unmarked sections of this `AGENTS.md` remain binding.
+
+- **Product authority:** Below higher-priority instructions and repository constraints, the latest user instruction and the current authoritative Spec or prepared document package own required product behavior and acceptance. This block does not add product requirements.
+- **Lifecycle authority:** `sdd-orchestrator` and its references define the complete execution, Git, evidence, candidate, experiment, adjustment, and completion lifecycle. Do not require a separate repository workflow document.
+- **Applicability:** Use the persistent SDD records for sustained implementation, formal experiments, or report-producing work. Small local changes use them only when the user or authoritative input requires them.
+- **Input boundary:** For one Spec, record its exact path. For a prepared package, record the package root, entry document and its inclusion status, exact authoritative members, contract owners, reading and execution order, execution-plan member, and committed or worktree-only state. Do not concatenate the package or infer neighboring files as requirements.
+- **Task records:** Use `reports/DOING/<work-id>/execution.md`, `requirements.csv`, `progress.md`, `failures.md`, and, whenever PBS or interactive compute is in scope, `jobs.csv`. The Coordinator is their single writer. Preserve stable requirement and scenario IDs, source locations, evidence class, exact deferred gate, supersession history, timestamps, and the relevant Git commit's first eight characters.
+- **SDD artifacts:** Place the Coordinator shadow, implementation design, validation design, and consensus under `reports/DOING/<work-id>/sdd/`.
+- **Git and evidence:** Use an independent task branch and never push unless asked. Preserve unrelated work and append-only `P`, `C`, optional formal `R`, and `F` checkpoints. Formal evidence is create-only; invalid, canceled, obsolete, uncertain, and failed attempts remain recorded and cannot satisfy requirements.
+- **Validation and Miyabi:** Select checks and experiments by behavioral impact and increasing cost. Before `pytest`, Ruff, or another project-environment check, follow `miyabi-development` and use the required interactive compute node. Reuse one recorded `qsub -I` allocation for a continuous validation window; never run training, GPU, MPI, or distributed work on a login node.
+- **Candidate and formal runs:** Run candidate preflight and every formal scenario from a clean checkout pinned to exact `C`. Before the first formal submission, create records-only `R`. Pre-create each `jobs.csv` attempt, submit the approved command once, use bounded monitoring, reconcile live and historical scheduler state, and read published artifacts through the production reader. A readback failure makes the run invalid.
+- **Adjustments and reruns:** Use only the three controlled adjustment triggers in the shared skill. Update the contract-owning input and complete adjustment record before affected implementation resumes. Rerun only behaviorally affected checks or scenarios; a source-identity change alone never requires a full rerun.
+- **Completion and relocation:** After final requirement and job-ledger audits, move the completed Spec or whole document package to `plans/DONE/<work-id>/` and the complete report package to `reports/checked/<work-id>/`. Preserve package structure, package-relative evidence links, historical execution paths, and a current relocation manifest. Run the post-move gate from the final locations before creating `F`; later work must use a new or explicitly reopened `reports/DOING` package.
+- **Runner policy:** Each primary role—Coordinator, Code Agent, and Verification Agent—may create and manage at most three live execution-only child Runners without adding decision roles. Use `gpt-5.6-luna` with `xhigh` reasoning and a non-full-history fork. The parent role owns each child's creation, task envelope, progress and wait handling, interruption, result collection, explicit ownership transfer, cleanup, and termination. Do not silently substitute another model or absorb Runner-designated execution into a higher-cost parent.
+- **Concurrency:** Apply the stricter of the per-parent three-Runner limit, current runtime capacity, and this file's `Subagent Usage` limit. Runtime capacity may reduce the number of simultaneously live Runners but never transfers lifecycle responsibility away from their parent implicitly.
+- **Repository policies:** The `Skill Usage`, `Test Organization`, `Change-Scoped Validation and Experiment Reruns`, `Current-Design-Only Project Policy`, and final SHA-256 prohibition below remain authoritative within their stated scopes.
+<!-- SDD_ORCHESTRATOR_END -->
 
 ## Project Context
 
