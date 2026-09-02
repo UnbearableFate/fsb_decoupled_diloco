@@ -1,18 +1,18 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T02:00:05+09:00`
+- Updated: `2026-09-03T02:29:17+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 01 formal submission gate
+- Current phase: attempt 01 startup-delay blocker repair
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
 - Spec state: committed in candidate `6fa11710`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `4af7b08`; valid baseline candidate was `6fa11710`
-- Records commit `R`: pending attempt-01 pre-submission commit; baseline record was
-  `6f1b9c8b`
+- Candidate `C`: replacement pending; `4af7b08` produced an invalid blocked run;
+  valid baseline candidate was `6fa11710`
+- Records commit `R`: `cd367552`; baseline record was `6f1b9c8b`
 
 ## Scope
 
@@ -110,6 +110,12 @@ apart from create-only run identity and path materialization.
 - `preflight/candidate-4af7b08-validation.json`: clean detached attempt-01
   candidate `4af7b08` passed all 13 executable preflight checks; prepare-only
   materialization created no formal run, log, evidence, or PBS submission.
+- `formal/readback-attempt01-invalid.log`: immutable-reader verification of the
+  attempt-01 failure artifact and expected production-metrics rejection because
+  authority remained non-finalized.
+- `validation/interactive-04.log`: on `mg0004` in interactive allocation
+  `3283741.opbs`, the startup repair and regression test passed Ruff, all 23
+  Learner-control tests, `git diff --check`, and the baseline-config lock.
 
 ## Baseline candidate
 
@@ -144,6 +150,8 @@ apart from create-only run identity and path materialization.
 ## Design-adjustment index
 
 - Attempt 01: `progress.md#2026-09-03t0153180900--attempt-01-design-adjustment`.
+- Attempt 01 startup blocker:
+  `progress.md#2026-09-03t0229170900--attempt-01-startup-delay-adjustment`.
 
 ## Attempt 01 candidate
 
@@ -159,3 +167,12 @@ apart from create-only run identity and path materialization.
 - Prior evidence impact: baseline `6fa11710` remains the comparison source. It
   does not validate attempt-01 behavior; attempt 01 requires a fresh formal run
   and production readback.
+
+The first formal execution from this candidate is immutable invalid evidence, not
+a counted optimization attempt. Rank 5 held a pre-model-construction genesis
+pointer until ordinary two-version cleanup removed it, retried that obsolete path
+for the full recovery window, and exited 1. The coallocated Terminal service then
+could not classify the shared still-running PBS job as terminal and remained in
+`draining` until the rank-wrapper timeout. The replacement candidate must include
+the startup-current-pointer contract in OPT-04B, its affected test, clean
+preflight, and a new formal execution.

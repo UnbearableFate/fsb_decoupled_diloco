@@ -1,0 +1,28 @@
+{
+  "diagnostics": {
+    "errors": [
+      "RuntimeError: formal metrics require phase='finalized'"
+    ]
+  },
+  "experiment": "experiment05",
+  "format_version": 4,
+  "metrics": null,
+  "product_gates": {
+    "final_syncer_exit_zero": false,
+    "finite_target_mean_snapshot_last_step_loss_below_3_15": false,
+    "finite_training_time_below_1200": false,
+    "global_version_equals_target": false,
+    "run_finalized": false
+  },
+  "product_pass": false,
+  "raw_evidence_paths": [],
+  "run_id": "experiment05_e1_adamw_normal_20260903_020121",
+  "scenario": "normal",
+  "status": "INVALID",
+  "validity": {
+    "conditions": {
+      "allocation_runner_completed": false
+    },
+    "valid": false
+  }
+}

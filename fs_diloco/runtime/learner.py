@@ -59,7 +59,6 @@ class LearnerLoop:
         runtime_run: RuntimeRun,
         authority: LearnerAuthority,
         registration: "RegisteredLearner",
-        initial_observation: LearnerObservation,
         telemetry: ActorTelemetryWriter,
     ) -> None:
         """Construct model and data state from only current global and stable progress."""
@@ -84,8 +83,7 @@ class LearnerLoop:
             self.model,
             model_name_or_path=self.config.model.name_or_path,
         )
-        self.base_version = initial_observation.global_model.version  # Current parameter base.
-        self._load_global_into_model(initial_observation.global_model.weight_relative_path)
+        self.base_version = self._load_latest_startup_global()  # Successfully loaded base.
         self.monitor.record_key_event("global_model_loaded", version=self.base_version)
         self.completed_local_steps = (  # Stable cumulative scheduler coordinate.
             registration.slot.completed_local_optimizer_steps
@@ -635,17 +633,27 @@ class LearnerLoop:
             completed_local_steps=self.completed_local_steps,
         )
 
-    def _load_global_into_model(self, relative_path: str) -> None:
-        """Load one committed global, retrying only temporary absence."""
+    def _load_latest_startup_global(self) -> int:
+        """Load a fresh current global, rereading authority after temporary absence."""
 
-        self._retry_missing_artifact(
-            lambda: load_global_weights_into_model(
-                self.paths.shared_root,
-                relative_path,
-                self._model(),
-                self.param_index,
-            )
-        )
+        deadline = time.monotonic() + self.config.leader.learner_recovery_wait_seconds
+        while True:
+            current = self.authority.read_global_model()
+            if current.version > self.config.sync.stop_after_outer_steps:
+                raise RuntimeError("authority global version exceeds configured horizon")
+            try:
+                load_global_weights_into_model(
+                    self.paths.shared_root,
+                    current.weight_relative_path,
+                    self._model(),
+                    self.param_index,
+                )
+            except FileNotFoundError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(self.config.sync.scan_interval_seconds)
+                continue
+            return current.version
 
     def _load_global_flat(self, relative_path: str, *, dtype: torch.dtype) -> torch.Tensor:
         """Load one committed global vector with bounded missing-file recovery."""
@@ -884,5 +892,5 @@ def run_registered_learner(
         or observation.slot.owner_state != "active"
     ):
         raise AuthorityFenceError("Learner startup is no longer active and open")
-    loop = LearnerLoop(runtime_run, authority, registration, observation, telemetry)
+    loop = LearnerLoop(runtime_run, authority, registration, telemetry)
     loop.run()

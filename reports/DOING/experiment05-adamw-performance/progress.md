@@ -20,7 +20,8 @@
 | ID | Hypothesis | Candidate | Validity | Final val loss | Training time (s) | Score | Decision |
 |---|---|---|---|---:|---:|---:|---|
 | baseline | Current AdamW implementation with locked observability config | 6fa11710 | valid product-PASS | 3.0685916471481325 | 623.1617541313171 | 1.0 | locked comparison baseline |
-| attempt-01 | Remove producer self-readback and an identical device-anchor clone | pending | pending | — | — | — | pending implementation |
+| attempt-01-invalid-01 | Remove producer self-readback and an identical device-anchor clone | 4af7b08 | invalid product failure | — | — | — | not counted; startup path blocked finalization |
+| attempt-01 | Remove producer self-readback and an identical device-anchor clone | replacement pending | pending | — | — | — | startup-delay repair required before rerun |
 
 ## 2026-09-03T01:22:51+09:00 — Measurement contract validated (`5504a77d`, worktree-only)
 
@@ -191,3 +192,83 @@ the successor commit must pass the gate before candidate selection.
 - Baseline formal evidence remains applicable only as the fixed comparison. The
   publication implementation, affected tests, and authoritative OPT-04 contract
   changed, so attempt 01 requires a new normal-AdamW formal run.
+
+## 2026-09-03T02:01:25+09:00 — Attempt 01 submitted (`4af7b08`)
+
+- Records commit `R` is `cd367552`.
+- Submitted the exact detached-candidate `submit.sh normal adamw` command once as
+  PBS job `3283697.opbs`, requesting nine `debug-g` nodes for `00:25:00`.
+- Run ID: `experiment05_e1_adamw_normal_20260903_020121`.
+- Intended evidence: `formal/20260903_020121_e1_adamw_normal.json`.
+- The job initially queued while the task's one-node interactive validation
+  allocation still occupied shared GPU capacity. That allocation was closed
+  normally at `02:01:37+09:00`; attempt 01 remains queued and unchanged.
+
+## 2026-09-03T02:29:17+09:00 — Attempt 01 startup-delay adjustment
+
+- Trigger: workflow Section 6 category 2, implementation and formal-runtime
+  evidence showing the current startup retry cannot satisfy OPT-04's required
+  delay behavior.
+- Review scope: CodeGraph was used first for `LearnerLoop.__init__`,
+  `_load_global_into_model`, `_retry_missing_artifact`,
+  `run_registered_learner`, normal global cleanup, Terminal resolution, and their
+  callers/test owners. Direct evidence is rank-5 log
+  `logs/experiment05/4af7b08af727/experiment05_e1_adamw_normal_20260903_020121/rank_005_learner_bootstrap.log`,
+  rank receipts under the adjacent `harness/actors/rank_005/` directory, the run
+  authority database, and immutable failure artifact
+  `formal/20260903_020121_e1_adamw_normal.json`.
+- Failure: rank 5 registered and observed genesis before constructing the compiled
+  model. Ordinary two-version cleanup removed that artifact while construction
+  was still in progress. `_retry_missing_artifact` then retried the permanently
+  obsolete genesis path for 180 seconds instead of reading the current pointer,
+  and the Learner exited 1. The remaining ranks reached G=25, but stream 5 could
+  not acknowledge Terminal; because every coallocated actor shares PBS job
+  `3283697.opbs`, scheduler evidence could not classify only that actor terminal.
+  The wrapper timeout ended the job after `00:23:38`, exit 1, with authority still
+  `draining`. The formal artifact is INVALID and has no metrics.
+- Old contract: the observation taken before compiled-model construction supplies
+  the initial global path; missing-file recovery retries that exact path until the
+  fixed recovery deadline, even if authority advances and cleanup removes it.
+- New contract: the early observation remains only a cheap startup gate. After
+  model and parameter-index construction, read the current global and attempt to
+  load it. On every startup `FileNotFoundError`, fresh-read the current pointer
+  before the next bounded retry. The successfully loaded version becomes
+  `base_version`; a version beyond K errors, and the existing first run-loop query
+  rechecks phase and owner before training or writes. The SQL schema, two-version
+  retention, recovery deadline, stable states, optimizer/data initialization,
+  and non-startup adoption paths remain unchanged.
+- Alternatives: retaining genesis or a larger fixed number of global versions
+  overfits bootstrap and does not cover delayed replacements observing later
+  versions; retaining every version until all possible delays end adds storage
+  without fixing stale-pointer ownership. Retrying the same path is disproven by
+  this run. Fresh authority reread is the single source of truth and needs no new
+  persistent state.
+- Owners and impact: Spec `OPT-04`, new requirement `OPT-04B`,
+  `fs_diloco/runtime/learner.py`, existing owner
+  `tests/runtime/test_learner_control.py`, and the normal-AdamW formal scenario.
+  Baseline evidence is unaffected. Candidate `4af7b08` evidence remains immutable
+  invalid and does not count toward the 15-attempt ceiling; the performance
+  intervention still needs its first valid execution.
+- Validation: add one deterministic missing-observed-path/current-pointer test,
+  rerun the Learner-control owner and Ruff on a compute allocation, retain the
+  exact config lock, establish a clean detached successor candidate, pass the
+  13-check preflight, and rerun attempt 01. Expected effect is bounded recovery
+  from compilation/startup delay without changing a normal fast startup. Risk is
+  limited to an additional current-pointer read after model construction and on
+  actual startup absence.
+
+## 2026-09-03T02:33:10+09:00 — Attempt 01 startup repair validated
+
+- On `mg0004` in allocation `3283741.opbs`, the immutable failure artifact read
+  back as INVALID and the production metric reader rejected its non-finalized
+  authority exactly as expected. Evidence: `formal/readback-attempt01-invalid.log`.
+- Implemented a fresh current-global read after model/index construction and on
+  every startup missing-path retry. The successfully loaded version now owns
+  `base_version`; the existing run-loop query still fences phase and ownership
+  before training.
+- Added one deterministic regression in the existing Learner-control owner that
+  makes the first observed path permanently missing, advances authority to G=2,
+  and proves the next retry loads G=2 instead of repeating genesis.
+- Ruff passed, all 23 Learner-control tests passed in `4.77` seconds,
+  `git diff --check` passed, and the complete AdamW config remains identical to
+  baseline `6fa11710`. Evidence: `validation/interactive-04.log`.

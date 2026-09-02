@@ -125,6 +125,55 @@ def test_fresh_global_classification_has_one_action_for_every_boundary(
     )
 
 
+def test_startup_missing_global_rereads_the_current_authority_pointer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A delayed model build must not wait forever on a normally cleaned old global."""
+
+    observed_globals = iter(
+        (
+            SimpleNamespace(version=0, weight_relative_path="globals/genesis/g0/old.safetensors"),
+            SimpleNamespace(version=2, weight_relative_path="globals/e1/owner/g2/new.safetensors"),
+        )
+    )
+    loop = object.__new__(learner_module.LearnerLoop)
+    loop.paths = SimpleNamespace(shared_root=tmp_path)
+    loop.config = SimpleNamespace(
+        leader=SimpleNamespace(learner_recovery_wait_seconds=1.0),
+        sync=SimpleNamespace(stop_after_outer_steps=25, scan_interval_seconds=0.0),
+    )
+    loop.authority = SimpleNamespace(read_global_model=lambda: next(observed_globals))
+    loop.model = torch.nn.Linear(1, 1)
+    loop.param_index = {"total_numel": 2}
+    attempted_paths: list[str] = []
+
+    def load_global(
+        run_root: Path,
+        relative_path: str,
+        model: torch.nn.Module,
+        param_index: dict[str, object],
+    ) -> None:
+        """Model one cleaned observation followed by a loadable current global."""
+
+        assert run_root == tmp_path
+        assert model is loop.model
+        assert param_index is loop.param_index
+        attempted_paths.append(relative_path)
+        if len(attempted_paths) == 1:
+            raise FileNotFoundError(relative_path)
+
+    monkeypatch.setattr(learner_module, "load_global_weights_into_model", load_global)
+
+    loaded_version = loop._load_latest_startup_global()
+
+    assert loaded_version == 2
+    assert attempted_paths == [
+        "globals/genesis/g0/old.safetensors",
+        "globals/e1/owner/g2/new.safetensors",
+    ]
+
+
 @pytest.mark.parametrize(
     ("observed_version", "phase", "expected_action", "minimum_retained"),
     [

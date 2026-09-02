@@ -48,3 +48,28 @@ Recorded execution and evidence failures follow.
 - Removed only those two generated trailing-space suffixes. Commit `a123103` is
   retained in history but is not an accepted candidate; the corrected successor
   must pass `git diff --check` before detached preflight.
+
+## 2026-09-03T02:29:17+09:00 — Attempt 01 blocked by stale startup global
+
+- Classification: `product-failure`; immutable formal status `INVALID`; not a
+  valid optimization attempt and does not count toward the maximum 15.
+- Candidate `4af7b08`; job `3283697.opbs`; run
+  `experiment05_e1_adamw_normal_20260903_020121`; evidence
+  `formal/20260903_020121_e1_adamw_normal.json`.
+- Rank 5 registered normally but held the genesis path while compiled-model
+  construction ran. Normal two-version cleanup deleted genesis before its load.
+  Startup missing-artifact recovery retried that obsolete path for the full 180
+  seconds and exited 1 with `FileNotFoundError`.
+- The other seven Learners and Syncer reached global 25, with diagnostic-only
+  target validation loss `3.070747580528259`; this is not a formal metric and is
+  excluded from scoring. Stream 5 never acknowledged Terminal. Its scheduler ID
+  was the shared still-running allocation job, so hard-crash resolution could not
+  complete and authority remained `draining` until the wrapper timeout.
+- PBS finished after `00:23:38`, exit 1, with no abnormal nodes. The create-only
+  failure artifact reports `allocation_runner_completed=false`, no formal
+  metrics, invalidity, and product failure.
+- Root cause and corrective contract are recorded in the
+  `2026-09-03T02:29:17+09:00` progress adjustment. The next action is a fresh
+  current-global read after model construction and on each startup missing-path
+  retry, followed by the smallest affected validation and a replacement formal
+  candidate. Do not resubmit `4af7b08` unchanged.

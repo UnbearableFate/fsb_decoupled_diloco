@@ -88,6 +88,17 @@ instead of allocating an identical device clone. A producer validation, write,
 link, or authority failure still raises at the existing boundary; no publication
 failure may reset counters or expose contribution metadata.
 
+A newly registered Learner may use an early authority observation to reject an
+already invalid startup, but that observation does not pin a global artifact
+across model construction. After its model and parameter index are ready, the
+Learner must read the current global pointer and load that version as its initial
+base. If the referenced file is temporarily absent, every bounded retry must
+fresh-read the pointer so normal retention cannot turn the retry into a permanent
+wait on an obsolete path. The successfully loaded version becomes the sole
+process-local base. A version above the configured horizon remains an error, and
+phase and owner fences are rechecked before any training or contribution write.
+This startup rule changes neither the retention window nor the recovery deadline.
+
 ## OPT-05: Validation and completion
 
 Before each formal run, use a clean detached checkout of the exact candidate,
