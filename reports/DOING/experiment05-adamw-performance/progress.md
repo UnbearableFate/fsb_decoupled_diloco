@@ -178,3 +178,16 @@ The first commit command continued after `git diff --cached --check` identified
 trailing spaces in two generated module-list lines. Commit `a123103` is therefore
 not an accepted candidate. The log-only correction is recorded in `failures.md`;
 the successor commit must pass the gate before candidate selection.
+
+## 2026-09-03T02:00:05+09:00 — Attempt 01 candidate accepted (`4af7b08`)
+
+- Corrected successor `4af7b08` passed `git diff --check`; its detached checkout
+  is clean and has no symbolic branch.
+- The candidate has an empty diff from baseline `6fa11710` for the complete
+  `experiment_adamw.yaml` configuration.
+- The detached executable preflight passed all 13 checks without creating formal
+  artifacts or submitting PBS work. Evidence:
+  `preflight/candidate-4af7b08-validation.json`.
+- Baseline formal evidence remains applicable only as the fixed comparison. The
+  publication implementation, affected tests, and authoritative OPT-04 contract
+  changed, so attempt 01 requires a new normal-AdamW formal run.

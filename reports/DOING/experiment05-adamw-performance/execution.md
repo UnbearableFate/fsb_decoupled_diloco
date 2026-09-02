@@ -1,17 +1,18 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T01:53:18+09:00`
+- Updated: `2026-09-03T02:00:05+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 01 design adjustment and affected validation
+- Current phase: attempt 01 formal submission gate
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
 - Spec state: committed in candidate `6fa11710`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: `6fa11710` (valid baseline); attempt 01 replacement pending
-- Records commit `R`: `6f1b9c8b`; prior rejected-candidate record was `b79a0d3a`
+- Candidate `C`: `4af7b08`; valid baseline candidate was `6fa11710`
+- Records commit `R`: pending attempt-01 pre-submission commit; baseline record was
+  `6f1b9c8b`
 
 ## Scope
 
@@ -106,6 +107,9 @@ apart from create-only run identity and path materialization.
   `3283678.opbs`, attempt 01's two modified production files passed Ruff format
   and checks; the existing tensor-codec and Learner-control owners passed all 35
   tests; `git diff --check` and the baseline-config lock check passed.
+- `preflight/candidate-4af7b08-validation.json`: clean detached attempt-01
+  candidate `4af7b08` passed all 13 executable preflight checks; prepare-only
+  materialization created no formal run, log, evidence, or PBS submission.
 
 ## Baseline candidate
 
@@ -140,3 +144,18 @@ apart from create-only run identity and path materialization.
 ## Design-adjustment index
 
 - Attempt 01: `progress.md#2026-09-03t0153180900--attempt-01-design-adjustment`.
+
+## Attempt 01 candidate
+
+- Candidate: `4af7b08af727c8371cc8aaacdd56e1f08f7a5098`.
+- Intervention: one source-snapshot validation on its current device, no producer
+  temporary-file self-readback, and direct retention of the immutable fresh
+  snapshot as `published_anchor`.
+- Validation: 35 affected tests, Ruff, diff check, exact config-lock comparison,
+  and 13-check clean detached preflight all pass.
+- Formal command: the exact detached candidate's `submit.sh normal adamw`, with
+  this control root and active report root; one nine-node `debug-g` job for
+  `00:25:00`.
+- Prior evidence impact: baseline `6fa11710` remains the comparison source. It
+  does not validate attempt-01 behavior; attempt 01 requires a fresh formal run
+  and production readback.
