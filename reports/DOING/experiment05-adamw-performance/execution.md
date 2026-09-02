@@ -137,6 +137,9 @@ apart from create-only run identity and path materialization.
 - `validation/interactive-06.log`: on `mg0003` in allocation `3283784.opbs`, the
   pre-barrier prerequisite change passed Ruff, Python compilation, all 11 static
   Experiment 05 checks, `git diff --check`, and the baseline-config lock.
+- `preflight/candidate-94128fe-validation.json`: clean detached schedule-corrected
+  candidate `94128fe` passed all 13 executable preflight checks without formal
+  output or PBS submission.
 
 ## Baseline candidate
 
@@ -238,3 +241,8 @@ before entering the barrier. Schedule tolerances and formal validity are not
 relaxed. Candidate `808f5c9` must not be rerun again; a replacement containing
 the completed harness adjustment, static validation, and clean preflight is
 required.
+
+Replacement candidate `94128fe3560b091cd1cd3ec4f68d8328ac088afa` contains that
+ordering correction and retains the exact baseline AdamW config. Static
+validation and clean detached preflight pass; it is the sole eligible candidate
+for the next formal execution.

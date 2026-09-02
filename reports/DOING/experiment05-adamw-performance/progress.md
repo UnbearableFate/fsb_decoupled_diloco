@@ -481,3 +481,15 @@ the successor commit must pass the gate before candidate selection.
   checks, `git diff --check`, and the baseline-config lock passed. Evidence:
   `validation/interactive-06.log`. No pytest was run because repository policy
   assigns no pytest owner to the Experiment 05 harness.
+
+## 2026-09-03T03:40:47+09:00 — Schedule-corrected replacement accepted (`94128fe`)
+
+- Candidate `94128fe` contains the original attempt-01 production optimization,
+  both global-loader repairs, and the completed pre-barrier harness adjustment.
+- The detached checkout is clean, has no symbolic branch, and has an empty AdamW
+  config diff from baseline `6fa11710`.
+- All 13 executable preflight checks passed without formal side effects. Evidence:
+  `preflight/candidate-94128fe-validation.json`.
+- Interactive allocation `3283784.opbs` ended normally after `00:03:11`, exit 0,
+  with no abnormal node. Candidate `808f5c9` must not be rerun; candidate
+  `94128fe` requires a fresh normal formal schedule and metric comparison.
