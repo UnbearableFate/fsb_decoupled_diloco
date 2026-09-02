@@ -34,3 +34,15 @@
 - Validation allocation `3283609.opbs` on `mg0021` passed Ruff, Experiment 05's
   11-check static validator, and `git diff --check`. Evidence:
   `validation/interactive-01.log`.
+
+## 2026-09-03T01:25:00+09:00 — Baseline candidate accepted (`29a8098d`)
+
+- Created a clean detached checkout at
+  `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate`.
+- Candidate `29a8098d` passed the executable detached-candidate preflight, including
+  the actual scenario materializer, production loader, `submit.sh` prepare-only
+  paths, dependency imports, immutable publication probes, and strict metric
+  boundary probes. Evidence: `preflight/candidate-validation.json` and
+  `validation/interactive-01.log`.
+- Interactive allocation `3283609.opbs` ended normally with exit status 0 after
+  `00:03:39`; it is retained as valid validation evidence.

@@ -1,16 +1,16 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T01:22:51+09:00`
+- Updated: `2026-09-03T01:25:00+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: baseline candidate establishment
+- Current phase: baseline formal submission gate
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: worktree-only at initialization
+- Spec state: committed in candidate `29a8098d`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
-- Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (pending creation)
-- Candidate `C`: pending
+- Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
+- Candidate `C`: `29a8098d`
 - Records commit `R`: pending
 
 ## Scope
@@ -90,6 +90,23 @@ apart from create-only run identity and path materialization.
   `3283609.opbs`, Ruff check passed, both modified Python files were formatted and
   then passed format check, the complete Experiment 05 static validator passed
   all 11 checks, and `git diff --check` passed.
+- `preflight/candidate-validation.json`: the clean detached candidate passed all
+  13 checks, including real `submit.sh` prepare-only materialization for every
+  Experiment 05 profile and the production interpreter/dependency boundary.
 - No pytest owner applies to this measurement-only change: the modified Python
   files are the Experiment 05 harness and its self-checking validator, outside the
   repository areas where new or revised pytest coverage is permitted.
+
+## Baseline candidate
+
+- Candidate: `29a8098d`.
+- Source branch: `work/experiment05-adamw-performance`.
+- Formal command: detached candidate `submit.sh normal adamw` with this control
+  worktree and active report root.
+- Required artifact: one create-only format-4 formal JSON containing valid
+  `metrics.target_validation_loss` and `metrics.training_time_seconds`.
+- Locked config source: candidate
+  `do_experiments/full_protocol/experiment05/experiment_adamw.yaml`.
+- Expected configuration: `inner_optimizer.name=adamw`, target 25, validation
+  enabled, detail debug enabled, W&B disabled.
+- Accepted preflight: `preflight/candidate-validation.json`.
