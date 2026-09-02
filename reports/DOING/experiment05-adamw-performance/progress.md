@@ -699,3 +699,15 @@ the successor commit must pass the gate before candidate selection.
   baseline-config lock passed. Evidence: `validation/interactive-08.log`.
 - Clean detached candidate preflight and a fresh normal AdamW formal comparison
   remain required.
+
+## 2026-09-03T04:34:51+09:00 — Attempt 03 candidate accepted (`105dc4b`)
+
+- Candidate `105dc4bcc07500bf49edc909aa4ea6016160e476` contains the complete
+  current adjustment, implementation, test, and evidence-oracle changes.
+- The dedicated checkout is clean and detached at that exact commit, and its
+  AdamW config has an empty diff from baseline `6fa11710`.
+- All 13 executable preflight checks passed without formal output or submission.
+  Evidence: `preflight/candidate-105dc4b-validation.json`.
+- Interactive allocation `3283841.opbs` ended normally after `00:15:02`, exit 0,
+  with no abnormal node. The next required action is one exact normal AdamW
+  formal submission followed by production readback and strict comparison.

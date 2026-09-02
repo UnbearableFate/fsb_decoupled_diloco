@@ -1,18 +1,18 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T04:33:13+09:00`
+- Updated: `2026-09-03T04:34:51+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 03 candidate establishment
+- Current phase: attempt 03 records and formal submission gate
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: attempt-03 adjustment implemented in the worktree atop `c6226d3`
+- Spec state: committed in candidate `105dc4b`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: pending attempt-03 commit; valid attempt-02 candidate was
-  `a84fa73`; valid attempt-01 candidate was `94128fe`; valid baseline candidate
-  was `6fa11710`
+- Candidate `C`: `105dc4bcc07500bf49edc909aa4ea6016160e476`; valid
+  attempt-02 candidate was `a84fa73`; valid attempt-01 candidate was `94128fe`;
+  valid baseline candidate was `6fa11710`
 - Records commit `R`: `c6226d3` for candidate `a84fa73`
 
 ## Scope
@@ -153,6 +153,9 @@ apart from create-only run identity and path materialization.
   attempt-03 reader, outer-state, Learner rollback, bootstrap-manifest, evidence,
   and validator changes passed Ruff; all 53 affected tests; all 11 static checks;
   `git diff --check`; and the exact baseline-config lock.
+- `preflight/candidate-105dc4b-validation.json`: clean detached attempt-03
+  candidate `105dc4b` passed all 13 executable preflight checks without formal
+  output or PBS submission.
 
 ## Baseline candidate
 
@@ -294,3 +297,19 @@ product-PASS run with loss `3.080410051345825`, training time
 unsuccessful attempt. Attempt 03 supersedes its immediate adapter overlap,
 restores the accepted fixed wait, removes redundant consumer value scans under
 the supported fault model, and centralizes pre-barrier bootstrap authority reads.
+
+## Attempt 03 candidate
+
+- Candidate: `105dc4bcc07500bf49edc909aa4ea6016160e476`.
+- Intervention: restore the accepted fixed publication wait, keep all trusted
+  producer value checks while removing duplicate consumer finiteness scans, and
+  replace eight concurrent bootstrap authority setups with one rank-eight
+  manifest plus per-Learner validation.
+- Validation: all 53 affected tests, Ruff, all 11 static checks, diff check,
+  exact config lock, and the 13-check clean detached preflight pass.
+- Formal command: the exact detached candidate's `submit.sh normal adamw`, with
+  this control root and active report root; one nine-node `debug-g` job for
+  `00:25:00`.
+- Evidence impact: baseline and prior valid attempts remain comparison sources;
+  reader and bootstrap behavior require a fresh normal AdamW formal run and
+  production readback.
