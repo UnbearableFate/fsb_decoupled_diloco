@@ -27,14 +27,14 @@ PRODUCT_GATE_KEYS = (
     "run_finalized",
     "global_version_equals_target",
     "finite_training_time_below_1200",
-    "finite_target_mean_loss_below_3_15",
+    "finite_target_mean_snapshot_last_step_loss_below_3_15",
 )
 SHORT_PRODUCT_GATE_KEYS = (
     "final_syncer_exit_zero",
     "run_finalized",
     "global_version_equals_target",
     "finite_training_time",
-    "finite_target_mean_loss",
+    "finite_target_mean_snapshot_last_step_loss",
 )
 
 _COMMON_DEBUG_FIELDS = {"timestamp", "actor_kind", "actor_id", "event_type"}
@@ -50,7 +50,7 @@ _LEARNER_CYCLE_FIELDS = {
     "cycle_ended_at",
     "cycle_duration_seconds",
     "cycle_peak_gpu_memory_allocated_bytes",
-    "cycle_mean_loss",
+    "snapshot_last_step_loss",
     "key_events",
 }
 _SYNCER_CYCLE_FIELDS = {
@@ -61,7 +61,7 @@ _SYNCER_CYCLE_FIELDS = {
     "merge/local_optimizer_steps",
     "merge/duration_seconds",
     "learning_rate/configured_outer",
-    "train/mean_loss",
+    "train/mean_snapshot_last_step_loss",
     "learner/mean_cycle_peak_gpu_memory_allocated_bytes",
     "learner/mean_cycle_duration_seconds",
     "learner/source_count",
@@ -86,15 +86,15 @@ def evaluate_product_gates(
     run_finalized: bool,
     global_version: int | None,
     expected_global_version: int | None,
-    target_mean_loss: float | None,
+    target_mean_snapshot_last_step_loss: float | None,
     training_time_seconds: float | None,
 ) -> dict[str, bool]:
     """Evaluate the exact strict Experiment 05 product boundaries."""
 
     finite_loss = (
-        target_mean_loss is not None
-        and math.isfinite(target_mean_loss)
-        and target_mean_loss < LOSS_THRESHOLD
+        target_mean_snapshot_last_step_loss is not None
+        and math.isfinite(target_mean_snapshot_last_step_loss)
+        and target_mean_snapshot_last_step_loss < LOSS_THRESHOLD
     )
     finite_time = (
         training_time_seconds is not None
@@ -110,7 +110,7 @@ def evaluate_product_gates(
             and global_version == expected_global_version
         ),
         "finite_training_time_below_1200": finite_time,
-        "finite_target_mean_loss_below_3_15": finite_loss,
+        "finite_target_mean_snapshot_last_step_loss_below_3_15": finite_loss,
     }
 
 
@@ -120,7 +120,7 @@ def evaluate_short_product_gates(
     run_finalized: bool,
     global_version: int | None,
     expected_global_version: int | None,
-    target_mean_loss: float | None,
+    target_mean_snapshot_last_step_loss: float | None,
     training_time_seconds: float | None,
 ) -> dict[str, bool]:
     """Evaluate the finite terminal contract of the 100-by-5 wiring gate."""
@@ -138,10 +138,10 @@ def evaluate_short_product_gates(
             and math.isfinite(training_time_seconds)
             and training_time_seconds >= 0.0
         ),
-        "finite_target_mean_loss": (
-            target_mean_loss is not None
-            and math.isfinite(target_mean_loss)
-            and target_mean_loss >= 0.0
+        "finite_target_mean_snapshot_last_step_loss": (
+            target_mean_snapshot_last_step_loss is not None
+            and math.isfinite(target_mean_snapshot_last_step_loss)
+            and target_mean_snapshot_last_step_loss >= 0.0
         ),
     }
 
@@ -476,7 +476,7 @@ def _learner_cycle_is_complete(row: dict[str, Any]) -> bool:
         and isinstance(row.get("cycle_peak_gpu_memory_allocated_bytes"), int)
         and not isinstance(row["cycle_peak_gpu_memory_allocated_bytes"], bool)
         and row["cycle_peak_gpu_memory_allocated_bytes"] >= 0
-        and _is_number(row.get("cycle_mean_loss"))
+        and _is_number(row.get("snapshot_last_step_loss"))
         and len(event_names) == len(events)
         and required_names <= set(event_names)
         and bool(transition_states)
@@ -545,7 +545,7 @@ def _syncer_cycle_is_complete(
             for field in {
                 "merge/duration_seconds",
                 "learning_rate/configured_outer",
-                "train/mean_loss",
+                "train/mean_snapshot_last_step_loss",
                 "learner/mean_cycle_peak_gpu_memory_allocated_bytes",
                 "learner/mean_cycle_duration_seconds",
                 "syncer/cycle_started_at",
@@ -607,8 +607,8 @@ def _selected_aggregates_match(
         cycle.get("learner/source_ids") == selected_ids
         and cycle.get("learner/source_count") == count
         and cycle.get("merge/learner_count") == count
-        and cycle.get("train/mean_loss")
-        == math.fsum(float(row["cycle_mean_loss"]) for row in selected_rows) / count
+        and cycle.get("train/mean_snapshot_last_step_loss")
+        == math.fsum(float(row["snapshot_last_step_loss"]) for row in selected_rows) / count
         and cycle.get("learner/mean_cycle_peak_gpu_memory_allocated_bytes")
         == math.fsum(float(row["cycle_peak_gpu_memory_allocated_bytes"]) for row in selected_rows)
         / count
@@ -869,8 +869,12 @@ def _observability_conditions(
         "syncer_finalized_copies_target_without_recompute": final_matches,
         **wandb_conditions,
     }
-    target_loss = float(target_cycle["train/mean_loss"]) if target_cycle is not None else None
-    return conditions, target_loss, inventory
+    target_mean_snapshot_last_step_loss = (
+        float(target_cycle["train/mean_snapshot_last_step_loss"])
+        if target_cycle is not None
+        else None
+    )
+    return conditions, target_mean_snapshot_last_step_loss, inventory
 
 
 def _actor_conditions(
@@ -1118,12 +1122,14 @@ def build_evidence(
     ]
     slots = snapshot["learner_slots"]
     retention_conditions, artifact_inventory = _artifact_retention(run_root, snapshot)
-    observability_conditions, target_mean_loss, debug_inventory = _observability_conditions(
-        run_root,
-        snapshot,
-        runtime_facts,
-        operational_events,
-        commits,
+    observability_conditions, target_mean_snapshot_last_step_loss, debug_inventory = (
+        _observability_conditions(
+            run_root,
+            snapshot,
+            runtime_facts,
+            operational_events,
+            commits,
+        )
     )
     validity_conditions = {
         "mpirun_exit_zero": mpirun_returncode == 0,
@@ -1174,7 +1180,7 @@ def build_evidence(
         "run_finalized": state["phase"] == "finalized",
         "global_version": global_version,
         "expected_global_version": target,
-        "target_mean_loss": target_mean_loss,
+        "target_mean_snapshot_last_step_loss": target_mean_snapshot_last_step_loss,
         "training_time_seconds": float(formal_metrics["training_time_seconds"]),
     }
     acceptance_profile = "short_100x5" if target == 5 else "full_experiment05"
@@ -1206,7 +1212,7 @@ def build_evidence(
             "created_at": formal_metrics["created_at"],
             "finalized_at": formal_metrics["finalized_at"],
             "training_time_seconds": formal_metrics["training_time_seconds"],
-            "target_mean_loss": target_mean_loss,
+            "target_mean_snapshot_last_step_loss": target_mean_snapshot_last_step_loss,
             "scenario_elapsed_seconds": scenario_elapsed,
         },
         "configuration": {
@@ -1259,7 +1265,7 @@ def build_failure_evidence(
         run_finalized=False,
         global_version=None,
         expected_global_version=None,
-        target_mean_loss=None,
+        target_mean_snapshot_last_step_loss=None,
         training_time_seconds=None,
     )
     return publish_immutable_json(

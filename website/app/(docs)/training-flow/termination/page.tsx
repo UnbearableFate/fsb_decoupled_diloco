@@ -112,7 +112,7 @@ export default function TerminationPage() {
           数值有限且时间自洽，但不查询 contribution、日志或 metrics 来重算。详细 debug 开启时，
           <CodeReference module="fs_diloco.observability.monitor" symbol="Monitor" />
           将 Learner loss 写入每个 actor 的 debug JSONL，并由 Syncer 从目标 global step 的完整
-          <code>syncer_cycle</code> 中提供 <code>train/mean_loss</code>。
+          <code>syncer_cycle</code> 中提供 <code>train/mean_snapshot_last_step_loss</code>。
         </p>
       </section>
     </DocsPage>

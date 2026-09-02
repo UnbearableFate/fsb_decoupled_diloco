@@ -6,7 +6,7 @@ import logging
 import math
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -27,7 +27,7 @@ from ..storage.run_initializer import RuntimeRun
 
 
 _LEARNER_AGGREGATE_FIELDS = (
-    "cycle_mean_loss",
+    "snapshot_last_step_loss",
     "cycle_peak_gpu_memory_allocated_bytes",
     "cycle_duration_seconds",
 )
@@ -240,8 +240,7 @@ class Monitor:
         self._started = False  # Syncer setup completed exactly once.
         self._finalized = False  # Terminal output was already attempted.
         self._key_events: list[dict[str, Any]] = []  # Ordered current-cycle markers.
-        self._weighted_loss_sum = 0.0  # Successful-step example-weighted numerator.
-        self._example_count = 0  # Successful examples in the publication cycle.
+        self._snapshot_last_step_loss: torch.Tensor | None = None  # Device loss at inner-step end.
         self._target_cycle: dict[str, Any] | None = None  # Complete target Syncer row.
         self._cycle_started_at = self._wall_clock() if self.enabled else 0.0
         self._cycle_started_monotonic = self._monotonic() if self.enabled else 0.0
@@ -270,46 +269,18 @@ class Monitor:
 
         self.record_key_event("state_transition", state=state)
 
-    def prepare_step_loss(
-        self,
-        device_losses: Sequence[torch.Tensor],
-        *,
-        examples: int,
-    ) -> tuple[float, int] | None:
-        """Prepare enabled detail statistics with one stacked host transfer."""
+    def record_snapshot_last_step_loss(self, loss: torch.Tensor) -> None:
+        """Retain one detached device loss until its Learner row is emitted."""
 
-        if not self.enabled:
-            return None
-        if not device_losses:
-            raise ValueError("a successful step must contain at least one micro-batch loss")
-        if isinstance(examples, bool) or not isinstance(examples, int) or examples <= 0:
-            raise ValueError("a successful step must contain a positive example count")
-        stacked = torch.stack(tuple(device_losses))
-        materialized = stacked.to(device="cpu", dtype=torch.float64)
-        if not bool(torch.isfinite(materialized).all()) or bool((materialized < 0.0).any()):
-            raise RuntimeError("model returned a non-finite or negative training loss")
-        losses = [float(value) for value in materialized.tolist()]
-        step_mean = math.fsum(losses) / len(losses)
-        return step_mean, examples
-
-    def record_successful_step(self, prepared: tuple[float, int] | None) -> None:
-        """Accumulate prepared loss only after optimizer and scheduler success."""
-
-        if not self.enabled:
-            return
-        if prepared is None:
-            raise ValueError("enabled detail requires prepared step loss")
-        step_mean, examples = prepared
-        self._weighted_loss_sum = math.fsum((self._weighted_loss_sum, step_mean * examples))
-        self._example_count += examples
+        if self.enabled:
+            self._snapshot_last_step_loss = loss.detach()
 
     def discard_learner_cycle(self) -> None:
-        """Drop unpublishable lineage detail when a newer global replaces its base."""
+        """Drop an unpublished loss snapshot when a newer global replaces its base."""
 
         if not self.enabled:
             return
-        self._weighted_loss_sum = 0.0
-        self._example_count = 0
+        self._snapshot_last_step_loss = None
 
     def emit_learner_cycle(
         self,
@@ -321,16 +292,16 @@ class Monitor:
         resume_cursor: int,
         completed_local_optimizer_steps: int,
     ) -> dict[str, Any] | None:
-        """Attempt the post-commit Learner row and reset only its loss accumulator."""
+        """Attempt the post-commit Learner row and clear its loss snapshot."""
 
         if not self.enabled:
             return None
         try:
-            if self._example_count <= 0:
-                raise ValueError("cycle loss has no successful examples")
-            mean_loss = self._weighted_loss_sum / self._example_count
-            if not math.isfinite(mean_loss) or mean_loss < 0.0:
-                raise ValueError("cycle mean loss is invalid")
+            if self._snapshot_last_step_loss is None:
+                raise ValueError("Learner cycle has no loss snapshot")
+            snapshot_last_step_loss = float(self._snapshot_last_step_loss)
+            if not math.isfinite(snapshot_last_step_loss) or snapshot_last_step_loss < 0.0:
+                raise ValueError("Learner loss snapshot is invalid")
             ended_at = self._wall_clock()
             row = {
                 "base_global_version": base_global_version,
@@ -343,7 +314,7 @@ class Monitor:
                 "cycle_ended_at": ended_at,
                 "cycle_duration_seconds": self._duration(),
                 "cycle_peak_gpu_memory_allocated_bytes": self._peak_bytes(),
-                "cycle_mean_loss": mean_loss,
+                "snapshot_last_step_loss": snapshot_last_step_loss,
                 "key_events": list(self._key_events),
             }
             emitted = self._try_emit("learner_cycle", row)
@@ -360,8 +331,7 @@ class Monitor:
             )
             return None
         finally:
-            self._weighted_loss_sum = 0.0
-            self._example_count = 0
+            self._snapshot_last_step_loss = None
 
     def start(self, prepared: Any) -> None:
         """Initialize enabled Syncer validation and reporting resources."""
@@ -698,7 +668,7 @@ class Monitor:
             "cycle_ended_at",
             "cycle_duration_seconds",
             "cycle_peak_gpu_memory_allocated_bytes",
-            "cycle_mean_loss",
+            "snapshot_last_step_loss",
             "key_events",
         }
         if not isinstance(row, dict) or not required.issubset(row):
@@ -719,7 +689,7 @@ class Monitor:
             or not _finite_nonnegative(row["cycle_ended_at"])
             or row["cycle_ended_at"] < row["cycle_started_at"]
             or row["timestamp"] < row["cycle_ended_at"]
-            or not _finite_nonnegative(row["cycle_mean_loss"])
+            or not _finite_nonnegative(row["snapshot_last_step_loss"])
             or not _finite_nonnegative(row["cycle_duration_seconds"])
             or not _nonnegative_integer(row["cycle_peak_gpu_memory_allocated_bytes"])
             or not isinstance(row["key_events"], list)
@@ -794,7 +764,9 @@ class Monitor:
         row = self._merge_fields(global_model, candidates, merge_duration_seconds)
         row.update(
             {
-                "train/mean_loss": math.fsum(values["cycle_mean_loss"]) / count,
+                "train/mean_snapshot_last_step_loss": (
+                    math.fsum(values["snapshot_last_step_loss"]) / count
+                ),
                 "learner/mean_cycle_peak_gpu_memory_allocated_bytes": (
                     math.fsum(values["cycle_peak_gpu_memory_allocated_bytes"]) / count
                 ),
@@ -922,7 +894,7 @@ class Monitor:
             "actor_id",
             "event_type",
             "global/step",
-            "train/mean_loss",
+            "train/mean_snapshot_last_step_loss",
             "merge/learner_count",
             "merge/token_count",
             "merge/local_optimizer_steps",
@@ -948,7 +920,7 @@ class Monitor:
             or not _positive_integer(row.get("global/step"))
             or row.get("global/step") != target
             or not _finite_nonnegative(row["timestamp"])
-            or not _finite_nonnegative(row["train/mean_loss"])
+            or not _finite_nonnegative(row["train/mean_snapshot_last_step_loss"])
             or not _positive_integer(row["merge/learner_count"])
             or not _positive_integer(row["merge/token_count"])
             or not _positive_integer(row["merge/local_optimizer_steps"])

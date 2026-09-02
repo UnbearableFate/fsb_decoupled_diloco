@@ -132,8 +132,8 @@ sed -n '1,260p' EVIDENCE_OUTPUT
 - `metrics.global_version` 等于 `configuration.target_global_version`。该值来自
   final run 的 resolved config。
 - `metrics.training_time_seconds` 严格小于 `1200.0`。
-- `metrics.target_mean_loss` 严格小于 `3.15`。该值来自目标 global step 的完整
-  `syncer_cycle` row 中的 `train/mean_loss`。
+- `metrics.target_mean_snapshot_last_step_loss` 严格小于 `3.15`。该值来自目标 global step
+  的完整 `syncer_cycle` row 中的 `train/mean_snapshot_last_step_loss`。
 - `candidate_commit` 等于 `C`。
 
 如果状态不是 `PASS`，停止后续提交。保留 run、log、harness 和 evidence，不要修改失败 run 的 authority 或补写证据。先根据 `validity.conditions`、`diagnostics.errors`、allocation log 和 actor log 分类问题。
@@ -156,7 +156,7 @@ sed -n '1,260p' EVIDENCE_OUTPUT
 保留全部证据，在 workflow 的 `failures.md` 和 job ledger 中记录分类，然后重新
 运行受影响场景。不得根据 current global version 或 contribution 补写事件。
 
-时间优化尝试按实施计划 11.3 的共享训练路径干预计数；不把未改代码的随机重跑算作新尝试。至少三次有测量证据且 loss 合格的尝试已经完成后，低于 1200 秒的场景可以进入下一项。若有效场景仍超时，继续优化到最多五次；五次后保留最短且目标 `syncer_cycle` 的 `train/mean_loss < 3.15` 的有效结果，明确记录用户接受的时间限制，再继续下一项。
+时间优化尝试按实施计划 11.3 的共享训练路径干预计数；不把未改代码的随机重跑算作新尝试。至少三次有测量证据且 loss 合格的尝试已经完成后，低于 1200 秒的场景可以进入下一项。若有效场景仍超时，继续优化到最多五次；五次后保留最短且目标 `syncer_cycle` 的 `train/mean_snapshot_last_step_loss < 3.15` 的有效结果，明确记录用户接受的时间限制，再继续下一项。
 
 ## 7. 完成正式审计
 

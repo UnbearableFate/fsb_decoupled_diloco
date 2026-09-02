@@ -61,7 +61,7 @@
 
 实验只通过 `AnalysisAuthority`、`LaunchAuthority`、`CapacityAuthority` 和其他当前生产 authority 访问控制状态。Harness 不维护平行的成员表、leader 表、global version 表或 launch history。
 
-正式训练时间只来自 finalized `run_state`。正式 loss 来自目标 global step 唯一且完整的 `syncer_cycle` 中的 `train/mean_loss`。`evidence.py` 可以读取 query-only 的 `global_model`、`run_state`、`learner_slots` 和 contribution 元数据进行一致性与发布顺序检查，但不能把 debug 统计写回 authority。四表 schema 不保存 Learner cycle loss、终态 loss 或终态 report count。
+正式训练时间只来自 finalized `run_state`。正式 loss 来自目标 global step 唯一且完整的 `syncer_cycle` 中的 `train/mean_snapshot_last_step_loss`。该值是入选 Learner 最近一个 inner-boundary optimizer step 的 accumulation loss snapshot 的算术平均，不表示整个 cycle 的平均值。`evidence.py` 可以读取 query-only 的 `global_model`、`run_state`、`learner_slots` 和 contribution 元数据进行一致性与发布顺序检查，但不能把 debug 统计写回 authority。四表 schema 不保存 Learner loss snapshot、终态 loss 或终态 report count。
 
 ## 决定 3：bootstrap 和 replacement 使用生产接口
 

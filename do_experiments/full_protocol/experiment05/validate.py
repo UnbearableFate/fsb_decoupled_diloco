@@ -477,7 +477,7 @@ def _check_debug_oracles() -> None:
             "cycle_ended_at": 14.0,
             "cycle_duration_seconds": duration,
             "cycle_peak_gpu_memory_allocated_bytes": peak,
-            "cycle_mean_loss": loss,
+            "snapshot_last_step_loss": loss,
             "key_events": events,
         }
 
@@ -503,7 +503,7 @@ def _check_debug_oracles() -> None:
         "learning_rate/configured_outer": 0.5,
         "learning_rate/configured_muon": 0.02,
         "learning_rate/configured_fallback_adamw": 0.0003,
-        "train/mean_loss": 2.0,
+        "train/mean_snapshot_last_step_loss": 2.0,
         "learner/mean_cycle_peak_gpu_memory_allocated_bytes": 15.0,
         "learner/mean_cycle_duration_seconds": 3.0,
         "learner/source_count": 2,
@@ -662,7 +662,7 @@ def _check_product_formula() -> None:
         "run_finalized": True,
         "global_version": 25,
         "expected_global_version": 25,
-        "target_mean_loss": math.nextafter(LOSS_THRESHOLD, -math.inf),
+        "target_mean_snapshot_last_step_loss": math.nextafter(LOSS_THRESHOLD, -math.inf),
         "training_time_seconds": math.nextafter(
             TRAINING_TIME_THRESHOLD_SECONDS,
             -math.inf,
@@ -672,7 +672,11 @@ def _check_product_formula() -> None:
     if tuple(gates) != PRODUCT_GATE_KEYS or not all(gates.values()):
         raise RuntimeError("strict product gate formula changed")
     boundaries = (
-        ("target_mean_loss", LOSS_THRESHOLD, "finite_target_mean_loss_below_3_15"),
+        (
+            "target_mean_snapshot_last_step_loss",
+            LOSS_THRESHOLD,
+            "finite_target_mean_snapshot_last_step_loss_below_3_15",
+        ),
         (
             "training_time_seconds",
             TRAINING_TIME_THRESHOLD_SECONDS,
@@ -695,7 +699,10 @@ def _check_product_formula() -> None:
     if tuple(short) != SHORT_PRODUCT_GATE_KEYS or not all(short.values()):
         raise RuntimeError("short product gate formula changed")
     for field, gate in (
-        ("target_mean_loss", "finite_target_mean_loss"),
+        (
+            "target_mean_snapshot_last_step_loss",
+            "finite_target_mean_snapshot_last_step_loss",
+        ),
         ("training_time_seconds", "finite_training_time"),
     ):
         for value in (math.nan, math.inf, -math.inf, -math.ulp(0.0)):

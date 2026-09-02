@@ -20,8 +20,12 @@ from fs_diloco.runtime.learner_control import (
 
 def _optimizer_step_loop(
     losses: tuple[float, ...],
-) -> tuple[learner_module.LearnerLoop, list[str]]:
+    *,
+    device: torch.device | None = None,
+) -> tuple[learner_module.LearnerLoop, list[str], list[torch.Tensor]]:
     """Build one minimal Learner step whose observable mutations can be asserted."""
+
+    device = device or torch.device("cpu")
 
     class ScalarLossModel(torch.nn.Module):
         """Return prescribed scalar losses while retaining one differentiable parameter."""
@@ -30,7 +34,9 @@ def _optimizer_step_loop(
             """Bind the ordered micro-batch losses consumed by forward calls."""
 
             super().__init__()
-            self.weight = torch.nn.Parameter(torch.ones(()))  # Differentiable test parameter.
+            self.weight = torch.nn.Parameter(
+                torch.ones((), device=device)
+            )  # Differentiable test parameter.
             self.values = iter(values)  # Remaining prescribed micro-batch losses.
 
         def forward(
@@ -52,9 +58,10 @@ def _optimizer_step_loop(
         training=SimpleNamespace(
             gradient_accumulation_steps=len(losses),
             grad_clip=None,
+            inner_steps=1,
         )
     )
-    loop.device = torch.device("cpu")
+    loop.device = device
     loop.model = ScalarLossModel(losses)
     loop.optimizer_set = SimpleNamespace(  # Shared optimizer-set actions under test.
         zero_grad=lambda *, set_to_none: actions.append(f"zero:{set_to_none}"),
@@ -63,20 +70,22 @@ def _optimizer_step_loop(
     )
     loop.batch_iterator = iter(
         Batch(
-            input_ids=torch.zeros((1, 1), dtype=torch.long),
-            labels=torch.zeros((1, 1), dtype=torch.long),
+            input_ids=torch.zeros((1, 1), dtype=torch.long, device=device),
+            labels=torch.zeros((1, 1), dtype=torch.long, device=device),
             num_tokens=1,
             num_examples=1,
         )
         for _loss in losses
     )
-    loop.monitor = SimpleNamespace(
-        enabled=True,
-        prepare_step_loss=lambda values, *, examples: (
-            actions.append(f"prepare:{len(values)}:{examples}") or (2.0, examples)
-        ),
-        record_successful_step=lambda _prepared: actions.append("monitor"),
-    )
+    recorded_losses: list[torch.Tensor] = []
+
+    def record_snapshot(loss: torch.Tensor) -> None:
+        """Retain the exact tensor handed to the Monitor boundary."""
+
+        recorded_losses.append(loss)
+        actions.append("monitor")
+
+    loop.monitor = SimpleNamespace(enabled=True, record_snapshot_last_step_loss=record_snapshot)
     loop.completed_local_steps = 0
     loop.steps_since_base = 0
     loop.tokens_since_base = 0
@@ -84,7 +93,7 @@ def _optimizer_step_loop(
     loop.force_poll = False
     loop._maybe_record_liveness = lambda: None
     loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: actions.append("telemetry"))
-    return loop, actions
+    return loop, actions, recorded_losses
 
 
 @pytest.mark.parametrize(
@@ -184,28 +193,50 @@ def test_poll_counter_uses_successes_since_query_instead_of_absolute_step_modulo
     assert counter.steps_since_poll == 3
 
 
-def test_optimizer_step_hands_all_losses_to_monitor_before_commit() -> None:
-    """The Monitor must receive one batch before optimizer and scheduler success."""
+def test_optimizer_step_records_device_mean_at_inner_boundary() -> None:
+    """The exact inner boundary must retain the detached accumulation mean."""
 
-    loop, actions = _optimizer_step_loop((1.0, 3.0))
+    loop, actions, recorded_losses = _optimizer_step_loop((1.0, 3.0))
 
     loop._train_one_step()
 
-    assert actions == ["zero:True", "prepare:2:2", "optimizer", "scheduler", "monitor"]
+    assert actions == ["zero:True", "optimizer", "scheduler", "monitor"]
+    assert len(recorded_losses) == 1
+    assert recorded_losses[0].device == loop.device
+    assert not recorded_losses[0].requires_grad
+    assert torch.equal(recorded_losses[0], torch.tensor(2.0))
     assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (1, 1, 2)
     assert loop.cursor == 2
 
 
-def test_optimizer_step_validates_loss_even_when_detail_is_disabled(
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is required for D2H tracing")
+def test_optimizer_step_with_accumulation_has_no_device_to_host_copy() -> None:
+    """The CUDA hot path must not copy tensor data back to the host."""
+
+    loop, _actions, _recorded_losses = _optimizer_step_loop(
+        (1.0, 3.0),
+        device=torch.device("cuda"),
+    )
+    torch.cuda.synchronize()
+
+    with torch.profiler.profile(
+        activities=[torch.profiler.ProfilerActivity.CPU, torch.profiler.ProfilerActivity.CUDA]
+    ) as profiler:
+        loop._train_one_step()
+
+    event_names = {event.key for event in profiler.key_averages()}
+    assert not any("Memcpy DtoH" in name for name in event_names)
+
+
+def test_optimizer_step_skips_loss_inspection_when_detail_is_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Disabled detail must reject invalid loss without collecting Monitor statistics."""
+    """Disabled detail must not inspect or materialize even a non-finite loss."""
 
-    loop, actions = _optimizer_step_loop((float("nan"),))
+    loop, actions, recorded_losses = _optimizer_step_loop((float("nan"),))
     loop.monitor = SimpleNamespace(
         enabled=False,
-        prepare_step_loss=lambda *_args, **_kwargs: pytest.fail("loss was collected"),
-        record_successful_step=lambda _prepared: pytest.fail("invalid loss was recorded"),
+        record_snapshot_last_step_loss=lambda _loss: pytest.fail("loss was recorded"),
     )
     monkeypatch.setattr(
         learner_module.torch,
@@ -213,17 +244,39 @@ def test_optimizer_step_validates_loss_even_when_detail_is_disabled(
         lambda *_args, **_kwargs: pytest.fail("loss statistics were materialized"),
     )
 
-    with pytest.raises(RuntimeError, match="non-finite or negative"):
-        loop._train_one_step()
+    loop._train_one_step()
 
-    assert actions == ["zero:True"]
-    assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (0, 0, 0)
+    assert actions == ["zero:True", "optimizer", "scheduler"]
+    assert recorded_losses == []
+    assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (1, 1, 1)
+
+
+@pytest.mark.parametrize("steps_since_base", [0, 2])
+def test_optimizer_step_does_not_capture_before_or_after_inner_boundary(
+    steps_since_base: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only the step that reaches inner_steps may materialize a loss snapshot."""
+
+    loop, actions, recorded_losses = _optimizer_step_loop((1.0,))
+    loop.config.training.inner_steps = 2
+    loop.steps_since_base = steps_since_base
+    monkeypatch.setattr(
+        learner_module.torch,
+        "stack",
+        lambda *_args, **_kwargs: pytest.fail("loss snapshot was materialized"),
+    )
+
+    loop._train_one_step()
+
+    assert actions == ["zero:True", "optimizer", "scheduler"]
+    assert recorded_losses == []
 
 
 def test_second_optimizer_failure_stops_before_schedulers_and_success_counters() -> None:
     """A partial hybrid update must terminate the Learner without committing the step."""
 
-    loop, actions = _optimizer_step_loop((1.0,))
+    loop, actions, recorded_losses = _optimizer_step_loop((1.0,))
 
     def fail_second_optimizer() -> None:
         """Model Muon success followed by fallback AdamW failure."""
@@ -236,7 +289,8 @@ def test_second_optimizer_failure_stops_before_schedulers_and_success_counters()
     with pytest.raises(RuntimeError, match="fallback optimizer failed"):
         loop._train_one_step()
 
-    assert actions == ["zero:True", "prepare:1:1", "muon", "fallback_adamw"]
+    assert actions == ["zero:True", "muon", "fallback_adamw"]
+    assert recorded_losses == []
     assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (0, 0, 0)
     assert loop.cursor == 0
 

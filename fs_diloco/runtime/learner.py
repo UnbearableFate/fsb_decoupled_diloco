@@ -71,7 +71,7 @@ class LearnerLoop:
         self.registration = registration  # Fresh identity and registered slot.
         self.telemetry = telemetry  # Non-authoritative process diagnostics.
         self.device = choose_device()  # Model and adapter compute device.
-        self.monitor = Monitor(  # Sole optional detail and cycle-loss owner.
+        self.monitor = Monitor(  # Sole optional detail and loss-snapshot owner.
             runtime_run,
             telemetry,
             actor_kind="learner",
@@ -342,15 +342,17 @@ class LearnerLoop:
             return self._handle_noncurrent(observation, action)
 
     def _train_one_step(self) -> None:
-        """Commit counters only after one complete optimizer and scheduler step."""
+        """Run one optimizer step without reading training tensors on the host."""
 
         model = self._model()
         optimizer_set = self._optimizer_set()
         optimizer_set.zero_grad(set_to_none=True)
         device_losses: list[torch.Tensor] = []
         tokens = 0
-        examples = 0
         accumulation = self.config.training.gradient_accumulation_steps
+        capture_snapshot_loss = (
+            self.monitor.enabled and self.steps_since_base + 1 == self.config.training.inner_steps
+        )
         model.train()
         for _micro_batch in range(accumulation):
             batch = next(self._batches()).to(self.device)
@@ -361,25 +363,12 @@ class LearnerLoop:
             )
             if output.loss is None:
                 raise RuntimeError("model did not return a training loss")
-            if output.loss.numel() != 1:
-                raise RuntimeError("model training loss must be scalar")
-            detached_loss = output.loss.detach()
-            if not self.monitor.enabled:
-                valid = torch.logical_and(
-                    torch.isfinite(detached_loss),
-                    detached_loss >= 0.0,
-                )
-                if not bool(valid.item()):
-                    raise RuntimeError("model returned a non-finite or negative training loss")
             (output.loss / accumulation).backward()
-            if self.monitor.enabled:
-                device_losses.append(detached_loss)
+            if capture_snapshot_loss:
+                device_losses.append(output.loss.detach())
             tokens += batch.num_tokens
-            examples += batch.num_examples
-        prepared_loss = (
-            self.monitor.prepare_step_loss(device_losses, examples=examples)
-            if self.monitor.enabled
-            else None
+        snapshot_last_step_loss = (
+            torch.stack(device_losses).mean() if capture_snapshot_loss else None
         )
         if self.config.training.grad_clip is not None:
             torch.nn.utils.clip_grad_norm_(
@@ -388,11 +377,12 @@ class LearnerLoop:
             )
         optimizer_set.step()
         optimizer_set.step_schedulers()
-        self.monitor.record_successful_step(prepared_loss)
         self.completed_local_steps += 1
         self.steps_since_base += 1
         self.tokens_since_base += tokens
         self.cursor += accumulation
+        if snapshot_last_step_loss is not None:
+            self.monitor.record_snapshot_last_step_loss(snapshot_last_step_loss)
         try:
             self._maybe_record_liveness()
         except AuthorityFenceError:

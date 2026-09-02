@@ -12,7 +12,6 @@ import pytest
 import torch
 
 from fs_diloco.core.config import Config
-from fs_diloco.observability import monitor as monitor_module
 from fs_diloco.observability.monitor import Monitor, evaluate_validation, wandb_identity
 from fs_diloco.storage.authority import GlobalModel, SyncerContribution
 from fs_diloco.storage.paths import RunPaths
@@ -218,7 +217,7 @@ def _learner_row(
         "completed_local_optimizer_steps": 2,
         "cycle_started_at": 1.0,
         "cycle_ended_at": 7.0,
-        "cycle_mean_loss": loss,
+        "snapshot_last_step_loss": loss,
         "cycle_peak_gpu_memory_allocated_bytes": peak,
         "cycle_duration_seconds": duration,
         "key_events": [
@@ -247,7 +246,7 @@ def _syncer_row(actor_id: str, *, target: int = 1) -> dict[str, Any]:
         "actor_id": actor_id,
         "event_type": "syncer_cycle",
         "global/step": target,
-        "train/mean_loss": 2.0,
+        "train/mean_snapshot_last_step_loss": 2.0,
         "learner/mean_cycle_peak_gpu_memory_allocated_bytes": 10.0,
         "learner/mean_cycle_duration_seconds": 3.0,
         "learner/source_count": 1,
@@ -294,19 +293,12 @@ def test_disabled_detail_is_a_real_noop_for_files_loss_cuda_and_wandb(
         wandb_init=lambda **_kwargs: (_ for _ in ()).throw(AssertionError()),
     )
 
-    monkeypatch.setattr(
-        monitor_module.torch,
-        "stack",
-        lambda _values: (_ for _ in ()).throw(AssertionError()),
-    )
-    prepared = monitor.prepare_step_loss((), examples=0)
-    monitor.record_successful_step(prepared)
+    monitor.record_snapshot_last_step_loss(torch.tensor(2.0))
     monitor.record_key_event("global_model_loaded", version=0)
     monitor.finish()
 
     assert not runtime.paths.diagnostics.exists()
     assert not (tmp_path / "wandb").exists()
-    assert prepared is None
 
 
 def test_disabled_syncer_skips_clocks_cuda_files_and_wandb(
@@ -365,8 +357,8 @@ def test_disabled_syncer_skips_clocks_cuda_files_and_wandb(
     assert not (tmp_path / "wandb").exists()
 
 
-def test_learner_row_uses_weighted_loss_ordered_events_and_exact_path(tmp_path: Path) -> None:
-    """A committed publication must emit one complete canonical Learner row."""
+def test_learner_row_uses_loss_snapshot_ordered_events_and_exact_path(tmp_path: Path) -> None:
+    """A committed publication must emit its one canonical loss snapshot."""
 
     runtime = _runtime(tmp_path, detail=True)
     monitor = Monitor(
@@ -378,10 +370,7 @@ def test_learner_row_uses_weighted_loss_ordered_events_and_exact_path(tmp_path: 
     )
     monitor.record_key_event("global_model_loaded", version=0)
     monitor.record_state_transition("inner_training")
-    monitor.record_successful_step(
-        monitor.prepare_step_loss((torch.tensor(1.0), torch.tensor(3.0)), examples=2)
-    )
-    monitor.record_successful_step(monitor.prepare_step_loss((torch.tensor(4.0),), examples=6))
+    monitor.record_snapshot_last_step_loss(torch.tensor(4.0, requires_grad=True))
     monitor.record_key_event("inner_cycle_completed", base_global_version=0)
     monitor.record_key_event("update_published", base_global_version=0)
 
@@ -398,7 +387,7 @@ def test_learner_row_uses_weighted_loss_ordered_events_and_exact_path(tmp_path: 
     path = tmp_path / "diagnostics/learner/learner-a.debug.jsonl"
     assert _read_rows(path)[0] == emitted
     assert emitted is not None
-    assert emitted["cycle_mean_loss"] == pytest.approx((2.0 * 2 + 4.0 * 6) / 8)
+    assert emitted["snapshot_last_step_loss"] == 4.0
     assert [event["name"] for event in emitted["key_events"]] == [
         "global_model_loaded",
         "state_transition",
@@ -407,48 +396,38 @@ def test_learner_row_uses_weighted_loss_ordered_events_and_exact_path(tmp_path: 
     ]
 
 
-def test_step_loss_uses_one_host_transfer_and_rejects_nonfinite_values(
+def test_loss_snapshot_stays_detached_until_emission_rejects_nonfinite_value(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """One stacked transfer must validate loss before successful-step accounting."""
+    """Recording stays device-side while emission validates the materialized scalar."""
 
+    telemetry = Telemetry()
     monitor = Monitor(
         _runtime(tmp_path, detail=True),
-        Telemetry(),
+        telemetry,
         actor_kind="learner",
         actor_id="learner-a",
         device=torch.device("cpu"),
     )
-    original_stack = torch.stack
-    transfers: list[tuple[object, object]] = []
+    snapshot = torch.tensor(float("nan"), requires_grad=True)
+    monitor.record_snapshot_last_step_loss(snapshot)
 
-    class TransferProbe:
-        """Wrap the stacked tensor until its sole host transfer."""
-
-        def __init__(self, tensor: torch.Tensor) -> None:
-            """Retain the real stacked values."""
-
-            self.tensor = tensor  # Values returned after the transfer.
-
-        def to(self, *, device: object, dtype: object) -> torch.Tensor:
-            """Record and delegate the host conversion."""
-
-            transfers.append((device, dtype))
-            return self.tensor.to(device=device, dtype=dtype)
-
-    def stack_once(values: tuple[torch.Tensor, ...]) -> TransferProbe:
-        """Wrap the production stack operation."""
-
-        return TransferProbe(original_stack(values))
-
-    monkeypatch.setattr(monitor_module.torch, "stack", stack_once)
-
-    prepared = monitor.prepare_step_loss((torch.tensor(1.0), torch.tensor(3.0)), examples=2)
-    assert prepared == (2.0, 2)
-    assert transfers == [("cpu", torch.float64)]
-    with pytest.raises(RuntimeError, match="non-finite or negative"):
-        monitor.prepare_step_loss((torch.tensor(float("nan")),), examples=1)
+    assert monitor._snapshot_last_step_loss is not None
+    assert monitor._snapshot_last_step_loss.device == snapshot.device
+    assert not monitor._snapshot_last_step_loss.requires_grad
+    assert (
+        monitor.emit_learner_cycle(
+            base_global_version=0,
+            update_relative_path="updates/a.safetensors",
+            steps_since_base_at_snapshot=1,
+            tokens_since_base_at_snapshot=1,
+            resume_cursor=1,
+            completed_local_optimizer_steps=1,
+        )
+        is None
+    )
+    assert monitor._snapshot_last_step_loss is None
+    assert any(name == "detail_debug_write_failed" for name, _fields in telemetry.events)
     monitor.finish()
 
 
@@ -470,7 +449,7 @@ def test_sink_failures_are_diagnosed_without_shortening_the_open_cycle(
         monotonic=lambda: next(monotonic_times),
     )
     monitor.record_key_event("global_model_loaded", version=0)
-    monitor.record_successful_step(monitor.prepare_step_loss((torch.tensor(2.0),), examples=1))
+    monitor.record_snapshot_last_step_loss(torch.tensor(2.0))
     working_logger = monitor._logger
 
     class FailingLogger:
@@ -491,15 +470,14 @@ def test_sink_failures_are_diagnosed_without_shortening_the_open_cycle(
         completed_local_optimizer_steps=1,
     )
     assert failed is None
-    assert monitor._weighted_loss_sum == 0.0
-    assert monitor._example_count == 0
+    assert monitor._snapshot_last_step_loss is None
     assert monitor._cycle_started_at == 10.0
 
     monitor._logger = working_logger
     monitor.record_key_event("inner_cycle_completed", base_global_version=0)
     monitor.record_key_event("update_published", base_global_version=0)
     monitor.record_state_transition("post_publish_wait")
-    monitor.record_successful_step(monitor.prepare_step_loss((torch.tensor(4.0),), examples=1))
+    monitor.record_snapshot_last_step_loss(torch.tensor(4.0))
     emitted = monitor.emit_learner_cycle(
         base_global_version=0,
         update_relative_path="updates/succeeded.safetensors",
@@ -511,7 +489,7 @@ def test_sink_failures_are_diagnosed_without_shortening_the_open_cycle(
 
     assert emitted is not None
     assert emitted["cycle_started_at"] == 10.0
-    assert emitted["cycle_mean_loss"] == 4.0
+    assert emitted["snapshot_last_step_loss"] == 4.0
     assert any(name == "detail_debug_write_failed" for name, _ in telemetry.events)
     monitor.finish()
 
@@ -565,7 +543,7 @@ def test_sink_initialization_and_close_failures_are_operational_events(
     assert any(name == "detail_debug_close_failed" for name, _ in close_telemetry.events)
 
 
-def test_direct_replace_discards_only_unpublished_loss_statistics(tmp_path: Path) -> None:
+def test_direct_replace_discards_only_unpublished_loss_snapshot(tmp_path: Path) -> None:
     """A replaced lineage must preserve its open timing, peak, and ordered event window."""
 
     wall_times = iter((10.0, 11.0, 12.0, 13.0, 14.0, 15.0))
@@ -580,10 +558,10 @@ def test_direct_replace_discards_only_unpublished_loss_statistics(tmp_path: Path
         monotonic=lambda: next(monotonic_times),
     )
     monitor.record_key_event("state_transition", state="inner_training")
-    monitor.record_successful_step(monitor.prepare_step_loss((torch.tensor(2.0),), examples=1))
+    monitor.record_snapshot_last_step_loss(torch.tensor(2.0))
     monitor.discard_learner_cycle()
     monitor.record_key_event("global_model_loaded", version=1)
-    monitor.record_successful_step(monitor.prepare_step_loss((torch.tensor(4.0),), examples=1))
+    monitor.record_snapshot_last_step_loss(torch.tensor(4.0))
 
     emitted = monitor.emit_learner_cycle(
         base_global_version=1,
@@ -598,7 +576,7 @@ def test_direct_replace_discards_only_unpublished_loss_statistics(tmp_path: Path
     assert emitted is not None
     assert emitted["cycle_started_at"] == 10.0
     assert emitted["cycle_duration_seconds"] == 5.0
-    assert emitted["cycle_mean_loss"] == 4.0
+    assert emitted["snapshot_last_step_loss"] == 4.0
     assert [event["name"] for event in emitted["key_events"]] == [
         "state_transition",
         "global_model_loaded",
@@ -626,7 +604,7 @@ def test_selected_rows_use_newest_exact_base_and_independent_fsum_means(
             row,
         )
     with (tmp_path / "diagnostics/learner/b.debug.jsonl").open("ab") as handle:
-        handle.write(b'{"cycle_mean_loss": NaN}\n')
+        handle.write(b'{"snapshot_last_step_loss": NaN}\n')
         handle.write(b'{"actor_kind": "learner"')
     nonfinite = _learner_row("b", base=0, loss=float("nan"), peak=50, duration=6.0)
     invalid_state = _learner_row("b", base=0, loss=5.0, peak=50, duration=6.0)
@@ -645,7 +623,7 @@ def test_selected_rows_use_newest_exact_base_and_independent_fsum_means(
     monitor.finish()
 
     assert emitted is not None
-    assert emitted["train/mean_loss"] == math.fsum((3.0, 5.0)) / 2
+    assert emitted["train/mean_snapshot_last_step_loss"] == math.fsum((3.0, 5.0)) / 2
     assert emitted["learner/mean_cycle_peak_gpu_memory_allocated_bytes"] == 40.0
     assert emitted["learner/mean_cycle_duration_seconds"] == 5.0
     assert emitted["learner/source_ids"] == ["a", "b"]
@@ -731,7 +709,7 @@ def test_missing_selected_detail_retries_once_and_emits_no_partial_mean(tmp_path
     rows = _read_rows(tmp_path / "diagnostics/syncer/leader.debug.jsonl")
     assert waits == [runtime.config.sync.scan_interval_seconds]
     assert rows[0]["event_type"] == "syncer_cycle_incomplete"
-    assert "train/mean_loss" not in rows[0]
+    assert "train/mean_snapshot_last_step_loss" not in rows[0]
     assert rows[0]["validation/status"] == "succeeded"
     assert rows[0]["validation/loss"] == 2.25
     assert any(name == "detail_debug_sources_incomplete" for name, _fields in telemetry.events)
