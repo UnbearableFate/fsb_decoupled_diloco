@@ -132,6 +132,13 @@ MAPPED_SOURCE_FIELDS = {
     "scaling.enabled": "scaling.enabled",
     "learner.inner_poll_interval_steps": "learner.inner_cycle_poll_interval_steps",
 }
+ADAMW_SOURCE_FIELD_MAPPINGS = {
+    "inner_optimizer.name": "inner_optimizer.name",
+    "inner_optimizer.lr": "inner_optimizer.fallback_adamw.lr",
+    "inner_optimizer.betas": "inner_optimizer.fallback_adamw.betas",
+    "inner_optimizer.eps": "inner_optimizer.fallback_adamw.eps",
+    "inner_optimizer.weight_decay": "inner_optimizer.fallback_adamw.weight_decay",
+}
 SCENARIO_OVERRIDE_FIELDS = {"sync.quorum_max": "sync.quorum_max"}
 DELETED_SOURCE_FIELDS = {
     "sync.staleness_lambda",
@@ -155,28 +162,15 @@ DELETED_SOURCE_FIELDS = {
     "learner.poll_latest_during_inner_steps",
     "learner.adopt_global_after_upload",
     "learner.post_publish_latest_poll_seconds",
-    "inner_optimizer.name",
-    "inner_optimizer.lr",
-    "inner_optimizer.betas",
-    "inner_optimizer.eps",
-    "inner_optimizer.weight_decay",
     "syncer.device",
 }
-ADDED_TARGET_FIELDS = {
+COMMON_ADDED_TARGET_FIELDS = {
     "detail_debug_info",
     "data.preprocessed_artifact_path",
     "learner.local_continue_poll_interval",
     "learner.final_wait_poll_seconds",
     "model.compile",
     "inner_optimizer.name",
-    "inner_optimizer.muon.lr",
-    "inner_optimizer.muon.weight_decay",
-    "inner_optimizer.muon.momentum",
-    "inner_optimizer.muon.nesterov",
-    "inner_optimizer.muon.ns_coefficients",
-    "inner_optimizer.muon.eps",
-    "inner_optimizer.muon.ns_steps",
-    "inner_optimizer.muon.adjust_lr_fn",
     "inner_optimizer.fallback_adamw.lr",
     "inner_optimizer.fallback_adamw.betas",
     "inner_optimizer.fallback_adamw.eps",
@@ -195,6 +189,16 @@ ADDED_TARGET_FIELDS = {
     "validation.preprocessed_artifact_path",
     "validation.val_batch_size",
     "validation.max_val_batches",
+}
+MUON_TARGET_FIELDS = {
+    "inner_optimizer.muon.lr",
+    "inner_optimizer.muon.weight_decay",
+    "inner_optimizer.muon.momentum",
+    "inner_optimizer.muon.nesterov",
+    "inner_optimizer.muon.ns_coefficients",
+    "inner_optimizer.muon.eps",
+    "inner_optimizer.muon.ns_steps",
+    "inner_optimizer.muon.adjust_lr_fn",
 }
 
 
@@ -563,19 +567,26 @@ def _check_debug_oracles() -> None:
 
 
 def _check_config_migration() -> None:
-    """Prove every exact Experiment 04 field is retained, mapped, deleted, or overridden."""
+    """Validate the shared workload and each full optimizer profile."""
 
     source_payload = yaml.safe_load(
         (SCRIPT_DIR.parent / "experiment04/experiment.yaml").read_text(encoding="utf-8")
     )
-    target_payload = yaml.safe_load((SCRIPT_DIR / "experiment.yaml").read_text(encoding="utf-8"))
-    if not isinstance(source_payload, dict) or not isinstance(target_payload, dict):
+    target_payloads = {
+        optimizer: yaml.safe_load(
+            (SCRIPT_DIR / f"experiment_{optimizer}.yaml").read_text(encoding="utf-8")
+        )
+        for optimizer in ("adamw", "muon")
+    }
+    if not isinstance(source_payload, dict) or any(
+        not isinstance(payload, dict) for payload in target_payloads.values()
+    ):
         raise RuntimeError("Experiment configuration must be a YAML mapping")
     source = _flatten(source_payload)
-    target = _flatten(target_payload)
     classified = (
         RETAINED_SOURCE_FIELDS
         | set(MAPPED_SOURCE_FIELDS)
+        | set(ADAMW_SOURCE_FIELD_MAPPINGS)
         | set(SCENARIO_OVERRIDE_FIELDS)
         | DELETED_SOURCE_FIELDS
     )
@@ -584,74 +595,104 @@ def _check_config_migration() -> None:
             f"Experiment 04 source classification mismatch: missing={sorted(set(source) - classified)}, "
             f"extra={sorted(classified - set(source))}"
         )
-    expected_target_fields = (
+    common_target_fields = (
         RETAINED_SOURCE_FIELDS
         | set(MAPPED_SOURCE_FIELDS.values())
         | set(SCENARIO_OVERRIDE_FIELDS.values())
-        | ADDED_TARGET_FIELDS
+        | COMMON_ADDED_TARGET_FIELDS
     )
-    if set(target) != expected_target_fields:
-        raise RuntimeError("Experiment 05 target contains an unclassified explicit field")
-    for path in RETAINED_SOURCE_FIELDS:
-        if target[path] != source[path]:
-            raise RuntimeError(f"retained Experiment 04 field changed: {path}")
-    if (
-        target["learner.inner_cycle_poll_interval_steps"]
-        != source["learner.inner_poll_interval_steps"]
-    ):
-        raise RuntimeError("Learner inner-cycle poll mapping changed")
-    if target["run.name"] != "experiment05_full_protocol":
-        raise RuntimeError("Experiment 05 run identity changed")
-    if target["scaling.enabled"] is not False:
-        raise RuntimeError("Experiment 05 must disable scheduler-driven scaling")
-    if target["model.compile"] is not True:
-        raise RuntimeError("Experiment 05 must use the profiled compiled model path")
-    expected_observability = {
-        "detail_debug_info": True,
-        "syncer.device": "cuda",
-        "wandb.enabled": True,
-        "wandb.mode": "online",
-        "wandb.entity": None,
-        "wandb.tags": ["training-validation", "experiment05", "muon"],
-        "validation.enabled": True,
-        "validation.interval_global_steps": 5,
-        "validation.dataset_name": "Salesforce/wikitext",
-        "validation.dataset_config_name": "wikitext-2-raw-v1",
-        "validation.revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
-        "validation.split": "validation",
-        "validation.preprocessed_artifact_path": None,
-        "validation.val_batch_size": 2,
-        "validation.max_val_batches": 100,
-    }
-    if any(target[path] != value for path, value in expected_observability.items()):
-        raise RuntimeError("Experiment 05 W&B or validation configuration changed")
-    expected_inner_optimizer = {
-        "inner_optimizer.name": "muon",
-        "inner_optimizer.muon.lr": 0.02,
-        "inner_optimizer.muon.weight_decay": 0.1,
-        "inner_optimizer.muon.momentum": 0.95,
-        "inner_optimizer.muon.nesterov": True,
-        "inner_optimizer.muon.ns_coefficients": [3.4445, -4.775, 2.0315],
-        "inner_optimizer.muon.eps": 1.0e-7,
-        "inner_optimizer.muon.ns_steps": 5,
-        "inner_optimizer.muon.adjust_lr_fn": "original",
-        "inner_optimizer.fallback_adamw.lr": 3.0e-4,
-        "inner_optimizer.fallback_adamw.betas": [0.9, 0.95],
-        "inner_optimizer.fallback_adamw.eps": 1.0e-8,
-        "inner_optimizer.fallback_adamw.weight_decay": 0.01,
-    }
-    if any(target[path] != value for path, value in expected_inner_optimizer.items()):
-        raise RuntimeError("Experiment 05 Muon reference configuration changed")
     expected_cache = (
         "/work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05"
     )
-    if target["data.cache_dir"] != expected_cache:
-        raise RuntimeError("Experiment 05 cache root changed")
-    if target["data.preprocessed_artifact_path"] != f"{expected_cache}/input_ids.safetensors":
-        raise RuntimeError("Experiment 05 data artifact path must be explicit and shared")
+    expected_inner_optimizers = {
+        "adamw": {
+            "inner_optimizer.name": "adamw",
+            "inner_optimizer.fallback_adamw.lr": 5.0e-5,
+            "inner_optimizer.fallback_adamw.betas": [0.9, 0.95],
+            "inner_optimizer.fallback_adamw.eps": 1.0e-8,
+            "inner_optimizer.fallback_adamw.weight_decay": 0.1,
+        },
+        "muon": {
+            "inner_optimizer.name": "muon",
+            "inner_optimizer.muon.lr": 0.02,
+            "inner_optimizer.muon.weight_decay": 0.1,
+            "inner_optimizer.muon.momentum": 0.95,
+            "inner_optimizer.muon.nesterov": True,
+            "inner_optimizer.muon.ns_coefficients": [3.4445, -4.775, 2.0315],
+            "inner_optimizer.muon.eps": 1.0e-7,
+            "inner_optimizer.muon.ns_steps": 5,
+            "inner_optimizer.muon.adjust_lr_fn": "original",
+            "inner_optimizer.fallback_adamw.lr": 3.0e-4,
+            "inner_optimizer.fallback_adamw.betas": [0.9, 0.95],
+            "inner_optimizer.fallback_adamw.eps": 1.0e-8,
+            "inner_optimizer.fallback_adamw.weight_decay": 0.01,
+        },
+    }
     from fs_diloco.core.config import load_config
 
-    load_config(SCRIPT_DIR / "experiment.yaml")
+    for optimizer, payload in target_payloads.items():
+        target = _flatten(payload)
+        expected_target_fields = common_target_fields | (
+            MUON_TARGET_FIELDS if optimizer == "muon" else set()
+        )
+        if set(target) != expected_target_fields:
+            raise RuntimeError(
+                f"Experiment 05 {optimizer} target contains an unclassified explicit field"
+            )
+        for path in RETAINED_SOURCE_FIELDS:
+            if target[path] != source[path]:
+                raise RuntimeError(f"retained {optimizer} Experiment 04 field changed: {path}")
+        if (
+            target["learner.inner_cycle_poll_interval_steps"]
+            != source["learner.inner_poll_interval_steps"]
+        ):
+            raise RuntimeError(f"{optimizer} Learner inner-cycle poll mapping changed")
+        if optimizer == "adamw" and any(
+            target[target_path] != source[source_path]
+            for source_path, target_path in ADAMW_SOURCE_FIELD_MAPPINGS.items()
+        ):
+            raise RuntimeError("AdamW source parameter mapping changed")
+        if target["run.name"] != f"experiment05_full_protocol_{optimizer}":
+            raise RuntimeError(f"Experiment 05 {optimizer} run identity changed")
+        if target["scaling.enabled"] is not False:
+            raise RuntimeError(f"Experiment 05 {optimizer} must disable scheduler-driven scaling")
+        if target["model.compile"] is not True:
+            raise RuntimeError(
+                f"Experiment 05 {optimizer} must use the profiled compiled model path"
+            )
+        expected_observability = {
+            "detail_debug_info": True,
+            "syncer.device": "cuda",
+            "wandb.enabled": True,
+            "wandb.mode": "online",
+            "wandb.entity": None,
+            "wandb.tags": ["training-validation", "experiment05", optimizer],
+            "validation.enabled": True,
+            "validation.interval_global_steps": 5,
+            "validation.dataset_name": "Salesforce/wikitext",
+            "validation.dataset_config_name": "wikitext-2-raw-v1",
+            "validation.revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+            "validation.split": "validation",
+            "validation.preprocessed_artifact_path": None,
+            "validation.val_batch_size": 2,
+            "validation.max_val_batches": 100,
+        }
+        if any(target[path] != value for path, value in expected_observability.items()):
+            raise RuntimeError(f"Experiment 05 {optimizer} observability configuration changed")
+        if any(
+            target[path] != value
+            for path, value in expected_inner_optimizers[optimizer].items()
+        ):
+            raise RuntimeError(f"Experiment 05 {optimizer} optimizer configuration changed")
+        if target["data.cache_dir"] != expected_cache:
+            raise RuntimeError(f"Experiment 05 {optimizer} cache root changed")
+        if target["data.preprocessed_artifact_path"] != f"{expected_cache}/input_ids.safetensors":
+            raise RuntimeError(
+                f"Experiment 05 {optimizer} data artifact path must be explicit and shared"
+            )
+        config = load_config(SCRIPT_DIR / f"experiment_{optimizer}.yaml")
+        if config.inner_optimizer.name != optimizer:
+            raise RuntimeError(f"Experiment 05 {optimizer} profile selected another optimizer")
 
 
 def _check_product_formula() -> None:
@@ -719,7 +760,7 @@ def _check_short_gate_config() -> None:
     from torch_ddp_baselines.config import load_config as load_baseline_config
 
     fs_config = resolve_config(
-        SCRIPT_DIR / "experiment_short.yaml",
+        SCRIPT_DIR / "experiment_muon_short.yaml",
         run_id="short-gate-preflight",
         project_root=PROJECT_ROOT,
     ).config
@@ -787,31 +828,36 @@ def _check_immutable_publication() -> None:
             raise RuntimeError("immutable JSON publication replaced an existing identity")
 
         normal = Path(directory) / "normal.yaml"
+        adamw = Path(directory) / "adamw.yaml"
         fixed = Path(directory) / "fixed.yaml"
         short = Path(directory) / "short.yaml"
-        _materialize_scenario_config(SCRIPT_DIR / "experiment.yaml", normal, "normal")
+        _materialize_scenario_config(SCRIPT_DIR / "experiment_muon.yaml", normal, "normal")
+        _materialize_scenario_config(SCRIPT_DIR / "experiment_adamw.yaml", adamw, "normal")
         _materialize_scenario_config(
-            SCRIPT_DIR / "experiment.yaml",
+            SCRIPT_DIR / "experiment_muon.yaml",
             fixed,
             "learner_failure_simultaneous",
         )
         _materialize_scenario_config(
-            SCRIPT_DIR / "experiment_short.yaml",
+            SCRIPT_DIR / "experiment_muon_short.yaml",
             short,
             "normal",
         )
         from fs_diloco.core.config import load_config
 
         normal_config = load_config(normal)
+        adamw_config = load_config(adamw)
         fixed_config = load_config(fixed)
         short_config = load_config(short)
         if normal_config.sync.quorum_max != 8:
             raise RuntimeError("normal scenario changed the configured quorum maximum")
+        if adamw_config.inner_optimizer.name != "adamw":
+            raise RuntimeError("AdamW scenario materialization changed its optimizer")
         if fixed_config.sync.quorum_max != 4:
             raise RuntimeError("fault scenario did not resolve fixed quorum")
         if short_config.sync.stop_after_outer_steps != 5:
             raise RuntimeError("short scenario materialization changed its horizon")
-        if any(path.stat().st_mode & 0o222 for path in (normal, fixed, short)):
+        if any(path.stat().st_mode & 0o222 for path in (normal, adamw, fixed, short)):
             raise RuntimeError("resolved scenario config is not immutable")
 
 
@@ -882,7 +928,7 @@ def _check_runtime_entry_paths() -> None:
 
 
 def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
-    """Run the formal submit entry in prepare-only mode and verify its paths."""
+    """Verify every Experiment 05 submit profile in prepare-only mode."""
 
     candidate = subprocess.run(
         ["git", "rev-parse", "HEAD"],
@@ -891,12 +937,22 @@ def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
         text=True,
         check=True,
     ).stdout.strip()
-    for config_name in ("experiment.yaml", "experiment_short.yaml"):
+    profiles = (
+        ("adamw", "experiment_adamw.yaml", "adamw"),
+        ("muon", "experiment_muon.yaml", "muon"),
+        ("muon-short", "experiment_muon_short.yaml", "muon"),
+    )
+    for profile, config_name, optimizer in profiles:
         environment = os.environ.copy()
         environment["PREPARE_ONLY"] = "1"
-        environment["EXPERIMENT_CONFIG"] = str(SCRIPT_DIR / config_name)
         completed = subprocess.run(
-            [str(SCRIPT_DIR / "submit.sh"), "normal", str(control_root), str(report_root)],
+            [
+                str(SCRIPT_DIR / "submit.sh"),
+                "normal",
+                profile,
+                str(control_root),
+                str(report_root),
+            ],
             cwd=PROJECT_ROOT,
             env=environment,
             capture_output=True,
@@ -919,9 +975,11 @@ def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
         if (
             values.get("candidate_commit") != candidate
             or values.get("scenario") != "normal"
+            or values.get("config_profile") != profile
+            or values.get("optimizer") != optimizer
             or Path(values.get("config", "")) != (SCRIPT_DIR / config_name)
         ):
-            raise RuntimeError("prepare-only candidate, scenario, or config identity changed")
+            raise RuntimeError("prepare-only candidate, scenario, profile, or config identity changed")
 
 
 def _check_baseline_submission_preflight(control_root: Path, report_root: Path) -> None:

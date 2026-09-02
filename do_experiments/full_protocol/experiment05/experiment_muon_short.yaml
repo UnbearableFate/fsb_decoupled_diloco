@@ -1,7 +1,7 @@
 detail_debug_info: true
 
 run:
-  name: experiment05_short_gate
+  name: experiment05_muon_short_gate
 model:
   name_or_path: gpt2
   revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e

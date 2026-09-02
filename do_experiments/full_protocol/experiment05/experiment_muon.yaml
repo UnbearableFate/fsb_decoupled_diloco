@@ -1,0 +1,109 @@
+detail_debug_info: true
+
+run:
+  name: experiment05_full_protocol_muon
+model:
+  name_or_path: gpt2
+  revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  tokenizer_revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
+  dtype: bfloat16
+  compile: true
+data:
+  dataset_name: Salesforce/wikitext
+  dataset_config_name: wikitext-2-raw-v1
+  revision: b08601e04326c79dfdd32d625aee71d232d685c3
+  train_split: train
+  block_size: 1024
+  cache_dir: /work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05
+  preprocessed_artifact_path: /work/xg24i002/x10041/fsb_decoupled_diloco/.cache/fs_diloco/data/new-design/experiment05/input_ids.safetensors
+sync:
+  quorum_min: 4
+  quorum_max: 8
+  quorum_collection_grace_seconds: 0.5
+  scan_interval_seconds: 0.5
+  stop_after_outer_steps: 25
+syncer:
+  device: cuda
+  compute_dtype: float32
+  publish_dtype: float32
+wandb:
+  enabled: true
+  mode: online
+  entity: null
+  tags: [training-validation, experiment05, muon]
+validation:
+  enabled: true
+  interval_global_steps: 5
+  dataset_name: Salesforce/wikitext
+  dataset_config_name: wikitext-2-raw-v1
+  revision: b08601e04326c79dfdd32d625aee71d232d685c3
+  split: validation
+  preprocessed_artifact_path: null
+  val_batch_size: 2
+  max_val_batches: 100
+membership:
+  stream_pool_size: 8
+  bootstrap_instances: 8
+  heartbeat_dead_after_seconds: 10.0
+scaling:
+  enabled: false
+  desired_contributors: 8
+  low_contributor_threshold: 7
+  consecutive_low_windows: 2
+  cooldown_seconds: 5.0
+  max_total_launch_requests: 1
+  launch_request_ttl_seconds: 60.0
+  scheduler_reconcile_interval_seconds: 2.0
+  learner_pbs_script: scripts/miyabi/agent/run_learner.pbs
+  learner_walltime: "00:20:00"
+  learner_queue: regular-g
+terminal:
+  drain_ack_timeout_seconds: 60.0
+  registration_visibility_grace_seconds: 2.0
+training:
+  inner_steps: 200
+  micro_batch_size: 2
+  gradient_accumulation_steps: 8
+  seed: 1337
+  grad_clip: 1.0
+inner_optimizer:
+  name: muon
+  scheduler: cosine
+  warmup_steps: 100
+  scheduler_total_steps: 5000
+  min_lr_ratio: 0.1
+  muon:
+    lr: 0.02
+    weight_decay: 0.1
+    momentum: 0.95
+    nesterov: true
+    ns_coefficients: [3.4445, -4.775, 2.0315]
+    eps: 1.0e-7
+    ns_steps: 5
+    adjust_lr_fn: original
+  fallback_adamw:
+    lr: 0.0003
+    betas: [0.9, 0.95]
+    eps: 1.0e-8
+    weight_decay: 0.01
+outer_optimizer:
+  name: nesterov
+  lr: 0.7
+  momentum: 0.9
+  weight_decay: 0.0
+io:
+  tensor_dtype: bfloat16
+learner:
+  inner_cycle_poll_interval_steps: 2
+  local_continue_poll_interval: 3
+  global_adoption_strategy: rebase_post_publish_delta
+  post_publish_latest_wait_seconds: 2.0
+  final_wait_poll_seconds: 2.0
+leader:
+  lease_duration_seconds: 15.0
+  renew_interval_seconds: 2.0
+  max_clock_skew_seconds: 1.0
+  business_busy_timeout_ms: 5000
+  candidate_acquire_poll_seconds: 0.5
+  candidate_wait_seconds: 180.0
+  learner_recovery_wait_seconds: 180.0

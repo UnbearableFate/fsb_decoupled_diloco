@@ -1,7 +1,7 @@
 detail_debug_info: true
 
 run:
-  name: experiment05_full_protocol
+  name: experiment05_full_protocol_adamw
 model:
   name_or_path: gpt2
   revision: 607a30d783dfa663caf39e06633721c8d4cfcd7e
@@ -30,7 +30,7 @@ wandb:
   enabled: true
   mode: online
   entity: null
-  tags: [training-validation, experiment05, muon]
+  tags: [training-validation, experiment05, adamw]
 validation:
   enabled: true
   interval_global_steps: 5
@@ -67,25 +67,16 @@ training:
   seed: 1337
   grad_clip: 1.0
 inner_optimizer:
-  name: muon
+  name: adamw
   scheduler: cosine
   warmup_steps: 100
   scheduler_total_steps: 5000
   min_lr_ratio: 0.1
-  muon:
-    lr: 0.02
-    weight_decay: 0.1
-    momentum: 0.95
-    nesterov: true
-    ns_coefficients: [3.4445, -4.775, 2.0315]
-    eps: 1.0e-7
-    ns_steps: 5
-    adjust_lr_fn: original
   fallback_adamw:
-    lr: 0.0003
+    lr: 0.00005
     betas: [0.9, 0.95]
     eps: 1.0e-8
-    weight_decay: 0.01
+    weight_decay: 0.1
 outer_optimizer:
   name: nesterov
   lr: 0.7

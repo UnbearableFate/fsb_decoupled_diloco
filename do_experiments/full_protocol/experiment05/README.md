@@ -79,7 +79,7 @@ origin + BATCH_DELAY_SECONDS - PRE_QUORUM_MARGIN_SECONDS
 `allocation_runner.py` 在 MPI 启动前完成以下操作：
 
 1. 验证 source checkout 是 clean、detached 的指定 candidate commit。
-2. 从 `experiment.yaml` 创建场景配置。只有故障场景可以把 `sync.quorum_max` 从 `8` 改为 `4`。
+2. 从 `CONFIG_PROFILE` 选择的基础配置创建场景配置。只有故障场景可以把 `sync.quorum_max` 从 `8` 改为 `4`。
 3. 调用 `fs_diloco.tools.init_run.initialize_run` 创建 final root。
 4. 使用 `LaunchAuthority` 为 8 个固定 stream 创建并提交 bootstrap request。
 5. 在 9 个不同节点上各启动 1 个 resident MPI rank。
@@ -123,7 +123,15 @@ validation 使用同一 tokenizer 和 block size，但使用独立的 `validatio
 - candidate worktree：clean、detached，并固定到 candidate commit `C`。7 个正式场景只从这个 worktree 运行代码。
 - control worktree：在首次正式提交前记录控制 revision `R`，并保存 run、log 和 evidence。正式运行不得修改 candidate worktree。
 
-`submit.sh` 要求传入场景名、control worktree 根目录和当前任务的活动报告根目录。输出写入 control worktree：
+`submit.sh` 要求传入场景名、配置 profile、control worktree 根目录和当前任务的活动报告根目录。配置 profile 与文件的映射如下：
+
+| `CONFIG_PROFILE` | 配置文件 | 用途 |
+|---|---|---|
+| `adamw` | `experiment_adamw.yaml` | 使用 AdamW 的完整 200×25 训练。 |
+| `muon` | `experiment_muon.yaml` | 使用 Muon 的完整 200×25 训练。 |
+| `muon-short` | `experiment_muon_short.yaml` | 使用 Muon 的 100×5 快速验证门槛。 |
+
+输出写入 control worktree：
 
 ```text
 runs/full_protocol/experiment05/<candidate>/<run_id>/
@@ -133,8 +141,6 @@ logs/experiment05/<candidate>/<run_id>/
 
 设置 `PREPARE_ONLY=1` 时，`submit.sh` 执行相同的候选身份、路径、配置和 PBS 参数检查，但不调用 `qsub`。预检路径位于 `<active-report-root>/preflight/`，并且不会创建 run、log 或正式 evidence。
 
-完整训练默认使用 `experiment.yaml`。100×5 短门槛通过
-`EXPERIMENT_CONFIG=<candidate>/do_experiments/full_protocol/experiment05/experiment_short.yaml`
-选择固定配置；该配置使用 Muon、offline W&B、每 2 个 global step validation，并在 `G=2`、`G=4` 和 `K=5` 留存结果。
+`adamw` profile 使用 commit `26ed382f5953817f5ab4bd7d6101ecf509fc7c5c` 中的 AdamW 参数，并按当前嵌套 schema 写入 `inner_optimizer.fallback_adamw`。`muon-short` profile 使用 Muon、offline W&B、每 2 个 global step validation，并在 `G=2`、`G=4` 和 `K=5` 留存结果。
 
 具体步骤见 [RUNBOOK.md](RUNBOOK.md)。配置迁移和设计决定见 [ADR.md](ADR.md)。术语定义见 [GLOSSARY.md](GLOSSARY.md)。

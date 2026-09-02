@@ -6,7 +6,7 @@
 
 ## 决定 1：配置只来自 Experiment 04 的精确 workload
 
-`experiment.yaml` 以 `experiment04/experiment.yaml` 为唯一 workload 来源。迁移按以下四类处理。`validate.py` 会逐个检查 Experiment 04 的所有显式 leaf field，任何未分类字段都会失败。
+`experiment_adamw.yaml` 和 `experiment_muon.yaml` 以 `experiment04/experiment.yaml` 为共同 workload 来源。迁移按以下四类处理。`validate.py` 会分别检查两个完整配置，并逐个检查 Experiment 04 的所有显式 leaf field；任何未分类字段都会失败。
 
 ### 保留
 
@@ -26,6 +26,11 @@
 | `data.cache_dir` | `data.cache_dir` | 改为 new-design 的共享数据目录。 |
 | `scaling.enabled` | `scaling.enabled` | 固定为 `false`；Learner 故障由 allocation-local harness 注入。 |
 | `learner.inner_poll_interval_steps` | `learner.inner_cycle_poll_interval_steps` | 保留数值 `2`，使用当前字段名。 |
+| `inner_optimizer.name` | `inner_optimizer.name` | `experiment_adamw.yaml` 保留 `adamw`；Muon 配置使用当前 Muon 选择。 |
+| `inner_optimizer.lr` | `inner_optimizer.fallback_adamw.lr` | `experiment_adamw.yaml` 保留数值 `0.00005`。 |
+| `inner_optimizer.betas` | `inner_optimizer.fallback_adamw.betas` | `experiment_adamw.yaml` 保留数值 `[0.9, 0.95]`。 |
+| `inner_optimizer.eps` | `inner_optimizer.fallback_adamw.eps` | `experiment_adamw.yaml` 保留数值 `1.0e-8`。 |
+| `inner_optimizer.weight_decay` | `inner_optimizer.fallback_adamw.weight_decay` | `experiment_adamw.yaml` 保留数值 `0.1`。 |
 
 ### 场景覆盖
 
@@ -51,7 +56,7 @@
 - `learner.local_continue_poll_interval`：当前三状态 Learner 的本地继续查询间隔。
 - `learner.final_wait_poll_seconds`：当前 `FINAL_WAIT` 查询间隔。
 - `model.compile`：固定为 `true`；正式性能证据要求所有 model-loading 角色使用同一 pre-index compiled execution path，语义 workload 字段保持不变。
-- `inner_optimizer`：使用当前唯一的嵌套配置，选择官方 Muon 与 fallback AdamW，并让两组 scheduler 共享累计本地 step 坐标。
+- `inner_optimizer`：`experiment_muon.yaml` 使用官方 Muon 与 fallback AdamW；`experiment_adamw.yaml` 仅使用 AdamW。两个完整配置共享累计本地 step 的 scheduler 坐标。AdamW 参数来自 commit `26ed382f5953817f5ab4bd7d6101ecf509fc7c5c` 中的 Experiment 05 配置，并按上表映射到当前 schema。Muon 与 fallback AdamW 参数属于 Muon profile 的当前设计新增字段。
 - `syncer.device`：validation 启用时固定为 `cuda`，不允许 CPU fallback。
 - `detail_debug_info`：完整 `normal` 运行固定为 `true`，启用本地逐周期详细统计。
 - `wandb.*`：完整 `normal` 运行使用 `online` mode、稳定 run ID 和 run-root W&B 目录。

@@ -1,15 +1,20 @@
 #!/bin/bash
 
-# Submit exactly one formal Experiment 05 scenario from an immutable candidate.
+# Submit one Experiment 05 scenario and explicit config profile from an immutable candidate.
 
 set -eEuo pipefail
 trap 'echo "[ERROR] Experiment 05 submission failed at line $LINENO" >&2' ERR
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd -P)"
-SCENARIO="${1:-}"
-CONTROL_ROOT="${2:-}"
-REPORT_ROOT="${3:-}"
+if [[ $# -ne 4 ]]; then
+  echo "Usage: $0 SCENARIO CONFIG_PROFILE CONTROL_WORKTREE REPORT_ROOT" >&2
+  exit 2
+fi
+SCENARIO="$1"
+CONFIG_PROFILE="$2"
+CONTROL_ROOT="$3"
+REPORT_ROOT="$4"
 PREPARE_ONLY="${PREPARE_ONLY:-0}"
 
 case "$SCENARIO" in
@@ -21,7 +26,26 @@ case "$SCENARIO" in
   syncer_failureous) EXPERIMENT_ID=6 ;;
   dual_syncer) EXPERIMENT_ID=7 ;;
   *)
-    echo "Usage: $0 SCENARIO CONTROL_WORKTREE REPORT_ROOT" >&2
+    echo "Unsupported scenario: $SCENARIO" >&2
+    exit 2
+    ;;
+esac
+
+case "$CONFIG_PROFILE" in
+  adamw)
+    OPTIMIZER=adamw
+    CONFIG="$SCRIPT_DIR/experiment_adamw.yaml"
+    ;;
+  muon)
+    OPTIMIZER=muon
+    CONFIG="$SCRIPT_DIR/experiment_muon.yaml"
+    ;;
+  muon-short)
+    OPTIMIZER=muon
+    CONFIG="$SCRIPT_DIR/experiment_muon_short.yaml"
+    ;;
+  *)
+    echo "CONFIG_PROFILE must be adamw, muon, or muon-short." >&2
     exit 2
     ;;
 esac
@@ -96,7 +120,6 @@ if [[ "$(git -C "$CONTROL_ROOT" rev-parse --show-toplevel)" != "$CONTROL_ROOT" ]
 fi
 
 ACTOR_PYTHON_BIN="$CONTROL_ROOT/.venv/bin/python"
-CONFIG="${EXPERIMENT_CONFIG:-$SCRIPT_DIR/experiment.yaml}"
 CONFIG="$(readlink -f -- "$CONFIG")"
 PBS_SCRIPT="$SCRIPT_DIR/run_experiment.pbs"
 QUEUE=regular-g
@@ -108,6 +131,15 @@ CACHE_ROOT="$CONTROL_ROOT/.cache/fs_diloco"
 test -x "$ACTOR_PYTHON_BIN"
 test -f "$CONFIG"
 test -f "$PBS_SCRIPT"
+CONFIG_OPTIMIZER="$(
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PROJECT_ROOT" "$ACTOR_PYTHON_BIN" -c \
+    'import sys; from fs_diloco.core.config import load_config; print(load_config(sys.argv[1]).inner_optimizer.name)' \
+    "$CONFIG"
+)"
+if [[ "$CONFIG_OPTIMIZER" != "$OPTIMIZER" ]]; then
+  echo "Config profile optimizer does not match its configuration." >&2
+  exit 2
+fi
 case "$CONFIG" in
   "$PROJECT_ROOT"/*) ;;
   *)
@@ -123,7 +155,7 @@ if ! grep -Fxq '#PBS -W group_list=xg24i002' "$PBS_SCRIPT"; then
 fi
 
 STAMP="$(date +%Y%m%d_%H%M%S)"
-RUN_ID="experiment05_e${EXPERIMENT_ID}_${SCENARIO}_${STAMP}"
+RUN_ID="experiment05_e${EXPERIMENT_ID}_${CONFIG_PROFILE}_${SCENARIO}_${STAMP}"
 RUN_ROOT="$CONTROL_ROOT/runs/full_protocol/experiment05/$CANDIDATE_SHORT/$RUN_ID"
 LOG_ROOT="$CONTROL_ROOT/logs/experiment05/$CANDIDATE_SHORT/$RUN_ID"
 ALLOCATION_LOG="$CONTROL_ROOT/logs/experiment05/$CANDIDATE_SHORT/${RUN_ID}_allocation.log"
@@ -134,7 +166,7 @@ else
   MODE=formal
   EVIDENCE_NAMESPACE=formal
 fi
-EVIDENCE_OUTPUT="$REPORT_ROOT/$EVIDENCE_NAMESPACE/${STAMP}_e${EXPERIMENT_ID}_${SCENARIO}.json"
+EVIDENCE_OUTPUT="$REPORT_ROOT/$EVIDENCE_NAMESPACE/${STAMP}_e${EXPERIMENT_ID}_${CONFIG_PROFILE}_${SCENARIO}.json"
 for value in \
   "$PROJECT_ROOT" "$ACTOR_PYTHON_BIN" "$CONFIG" "$SCENARIO" "$RUN_ID" \
   "$RUN_ROOT" "$LOG_ROOT" "$EVIDENCE_OUTPUT" "$CANDIDATE_COMMIT" "$CACHE_ROOT"; do
@@ -169,6 +201,8 @@ printf '%s\n' \
   "allocation_job_id=$ALLOCATION_JOB_ID" \
   "experiment_id=$EXPERIMENT_ID" \
   "scenario=$SCENARIO" \
+  "config_profile=$CONFIG_PROFILE" \
+  "optimizer=$OPTIMIZER" \
   "candidate_commit=$CANDIDATE_COMMIT" \
   "config=$CONFIG" \
   "run_id=$RUN_ID" \

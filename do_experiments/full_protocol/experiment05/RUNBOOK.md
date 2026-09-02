@@ -97,16 +97,18 @@ mkdir -p "$REPORT_ROOT/preflight"
 `syncer_failureous`。不得并行提交，也不得仅因 candidate commit 改变而重新运行
 其余五个场景。
 
-在 candidate worktree 中执行 `submit.sh`。第二个参数是 control worktree 根目录，第三个参数是当前任务的活动报告根目录：
+在 candidate worktree 中执行 `submit.sh`。第二个参数是 `CONFIG_PROFILE`；取值 `adamw` 或 `muon` 时分别选择对应的完整训练配置。第三个参数是 control worktree 根目录，第四个参数是当前任务的活动报告根目录：
 
 ```bash
 CANDIDATE=/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate
 CONTROL=/work/xg24i002/x10041/fsb_decoupled_diloco
 REPORT_ROOT="$CONTROL/reports/DOING/<work-id>"
 
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_3_3_2 "$CONTROL" "$REPORT_ROOT"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" syncer_failureous "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_3_3_2 muon "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" syncer_failureous muon "$CONTROL" "$REPORT_ROOT"
 ```
+
+将第二个参数改为 `adamw` 可提交相同场景的 AdamW 版本。快速验证门槛使用 `muon-short`；该 profile 不属于完整训练。
 
 每次提交后保存输出中的 `allocation_job_id`、`run_root`、`log_root` 和 `evidence_output`。按顺序等待当前场景结束并检查 evidence，再提交下一个场景。不要并行提交正式场景。
 
