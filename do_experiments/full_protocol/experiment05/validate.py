@@ -269,6 +269,14 @@ def _check_shell_syntax() -> None:
         ]
         if directives != ["#PBS -W group_list=xg24i002"]:
             raise RuntimeError(f"PBS group must be one valid literal in {path}")
+    allocation = (SCRIPT_DIR / "run_experiment.pbs").read_text(encoding="utf-8").splitlines()
+    required_resources = {
+        "#PBS -q debug-g",
+        "#PBS -l select=9:mpiprocs=1",
+        "#PBS -l walltime=00:25:00",
+    }
+    if not required_resources <= set(allocation):
+        raise RuntimeError("Experiment 05 PBS queue, topology, or walltime changed")
 
 
 def _check_scenarios() -> None:
@@ -1008,6 +1016,8 @@ def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
             or values.get("scenario") != "normal"
             or values.get("config_profile") != profile
             or values.get("optimizer") != optimizer
+            or values.get("queue") != "debug-g"
+            or values.get("walltime") != "00:25:00"
             or Path(values.get("config", "")) != (SCRIPT_DIR / config_name)
         ):
             raise RuntimeError(

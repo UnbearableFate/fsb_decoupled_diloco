@@ -203,6 +203,8 @@ printf '%s\n' \
   "scenario=$SCENARIO" \
   "config_profile=$CONFIG_PROFILE" \
   "optimizer=$OPTIMIZER" \
+  "queue=$QUEUE" \
+  "walltime=$WALLTIME" \
   "candidate_commit=$CANDIDATE_COMMIT" \
   "config=$CONFIG" \
   "run_id=$RUN_ID" \
