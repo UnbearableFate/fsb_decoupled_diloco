@@ -1,20 +1,19 @@
 # Execution: Experiment 05 AdamW performance optimization
 
-- Updated: `2026-09-03T04:50:17+09:00`
+- Updated: `2026-09-03T04:57:16+09:00`
 - Starting commit: `5504a77d`
 - Branch: `work/experiment05-adamw-performance`
-- Current phase: attempt 04 allocation-owned bootstrap-manifest adjustment
+- Current phase: attempt 04 candidate accepted; formal submission pending
 - Workflow: `plans/workflow-v2.md`
 - Authoritative input type: one Spec
 - Authoritative Spec: `plans/DOING/experiment05-adamw-performance/spec.md`
-- Spec state: worktree adjustment prepared for attempt 04
+- Spec state: committed in candidate `1db8cff`
 - Control worktree: `/work/xg24i002/x10041/fsb_decoupled_diloco`
 - Candidate checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-experiment05-adamw-performance-candidate` (clean and detached)
-- Candidate `C`: pending for attempt 04; valid attempt-03 candidate was
-  `105dc4b`; valid attempt-02 candidate was `a84fa73`; valid attempt-01 candidate
-  was `94128fe`; valid baseline candidate was `6fa11710`
-- Records commit `R`: `3e503ea` for attempt-03 candidate `105dc4b`; attempt-04 R
-  remains pending until clean detached preflight passes
+- Candidate `C`: `1db8cff7298f90d97f543cff9d98ba74bd670eea`; valid attempt-03
+  candidate was `105dc4b`; valid attempt-02 candidate was `a84fa73`; valid
+  attempt-01 candidate was `94128fe`; valid baseline candidate was `6fa11710`
+- Records commit `R`: pending for candidate `1db8cff`; prior R was `3e503ea`
 
 ## Scope
 

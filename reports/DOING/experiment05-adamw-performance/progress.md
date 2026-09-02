@@ -798,3 +798,16 @@ the successor commit must pass the gate before candidate selection.
   baseline-config lock passed. Evidence: `validation/interactive-09.log`.
 - No production module or pytest behavior owner changed. A clean detached
   candidate preflight and fresh normal AdamW formal comparison remain required.
+
+## 2026-09-03T04:57:16+09:00 — Attempt 04 candidate accepted (`1db8cff`)
+
+- Candidate `1db8cff7298f90d97f543cff9d98ba74bd670eea` contains the complete
+  allocation-owned manifest adjustment, consumer validation, evidence oracle,
+  and persistent design records.
+- The dedicated checkout is clean and detached at that exact commit, and its
+  AdamW config has an empty diff from baseline `6fa11710`.
+- All 13 executable preflight checks passed without formal output or submission.
+  Evidence: `preflight/candidate-1db8cff-validation.json`.
+- Interactive allocation `3283878.opbs` ended normally after `00:08:53`, exit 0,
+  with no abnormal node. The next required action is one exact normal AdamW
+  formal submission followed by production readback and strict comparison.
