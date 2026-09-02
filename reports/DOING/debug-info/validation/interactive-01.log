@@ -321,3 +321,24 @@ $ bash -n do_experiments/full_protocol/experiment05/submit.sh do_experiments/ful
 [experiment05-actual-bash-n-exit=0]
 $ date --iso-8601=seconds
 2026-09-02T17:33:09+09:00
+$ git rev-parse --short HEAD; hostname; date --iso-8601=seconds
+49029d8
+mg0046
+2026-09-02T17:36:17+09:00
+$ (cd website && PYTHON_BIN=../.venv/bin/python npm run reference:generate)
+
+> fs-diloco-documentation@0.1.0 reference:generate
+> ${PYTHON_BIN:-python3} scripts/generate_reference.py
+
+Traceback (most recent call last):
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 1344, in <module>
+    main()
+    ~~~~^^
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 1339, in main
+    stats = generate(arguments.repo_root.resolve(), arguments.site_root.resolve())
+  File "/work/xg24i002/x10041/fsb_decoupled_diloco/website/scripts/generate_reference.py", line 1307, in generate
+    raise RuntimeError(
+        f"module documentation coverage mismatch: missing={missing}, stale={stale}"
+    )
+RuntimeError: module documentation coverage mismatch: missing=['fs_diloco.tools.evaluation'], stale=[]
+[reference-generate-exit=1]

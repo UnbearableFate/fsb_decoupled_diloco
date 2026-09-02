@@ -54,6 +54,7 @@ MODULE_SUMMARIES = {
     "fs_diloco.tools": "汇集运行初始化、检查、operator request 和清理工具。",
     "fs_diloco.tools.analysis": "通过 durable authority 检查一个当前 Full Protocol 运行。",
     "fs_diloco.tools.clean_run": "保守地筛选并删除已完成运行中的冗余输出。",
+    "fs_diloco.tools.evaluation": "准备跨训练系统的评测输入，运行固定版本 lm-eval，并发布规范结果 CSV。",
     "fs_diloco.tools.init_run": "在提交 PBS Actor 前初始化不可变 Full Protocol 运行。",
     "fs_diloco.tools.launch_independent_run": "初始化运行并提交相互独立的 Full Protocol PBS Actor。",
     "fs_diloco.tools.request_terminal_close": "为 Full Protocol 运行发布一份不可变 manual-close request。",
@@ -244,6 +245,12 @@ MODULE_DESCRIPTIONS = {
         "该模块为已经终态且 Actor 静止的运行生成保守清理计划，并仅在显式 `--execute` 时删除冗余输出。"
         "它要求空 leader lease、所有相关 PBS 作业的终态证据和完整 SQLite 引用集，仅把 globals/updates 下无引用的 attempt 或 staging 文件列为候选。"
         "执行前会固化 manifest 并重新检查候选文件的路径、inode、大小和修改时间；失败或部分删除也会留下可审计结果。"
+    ),
+    "fs_diloco.tools.evaluation": (
+        "该模块把 FS-DiLoCo、DDP 和 periodic-average 的训练制品解析为统一的 `TrainingRun`，"
+        "并在需要时把 FS-DiLoCo 全局权重导出为 Hugging Face checkpoint。"
+        "它校验显式 lm-eval 配置和 harness 版本，保留原始结果，"
+        "再将指标规范化、去重并以 create-only 方式发布 CSV。"
     ),
     "fs_diloco.tools.init_run": (
         "该模块在提交任何 PBS Actor 前创建一个与完整 resolved config 绑定的运行根目录。"

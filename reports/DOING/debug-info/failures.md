@@ -46,3 +46,14 @@ No correctness, validity, scheduler, cleanup, or evidence failures recorded as o
   rerun the gate for it and `submit.sh`.
 - Classification: Coordinator orchestration command error only; no runtime or scheduler state
   changed, and the issue is also recorded in `sdd-orchestrator-issues.md`.
+
+## 2026-09-02T17:36:17+09:00 — First generated-reference gate (`49029d8`)
+
+- Environment: interactive job `3282202.opbs` on `mg0046`.
+- Result: the generator stopped with a documentation-coverage mismatch because the existing current
+  module `fs_diloco.tools.evaluation` had no entry in either generator-owned module documentation
+  map. No generated output was published.
+- Correction: add the two required documentation entries in the generator, then rerun generation,
+  bytewise determinism comparison without hashing, content assertions, and the site build.
+- Classification: task integration failure exposed by the required generated-reference gate; no
+  runtime or scheduler state changed.

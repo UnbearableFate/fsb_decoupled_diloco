@@ -68,3 +68,11 @@
 - The generated API manifest remains deliberately stale until the validated source is committed;
   the same compute allocation will then regenerate it twice, compare bytes without hashing, and run
   the site build before candidate `C`.
+
+## 2026-09-02 — Generated-reference correction (`49029d8`)
+
+- The first post-source-commit generator run stopped before publication because its strict coverage
+  map omitted the already-current `fs_diloco.tools.evaluation` module.
+- This is a generator completeness issue, not a runtime contract change. Code ownership received the
+  minimum correction: document that existing module in both required maps, then repeat the original
+  compute gates without changing the evaluation implementation.
