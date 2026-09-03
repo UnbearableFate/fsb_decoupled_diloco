@@ -156,3 +156,26 @@ The only remaining low-cost gate is the generated website source revision. It de
 - On interactive job `3288692.opbs`, the detached validator passed all 14 checks. The executable allocation preflight verified the complete fixed harness parent topology, initialized all eight source-fenced bootstrap requests, removed the temporary heavy tree, and retained one 349-byte create-only result.
 - The actual `submit.sh normal adamw` prepare-only path reported `allocation_job_id=NOT_SUBMITTED`, exact candidate `ddf9cae5e6078b67cc7d8ee3dfed1aa140aa546a`, queue `debug-g`, walltime `00:25:00`, candidate-owned config and explicit control/report roots. The checkout remained clean.
 - Reconciled the allocation as historical `FINISH`, exit status 0, used walltime `00:01:55`. Candidate `C` is accepted; a new records-only checkpoint is required before the corrected formal retry.
+
+## 2026-09-04T04:45:49+09:00 — required formal scenario accepted
+
+- Created records-only checkpoint `R=81a5a68`, pre-created the formal job-ledger row, and submitted the exact `submit.sh normal adamw` command once from the clean detached candidate `ddf9cae5`.
+- PBS job `3288696.opbs` ran on nine `debug-g` nodes and completed with historical state `FINISH`, exit status 0 and used walltime `00:10:44`. All nine rank wrappers completed, all actor process groups were reaped, and no actor log contained the prior cleanup failure.
+- The create-only artifact `formal/20260904_043050_e1_adamw_normal.json` is `PASS`: all 46 validity conditions and all five product gates are true. The run finalized at global 25 in `608.3972368240356` seconds; target training loss is `3.0347583634512767` and target validation succeeded with loss `3.0677141404151915`.
+- On interactive job `3288725.opbs` at `mg0001`, the immutable evidence reader and the production finalized-metrics and run-summary readers reloaded the explicit formal path and run root. Candidate identity, run identity, finalized metric tuple, eight Learner slots, global 25 and the retained global pair matched. The candidate remained clean and detached; scheduler history is `FINISH`, exit status 0.
+- `PLAN-P6-W06`, `PLAN-P6-G03` and `PLAN-EXP05-S01` pass. The remaining work is the 102-row requirement audit, final report, whole-package relocation and post-move gate.
+
+## 2026-09-04T04:48:14+09:00 — final pre-relocation audits complete
+
+- Audited all 102 unique requirement rows against their contract-owning design or plan location and exact retained evidence. Every product requirement and all gates except the relocation-owned `PLAN-P6-W05` and `PLAN-P6-G02` are `PASS`; no row is `FAIL`, `PENDING` outside those two final lifecycle items, or dependent on a broad phase label alone.
+- Audited all 16 task-owned PBS rows. Every batch or interactive allocation has a terminal `FINISH` state, exit status, evidence or failure classification and cleanup account; no queued or running row remains.
+- Re-read the accepted and three invalid formal JSON objects. The accepted artifact has the exact candidate and all strict gates true; each invalid artifact remains immutable, invalid and ineligible to satisfy the scenario.
+- Replaced the report placeholder with the implementation, validation, formal-result, failure, compatibility and limitation record. The only remaining action is whole-package relocation and the final-location post-move gate.
+
+## 2026-09-04T04:50:35+09:00 — relocation and post-move gate complete
+
+- Moved the complete entry plus five-member authoritative document package to `plans/DONE/fs-diloco-runtime-reliability/` and the complete report package to `reports/checked/fs-diloco-runtime-reliability/`. No member or evidence file was moved independently.
+- Added `relocation.csv` with current locators for both packages, accepted and invalid formal artifacts, the clean detached candidate, and the accepted run/log roots. Immutable submission and readback records retain their execution-time paths as historical facts.
+- From the final locations, verified all six document-package members, all local Markdown links, all 102 requirement evidence locators, all 16 terminal job evidence locators, all nine relocation targets, accepted and invalid formal classifications, and active submitter/validator/test-owner paths. The old active directories are absent; remaining old-path strings are classified execution-time or relocation records.
+- `git diff --check` passed, the candidate checkout remains clean and detached at exact `ddf9cae5e6078b67cc7d8ee3dfed1aa140aa546a`, and `qstat` reports no unfinished job. No runtime test or formal rerun was needed because relocation changed only document and evidence locators.
+- All 102 requirements are now `PASS`; all 16 PBS rows are terminal. The package is ready for finalization commit `F`, whose identity is reported externally rather than recursively written into itself.

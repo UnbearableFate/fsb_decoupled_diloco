@@ -7,16 +7,18 @@
 - Task branch: `work/fs-diloco-runtime-reliability`
 - Starting commit: `94eb7d246cb0b71176c63d184677f73bf9336599` (`94eb7d24`)
 - Started: `2026-09-04T01:33:07+09:00`
-- Current phase: Phase 6, accepted cleanup-race replacement candidate; awaiting the required formal retry
+- Current phase: Phase 6 complete; post-move gate passed and this package is ready for `F`
 - Coordinator: root agent; this record package has one writer
 - Environment: Miyabi login host `miyabi-g1`; login-node activity is control-plane and static inspection only
 
 ## Input boundary
 
-- Package root: `plans/DOING/spec/new-monitor-and-fix-bug/`
-- Entry document: `plans/DOING/spec/new-monitor-and-fix-bug/README.md`
+- Execution-time package root: `plans/DOING/spec/new-monitor-and-fix-bug/`
+- Current package root: `plans/DONE/fs-diloco-runtime-reliability/`
+- Execution-time entry document: `plans/DOING/spec/new-monitor-and-fix-bug/README.md`
+- Current entry document: `plans/DONE/fs-diloco-runtime-reliability/README.md`
 - Entry status: excluded from the authoritative member list; it owns only the manifest, contract routing, and cross-member composition.
-- Execution-plan member: `plans/DOING/spec/new-monitor-and-fix-bug/implementation-plan.md`
+- Current execution-plan member: `plans/DONE/fs-diloco-runtime-reliability/implementation-plan.md`
 - Stable work ID: `fs-diloco-runtime-reliability`
 
 The exact authoritative member set, in required reading order, is:
@@ -87,8 +89,8 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Rejected formal candidate | `12f7a803` | reached global 25, but one Learner hit a concurrent flat-cleanup disappearance and prevented finalization |
 | Cleanup correction checkpoint | `80a39342` | concurrent other-owner disappearance tolerance, deterministic regression, and invalid-attempt records |
 | Candidate `C` | `ddf9cae5` | concurrent other-owner cleanup tolerance and refreshed website source; accepted after clean detached executable preflight |
-| Records-only `R` | pending | `81f01bd1` belongs to rejected candidate `12f7a803`; the accepted candidate's records-only checkpoint is the next action |
-| Finalization `F` | pending | requires relocation and post-move gate |
+| Records-only `R` | `81a5a68` | accepted-candidate preflight, exact candidate identity, and terminal scheduler reconciliation recorded before formal submission |
+| Finalization `F` | this finalization commit | exact identity is cited externally after commit to avoid a recursive successor |
 
 ## Completion gates
 
@@ -99,11 +101,13 @@ Completion requires every current requirements row to be `PASS` or explicitly au
 - Candidate: `ddf9cae5e6078b67cc7d8ee3dfed1aa140aa546a` (`ddf9cae5`).
 - Source branch: `work/fs-diloco-runtime-reliability`.
 - Detached checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-ddf9cae`; clean and detached at the candidate identity.
-- Input package: `plans/DOING/spec/new-monitor-and-fix-bug/`, with the exact authoritative member set and ordering recorded above.
+- Input package at execution: `plans/DOING/spec/new-monitor-and-fix-bug/`; its current locator is `plans/DONE/fs-diloco-runtime-reliability/`, with the exact authoritative member set and ordering recorded above.
 - Configuration: candidate-owned `do_experiments/full_protocol/experiment05/experiment_adamw.yaml`; resolved optimizer `adamw`, target `K=25`, eight Learners plus one Syncer in one nine-node allocation.
 - Required scenario set: exactly `PLAN-EXP05-S01`, `normal` with the AdamW profile. No historical run, invalid attempt, baseline, or other Experiment 05 scenario may substitute.
 - Preflight evidence: `preflight/ddf9cae5/candidate-validation.json`, `preflight/ddf9cae5/submit-normal-adamw.txt`, and bounded allocation-initialization record `preflight/runtime-initialization/ddf9cae5e607.json`; all passed on `3288692.opbs`, and prepare-only reported `allocation_job_id=NOT_SUBMITTED`.
 - Expected formal outputs: one explicit candidate-labeled run root under `runs/full_protocol/experiment05/`, one matching log root under `logs/experiment05/`, and one create-only formal JSON under this report package's `formal/` directory.
+- Accepted formal result: `formal/20260904_043050_e1_adamw_normal.json`, PBS job `3288696.opbs`, `validity.valid=true`, `product_pass=true`, finalized global 25, training time `608.3972368240356` seconds, target training loss `3.0347583634512767`, and target validation loss `3.0677141404151915`.
+- Production readback: `formal/readback-normal-adamw-ddf9cae5.log`, interactive job `3288725.opbs`; immutable evidence, finalized metrics, terminal summary, eight Learner slots, global 25 and retained global pair matched from the explicit paths.
 
 ## Formal acceptance contract
 

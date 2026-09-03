@@ -1,6 +1,6 @@
 # FS-DiLoCo 运行时可靠性设计包索引
 
-- 状态：READY FOR WORKFLOW PREPARATION
+- 状态：COMPLETED
 - 日期：2026-09-04
 - 稳定 Work ID：`fs-diloco-runtime-reliability`
 - 适用范围：按本包设计新建或运行的当前格式 run；不提供旧格式兼容或迁移
@@ -11,13 +11,13 @@
 
 | 项目 | 固定值 |
 | --- | --- |
-| Package root | `plans/DOING/spec/new-monitor-and-fix-bug/` |
-| Entry document | `plans/DOING/spec/new-monitor-and-fix-bug/README.md` |
+| Package root | `plans/DONE/fs-diloco-runtime-reliability/` |
+| Entry document | `plans/DONE/fs-diloco-runtime-reliability/README.md` |
 | Entry document authority | 仅负责 manifest、契约路由和跨成员组合；明确排除在权威成员清单之外 |
 | Workflow | `plans/workflow-v2.md` |
-| Execution plan | `plans/DOING/spec/new-monitor-and-fix-bug/implementation-plan.md` |
+| Execution plan | `plans/DONE/fs-diloco-runtime-reliability/implementation-plan.md` |
 | Stable Work ID | `fs-diloco-runtime-reliability` |
-| Execution records | `reports/DOING/fs-diloco-runtime-reliability/` |
+| Execution records | `reports/checked/fs-diloco-runtime-reliability/` |
 | Completion destination | `plans/DONE/fs-diloco-runtime-reliability/` 与 `reports/checked/fs-diloco-runtime-reliability/` |
 
 本包的权威成员清单只包含以下五个文件：
@@ -34,12 +34,12 @@
 
 ### 1.1 与现行设计的关系
 
-本包以 [`plans/DONE/new-design/README.md`](../../../DONE/new-design/README.md) 所路由的当前系统设计为基线，并与以下已完成工作存在直接重叠：
+本包以 [`plans/DONE/new-design/README.md`](../new-design/README.md) 所路由的当前系统设计为基线，并与以下已完成工作存在直接重叠：
 
-- [`plans/DONE/new-design-review-repair/spec.md`](../../../DONE/new-design-review-repair/spec.md) 的 pending reconciliation、scheduler budget 和四表不变量继续成立；BLO/PLT 只在 source 所有权、共享配置校验和 fresh-time 边界内给出新的当前合同。
-- [`plans/DONE/model-retention-cleanup/spec.md`](../../../DONE/model-retention-cleanup/spec.md) 的正常与 terminal retention 生命周期继续成立；DAN 把它适配到 flat update namespace，并明确 SQL contribution path 转为历史元数据后的解释。
-- [`plans/DONE/debug-info/debug-info.md`](../../../DONE/debug-info/debug-info.md) 在观测配置、Monitor 结构、JSONL/W&B/validation 输出和 Experiment 05 consumer 范围内由 MON 的完整当前合同取代；旧 `detail_debug_info`、旧路径和旧 event schema 不作为兼容行为保留。
-- [`plans/DONE/training-validation/training-validation-requirements.md`](../../../DONE/training-validation/training-validation-requirements.md) 的 validation 独立开关、cadence、计算语义和“只由实际 global committer 执行、不补做缺失版本”继续成立；MON 只把可更新 `summary.json` 输出替换为独立的 per-version create-only JSON，并定义其可选 Syncer/W&B 投影。
+- [`plans/DONE/new-design-review-repair/spec.md`](../new-design-review-repair/spec.md) 的 pending reconciliation、scheduler budget 和四表不变量继续成立；BLO/PLT 只在 source 所有权、共享配置校验和 fresh-time 边界内给出新的当前合同。
+- [`plans/DONE/model-retention-cleanup/spec.md`](../model-retention-cleanup/spec.md) 的正常与 terminal retention 生命周期继续成立；DAN 把它适配到 flat update namespace，并明确 SQL contribution path 转为历史元数据后的解释。
+- [`plans/DONE/debug-info/debug-info.md`](../debug-info/debug-info.md) 在观测配置、Monitor 结构、JSONL/W&B/validation 输出和 Experiment 05 consumer 范围内由 MON 的完整当前合同取代；旧 `detail_debug_info`、旧路径和旧 event schema 不作为兼容行为保留。
+- [`plans/DONE/training-validation/training-validation-requirements.md`](../training-validation/training-validation-requirements.md) 的 validation 独立开关、cadence、计算语义和“只由实际 global committer 执行、不补做缺失版本”继续成立；MON 只把可更新 `summary.json` 输出替换为独立的 per-version create-only JSON，并定义其可选 Syncer/W&B 投影。
 
 `paper_as_docs/scope.md` 已把文件系统协议能力定义为受支持环境的前置条件，并排除为这些能力新增运行时探针。旧设计中要求启动时执行 deployment capability probe 的条款因此不再是当前实现要求；DAN 仍完整保留受支持环境内的目录持久化、文件发布和 file-before-SQL 顺序。
 

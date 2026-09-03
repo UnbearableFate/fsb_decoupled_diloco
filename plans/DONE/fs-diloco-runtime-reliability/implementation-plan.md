@@ -1,6 +1,6 @@
 # FS-DiLoCo 运行时可靠性设计包实施计划
 
-**状态：** READY FOR WORKFLOW PREPARATION
+**状态：** COMPLETED
 
 **Package Work ID：** `fs-diloco-runtime-reliability`
 
@@ -14,12 +14,12 @@
 
 ## 1. 固定输入与执行记录
 
-实施输入是 `plans/DOING/spec/new-monitor-and-fix-bug/` 下由 `README.md` 精确列出的五个权威成员。`README.md` 是排除在权威成员清单之外的 entry/manifest。相邻文件、历史报告或审查记录均不自动纳入。`AGENTS.md` 与 `paper_as_docs/scope.md` 是解释本包所必需的外部上位约束；它们不成为 package 成员或产品 requirement，但 preparation checkpoint `P` 和候选 `C` 必须包含本次执行实际采用的版本。
+执行期输入位于 `plans/DOING/spec/new-monitor-and-fix-bug/`，由 `README.md` 精确列出五个权威成员；完成后整个包的当前 locator 是 `plans/DONE/fs-diloco-runtime-reliability/`。`README.md` 是排除在权威成员清单之外的 entry/manifest。相邻文件、历史报告或审查记录均不自动纳入。`AGENTS.md` 与 `paper_as_docs/scope.md` 是解释本包所必需的外部上位约束；它们不成为 package 成员或产品 requirement，但 preparation checkpoint `P` 和候选 `C` 必须包含本次执行实际采用的版本。
 
 执行开始时创建并由 Coordinator 单写以下记录：
 
 ```text
-reports/DOING/fs-diloco-runtime-reliability/
+reports/checked/fs-diloco-runtime-reliability/
 ├── execution.md
 ├── requirements.csv
 ├── progress.md
