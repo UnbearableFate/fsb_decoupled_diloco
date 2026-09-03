@@ -7,7 +7,7 @@
 - Task branch: `work/fs-diloco-runtime-reliability`
 - Starting commit: `94eb7d246cb0b71176c63d184677f73bf9336599` (`94eb7d24`)
 - Started: `2026-09-04T01:33:07+09:00`
-- Current phase: Phase 6, candidate preparation after integrated low-cost validation
+- Current phase: Phase 6, accepted candidate awaiting records-only checkpoint and formal submission
 - Coordinator: root agent; this record package has one writer
 - Environment: Miyabi login host `miyabi-g1`; login-node activity is control-plane and static inspection only
 
@@ -81,10 +81,36 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Preparation `P` | `05156ae7` | committed package boundary, DA-001, 102-row requirement index and implementation map; no runtime behavior changed |
 | Implementation checkpoint | `5a3cef9` | complete production, test, Experiment 05 consumer and documentation implementation; Python and residual gates passed |
 | Rejected candidate attempt | `38e9f0fe` | detached preflight passed, but post-preflight documentation audit found an obsolete baseline-relative/three-to-five-attempt instruction; rejected before `R` or formal submission |
-| Candidate `C` | pending | corrected current Experiment 05 run contract requires a replacement clean commit and detached preflight |
+| Candidate `C` | `f71c721e` | accepted full candidate; clean detached checkout and executable preflight passed |
 | Records-only `R` | pending | required before `PLAN-EXP05-S01` submission |
 | Finalization `F` | pending | requires relocation and post-move gate |
 
 ## Completion gates
 
 Completion requires every current requirements row to be `PASS` or explicitly authorized `LIMITATION_ACCEPTED`, all task-owned PBS rows to be terminal, the formal `normal` AdamW run to be valid and product-PASS with successful production readback, the complete plan/report packages to be relocated together, and the post-move gate to pass before `F`.
+
+## Accepted formal candidate
+
+- Candidate: `f71c721e4e2bd256504f05a98eb840f25c8be05b` (`f71c721e`).
+- Source branch: `work/fs-diloco-runtime-reliability`.
+- Detached checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-f71c721`; clean and detached at the candidate identity.
+- Input package: `plans/DOING/spec/new-monitor-and-fix-bug/`, with the exact authoritative member set and ordering recorded above.
+- Configuration: candidate-owned `do_experiments/full_protocol/experiment05/experiment_adamw.yaml`; resolved optimizer `adamw`, target `K=25`, eight Learners plus one Syncer in one nine-node allocation.
+- Required scenario set: exactly `PLAN-EXP05-S01`, `normal` with the AdamW profile. No historical run, baseline, or other Experiment 05 scenario may substitute.
+- Preflight evidence: `preflight/f71c721e/candidate-validation.json` and `preflight/f71c721e/submit-normal-adamw.txt`; both passed on `3288588.opbs`, and prepare-only reported `allocation_job_id=NOT_SUBMITTED`.
+- Expected formal outputs: one explicit run root under `runs/full_protocol/experiment05/f71c721e4e2b/`, one matching log root under `logs/experiment05/f71c721e4e2b/`, and one create-only formal JSON under this report package's `formal/` directory.
+
+## Formal acceptance contract
+
+| Criterion | Sole source and unit | Required comparison/scope |
+| --- | --- | --- |
+| Candidate identity | top-level formal `candidate_commit` | exact equality with full `C`; one required scenario only |
+| Final global | finalized Authority snapshot and resolved config | `global_model.version == sync.stop_after_outer_steps == 25` |
+| Training time | `run_state.training_time_seconds`, read by `fs_diloco.tools.analysis.read_finalized_metrics`; seconds | finite and strictly `< 1200.0` |
+| Target training loss | unique complete target `syncer_cycle` field `train/mean_snapshot_last_step_loss` at `global/step=25` | finite and strictly `< 3.15`; no recomputation or baseline substitution |
+| Validation | unique `diagnostics/validation/g25.json` | schema/identity valid, `status=succeeded`, and finite nonnegative loss; correctness guardrail, not a baseline-relative product threshold |
+| Process completion | allocation/rank/actor harness records | final Syncer exit 0, all nine rank wrappers complete, every recorded actor process group reaped |
+| Evidence result | immutable formal JSON | `validity.valid=true`, every validity condition true, `product_pass=true`, every absolute product gate true |
+| Readback | production evidence reader using explicit run root and formal path | succeeds after publication; failure makes the run invalid |
+
+Strict boundary behavior, including adjacent representable floats, `NaN` and both infinities, passed the candidate validator. No relative-baseline improvement, aggregate metric, or permitted fallback exists for this correctness-confirmation run.

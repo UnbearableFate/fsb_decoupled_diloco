@@ -72,3 +72,10 @@ The only remaining low-cost gate is the generated website source revision. It de
 - The scheduler row completed with exit status 0 and historical state `FINISH`; no formal job was submitted.
 - A final documentation audit then found that the reusable Experiment 05 README/RUNBOOK still described all seven scenarios as invariably mandatory and imposed a stale baseline-relative three-to-five-attempt optimization loop. That text conflicts with the current authoritative requirement of exactly one correctness-confirmation run and with the current absolute product formula.
 - Corrected only the reusable Chinese documentation: the authoritative plan/user chooses the required scenario subset; validation loss remains a success guardrail; optimization attempts exist only when explicitly required. Candidate attempt `38e9f0fe` is therefore retained as rejected non-formal evidence. No runtime, configuration, harness, acceptance formula or generated website source changed, so only static documentation checks are required before the replacement candidate and preflight.
+
+## 2026-09-04T03:24:00+09:00 — accepted candidate `C` (`f71c721e`)
+
+- Committed the documentation-only correction and complete prior records as replacement candidate `f71c721e4e2bd256504f05a98eb840f25c8be05b`.
+- Created `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-f71c721` as a clean detached checkout of exact `C`.
+- On interactive job `3288588.opbs`, the detached validator passed all 13 checks and the actual `submit.sh normal adamw` prepare-only path reported the exact candidate-owned AdamW config and `allocation_job_id=NOT_SUBMITTED`. The checkout remained clean and detached.
+- Reconciled the allocation as historical `FINISH`, exit status 0, used walltime `00:01:22`. Candidate `C` is accepted. The exact absolute acceptance contract is recorded in `execution.md`; no baseline or other scenario may substitute.
