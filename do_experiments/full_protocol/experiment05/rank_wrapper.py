@@ -865,12 +865,10 @@ def _publish_rank_done(
 
 
 def main() -> None:
-    """Resolve launch prerequisites, synchronize ranks, and publish cleanup."""
+    """Use allocation-owned directories to run one rank and publish cleanup."""
 
     args = _arguments()
     context = _context(args)
-    context.harness_root.mkdir(parents=True, exist_ok=True)
-    context.log_root.mkdir(parents=True, exist_ok=True)
     actors: list[ActorChild] = []
     error: BaseException | None = None
     try:

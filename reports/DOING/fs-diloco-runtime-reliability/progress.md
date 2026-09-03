@@ -110,3 +110,16 @@ The only remaining low-cost gate is the generated website source revision. It de
 - On interactive job `3288611.opbs`, the detached validator passed all 14 checks. Its executable allocation preflight loaded the production AdamW model/config, initialized all eight bootstrap requests as `bootstrap/submitted`, verified normalized parent job ID `9000000`, removed the temporary heavy tree, and retained only the 349-byte create-only result `preflight/runtime-initialization/66afded76b6a.json`.
 - The actual `submit.sh normal adamw` prepare-only path reported `allocation_job_id=NOT_SUBMITTED`, exact candidate `66afded76b6a3871afb8a3c856ef0607b97a8eab`, queue `debug-g`, walltime `00:25:00`, candidate-owned config and explicit control/report roots. The detached checkout remained clean.
 - Reconciled the allocation as historical `FINISH`, exit status 0, used walltime `00:05:08`. Candidate `C` is accepted; a new records-only checkpoint is required before the corrected formal retry.
+
+## 2026-09-04T03:51:34+09:00 — invalid formal attempt on `66afded7`
+
+- Submitted the required `normal` AdamW retry exactly once from the clean detached candidate after records commit `4b910929`. PBS job `3288620.opbs` received all nine requested `debug-g` nodes and allocation initialization completed.
+- MPI rank wrappers then failed before actor launch because create-only publication correctly rejected the absent parent `harness/ranks/`. The allocation runner created only the harness root, while rank publishers also require fixed parents for barrier arrivals/observations, actor start/exit records, scenario timelines, and terminal rank records.
+- The create-only formal record `formal/20260904_034803_e1_adamw_normal.json` is `INVALID`, with `validity.valid=false`, `product_pass=false`, and no product metrics. Historical scheduler state is `FINISH`; used walltime was `00:00:37`, exit status 1, and no actor launched.
+- Candidate `66afded7` is rejected. The allocation runner now durably pre-creates the complete fixed harness directory topology before MPI; rank wrappers no longer compete to create shared parents. The existing allocation-initialization preflight now verifies those exact parents before a replacement candidate can be accepted.
+
+## 2026-09-04T03:54:51+09:00 — harness-parent correction validated
+
+- On interactive job `3288646.opbs`, `py_compile` and Ruff passed for the three affected Experiment 05 Python files, and the dependency-light validator passed all 11 definition/runtime-wiring checks.
+- The executable allocation-initialization preflight loaded the production AdamW config/model, initialized the eight source-fenced bootstrap requests, and verified every fixed barrier, actor, timeline, and rank publication parent before removing its temporary heavy tree. This directly covers the boundary that failed in formal MPI.
+- Reconciled the validation allocation as historical `FINISH`, exit status 0, used walltime `00:02:05`. No product module, unit-test owner, website surface, or other Experiment 05 scenario is affected, so validation did not expand.

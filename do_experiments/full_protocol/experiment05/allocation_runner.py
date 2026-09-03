@@ -256,6 +256,30 @@ def _mpi_command(
     ]
 
 
+def _prepare_harness_directories(harness_root: Path) -> None:
+    """Durably create every parent used by fixed-topology harness publishers."""
+
+    from fs_diloco.storage.atomic_io import ensure_durable_directory_chain
+
+    directories = [
+        harness_root / "barrier" / "arrivals",
+        harness_root / "barrier" / "observations",
+        harness_root / "ranks",
+        harness_root / "timeline",
+    ]
+    directories.extend(
+        harness_root / "actors" / f"rank_{rank:03d}" / label
+        for rank in range(LEARNER_COUNT)
+        for label in ("learner_bootstrap", "learner_replacement")
+    )
+    directories.extend(
+        harness_root / "actors" / f"rank_{SYNCER_RANK:03d}" / label
+        for label in ("syncer_primary", "syncer_successor", "syncer_candidate")
+    )
+    for directory in directories:
+        ensure_durable_directory_chain(directory, durable_ancestor=harness_root)
+
+
 def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
     """Run one scenario inside the allocation and return its structured evidence."""
 
@@ -275,7 +299,10 @@ def run_allocation(args: argparse.Namespace) -> dict[str, Any]:
             raise FileExistsError(f"allocation output is create-only: {path}")
     log_root.mkdir(parents=True)
     harness_root = log_root / "harness"
-    harness_root.mkdir()
+    from fs_diloco.storage.atomic_io import ensure_durable_directory_chain
+
+    ensure_durable_directory_chain(harness_root, durable_ancestor=log_root)
+    _prepare_harness_directories(harness_root)
     hosts = _pbs_hosts(Path(nodefile_value))
     allocation_manifest = harness_root / "allocation.json"
     publish_immutable_json(

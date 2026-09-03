@@ -7,7 +7,7 @@
 - Task branch: `work/fs-diloco-runtime-reliability`
 - Starting commit: `94eb7d246cb0b71176c63d184677f73bf9336599` (`94eb7d24`)
 - Started: `2026-09-04T01:33:07+09:00`
-- Current phase: Phase 6, accepted replacement candidate; awaiting the required formal retry
+- Current phase: Phase 6, correcting missing Experiment 05 harness publication parents before replacement candidacy
 - Coordinator: root agent; this record package has one writer
 - Environment: Miyabi login host `miyabi-g1`; login-node activity is control-plane and static inspection only
 
@@ -83,24 +83,26 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Rejected candidate attempt | `38e9f0fe` | detached preflight passed, but post-preflight documentation audit found an obsolete baseline-relative/three-to-five-attempt instruction; rejected before `R` or formal submission |
 | Rejected formal candidate | `f71c721e` | preflight passed, but formal allocation initialization exposed a missing `expected_source` harness argument before actors launched |
 | Rejected candidate attempt | `2919cc48` | expanded preflight passed, but persisted a 475 MiB initialized model tree inside the report package; rejected before `R` or formal submission |
-| Candidate `C` | `66afded7` | corrected harness and bounded allocation-initialization preflight; accepted after clean detached preflight |
-| Records-only `R` | pending | `22ce49ea` belongs to rejected candidate `f71c721e`; the accepted candidate's records-only checkpoint is the next action |
+| Rejected formal candidate | `66afded7` | preflight passed, but MPI ranks could not publish terminal records because allocation setup omitted their create-only parent directories |
+| Candidate `C` | pending | corrected harness-directory ownership requires a new commit and clean detached preflight |
+| Records-only `R` | `4b910929` | records for rejected candidate `66afded7`; a replacement records-only checkpoint is required for the next candidate |
 | Finalization `F` | pending | requires relocation and post-move gate |
 
 ## Completion gates
 
 Completion requires every current requirements row to be `PASS` or explicitly authorized `LIMITATION_ACCEPTED`, all task-owned PBS rows to be terminal, the formal `normal` AdamW run to be valid and product-PASS with successful production readback, the complete plan/report packages to be relocated together, and the post-move gate to pass before `F`.
 
-## Accepted formal candidate
+## Latest rejected formal candidate
 
 - Candidate: `66afded76b6a3871afb8a3c856ef0607b97a8eab` (`66afded7`).
 - Source branch: `work/fs-diloco-runtime-reliability`.
 - Detached checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-66afded`; clean and detached at the candidate identity.
 - Input package: `plans/DOING/spec/new-monitor-and-fix-bug/`, with the exact authoritative member set and ordering recorded above.
 - Configuration: candidate-owned `do_experiments/full_protocol/experiment05/experiment_adamw.yaml`; resolved optimizer `adamw`, target `K=25`, eight Learners plus one Syncer in one nine-node allocation.
-- Required scenario set: exactly `PLAN-EXP05-S01`, `normal` with the AdamW profile. No historical run, baseline, or other Experiment 05 scenario may substitute.
+- Required scenario set: exactly `PLAN-EXP05-S01`, `normal` with the AdamW profile. No historical run, invalid attempt, baseline, or other Experiment 05 scenario may substitute.
 - Preflight evidence: `preflight/66afded7/candidate-validation.json`, `preflight/66afded7/submit-normal-adamw.txt`, and bounded allocation-initialization record `preflight/runtime-initialization/66afded76b6a.json`; all passed on `3288611.opbs`, and prepare-only reported `allocation_job_id=NOT_SUBMITTED`.
 - Expected formal outputs: one explicit candidate-labeled run root under `runs/full_protocol/experiment05/`, one matching log root under `logs/experiment05/`, and one create-only formal JSON under this report package's `formal/` directory.
+- Formal result: job `3288620.opbs` is invalid. Allocation initialization succeeded, but all rank wrappers failed while publishing `harness/ranks/rank_*_done.json` because the allocation runner had not created the required fixed-topology harness parents. Candidate replacement is mandatory.
 
 ## Formal acceptance contract
 

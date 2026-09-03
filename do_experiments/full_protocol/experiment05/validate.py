@@ -28,6 +28,7 @@ from allocation_runner import (  # noqa: E402
     _initialize_run,
     _materialize_scenario_config,
     _mpi_command,
+    _prepare_harness_directories,
 )
 from evidence import (  # noqa: E402
     PRODUCT_GATE_KEYS,
@@ -1153,6 +1154,24 @@ def _check_allocation_initialization_preflight(report_root: Path) -> None:
         root = Path(directory)
         harness_root = root / "harness"
         harness_root.mkdir()
+        _prepare_harness_directories(harness_root)
+        required_harness_parents = (
+            harness_root / "barrier" / "arrivals",
+            harness_root / "barrier" / "observations",
+            harness_root / "ranks",
+            harness_root / "timeline",
+            *(
+                harness_root / "actors" / f"rank_{rank:03d}" / label
+                for rank in range(LEARNER_COUNT)
+                for label in ("learner_bootstrap", "learner_replacement")
+            ),
+            *(
+                harness_root / "actors" / f"rank_{SYNCER_RANK:03d}" / label
+                for label in ("syncer_primary", "syncer_successor", "syncer_candidate")
+            ),
+        )
+        if any(not path.is_dir() or path.is_symlink() for path in required_harness_parents):
+            raise RuntimeError("allocation preflight omitted a harness publication parent")
         run_root = root / "run"
         resolved_config = _initialize_run(
             SCRIPT_DIR / "experiment_adamw.yaml",
