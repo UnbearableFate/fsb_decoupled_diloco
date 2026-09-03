@@ -79,8 +79,8 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | --- | --- | --- |
 | Starting HEAD | `94eb7d24` | recorded |
 | Preparation `P` | `05156ae7` | committed package boundary, DA-001, 102-row requirement index and implementation map; no runtime behavior changed |
-| Implementation checkpoint | pending | complete implementation and low-cost evidence before generated website source pin |
-| Candidate `C` | pending | requires website source pin, detached preflight and a clean checkout |
+| Implementation checkpoint | `5a3cef9` | complete production, test, Experiment 05 consumer and documentation implementation; Python and residual gates passed |
+| Candidate `C` | pending | website source pin and checks passed; requires this records update and a clean commit |
 | Records-only `R` | pending | required before `PLAN-EXP05-S01` submission |
 | Finalization `F` | pending | requires relocation and post-move gate |
 

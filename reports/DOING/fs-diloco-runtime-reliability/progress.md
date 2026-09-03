@@ -56,3 +56,11 @@
 - The complete suite was justified because the implementation changes shared configuration, Authority, storage publication, cleanup, Learner and Syncer runtime paths. The final targeted rerun after the monitor-interface cleanup passed `81` runtime/root tests, and the affected storage cleanup owner passed `10` tests before the complete `413`-test confirmation.
 
 The only remaining low-cost gate is the generated website source revision. It deliberately waits for the implementation checkpoint because the generator pins the latest commit that changes `fs_diloco`. After that pin and website validation, candidate `C`, detached preflight and records-only `R` can be established before the one authorized formal scenario.
+
+## 2026-09-04T03:20:00+09:00 — implementation checkpoint and website gate (`5a3cef9`)
+
+- Committed the complete implementation and already-passed low-cost evidence as `5a3cef9`.
+- Regenerated the API reference from that commit and pinned `website/app/site.ts` to the exact full revision `5a3cef918ce97c1b20d0176def440fa590ba8ad5`. The candidate's subsequent website/records commit does not modify `fs_diloco`, so this remains the generator's correct source revision.
+- `npm run lint`: PASS.
+- `npm test`: PASS; the production website built successfully and all `23` rendered/reference tests passed, including the source pin, current module index and code-link checks.
+- All applicable low-cost gates now pass. The next commit will be candidate `C`; only detached candidate preflight, records-only `R`, the one formal scenario, final audits and relocation remain.

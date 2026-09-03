@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceRevision": "34877d4170cd604970a2e12cf6a4b6f179aa9e74",
+  "sourceRevision": "5a3cef918ce97c1b20d0176def440fa590ba8ad5",
   "stats": {
     "modules": 50,
     "packages": 9,
@@ -3668,7 +3668,7 @@
       "visibility": "public",
       "summary": "提供当前 Actor 的结构化诊断和可选 W&B 投影。",
       "description": "该包提供当前 Learner 与 Syncer 的进程内诊断接口，以及可选的 W&B 投影。所有本地记录都绑定 Actor 和 attempt 身份，只描述已经成功完成的业务边界，不替代 SQLite authority 中的协议事实。",
-      "docstring": "Structured process logs and immutable actor telemetry.",
+      "docstring": "Active actor monitors and optional reporting components.",
       "exports": [],
       "variables": [],
       "classes": [],
@@ -4875,7 +4875,7 @@
               "visibility": "public",
               "signature": "global_model_committed(self, *, global_model: GlobalModel, candidates: tuple[SyncerContribution, ...], outer_relative_path: str, merge_duration_seconds: float, validation_record: 'ValidationRecord | None') -> dict[str, object] | None",
               "summary": "处理全局版本、模型、已提交版本；具体协作调用、返回值和失败边界由当前实现约束。",
-              "description": "处理全局版本、模型、已提交版本；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `global_model`、`candidates`、`outer_relative_path`、`merge_duration_seconds`、`validation_record`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `dict[str, object] | None` 类型的结果。实现直接组合 `self._finish_debug_window`、`canonical_relative_path`、`nonnegative_integer`、`math.isfinite`、`ValueError`、`fields.update` 等 11 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`，触发条件应结合源码分支判断。",
+              "description": "处理全局版本、模型、已提交版本；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `global_model`、`candidates`、`outer_relative_path`、`merge_duration_seconds`、`validation_record`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `dict[str, object] | None` 类型的结果。实现直接组合 `canonical_relative_path`、`nonnegative_integer`、`math.isfinite`、`ValueError`、`fields.update`、`self._learner_debug_fields` 等 11 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`，触发条件应结合源码分支判断。",
               "docstring": "Finish the post-commit window and attempt exactly one canonical Syncer cycle.",
               "parameters": [
                 {
@@ -6158,7 +6158,7 @@
           "signature": "_norm(value: torch.Tensor) -> float",
           "summary": "处理名为 `norm` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
           "description": "处理名为 `norm` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `value`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `float` 类型的结果。实现直接组合 `item`、`torch.linalg.vector_norm` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
-          "docstring": "Return a stable float32 L2 norm for telemetry.",
+          "docstring": "Return a stable float32 L2 norm for optional actor diagnostics.",
           "parameters": [
             {
               "name": "value",
@@ -7228,7 +7228,7 @@
           "raises": [],
           "decorators": [],
           "line": 825,
-          "endLine": 848
+          "endLine": 849
         },
         {
           "name": "run_registered_learner",
@@ -7271,8 +7271,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 851,
-          "endLine": 917
+          "line": 852,
+          "endLine": 918
         },
         {
           "name": "_debug_event",
@@ -7312,8 +7312,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 920,
-          "endLine": 929
+          "line": 921,
+          "endLine": 930
         }
       ],
       "dependencies": [
@@ -7335,7 +7335,7 @@
       "usedBy": [
         "fs_diloco.runtime.learner_entrypoint"
       ],
-      "lineCount": 929
+      "lineCount": 930
     },
     {
       "module": "fs_diloco.runtime.learner_control",
@@ -9706,12 +9706,12 @@
               "line": 81
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "kind": "instance-field",
               "visibility": "public",
               "type": "Any",
-              "default": "telemetry",
-              "summary": "保存名为 `telemetry` 的数据。默认值为 `telemetry`。",
+              "default": "monitor",
+              "summary": "保存名为 `monitor` 的数据。默认值为 `monitor`。",
               "line": 80
             },
             {
@@ -9748,9 +9748,9 @@
               "qualifiedName": "MergeService.__init__",
               "kind": "method",
               "visibility": "dunder",
-              "signature": "__init__(self, *, runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, telemetry: Any, theta: torch.Tensor, outer_state: dict[str, torch.Tensor], param_index: dict[str, Any], device: torch.device, monotonic: Any=time.monotonic, wall_clock: Any=time.time, sleep: Any=time.sleep) -> None",
+              "signature": "__init__(self, *, runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, monitor: Any, theta: torch.Tensor, outer_state: dict[str, torch.Tensor], param_index: dict[str, Any], device: torch.device, monotonic: Any=time.monotonic, wall_clock: Any=time.time, sleep: Any=time.sleep) -> None",
               "summary": "初始化实例及其运行期状态。",
-              "description": "初始化实例及其运行期状态。调用契约包含 `runtime_run`、`authority`、`fence`、`telemetry`、`theta`、`outer_state` 等 11 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+              "description": "初始化实例及其运行期状态。调用契约包含 `runtime_run`、`authority`、`fence`、`monitor`、`theta`、`outer_state` 等 11 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
               "docstring": "Bind immutable runtime inputs and mutable committed in-memory state.",
               "parameters": [
                 {
@@ -9775,11 +9775,11 @@
                   "description": "输入的Fence。"
                 },
                 {
-                  "name": "telemetry",
+                  "name": "monitor",
                   "type": "Any",
                   "default": null,
                   "kind": "keyword-only",
-                  "description": "输入的名为 `telemetry` 的数据。"
+                  "description": "输入的名为 `monitor` 的数据。"
                 },
                 {
                   "name": "theta",
@@ -10081,17 +10081,17 @@
           "qualifiedName": "_event",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_event(telemetry: Any, event_type: str, **fields: object) -> None",
+          "signature": "_event(monitor: Any, event_type: str, **fields: object) -> None",
           "summary": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `telemetry`、`event_type`、`**fields`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `telemetry.event` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+          "description": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `monitor`、`event_type`、`**fields`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `monitor.event` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
           "docstring": "Write a Syncer debug event only when an active monitor or test sink exists.",
           "parameters": [
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             },
             {
               "name": "event_type",
@@ -10318,12 +10318,12 @@
               "line": 64
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "kind": "instance-field",
               "visibility": "public",
               "type": "Any",
-              "default": "telemetry",
-              "summary": "保存名为 `telemetry` 的数据。默认值为 `telemetry`。",
+              "default": "monitor",
+              "summary": "保存名为 `monitor` 的数据。默认值为 `monitor`。",
               "line": 63
             },
             {
@@ -10369,9 +10369,9 @@
               "qualifiedName": "TerminalService.__init__",
               "kind": "method",
               "visibility": "dunder",
-              "signature": "__init__(self, *, runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, scheduler: SchedulerAdapter, telemetry: Any, pending_launch_service: PendingLaunchService, renewer: Any | None=None, wall_clock: Callable[[], float]=time.time, sleep: Callable[[float], None]=time.sleep) -> None",
+              "signature": "__init__(self, *, runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, scheduler: SchedulerAdapter, monitor: Any, pending_launch_service: PendingLaunchService, renewer: Any | None=None, wall_clock: Callable[[], float]=time.time, sleep: Callable[[float], None]=time.sleep) -> None",
               "summary": "初始化实例及其运行期状态。",
-              "description": "初始化实例及其运行期状态。调用契约包含 `runtime_run`、`authority`、`fence`、`scheduler`、`telemetry`、`pending_launch_service` 等 9 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+              "description": "初始化实例及其运行期状态。调用契约包含 `runtime_run`、`authority`、`fence`、`scheduler`、`monitor`、`pending_launch_service` 等 9 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
               "docstring": "Bind the current leader, scheduler evidence, and bounded wait hooks.",
               "parameters": [
                 {
@@ -10403,11 +10403,11 @@
                   "description": "输入的调度器。"
                 },
                 {
-                  "name": "telemetry",
+                  "name": "monitor",
                   "type": "Any",
                   "default": null,
                   "kind": "keyword-only",
-                  "description": "输入的名为 `telemetry` 的数据。"
+                  "description": "输入的名为 `monitor` 的数据。"
                 },
                 {
                   "name": "pending_launch_service",
@@ -10708,17 +10708,17 @@
           "qualifiedName": "_event",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_event(telemetry: Any, event_type: str, **fields: object) -> None",
+          "signature": "_event(monitor: Any, event_type: str, **fields: object) -> None",
           "summary": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `telemetry`、`event_type`、`**fields`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `telemetry.event` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+          "description": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `monitor`、`event_type`、`**fields`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `monitor.event` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
           "docstring": "Write a Syncer debug event only when an active monitor or test sink exists.",
           "parameters": [
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             },
             {
               "name": "event_type",
@@ -11215,7 +11215,7 @@
           "qualifiedName": "collect_staged_grace",
           "kind": "function",
           "visibility": "public",
-          "signature": "collect_staged_grace(initial_scan: ContributionScan, *, quorum_min: int, quorum_max: int, grace_seconds: float, expected_version: int, scan: Callable[[], ContributionScan], wait_until: Callable[..., None], telemetry: Any, monotonic: Callable[[], float]=time.monotonic) -> CandidateFreeze | None",
+          "signature": "collect_staged_grace(initial_scan: ContributionScan, *, quorum_min: int, quorum_max: int, grace_seconds: float, expected_version: int, scan: Callable[[], ContributionScan], wait_until: Callable[..., None], monitor: Any, monotonic: Callable[[], float]=time.monotonic) -> CandidateFreeze | None",
           "summary": "处理名为 `collect_staged_grace` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
           "description": "处理名为 `collect_staged_grace` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `initial_scan`、`quorum_min`、`quorum_max`、`grace_seconds`、`expected_version`、`scan` 等 9 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `CandidateFreeze | None` 类型的结果。实现直接组合 `ValueError`、`freeze_candidates`、`monotonic`、`_event`、`wait_until`、`scan` 等 8 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`，触发条件应结合源码分支判断。",
           "docstring": "Run ``0.7T + 0.3T + n*0.2T`` and freeze one scan exactly once.",
@@ -11270,11 +11270,11 @@
               "description": "输入的名为 `wait_until` 的数据。"
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "keyword-only",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             },
             {
               "name": "monotonic",
@@ -11398,9 +11398,9 @@
           "qualifiedName": "cleanup_stale_global_epochs",
           "kind": "function",
           "visibility": "public",
-          "signature": "cleanup_stale_global_epochs(paths: Any, fence: LeaderFence, current_global: GlobalModel, telemetry: Any) -> tuple[str, ...]",
+          "signature": "cleanup_stale_global_epochs(paths: Any, fence: LeaderFence, current_global: GlobalModel, monitor: Any) -> tuple[str, ...]",
           "summary": "处理全局版本；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理全局版本；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`fence`、`current_global`、`telemetry`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `paths.resolve_relative`、`paths.globals.is_dir`、`paths.globals.is_symlink`、`paths.globals.iterdir`、`_EPOCH_DIRECTORY.fullmatch`、`match.group` 等 10 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+          "description": "处理全局版本；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`fence`、`current_global`、`monitor`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `paths.resolve_relative`、`paths.globals.is_dir`、`paths.globals.is_symlink`、`paths.globals.iterdir`、`_EPOCH_DIRECTORY.fullmatch`、`match.group` 等 10 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
           "docstring": "Delete unreferenced files from older epochs without following symlinks.",
           "parameters": [
             {
@@ -11425,11 +11425,11 @@
               "description": "输入的全局版本。"
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             }
           ],
           "returns": {
@@ -11446,9 +11446,9 @@
           "qualifiedName": "_cleanup_directory",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_cleanup_directory(directory: Path, protected: set[Path], run_root: Path, removed: list[str], telemetry: Any, *, retained_versions: set[int], depth: int) -> None",
+          "signature": "_cleanup_directory(directory: Path, protected: set[Path], run_root: Path, removed: list[str], monitor: Any, *, retained_versions: set[int], depth: int) -> None",
           "summary": "处理名为 `cleanup_directory` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理名为 `cleanup_directory` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `directory`、`protected`、`run_root`、`removed`、`telemetry`、`retained_versions` 等 7 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `os.scandir`、`_event`、`Path`、`entry.is_dir`、`entry.is_symlink`、`_GLOBAL_DIRECTORY.fullmatch` 等 13 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+          "description": "处理名为 `cleanup_directory` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `directory`、`protected`、`run_root`、`removed`、`monitor`、`retained_versions` 等 7 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `os.scandir`、`_event`、`Path`、`entry.is_dir`、`entry.is_symlink`、`_GLOBAL_DIRECTORY.fullmatch` 等 13 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
           "docstring": "Remove stale-epoch entries while preserving the two-version retention window.",
           "parameters": [
             {
@@ -11480,11 +11480,11 @@
               "description": "输入的名为 `removed` 的数据。"
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             },
             {
               "name": "retained_versions",
@@ -11515,9 +11515,9 @@
           "qualifiedName": "run_normal_syncer",
           "kind": "function",
           "visibility": "public",
-          "signature": "run_normal_syncer(runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, renewer: Any, telemetry: Any, capacity_service: CapacityService | None=None, monitor: Any | None=None, validation_runner: Any | None=None, prepared: PreparedLeaderState | None=None) -> bool",
+          "signature": "run_normal_syncer(runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, renewer: Any, capacity_service: CapacityService | None=None, monitor: Any | None=None, validation_runner: Any | None=None, prepared: PreparedLeaderState | None=None) -> bool",
           "summary": "运行运行、Syncer对应的流程。",
-          "description": "运行运行、Syncer对应的流程。调用契约包含 `runtime_run`、`authority`、`fence`、`renewer`、`telemetry`、`capacity_service` 等 9 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回布尔判定结果。实现直接组合 `prepare_fresh_leader`、`_event`、`authority.observe_control`、`require_open_leader`、`time.time`、`MergeService` 等 23 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`、`当前异常`，触发条件应结合源码分支判断。",
+          "description": "运行运行、Syncer对应的流程。调用契约包含 `runtime_run`、`authority`、`fence`、`renewer`、`capacity_service`、`monitor` 等 8 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回布尔判定结果。实现直接组合 `prepare_fresh_leader`、`_event`、`authority.observe_control`、`require_open_leader`、`time.time`、`MergeService` 等 23 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`、`当前异常`，触发条件应结合源码分支判断。",
           "docstring": "Run normal merges and report whether this leader observed committed ``K``.",
           "parameters": [
             {
@@ -11547,13 +11547,6 @@
               "default": null,
               "kind": "positional-or-keyword",
               "description": "输入的名为 `renewer` 的数据。"
-            },
-            {
-              "name": "telemetry",
-              "type": "Any",
-              "default": null,
-              "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
             },
             {
               "name": "capacity_service",
@@ -11594,16 +11587,16 @@
           ],
           "decorators": [],
           "line": 322,
-          "endLine": 508
+          "endLine": 507
         },
         {
           "name": "merge_frozen_with_recovery",
           "qualifiedName": "merge_frozen_with_recovery",
           "kind": "function",
           "visibility": "public",
-          "signature": "merge_frozen_with_recovery(runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, renewer: Any, telemetry: Any, merge_service: MergeService, *, base_global_version: int, candidates: tuple[SyncerContribution, ...]) -> MergeResult",
+          "signature": "merge_frozen_with_recovery(runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, renewer: Any, monitor: Any, merge_service: MergeService, *, base_global_version: int, candidates: tuple[SyncerContribution, ...]) -> MergeResult",
           "summary": "处理合并；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理合并；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `runtime_run`、`authority`、`fence`、`renewer`、`telemetry`、`merge_service` 等 8 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `MergeResult` 类型的结果。实现直接组合 `renewer.raise_if_failed`、`require_open_leader`、`authority.observe_control`、`merge_service.wall_clock`、`merge_service.merge_once`、`merge_service.monotonic` 等 13 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `AuthorityFenceError`、`NormalMergeError`，触发条件应结合源码分支判断。",
+          "description": "处理合并；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `runtime_run`、`authority`、`fence`、`renewer`、`monitor`、`merge_service` 等 8 项；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `MergeResult` 类型的结果。实现直接组合 `renewer.raise_if_failed`、`require_open_leader`、`authority.observe_control`、`merge_service.wall_clock`、`merge_service.merge_once`、`merge_service.monotonic` 等 13 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `AuthorityFenceError`、`NormalMergeError`，触发条件应结合源码分支判断。",
           "docstring": "Retry only resource failures against one immutable candidate freeze.",
           "parameters": [
             {
@@ -11635,11 +11628,11 @@
               "description": "输入的名为 `renewer` 的数据。"
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             },
             {
               "name": "merge_service",
@@ -11672,17 +11665,17 @@
             "NormalMergeError"
           ],
           "decorators": [],
-          "line": 511,
-          "endLine": 566
+          "line": 510,
+          "endLine": 565
         },
         {
           "name": "prepare_fresh_leader",
           "qualifiedName": "prepare_fresh_leader",
           "kind": "function",
           "visibility": "public",
-          "signature": "prepare_fresh_leader(runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, renewer: Any, telemetry: Any) -> PreparedLeaderState",
+          "signature": "prepare_fresh_leader(runtime_run: RuntimeRun, authority: SyncerAuthority, fence: LeaderFence, renewer: Any, monitor: Any) -> PreparedLeaderState",
           "summary": "准备Leader，但不将其视为已提交事实。",
-          "description": "准备Leader，但不将其视为已提交事实。调用契约包含 `runtime_run`、`authority`、`fence`、`renewer`、`telemetry`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `PreparedLeaderState` 类型的结果。实现直接组合 `renewer.raise_if_failed`、`authority.observe_control`、`time.time`、`AuthorityFenceError`、`cleanup_stale_global_epochs`、`_event` 等 16 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `当前异常`、`RuntimeError`、`AuthorityFenceError`，触发条件应结合源码分支判断。",
+          "description": "准备Leader，但不将其视为已提交事实。调用契约包含 `runtime_run`、`authority`、`fence`、`renewer`、`monitor`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `PreparedLeaderState` 类型的结果。实现直接组合 `renewer.raise_if_failed`、`authority.observe_control`、`time.time`、`AuthorityFenceError`、`cleanup_stale_global_epochs`、`_event` 等 16 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `当前异常`、`RuntimeError`、`AuthorityFenceError`，触发条件应结合源码分支判断。",
           "docstring": "Clean stale epochs and validate the current pair before fenced business work.",
           "parameters": [
             {
@@ -11714,11 +11707,11 @@
               "description": "输入的名为 `renewer` 的数据。"
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             }
           ],
           "returns": {
@@ -11731,8 +11724,8 @@
             "AuthorityFenceError"
           ],
           "decorators": [],
-          "line": 569,
-          "endLine": 641
+          "line": 568,
+          "endLine": 640
         },
         {
           "name": "_scan_authority",
@@ -11765,8 +11758,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 644,
-          "endLine": 647
+          "line": 643,
+          "endLine": 646
         },
         {
           "name": "_load_committed_state",
@@ -11815,8 +11808,8 @@
             "当前异常"
           ],
           "decorators": [],
-          "line": 650,
-          "endLine": 683
+          "line": 649,
+          "endLine": 682
         },
         {
           "name": "_syncer_device",
@@ -11842,25 +11835,25 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 686,
-          "endLine": 693
+          "line": 685,
+          "endLine": 692
         },
         {
           "name": "_event",
           "qualifiedName": "_event",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_event(telemetry: Any, event_type: str, **fields: object) -> None",
+          "signature": "_event(monitor: Any, event_type: str, **fields: object) -> None",
           "summary": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `telemetry`、`event_type`、`**fields`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `telemetry.event` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+          "description": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `monitor`、`event_type`、`**fields`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `monitor.event` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
           "docstring": "Write one active Syncer debug event or feed an explicit test sink.",
           "parameters": [
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             },
             {
               "name": "event_type",
@@ -11883,8 +11876,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 696,
-          "endLine": 700
+          "line": 695,
+          "endLine": 699
         }
       ],
       "dependencies": [
@@ -11899,7 +11892,7 @@
         "fs_diloco.runtime.syncer_entrypoint",
         "fs_diloco.tools.request_terminal_close"
       ],
-      "lineCount": 700
+      "lineCount": 699
     },
     {
       "module": "fs_diloco.runtime.syncer_entrypoint",
@@ -13618,9 +13611,9 @@
           "qualifiedName": "cleanup_global_versions",
           "kind": "function",
           "visibility": "public",
-          "signature": "cleanup_global_versions(paths: RunPaths, current_global: GlobalModel, telemetry: Any, *, keep_versions: int) -> tuple[str, ...]",
+          "signature": "cleanup_global_versions(paths: RunPaths, current_global: GlobalModel, monitor: Any, *, keep_versions: int) -> tuple[str, ...]",
           "summary": "处理全局版本；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理全局版本；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`current_global`、`telemetry`、`keep_versions`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `TypeError`、`ValueError`、`paths.globals.is_dir`、`paths.globals.is_symlink`、`paths.resolve_relative`、`paths.globals.rglob` 等 11 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`、`TypeError`，触发条件应结合源码分支判断。",
+          "description": "处理全局版本；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`current_global`、`monitor`、`keep_versions`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `TypeError`、`ValueError`、`paths.globals.is_dir`、`paths.globals.is_symlink`、`paths.resolve_relative`、`paths.globals.rglob` 等 11 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`、`TypeError`，触发条件应结合源码分支判断。",
           "docstring": "Delete artifact files older than the requested current-version window.",
           "parameters": [
             {
@@ -13638,11 +13631,11 @@
               "description": "输入的全局版本。"
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             },
             {
               "name": "keep_versions",
@@ -13669,9 +13662,9 @@
           "qualifiedName": "_cleanup_global_version_directory",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_cleanup_global_version_directory(directory: Path, paths: RunPaths, removed: list[str], telemetry: Any) -> None",
+          "signature": "_cleanup_global_version_directory(directory: Path, paths: RunPaths, removed: list[str], monitor: Any) -> None",
           "summary": "处理全局版本、版本；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理全局版本、版本；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `directory`、`paths`、`removed`、`telemetry`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `os.open`、`_event`、`os.listdir`、`os.stat`、`stat.S_ISREG`、`_GLOBAL_ARTIFACT.fullmatch` 等 12 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+          "description": "处理全局版本、版本；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `directory`、`paths`、`removed`、`monitor`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `os.open`、`_event`、`os.listdir`、`os.stat`、`stat.S_ISREG`、`_GLOBAL_ARTIFACT.fullmatch` 等 12 项 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
           "docstring": "Delete only regular global artifacts from one selected version directory.",
           "parameters": [
             {
@@ -13696,11 +13689,11 @@
               "description": "输入的名为 `removed` 的数据。"
             },
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             }
           ],
           "returns": {
@@ -13717,9 +13710,9 @@
           "qualifiedName": "cleanup_learner_updates",
           "kind": "function",
           "visibility": "public",
-          "signature": "cleanup_learner_updates(paths: RunPaths, learner_id: str, *, minimum_retained_base_version: int | None) -> tuple[str, ...]",
+          "signature": "cleanup_learner_updates(paths: RunPaths, learner_id: str, *, minimum_retained_base_version: int | None, monitor: Any=None) -> tuple[str, ...]",
           "summary": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`learner_id`、`minimum_retained_base_version`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `paths.update_path`、`TypeError`、`ValueError`、`_cleanup_learner_namespace` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`、`TypeError`，触发条件应结合源码分支判断。",
+          "description": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`learner_id`、`minimum_retained_base_version`、`monitor`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `paths.update_path`、`TypeError`、`ValueError`、`_cleanup_learner_namespace` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `ValueError`、`TypeError`，触发条件应结合源码分支判断。",
           "docstring": "Delete one active Learner's updates below a base boundary, or all at terminal.",
           "parameters": [
             {
@@ -13742,6 +13735,13 @@
               "default": null,
               "kind": "keyword-only",
               "description": "输入的版本。"
+            },
+            {
+              "name": "monitor",
+              "type": "Any",
+              "default": "None",
+              "kind": "keyword-only",
+              "description": "输入的名为 `monitor` 的数据。省略时使用 `None`。"
             }
           ],
           "returns": {
@@ -13754,16 +13754,16 @@
           ],
           "decorators": [],
           "line": 106,
-          "endLine": 128
+          "endLine": 130
         },
         {
           "name": "cleanup_fenced_learner_updates",
           "qualifiedName": "cleanup_fenced_learner_updates",
           "kind": "function",
           "visibility": "public",
-          "signature": "cleanup_fenced_learner_updates(paths: RunPaths, snapshot: AuthoritySnapshot, learner_id: str) -> tuple[str, ...]",
+          "signature": "cleanup_fenced_learner_updates(paths: RunPaths, snapshot: AuthoritySnapshot, learner_id: str, *, monitor: Any=None) -> tuple[str, ...]",
           "summary": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`snapshot`、`learner_id`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `paths.update_path`、`RuntimeError`、`paths.resolve_relative`、`protected.add`、`_cleanup_learner_namespace` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
+          "description": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`snapshot`、`learner_id`、`monitor`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `paths.update_path`、`RuntimeError`、`paths.resolve_relative`、`protected.add`、`_cleanup_learner_namespace` 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
           "docstring": "Delete one fenced identity's unreferenced attempts from a stable snapshot.\n\nThe caller must first prove that the old process has terminated. The fenced\nslot then prevents any later SQL reference from being added for this identity.",
           "parameters": [
             {
@@ -13786,6 +13786,13 @@
               "default": null,
               "kind": "positional-or-keyword",
               "description": "输入的Learner。"
+            },
+            {
+              "name": "monitor",
+              "type": "Any",
+              "default": "None",
+              "kind": "keyword-only",
+              "description": "输入的名为 `monitor` 的数据。省略时使用 `None`。"
             }
           ],
           "returns": {
@@ -13796,17 +13803,17 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 131,
-          "endLine": 165
+          "line": 133,
+          "endLine": 170
         },
         {
           "name": "_cleanup_learner_namespace",
           "qualifiedName": "_cleanup_learner_namespace",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_cleanup_learner_namespace(paths: RunPaths, learner_id: str, *, protected: set[str], minimum_retained_base_version: int | None, preserved_base_version: int | None) -> tuple[str, ...]",
+          "signature": "_cleanup_learner_namespace(paths: RunPaths, learner_id: str, *, protected: set[str], minimum_retained_base_version: int | None, minimum_preserved_directory_version: int | None, monitor: Any) -> tuple[str, ...]",
           "summary": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`learner_id`、`protected`、`minimum_retained_base_version`、`preserved_base_version`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `os.open`、`RuntimeError`、`os.listdir`、`_BASE_DIRECTORY.fullmatch`、`os.stat`、`stat.S_ISREG` 等 12 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
+          "description": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`learner_id`、`protected`、`minimum_retained_base_version`、`minimum_preserved_directory_version`、`monitor`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `os.open`、`RuntimeError`、`os.listdir`、`_BASE_DIRECTORY.fullmatch`、`_event`、`os.stat` 等 13 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
           "docstring": "Delete selected flat artifacts through one no-follow update-root traversal.",
           "parameters": [
             {
@@ -13838,11 +13845,18 @@
               "description": "输入的版本。"
             },
             {
-              "name": "preserved_base_version",
+              "name": "minimum_preserved_directory_version",
               "type": "int | None",
               "default": null,
               "kind": "keyword-only",
               "description": "输入的版本。"
+            },
+            {
+              "name": "monitor",
+              "type": "Any",
+              "default": null,
+              "kind": "keyword-only",
+              "description": "输入的名为 `monitor` 的数据。"
             }
           ],
           "returns": {
@@ -13853,8 +13867,8 @@
             "RuntimeError"
           ],
           "decorators": [],
-          "line": 168,
-          "endLine": 229
+          "line": 173,
+          "endLine": 249
         },
         {
           "name": "_update_owner",
@@ -13880,25 +13894,25 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 232,
-          "endLine": 242
+          "line": 252,
+          "endLine": 266
         },
         {
           "name": "_event",
           "qualifiedName": "_event",
           "kind": "function",
           "visibility": "internal",
-          "signature": "_event(telemetry: Any, event_type: str, **fields: object) -> None",
+          "signature": "_event(monitor: Any, event_type: str, **fields: object) -> None",
           "summary": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。",
-          "description": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `telemetry`、`event_type`、`**fields`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `telemetry.event` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
+          "description": "处理名为 `event` 的数据；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `monitor`、`event_type`、`**fields`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。无返回值；成功时仅完成对应状态变更。实现直接组合 `monitor.event` 完成该职责，相关下游异常会继续传给调用方。当前函数体没有直接 `raise`；被调用函数仍可能因输入、I/O、状态或依赖错误而失败。",
           "docstring": "Write cleanup diagnostics only when an active monitor or test sink exists.",
           "parameters": [
             {
-              "name": "telemetry",
+              "name": "monitor",
               "type": "Any",
               "default": null,
               "kind": "positional-or-keyword",
-              "description": "输入的名为 `telemetry` 的数据。"
+              "description": "输入的名为 `monitor` 的数据。"
             },
             {
               "name": "event_type",
@@ -13921,8 +13935,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 245,
-          "endLine": 249
+          "line": 269,
+          "endLine": 273
         }
       ],
       "dependencies": [
@@ -13934,7 +13948,7 @@
         "fs_diloco.runtime.services.merge",
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 249
+      "lineCount": 273
     },
     {
       "module": "fs_diloco.storage.atomic_io",
