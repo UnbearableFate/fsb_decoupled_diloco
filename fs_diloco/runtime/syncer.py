@@ -153,7 +153,7 @@ def collect_staged_grace(
     expected_version: int,
     scan: Callable[[], ContributionScan],
     wait_until: Callable[..., None],
-    telemetry: Any,
+    monitor: Any,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> CandidateFreeze | None:
     """Run ``0.7T + 0.3T + n*0.2T`` and freeze one scan exactly once."""
@@ -164,7 +164,8 @@ def collect_staged_grace(
         return freeze_candidates(initial_scan, quorum_min=quorum_min, quorum_max=quorum_max)
 
     started_at = monotonic()
-    telemetry.event(
+    _event(
+        monitor,
         "grace_started",
         base_global_version=expected_version,
         grace_seconds=grace_seconds,
@@ -172,12 +173,6 @@ def collect_staged_grace(
     )
     wait_until(started_at + 0.7 * grace_seconds, expected_version=expected_version)
     current = scan()
-    telemetry.event(
-        "grace_scan_0_7",
-        all_count=len(current.all_ids),
-        pending_count=len(current.pending_ids),
-        published_count=len(current.published),
-    )
     if len(current.published) >= quorum_max:
         return freeze_candidates(current, quorum_min=quorum_min, quorum_max=quorum_max)
     observed_ids = set(current.all_ids)
@@ -187,17 +182,10 @@ def collect_staged_grace(
     current = scan()
     new_pending = current.pending_ids.difference(observed_ids)
     observed_ids.update(current.all_ids)
-    telemetry.event(
-        "grace_scan_1_0",
-        new_pending_ids=sorted(new_pending),
-        published_count=len(current.published),
-    )
     if len(current.published) >= quorum_max or not new_pending:
         return freeze_candidates(current, quorum_min=quorum_min, quorum_max=quorum_max)
 
-    extension = 0
     while True:
-        extension += 1
         planned_scan_at += 0.2 * grace_seconds
         wait_until(planned_scan_at, expected_version=expected_version)
         current = scan()
@@ -205,14 +193,6 @@ def collect_staged_grace(
         observed_ids.update(current.all_ids)
         reached_max = len(current.published) >= quorum_max
         quiet = not new_pending
-        telemetry.event(
-            "grace_extension_scan",
-            extension=extension,
-            new_pending_ids=sorted(new_pending),
-            observed_count=len(observed_ids),
-            published_count=len(current.published),
-            end_reason=("quorum_max" if reached_max else ("quiet_window" if quiet else "extended")),
-        )
         if reached_max or quiet:
             return freeze_candidates(current, quorum_min=quorum_min, quorum_max=quorum_max)
 
@@ -262,7 +242,7 @@ def cleanup_stale_global_epochs(
     paths: Any,
     fence: LeaderFence,
     current_global: GlobalModel,
-    telemetry: Any,
+    monitor: Any,
 ) -> tuple[str, ...]:
     """Delete unreferenced files from older epochs without following symlinks."""
 
@@ -281,14 +261,14 @@ def cleanup_stale_global_epochs(
         if match is None or int(match.group(1)) >= fence.epoch:
             continue
         if epoch_root.is_symlink() or not epoch_root.is_dir():
-            telemetry.event("stale_epoch_cleanup_skipped", path=str(epoch_root))
+            _event(monitor, "stale_epoch_cleanup_skipped", path=str(epoch_root))
             continue
         _cleanup_directory(
             epoch_root,
             protected,
             paths.shared_root,
             removed,
-            telemetry,
+            monitor,
             retained_versions=retained_versions,
             depth=0,
         )
@@ -300,7 +280,7 @@ def _cleanup_directory(
     protected: set[Path],
     run_root: Path,
     removed: list[str],
-    telemetry: Any,
+    monitor: Any,
     *,
     retained_versions: set[int],
     depth: int,
@@ -310,7 +290,7 @@ def _cleanup_directory(
     try:
         entries = list(os.scandir(directory))
     except OSError as exc:
-        telemetry.event("stale_epoch_cleanup_failed", path=str(directory), error=str(exc))
+        _event(monitor, "stale_epoch_cleanup_failed", path=str(directory), error=str(exc))
         return
     for entry in entries:
         path = Path(entry.path)
@@ -324,7 +304,7 @@ def _cleanup_directory(
                     protected,
                     run_root,
                     removed,
-                    telemetry,
+                    monitor,
                     retained_versions=retained_versions,
                     depth=depth + 1,
                 )
@@ -332,7 +312,7 @@ def _cleanup_directory(
                 path.unlink()
                 removed.append(path.relative_to(run_root).as_posix())
         except OSError as exc:
-            telemetry.event("stale_epoch_cleanup_failed", path=str(path), error=str(exc))
+            _event(monitor, "stale_epoch_cleanup_failed", path=str(path), error=str(exc))
     try:
         directory.rmdir()
     except OSError:
@@ -344,20 +324,20 @@ def run_normal_syncer(
     authority: SyncerAuthority,
     fence: LeaderFence,
     renewer: Any,
-    telemetry: Any,
     capacity_service: CapacityService | None = None,
     monitor: Any | None = None,
+    validation_runner: Any | None = None,
+    prepared: PreparedLeaderState | None = None,
 ) -> bool:
     """Run normal merges and report whether this leader observed committed ``K``."""
 
     config = runtime_run.config
     target = config.sync.stop_after_outer_steps
-    prepared = prepare_fresh_leader(runtime_run, authority, fence, renewer, telemetry)
-    if monitor is not None:
-        monitor.start(prepared)
+    if prepared is None:
+        prepared = prepare_fresh_leader(runtime_run, authority, fence, renewer, monitor)
     control = prepared.control
     if control.global_model.version == target:
-        telemetry.event("normal_horizon_already_committed", version=target)
+        _event(monitor, "normal_horizon_already_committed", version=target)
         return True
     control = authority.observe_control()
     require_open_leader(
@@ -371,15 +351,18 @@ def run_normal_syncer(
         runtime_run=runtime_run,
         authority=authority,
         fence=fence,
-        telemetry=telemetry,
+        monitor=monitor,
         theta=prepared.theta,
         outer_state=prepared.outer_state,
         param_index=prepared.param_index,
         device=prepared.device,
     )
     waiter = ControlWaiter(runtime_run, authority, fence, renewer)
+    if monitor is not None:
+        monitor.start_cycle()
 
     base_version = control.global_model.version
+    last_pre_quorum: tuple[int, int, int] | None = None
     while base_version < target:
         renewer.raise_if_failed()
         control = authority.observe_control()
@@ -397,22 +380,26 @@ def run_normal_syncer(
             runtime_run.paths,
             fence,
             control.global_model,
-            telemetry,
+            monitor,
         )
         if removed:
-            telemetry.event("stale_epoch_cleanup_completed", removed_paths=removed)
+            _event(monitor, "stale_epoch_cleanup_completed", removed_paths=removed)
         if capacity_service is not None:
             for action in capacity_service.tick():
-                telemetry.event("dynamic_capacity_action", action=action)
+                _event(monitor, "dynamic_capacity_action", action=action)
         scan = _scan_authority(authority, base_version)
-        telemetry.event(
-            "pre_quorum_scan",
-            base_global_version=base_version,
-            declaration_count=len(scan.all_ids),
-            published_count=len(scan.published),
-            quorum_min=config.sync.quorum_min,
-            quorum_max=config.sync.quorum_max,
-        )
+        pre_quorum = (base_version, len(scan.all_ids), len(scan.published))
+        if pre_quorum != last_pre_quorum:
+            _event(
+                monitor,
+                "pre_quorum_scan",
+                base_global_version=base_version,
+                declaration_count=len(scan.all_ids),
+                published_count=len(scan.published),
+                quorum_min=config.sync.quorum_min,
+                quorum_max=config.sync.quorum_max,
+            )
+            last_pre_quorum = pre_quorum
         if len(scan.published) < config.sync.quorum_min:
             try:
                 waiter.until(
@@ -442,7 +429,7 @@ def run_normal_syncer(
                 expected_version=base_version,
                 scan=lambda: _scan_authority(authority, base_version),
                 wait_until=waiter.until,
-                telemetry=telemetry,
+                monitor=monitor,
                 monotonic=waiter.monotonic,
             )
         except GraceInterrupted:
@@ -460,7 +447,8 @@ def run_normal_syncer(
             return False
         if frozen is None:
             continue
-        telemetry.event(
+        _event(
+            monitor,
             "candidates_frozen",
             base_global_version=base_version,
             candidate_ids=[item.learner_id for item in frozen.candidates],
@@ -473,7 +461,7 @@ def run_normal_syncer(
                 authority,
                 fence,
                 renewer,
-                telemetry,
+                monitor,
                 merge_service,
                 base_global_version=base_version,
                 candidates=frozen.candidates,
@@ -487,31 +475,35 @@ def run_normal_syncer(
                 observed_at=time.time(),
                 max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
             )
-            telemetry.event("normal_merge_error", error=str(exc))
+            _event(monitor, "normal_merge_error", error=str(exc))
             raise
         merge_duration = merge_service.monotonic() - merge_started_at
         base_version = result.global_model.version
         if base_version > target:
             raise RuntimeError("normal merge committed beyond the configured horizon")
+        validation_record = None
+        if validation_runner is not None and validation_runner.is_due(global_version=base_version):
+            validation_record = validation_runner.run_and_publish(
+                global_model=result.global_model,
+                global_parameters=merge_service.theta,
+                syncer_owner_id=fence.owner_id,
+                leader_epoch=fence.epoch,
+            )
         if monitor is not None:
             try:
-                monitor.after_commit(
-                    result.global_model,
-                    frozen.candidates,
-                    merge_service.theta,
+                monitor.global_model_committed(
+                    global_model=result.global_model,
+                    candidates=frozen.candidates,
+                    outer_relative_path=result.outer_relative_path,
                     merge_duration_seconds=merge_duration,
+                    validation_record=validation_record,
                 )
             except Exception as exc:
-                try:
-                    telemetry.event(
-                        "syncer_monitor_failed",
-                        global_version=base_version,
-                        error_category=type(exc).__name__,
-                        error=str(exc),
-                    )
-                except Exception:
-                    pass
-    telemetry.event("normal_horizon_committed", version=base_version)
+                monitor.error(
+                    "Syncer monitor cycle failed",
+                    global_version=base_version,
+                    error_category=type(exc).__name__,
+                )
     return True
 
 
@@ -520,7 +512,7 @@ def merge_frozen_with_recovery(
     authority: SyncerAuthority,
     fence: LeaderFence,
     renewer: Any,
-    telemetry: Any,
+    monitor: Any,
     merge_service: MergeService,
     *,
     base_global_version: int,
@@ -550,7 +542,8 @@ def merge_frozen_with_recovery(
                     + runtime_run.config.leader.learner_recovery_wait_seconds
                 )
             remaining = deadline - merge_service.monotonic()
-            telemetry.event(
+            _event(
+                monitor,
                 "normal_merge_resource_retry",
                 category=exc.category,
                 stage=exc.stage,
@@ -577,7 +570,7 @@ def prepare_fresh_leader(
     authority: SyncerAuthority,
     fence: LeaderFence,
     renewer: Any,
-    telemetry: Any,
+    monitor: Any,
 ) -> PreparedLeaderState:
     """Clean stale epochs and validate the current pair before fenced business work."""
 
@@ -597,10 +590,10 @@ def prepare_fresh_leader(
         runtime_run.paths,
         fence,
         control.global_model,
-        telemetry,
+        monitor,
     )
     if removed:
-        telemetry.event("stale_epoch_cleanup_completed", removed_paths=removed)
+        _event(monitor, "stale_epoch_cleanup_completed", removed_paths=removed)
     target = config.sync.stop_after_outer_steps
     if control.global_model.version > target:
         reason = "authority global version exceeds configured horizon"
@@ -610,7 +603,8 @@ def prepare_fresh_leader(
             observed_at=time.time(),
             max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
         )
-        telemetry.event(
+        _event(
+            monitor,
             "normal_horizon_error",
             current_global_version=control.global_model.version,
             target_global_version=target,
@@ -696,3 +690,10 @@ def _syncer_device(config: Any) -> torch.device:
     if config.syncer.device == "cuda":
         return torch.device("cuda")
     return choose_device()
+
+
+def _event(monitor: Any, event_type: str, **fields: object) -> None:
+    """Write one active Syncer debug event or feed an explicit test sink."""
+
+    if monitor is not None:
+        monitor.event(event_type, **fields)

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import stat
+import uuid
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from .atomic_io import ensure_dir
+from .atomic_io import ensure_durable_directory_chain, fsync_directory
+
+
+UPDATE_NAMESPACE_BATCH_SIZE = 10
 
 
 @dataclass(frozen=True)
@@ -51,30 +56,26 @@ class RunPaths:
         return self.shared_root / "globals"
 
     @property
-    def logs(self) -> Path:
-        """Return the non-authoritative actor log root."""
-
-        return self.shared_root / "logs"
-
-    @property
-    def metrics(self) -> Path:
-        """Return the non-authoritative metrics root."""
-
-        return self.shared_root / "metrics"
-
-    @property
     def diagnostics(self) -> Path:
         """Return the non-authoritative diagnostic root."""
 
         return self.shared_root / "diagnostics"
 
     def update_path(self, base_version: int, learner_id: str, attempt_uuid: str) -> Path:
-        """Return one UUID-namespaced local update path."""
+        """Return one flat UUID-namespaced local update path."""
 
         _validate_nonnegative(base_version, "base_version")
         _validate_component(learner_id, "learner_id")
-        _validate_component(attempt_uuid, "attempt_uuid")
-        return self.updates / f"g{base_version}" / learner_id / f"{attempt_uuid}.safetensors"
+        _validate_uuid4(attempt_uuid, "attempt_uuid")
+        return self.update_directory(base_version) / (
+            f"{learner_id}--{attempt_uuid}.safetensors"
+        )
+
+    def update_directory(self, base_version: int) -> Path:
+        """Return the initializer-or-Syncer-owned directory for one update base."""
+
+        _validate_nonnegative(base_version, "base_version")
+        return self.updates / f"g{base_version}"
 
     def global_path(
         self,
@@ -125,18 +126,56 @@ class RunPaths:
         return self.shared_root.joinpath(*PurePosixPath(relative_path).parts)
 
 
-def prepare_run_dirs(paths: RunPaths) -> None:
-    """Create only fixed current run directories inside unpublished staging."""
+def prepare_run_dirs(paths: RunPaths, *, stop_after_outer_steps: int) -> None:
+    """Durably create fixed run directories and the first update batch in staging."""
 
     for directory in (
         paths.control,
         paths.updates,
         paths.globals,
-        paths.logs,
-        paths.metrics,
-        paths.diagnostics,
     ):
-        ensure_dir(directory)
+        ensure_durable_directory_chain(directory, durable_ancestor=paths.shared_root)
+    ensure_update_namespace_batch(
+        paths,
+        first_version=0,
+        stop_after_outer_steps=stop_after_outer_steps,
+    )
+
+
+def ensure_update_namespace_batch(
+    paths: RunPaths,
+    *,
+    first_version: int,
+    stop_after_outer_steps: int,
+) -> None:
+    """Durably prepare one bounded batch of direct update-version directories."""
+
+    _validate_nonnegative(first_version, "first_version")
+    if first_version % UPDATE_NAMESPACE_BATCH_SIZE != 0:
+        raise ValueError("first_version must be a multiple of the update batch size")
+    if (
+        isinstance(stop_after_outer_steps, bool)
+        or not isinstance(stop_after_outer_steps, int)
+        or stop_after_outer_steps < 1
+    ):
+        raise ValueError("stop_after_outer_steps must be a positive integer")
+    _require_real_directory(paths.updates, "updates root")
+    if first_version >= stop_after_outer_steps:
+        fsync_directory(paths.updates)
+        return
+    batch_end = min(
+        first_version + UPDATE_NAMESPACE_BATCH_SIZE,
+        stop_after_outer_steps,
+    )
+    for version in range(first_version, batch_end):
+        directory = paths.update_directory(version)
+        try:
+            directory.mkdir()
+        except FileExistsError:
+            pass
+        _require_real_directory(directory, "update namespace directory")
+    # This barrier is unconditional so a retry completes an interrupted prior batch.
+    fsync_directory(paths.updates)
 
 
 def _validate_component(value: str, name: str) -> None:
@@ -153,6 +192,18 @@ def _validate_nonnegative(value: int, name: str) -> None:
         raise ValueError(f"{name} must be a non-negative integer")
 
 
+def _validate_uuid4(value: str, name: str) -> None:
+    """Require one lowercase canonical random UUID component."""
+
+    _validate_component(value, name)
+    try:
+        parsed = uuid.UUID(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a canonical random UUID") from exc
+    if str(parsed) != value or parsed.version != 4:
+        raise ValueError(f"{name} must be a canonical random UUID")
+
+
 def _validate_relative(value: str) -> None:
     """Reject absolute, platform-specific, or traversing protocol paths."""
 
@@ -165,3 +216,14 @@ def _validate_relative(value: str) -> None:
         or any(part in {"", ".", ".."} for part in pure.parts)
     ):
         raise ValueError("protocol path must be canonical and run-relative")
+
+
+def _require_real_directory(path: Path, description: str) -> None:
+    """Reject a missing, symlinked, or non-directory namespace entry."""
+
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(f"{description} does not exist: {path}") from exc
+    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISDIR(metadata.st_mode):
+        raise NotADirectoryError(f"{description} must be a real directory: {path}")

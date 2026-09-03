@@ -55,6 +55,7 @@ def test_old_epoch_files_cannot_commit_after_safe_leader_takeover(tmp_path: Path
 
     database = _database(tmp_path)
     stale_file = tmp_path / "globals/e1/old/g1/attempt.safetensors"
+    stale_file.parent.mkdir(parents=True)
     publish_create_only_bytes(stale_file, b"orphan")
     old = SyncerAuthority(database)
     successor = SyncerAuthority(database)
@@ -139,7 +140,13 @@ def test_stable_referenced_payload_failure_moves_run_to_error(
     authority = SimpleNamespace(
         observe_control=lambda: control,
         list_base_contributions=lambda _base: (
-            SyncerContribution(0, "learner", "updates/g0/learner/bad", 1, 1),
+            SyncerContribution(
+                0,
+                "learner",
+                "updates/g0/learner--550e8400-e29b-41d4-a716-446655440000.safetensors",
+                1,
+                1,
+            ),
         ),
         transition_to_error=lambda _fence, **kwargs: transitions.append(str(kwargs["reason"])),
     )
@@ -179,7 +186,6 @@ def test_stable_referenced_payload_failure_moves_run_to_error(
             authority,
             LeaderFence("owner", 1),
             SimpleNamespace(raise_if_failed=lambda: None),
-            SimpleNamespace(event=lambda *_a, **_k: None),
         )
 
     assert transitions == ["normal merge failed: stable invalid payload"]
@@ -224,7 +230,6 @@ def test_global_beyond_horizon_moves_run_to_error_before_tensor_setup(
             authority,
             LeaderFence("owner", 1),
             SimpleNamespace(raise_if_failed=lambda: None),
-            SimpleNamespace(event=lambda *_a, **_k: None),
         )
 
     assert events == ["cleanup", "error:authority global version exceeds configured horizon"]
@@ -276,7 +281,6 @@ def test_stable_current_sidecar_failure_moves_run_to_error(
             authority,
             LeaderFence("owner", 1),
             SimpleNamespace(raise_if_failed=lambda: None),
-            SimpleNamespace(event=lambda *_a, **_k: None),
         )
 
     assert transitions == ["committed global load failed: missing outer sidecar"]
@@ -330,7 +334,6 @@ def test_preclosing_horizon_takeover_cleans_and_loads_before_terminal_handoff(
         authority,
         LeaderFence("owner", 2),
         SimpleNamespace(raise_if_failed=lambda: None),
-        SimpleNamespace(event=lambda *_a, **_k: None),
     )
 
     assert reached is True
@@ -361,6 +364,7 @@ def test_corrupt_horizon_checkpoint_enters_error_before_terminal_mutation(
     config.leader.learner_recovery_wait_seconds = 0.0
     paths = RunPaths(tmp_path)
     weight_path = paths.global_path(1, "old", 1, "current")
+    weight_path.parent.mkdir(parents=True)
     index = {
         "total_numel": 1,
         "params": [{"name": "parameter", "shape": [1], "numel": 1, "offset": 0}],
@@ -414,7 +418,6 @@ def test_corrupt_horizon_checkpoint_enters_error_before_terminal_mutation(
             authority,
             LeaderFence("owner", 2),
             SimpleNamespace(raise_if_failed=lambda: None),
-            SimpleNamespace(event=lambda *_a, **_k: None),
         )
 
     assert len(transitions) == 1

@@ -16,6 +16,7 @@ from fs_diloco.tools import analysis
 
 
 ROOT = Path(__file__).resolve().parents[2]
+_PUBLISHED_ATTEMPT = "550e8400-e29b-41d4-a716-446655440000"
 
 
 def _finalized_run(tmp_path: Path) -> Path:
@@ -28,7 +29,7 @@ def _finalized_run(tmp_path: Path) -> Path:
     current_weight.parent.mkdir(parents=True)
     current_weight.write_bytes(b"weights")
     paths.outer_path(current_weight).write_bytes(b"outer")
-    contribution = paths.update_path(0, "learner-0", "published")
+    contribution = paths.update_path(0, "learner-0", _PUBLISHED_ATTEMPT)
     contribution.parent.mkdir(parents=True)
     contribution.write_bytes(b"update")
 
@@ -153,7 +154,7 @@ def test_summary_reads_current_control_with_historical_contributions(
     """Final inspection must retain contribution metadata after update cleanup."""
 
     run = _finalized_run(tmp_path)
-    published_update = run / "updates/g0/learner-0/published.safetensors"
+    published_update = run / f"updates/g0/learner-0--{_PUBLISHED_ATTEMPT}.safetensors"
     published_update.unlink()
 
     summary = analysis.summarize_run(run)
@@ -169,7 +170,7 @@ def test_summary_reads_current_control_with_historical_contributions(
     assert len(summary["learner_slots"]) == 1
     assert len(summary["learner_contributions"]) == 1
     assert summary["learner_contributions"][0]["payload_relative_path"] == (
-        "updates/g0/learner-0/published.safetensors"
+        f"updates/g0/learner-0--{_PUBLISHED_ATTEMPT}.safetensors"
     )
     analysis.assert_summary(
         summary,

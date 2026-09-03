@@ -63,6 +63,42 @@ def _leader(database: Path, clock: Clock) -> tuple[SyncerAuthority, LeaderFence]
     return syncer, lease.fence
 
 
+def _draining_participant(
+    authority_database: Callable[..., Path],
+) -> tuple[Path, Clock, SyncerAuthority, LeaderFence]:
+    """Create one unresolved draining participant under a live leader lease."""
+
+    database = authority_database(slots=1)
+    _active_slot(database, stream_id=0, learner_id="learner-0")
+    clock = Clock()
+    syncer, fence = _leader(database, clock)
+    syncer.commit_normal_global(
+        fence,
+        base_global_version=0,
+        weight_relative_path="globals/e1/syncer-0/g1/attempt.safetensors",
+        max_clock_skew_seconds=1.0,
+        observed_at=21.0,
+    )
+    preclosing = syncer.begin_preclosing(
+        fence,
+        target_global_version=1,
+        close_reason="target reached",
+        close_requested_at=22.0,
+        registration_deadline=23.0,
+        max_clock_skew_seconds=1.0,
+    )
+    clock.now = 25.0
+    syncer.begin_draining(
+        fence,
+        terminal_generation=preclosing.terminal_generation,
+        target_global_version=1,
+        observed_at=clock.now,
+        drain_deadline=50.0,
+        max_clock_skew_seconds=1.0,
+    )
+    return database, clock, syncer, fence
+
+
 def test_acquire_renew_takeover_and_global_cas_are_fenced(
     authority_database: Callable[..., Path],
 ) -> None:
@@ -321,6 +357,98 @@ def test_terminal_ack_response_loss_recovers_the_complete_slot_update(
     syncer.close()
 
 
+def test_hard_crash_fence_samples_time_after_begin(
+    authority_database: Callable[..., Path],
+) -> None:
+    """A write-lock wait that enters the guard band must leave the slot unresolved."""
+
+    _database, clock, syncer, fence = _draining_participant(authority_database)
+
+    def inject(point: str) -> None:
+        """Advance time only after the hard-crash transaction owns the write lock."""
+
+        if point == "after_begin":
+            clock.now = 119.0
+
+    syncer.fault_injector = inject
+    with pytest.raises(AuthorityFenceError, match="lost its leader fence"):
+        syncer.resolve_hard_crash(
+            fence,
+            stream_id=0,
+            learner_id="learner-0",
+            terminal_generation=1,
+            scheduler_terminal_confirmed=True,
+            max_clock_skew_seconds=1.0,
+        )
+
+    assert syncer.read_slot(0).terminal_resolution is None
+    syncer.close()
+
+
+def test_hard_crash_fence_resamples_before_commit(
+    authority_database: Callable[..., Path],
+) -> None:
+    """A body completed before lease guard entry must still roll back at commit."""
+
+    _database, clock, syncer, fence = _draining_participant(authority_database)
+
+    def inject(point: str) -> None:
+        """Advance time after the body so the commit-safety callback rejects it."""
+
+        if point == "before_commit":
+            clock.now = 119.0
+
+    syncer.fault_injector = inject
+    with pytest.raises(AuthorityFenceError, match="commit guard band"):
+        syncer.resolve_hard_crash(
+            fence,
+            stream_id=0,
+            learner_id="learner-0",
+            terminal_generation=1,
+            scheduler_terminal_confirmed=True,
+            max_clock_skew_seconds=1.0,
+        )
+
+    assert syncer.read_slot(0).terminal_resolution is None
+    syncer.close()
+
+
+def test_hard_crash_busy_commit_does_not_replay_transaction_body(
+    authority_database: Callable[..., Path],
+) -> None:
+    """Retryable COMMIT contention must retry that commit without repeating the update."""
+
+    _database, _clock, syncer, fence = _draining_participant(authority_database)
+    before_commit_calls = 0
+    commit_attempts = 0
+
+    def inject(point: str) -> None:
+        """Fail the first commit attempt and count whether the body is replayed."""
+
+        nonlocal before_commit_calls, commit_attempts
+        if point == "before_commit":
+            before_commit_calls += 1
+        if point == "commit_attempt":
+            commit_attempts += 1
+            if commit_attempts == 1:
+                raise sqlite3.OperationalError("database is busy")
+
+    syncer.fault_injector = inject
+    slot = syncer.resolve_hard_crash(
+        fence,
+        stream_id=0,
+        learner_id="learner-0",
+        terminal_generation=1,
+        scheduler_terminal_confirmed=True,
+        max_clock_skew_seconds=1.0,
+    )
+
+    assert slot.terminal_resolution == "hard_crash"
+    assert before_commit_calls == 1
+    assert commit_attempts == 2
+    syncer.close()
+
+
 def test_finalization_recovers_committed_time_without_contribution_reads(
     authority_database: Callable[..., Path],
 ) -> None:
@@ -379,7 +507,6 @@ def test_finalization_recovers_committed_time_without_contribution_reads(
         learner_id="learner-1",
         terminal_generation=1,
         scheduler_terminal_confirmed=True,
-        observed_at=26.0,
         max_clock_skew_seconds=1.0,
     )
     clock.now = 30.0
@@ -420,7 +547,7 @@ def test_finalization_fault_rolls_back_phase_metrics_and_lease(
     try:
         connection.execute(
             "INSERT INTO learner_contributions VALUES "
-            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 11.0, 12.0)"
+            "(0, 'learner-0', 'updates/g0/learner-0--550e8400-e29b-41d4-a716-446655440000.safetensors', 1, 10, 11.0, 12.0)"
         )
         connection.commit()
     finally:
@@ -561,7 +688,7 @@ def test_invalid_finalization_time_rolls_back_every_formal_field(
     try:
         connection.execute(
             "INSERT INTO learner_contributions VALUES "
-            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 11.0, 12.0)"
+            "(0, 'learner-0', 'updates/g0/learner-0--550e8400-e29b-41d4-a716-446655440000.safetensors', 1, 10, 11.0, 12.0)"
         )
         connection.commit()
     finally:

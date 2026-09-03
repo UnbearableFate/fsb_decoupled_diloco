@@ -40,10 +40,11 @@ const tree = `/path/to/run/
 ├── globals/
 │   ├── genesis/g0/<attempt>.safetensors
 │   └── e<epoch>/<syncer>/g<version>/<attempt>.safetensors[.outer]
-├── updates/g<base>/<learner>/<attempt>.safetensors
-├── metrics/
-├── logs/
-└── diagnostics/`;
+├── updates/g<base>/<learner>--<uuid>.safetensors
+└── diagnostics/                     # 只创建已启用的目录
+    ├── learner/<learner>.jsonl
+    ├── syncer/<owner>.jsonl
+    └── validation/g<version>.json`;
 
 export default function ReferencePage() {
   return (
@@ -106,7 +107,7 @@ export default function ReferencePage() {
         <h2>CLI Reference</h2>
         <p>
           所有路径参数均应使用目标节点可解析的路径。运行期入口必须指向初始化时固化的
-          <code>control/run_config.resolved.yaml</code>，不能替换为原始配置。
+          <code>config.yaml</code>，不能替换为原始配置。
         </p>
         <div className="cli-list">
           <article>
@@ -172,8 +173,8 @@ export default function ReferencePage() {
             <p>达到目标版本后，获取正常 leader fence 并提交同一 preclosing transaction。</p>
           </article>
           <article>
-            <header><code>python -m fs_diloco.tools.clean_run</code><span>DESTRUCTIVE WITH --execute</span></header>
-            <p>默认生成终态静止 run 的清理 inventory；<code>--execute --manifest RUN/diagnostics/NAME.json</code> 执行并保存诊断 manifest。</p>
+            <header><code>python tools/clean_run.py</code><span>REPOSITORY MAINTENANCE</span></header>
+            <p>该命令不是 runtime API。默认向标准输出写清理 inventory；执行时要求显式指定 run root 外部的新 manifest 路径。</p>
           </article>
         </div>
       </section>
@@ -212,8 +213,18 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>syncer</code></td>
-                <td><code>device=auto</code>、<code>compute_dtype=float32</code>、<code>publish_dtype=float32</code>。</td>
-                <td>device 只有 <code>auto</code>、<code>cpu</code>、<code>cuda</code>；dtype 必须受支持。</td>
+                <td><code>debug_enabled=false</code>、<code>device=auto</code>、<code>compute_dtype=float32</code>、<code>publish_dtype=float32</code>。</td>
+                <td>debug 开关只控制 Syncer JSONL；device 只有 <code>auto</code>、<code>cpu</code>、<code>cuda</code>；dtype 必须受支持。</td>
+              </tr>
+              <tr>
+                <td><code>wandb</code></td>
+                <td><code>enabled=false</code>、<code>mode=offline</code>、可选 entity 和 tags。</td>
+                <td>仅由 Syncer 延迟初始化；任何 W&B 故障都不改变本地协议状态。</td>
+              </tr>
+              <tr>
+                <td><code>validation</code></td>
+                <td>独立开关、全局版本间隔、数据集身份、split、制品路径、batch size 和 batch 上限。</td>
+                <td>验证结果按 due version 单独发布；验证开关不依赖任一 debug 开关。</td>
               </tr>
               <tr>
                 <td><code>membership</code></td>
@@ -252,8 +263,8 @@ export default function ReferencePage() {
               </tr>
               <tr>
                 <td><code>learner</code></td>
-                <td><code>inner_cycle_poll_interval_steps=100</code>、<code>local_continue_poll_interval=3</code>、三种 global adoption strategy、发布后单次等待和 final wait 间隔。</td>
-                <td>策略与轮询/等待组合由 adoption validator 校验；没有旧 polling feature flag。</td>
+                <td><code>debug_enabled=false</code>、<code>inner_cycle_poll_interval_steps=100</code>、<code>local_continue_poll_interval=3</code>、三种 global adoption strategy、发布后单次等待和 final wait 间隔。</td>
+                <td>debug 开关只控制 Learner JSONL；策略与轮询/等待组合由 adoption validator 校验；没有旧 polling feature flag。</td>
               </tr>
               <tr>
                 <td><code>leader</code></td>
@@ -404,10 +415,12 @@ export default function ReferencePage() {
               <tr><td><code>config.yaml</code></td><td>唯一 resolved runtime 配置。</td><td>Initializer；只读。</td></tr>
               <tr><td><code>control/run.json</code></td><td>run ID、authority 路径、启动参数和推断参数。</td><td>Initializer；只读。</td></tr>
               <tr><td><code>control/authority.sqlite3</code></td><td><code>global_model</code>、<code>run_state</code>、<code>learner_slots</code>、<code>learner_contributions</code> 四张权威表。</td><td>按角色收窄的 authority command。</td></tr>
-              <tr><td><code>updates/g&lt;base&gt;/&lt;learner&gt;/&lt;attempt&gt;.safetensors</code></td><td>先用唯一 attempt 名 create-only 发布，再把相对路径提交到 contribution 行；读取 G 后保留 base G−1，终态不保留 update 文件。</td><td>对应 registered Learner。</td></tr>
+              <tr><td><code>updates/g&lt;base&gt;/&lt;learner&gt;--&lt;uuid&gt;.safetensors</code></td><td>先用唯一 UUID attempt 名 create-only 发布，再把相对路径提交到 contribution 行；读取 G 后保留 base G−1，终态不保留 update 文件。</td><td>对应 registered Learner。</td></tr>
               <tr><td><code>globals/genesis/g0/</code></td><td>版本 0 weights 与 outer sidecar。</td><td>Initializer。</td></tr>
               <tr><td><code>globals/e&lt;epoch&gt;/&lt;syncer&gt;/g&lt;version&gt;/</code></td><td>leader-fenced merge 产生的 weights 与 outer sidecar；运行中保留最近两个版本，finalized 后只保留最终版本。</td><td>当前 Syncer。</td></tr>
-              <tr><td><code>metrics/</code>、<code>logs/</code>、<code>diagnostics/</code></td><td>非权威观测与操作记录。</td><td>各 Actor 或显式运维工具。</td></tr>
+              <tr><td><code>diagnostics/learner/</code></td><td>Learner debug 启用时，每个身份一份规范 JSONL 和单写者 claim。</td><td>对应 Learner。</td></tr>
+              <tr><td><code>diagnostics/syncer/</code></td><td>Syncer debug 启用时，每个 owner 一份规范 JSONL 和单写者 claim。</td><td>当前 Syncer。</td></tr>
+              <tr><td><code>diagnostics/validation/g&lt;version&gt;.json</code></td><td>validation 启用且版本满足 cadence 时发布的不可变成功或失败记录。</td><td>当前 Syncer 的 ValidationRunner。</td></tr>
             </tbody>
           </table>
         </div>

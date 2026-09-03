@@ -19,10 +19,12 @@ def _runtime(tmp_path: Path) -> SimpleNamespace:
     return SimpleNamespace(
         paths=SimpleNamespace(
             sqlite_db=tmp_path / "control/authority.sqlite3",
-            metrics=tmp_path / "metrics",
+            diagnostics=tmp_path / "diagnostics",
         ),
         config=SimpleNamespace(
             sync=SimpleNamespace(stop_after_outer_steps=3),
+            syncer=SimpleNamespace(debug_enabled=False),
+            learner=SimpleNamespace(debug_enabled=False),
             terminal=SimpleNamespace(registration_visibility_grace_seconds=4.0),
             leader=SimpleNamespace(
                 business_busy_timeout_ms=123,

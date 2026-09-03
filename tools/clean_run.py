@@ -10,9 +10,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from ..runtime.pbs_scheduler import PBSJobObservation, PBSScheduler, SchedulerRequestSearch
-from ..storage.authority import AnalysisAuthority, AuthoritySnapshot
-from ..storage.run_initializer import RuntimeRun, load_runtime_run
+from fs_diloco.runtime.pbs_scheduler import (
+    PBSJobObservation,
+    PBSScheduler,
+    SchedulerRequestSearch,
+)
+from fs_diloco.storage.authority import AnalysisAuthority, AuthoritySnapshot
+from fs_diloco.storage.run_initializer import RuntimeRun, load_runtime_run
 
 
 class CleanupRefusedError(RuntimeError):
@@ -256,7 +260,7 @@ def _manifest(plan: CleanupPlan, *, status: str) -> dict[str, Any]:
     """Build the non-authoritative diagnostic cleanup record."""
 
     return {
-        "tool": "fs_diloco.tools.clean_run",
+        "tool": "tools.clean_run",
         "status": status,
         "run_id": plan.run_id,
         "run_root": str(plan.run_root),
@@ -338,14 +342,16 @@ def execute_cleanup(
 ) -> dict[str, Any]:
     """Recheck mutable safety conditions and execute one frozen inventory."""
 
-    manifest = Path(manifest_path)
-    diagnostics = (plan.run_root / "diagnostics").resolve(strict=True)
+    run_root = plan.run_root.resolve(strict=True)
+    manifest_input = Path(manifest_path)
+    manifest = manifest_input.parent.resolve(strict=True) / manifest_input.name
     if (
-        manifest.is_symlink()
-        or manifest.parent.resolve(strict=True) != diagnostics
+        manifest_input.is_symlink()
         or manifest.exists()
+        or manifest == run_root
+        or manifest.is_relative_to(run_root)
     ):
-        raise CleanupRefusedError("cleanup manifest must be a new diagnostics file")
+        raise CleanupRefusedError("cleanup manifest must be a new file outside the run root")
     planned = _manifest(plan, status="planned")
     _write_json_atomic(manifest, planned, require_new=True)
     deleted_count = 0

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import errno
 import os
 import re
 import stat
@@ -15,7 +14,12 @@ from .paths import RunPaths
 
 _BASE_DIRECTORY = re.compile(r"g(?:0|[1-9][0-9]*)\Z")
 _EPOCH_DIRECTORY = re.compile(r"e(?:0|[1-9][0-9]*)\Z")
-_CREATE_ONLY_TEMPORARY = re.compile(r"\.[^.]+\.safetensors\.[^.]+\.create-only\Z")
+_UUID4 = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+_UPDATE_ARTIFACT = re.compile(rf"(?P<learner>.+)--{_UUID4}\.safetensors\Z")
+_UPDATE_TEMPORARY = re.compile(
+    rf"\.(?P<artifact>.+--{_UUID4}\.safetensors)\.[^.]+\.create-only\Z"
+)
+_IDENTITY_CHECK_ATTEMPT = "00000000-0000-4000-8000-000000000000"
 _GLOBAL_ARTIFACT = re.compile(
     r"(?:[^/]+\.safetensors(?:\.outer)?|\.[^.]+\.safetensors(?:\.outer)?\.[^.]+\.create-only)\Z"
 )
@@ -24,7 +28,7 @@ _GLOBAL_ARTIFACT = re.compile(
 def cleanup_global_versions(
     paths: RunPaths,
     current_global: GlobalModel,
-    telemetry: Any,
+    monitor: Any,
     *,
     keep_versions: int,
 ) -> tuple[str, ...]:
@@ -43,7 +47,7 @@ def cleanup_global_versions(
     try:
         candidates = sorted(paths.globals.rglob("g*"), key=lambda path: path.as_posix())
     except OSError as exc:
-        telemetry.event("global_version_cleanup_failed", path=str(paths.globals), error=str(exc))
+        _event(monitor, "global_version_cleanup_failed", path=str(paths.globals), error=str(exc))
         return ()
     for directory in candidates:
         relative_parts = directory.relative_to(paths.globals).parts
@@ -55,7 +59,7 @@ def cleanup_global_versions(
         )
         match = _BASE_DIRECTORY.fullmatch(directory.name)
         if canonical and match is not None and int(directory.name[1:]) <= through_version:
-            _cleanup_global_version_directory(directory, paths, removed, telemetry)
+            _cleanup_global_version_directory(directory, paths, removed, monitor)
     return tuple(removed)
 
 
@@ -63,7 +67,7 @@ def _cleanup_global_version_directory(
     directory: Path,
     paths: RunPaths,
     removed: list[str],
-    telemetry: Any,
+    monitor: Any,
 ) -> None:
     """Delete only regular global artifacts from one selected version directory."""
 
@@ -71,7 +75,7 @@ def _cleanup_global_version_directory(
     try:
         descriptor = os.open(directory, flags)
     except OSError as exc:
-        telemetry.event("global_version_cleanup_failed", path=str(directory), error=str(exc))
+        _event(monitor, "global_version_cleanup_failed", path=str(directory), error=str(exc))
         return
     deleted = False
     try:
@@ -80,7 +84,7 @@ def _cleanup_global_version_directory(
             try:
                 metadata = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
                 if not stat.S_ISREG(metadata.st_mode):
-                    telemetry.event("global_version_cleanup_skipped", path=str(path))
+                    _event(monitor, "global_version_cleanup_skipped", path=str(path))
                     continue
                 if _GLOBAL_ARTIFACT.fullmatch(name) is None:
                     continue
@@ -88,7 +92,7 @@ def _cleanup_global_version_directory(
                 removed.append(paths.relative(path))
                 deleted = True
             except OSError as exc:
-                telemetry.event("global_version_cleanup_failed", path=str(path), error=str(exc))
+                _event(monitor, "global_version_cleanup_failed", path=str(path), error=str(exc))
         if deleted:
             os.fsync(descriptor)
     finally:
@@ -104,10 +108,11 @@ def cleanup_learner_updates(
     learner_id: str,
     *,
     minimum_retained_base_version: int | None,
+    monitor: Any = None,
 ) -> tuple[str, ...]:
     """Delete one active Learner's updates below a base boundary, or all at terminal."""
 
-    paths.update_path(0, learner_id, "identity-check")
+    paths.update_path(0, learner_id, _IDENTITY_CHECK_ATTEMPT)
     if minimum_retained_base_version is not None:
         if isinstance(minimum_retained_base_version, bool) or not isinstance(
             minimum_retained_base_version, int
@@ -120,6 +125,8 @@ def cleanup_learner_updates(
         learner_id,
         protected=set(),
         minimum_retained_base_version=minimum_retained_base_version,
+        minimum_preserved_directory_version=None,
+        monitor=monitor,
     )
 
 
@@ -127,6 +134,8 @@ def cleanup_fenced_learner_updates(
     paths: RunPaths,
     snapshot: AuthoritySnapshot,
     learner_id: str,
+    *,
+    monitor: Any = None,
 ) -> tuple[str, ...]:
     """Delete one fenced identity's unreferenced attempts from a stable snapshot.
 
@@ -134,7 +143,7 @@ def cleanup_fenced_learner_updates(
     slot then prevents any later SQL reference from being added for this identity.
     """
 
-    paths.update_path(0, learner_id, "identity-check")
+    paths.update_path(0, learner_id, _IDENTITY_CHECK_ATTEMPT)
     owners = [
         slot
         for slot in snapshot.slots
@@ -154,6 +163,10 @@ def cleanup_fenced_learner_updates(
         learner_id,
         protected=protected,
         minimum_retained_base_version=None,
+        minimum_preserved_directory_version=(
+            snapshot.global_model.version if snapshot.run_state.phase == "open" else None
+        ),
+        monitor=monitor,
     )
 
 
@@ -163,8 +176,10 @@ def _cleanup_learner_namespace(
     *,
     protected: set[str],
     minimum_retained_base_version: int | None,
+    minimum_preserved_directory_version: int | None,
+    monitor: Any,
 ) -> tuple[str, ...]:
-    """Delete selected artifacts through one no-follow Learner namespace traversal."""
+    """Delete selected flat artifacts through one no-follow update-root traversal."""
 
     flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -172,6 +187,7 @@ def _cleanup_learner_namespace(
     except OSError as exc:
         raise RuntimeError("current update root is unavailable for Learner cleanup") from exc
     removed: list[str] = []
+    removed_directory = False
     try:
         for base_name in sorted(os.listdir(updates_descriptor)):
             match = _BASE_DIRECTORY.fullmatch(base_name)
@@ -183,43 +199,75 @@ def _cleanup_learner_namespace(
             try:
                 base_descriptor = os.open(base_name, flags, dir_fd=updates_descriptor)
             except OSError as exc:
+                _event(
+                    monitor,
+                    "learner_update_cleanup_failed",
+                    path=str(paths.updates / base_name),
+                    error=str(exc),
+                )
                 raise RuntimeError(
                     f"unsafe update base during Learner cleanup: {base_name}"
                 ) from exc
             try:
-                try:
-                    owner_descriptor = os.open(learner_id, flags, dir_fd=base_descriptor)
-                except OSError as exc:
-                    if exc.errno == errno.ENOENT:
+                deleted = False
+                for name in sorted(os.listdir(base_descriptor)):
+                    metadata = os.stat(name, dir_fd=base_descriptor, follow_symlinks=False)
+                    if not stat.S_ISREG(metadata.st_mode):
+                        _event(
+                            monitor,
+                            "learner_update_cleanup_skipped",
+                            path=str(paths.updates / base_name / name),
+                        )
                         continue
-                    raise RuntimeError(
-                        f"unsafe Learner update namespace during cleanup: {base_name}"
-                    ) from exc
-                try:
-                    deleted = False
-                    for name in sorted(os.listdir(owner_descriptor)):
-                        metadata = os.stat(name, dir_fd=owner_descriptor, follow_symlinks=False)
-                        if not stat.S_ISREG(metadata.st_mode):
-                            raise RuntimeError(
-                                "Learner update namespace contains a non-regular object"
-                            )
-                        if not (
-                            name.endswith(".safetensors")
-                            or _CREATE_ONLY_TEMPORARY.fullmatch(name) is not None
-                        ):
-                            continue
-                        relative_path = f"updates/{base_name}/{learner_id}/{name}"
-                        if relative_path in protected:
-                            continue
-                        os.unlink(name, dir_fd=owner_descriptor)
-                        removed.append(relative_path)
-                        deleted = True
-                    if deleted:
-                        os.fsync(owner_descriptor)
-                finally:
-                    os.close(owner_descriptor)
+                    if _update_owner(name) != learner_id:
+                        continue
+                    relative_path = f"updates/{base_name}/{name}"
+                    if relative_path in protected:
+                        continue
+                    os.unlink(name, dir_fd=base_descriptor)
+                    removed.append(relative_path)
+                    deleted = True
+                if deleted:
+                    os.fsync(base_descriptor)
             finally:
                 os.close(base_descriptor)
+            if (
+                minimum_preserved_directory_version is not None
+                and int(base_name[1:]) >= minimum_preserved_directory_version
+            ):
+                continue
+            try:
+                os.rmdir(base_name, dir_fd=updates_descriptor)
+            except OSError:
+                pass
+            else:
+                removed_directory = True
+        if removed_directory:
+            os.fsync(updates_descriptor)
     finally:
         os.close(updates_descriptor)
     return tuple(removed)
+
+
+def _update_owner(name: str) -> str | None:
+    """Return the owner encoded by a canonical flat update or its publisher temp."""
+
+    match = _UPDATE_ARTIFACT.fullmatch(name)
+    if match is not None:
+        owner = str(match.group("learner"))
+        return None if owner in {".", ".."} else owner
+    temporary = _UPDATE_TEMPORARY.fullmatch(name)
+    if temporary is None:
+        return None
+    artifact = _UPDATE_ARTIFACT.fullmatch(str(temporary.group("artifact")))
+    if artifact is None:
+        return None
+    owner = str(artifact.group("learner"))
+    return None if owner in {".", ".."} else owner
+
+
+def _event(monitor: Any, event_type: str, **fields: object) -> None:
+    """Write cleanup diagnostics only when an active monitor or test sink exists."""
+
+    if monitor is not None:
+        monitor.event(event_type, **fields)

@@ -1,10 +1,11 @@
-"""Verify the unified Learner and Syncer detail Monitor contract."""
+"""Verify split actor monitors, validation, and W&B side-effect boundaries."""
 
 from __future__ import annotations
 
+import ast
+import logging
 import math
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import orjson
@@ -12,1207 +13,681 @@ import pytest
 import torch
 
 from fs_diloco.core.config import Config
-from fs_diloco.observability.monitor import Monitor, evaluate_validation, wandb_identity
-from fs_diloco.storage.authority import GlobalModel, SyncerContribution
+from fs_diloco.observability.learner_monitor import LearnerMonitor
+from fs_diloco.observability.monitor import ActorMonitor
+from fs_diloco.observability.syncer_monitor import SyncerMonitor
+from fs_diloco.observability.wandb_reporter import WandbReporter, wandb_identity
+from fs_diloco.runtime.validation import ValidationRecord, ValidationResult, ValidationRunner
+from fs_diloco.storage.atomic_io import publish_create_only_bytes
+from fs_diloco.storage.authority import (
+    GlobalModel,
+    RunState,
+    SyncerContribution,
+    SyncerControlObservation,
+)
 from fs_diloco.storage.paths import RunPaths
+from fs_diloco.storage.run_initializer import RuntimeRun
 
 
-class Telemetry:
-    """Retain ordered operational events for diagnostic assertions."""
+class Clock:
+    """Provide independently mutable wall and monotonic time to monitor tests."""
 
-    def __init__(self) -> None:
-        """Start with no emitted events."""
+    def __init__(self, value: float = 10.0) -> None:
+        """Start at one finite value."""
 
-        self.events: list[tuple[str, dict[str, Any]]] = []  # Event name and fields.
+        self.value = value  # Current deterministic time.
 
-    def event(self, name: str, **fields: Any) -> None:
-        """Append one operational event."""
+    def __call__(self) -> float:
+        """Return current deterministic time."""
 
-        self.events.append((name, fields))
-
-
-class FakeRun:
-    """Implement the W&B Run methods used by Monitor."""
-
-    def __init__(
-        self,
-        root: Path,
-        order: list[str] | None = None,
-        *,
-        failure: str | None = None,
-    ) -> None:
-        """Create an effective SDK directory beneath the run root."""
-
-        self.dir = str(root / "wandb/offline-run/files")  # Effective SDK directory.
-        Path(self.dir).mkdir(parents=True, exist_ok=True)
-        self.logs: list[dict[str, Any]] = []  # Exact history payloads.
-        self.summary: dict[str, Any] = FakeSummary(  # Exact terminal payload.
-            order,
-            failure=failure,
-        )
-        self.defined: list[str] = []  # Defined metric patterns.
-        self.finished = False  # SDK lifecycle completion marker.
-        self.order = order  # Optional cross-boundary call order.
-        self.failure = failure  # Optional failing SDK boundary.
-
-    def define_metric(self, name: str, **_kwargs: Any) -> None:
-        """Retain one metric definition."""
-
-        self.defined.append(name)
-
-    def log(self, row: dict[str, Any]) -> None:
-        """Retain one exact history row."""
-
-        if self.failure == "history":
-            raise RuntimeError("history failed")
-        if self.order is not None:
-            self.order.append("wandb_history")
-        self.logs.append(dict(row))
-
-    def finish(self) -> None:
-        """Mark this fake run closed."""
-
-        if self.failure == "finish":
-            raise RuntimeError("finish failed")
-        self.finished = True
-
-
-class FakeSummary(dict[str, Any]):
-    """Retain W&B summary updates and their observable call order."""
-
-    def __init__(self, order: list[str] | None, *, failure: str | None = None) -> None:
-        """Bind the optional cross-boundary order recorder."""
-
-        super().__init__()
-        self.order = order  # Optional shared call-order recorder.
-        self.failure = failure  # Optional failing SDK boundary.
-
-    def update(self, *args: Any, **kwargs: Any) -> None:
-        """Record one terminal update before applying it."""
-
-        if self.failure == "summary":
-            raise RuntimeError("summary failed")
-        if self.order is not None:
-            self.order.append("wandb_summary")
-        super().update(*args, **kwargs)
+        return self.value
 
 
 class Reader:
-    """Expose fixed sequential validation blocks."""
+    """Expose a fixed validation size and close lifecycle."""
 
-    def __init__(self, rows: torch.Tensor) -> None:
-        """Retain the validation tensor and lifecycle state."""
+    def __init__(self, block_count: int = 4) -> None:
+        """Retain the configured number of available examples."""
 
-        self.rows = rows  # Sequential examples.
-        self.block_count = int(rows.shape[0])  # Available example count.
-        self.closed = False  # Reader lifecycle marker.
-
-    def read_blocks(self, indices: range) -> torch.Tensor:
-        """Return exactly the requested sequential examples."""
-
-        return self.rows[list(indices)]
+        self.block_count = block_count  # Fixed artifact row count.
+        self.closed = False  # Reader lifecycle evidence.
 
     def close(self) -> None:
-        """Mark this reader closed."""
+        """Record the sole close operation."""
 
         self.closed = True
 
 
-class SequencedLossModel(torch.nn.Module):
-    """Return fixed validation losses while recording inference behavior."""
+class FakeRun:
+    """Capture W&B history, summary, metric definitions, and finish calls."""
 
-    def __init__(self) -> None:
-        """Initialize losses for two full batches and one partial batch."""
+    def __init__(self, root: Path, *, failure: str | None = None) -> None:
+        """Place the effective SDK directory beneath the required wandb root."""
+
+        self.dir = str(root / "wandb/offline-run/files")  # Effective SDK directory.
+        Path(self.dir).mkdir(parents=True, exist_ok=True)
+        self.failure = failure  # Optional failing SDK stage.
+        self.logs: list[dict[str, object]] = []  # Exact history payloads.
+        self.summary = FakeSummary(failure=failure)  # Exact terminal payload.
+        self.metrics: list[tuple[str, dict[str, object]]] = []  # Metric definitions.
+        self.finish_calls = 0  # Idempotent close evidence.
+
+    def define_metric(self, name: str, **kwargs: object) -> None:
+        """Record one metric definition."""
+
+        self.metrics.append((name, dict(kwargs)))
+
+    def log(self, row: dict[str, object]) -> None:
+        """Append an exact history mapping or inject one SDK failure."""
+
+        if self.failure == "history":
+            raise RuntimeError("history unavailable")
+        self.logs.append(dict(row))
+
+    def finish(self) -> None:
+        """Record one finish call or inject one SDK failure."""
+
+        self.finish_calls += 1
+        if self.failure == "finish":
+            raise RuntimeError("finish unavailable")
+
+
+class FakeSummary(dict[str, object]):
+    """Capture the exact terminal summary update mapping."""
+
+    def __init__(self, *, failure: str | None) -> None:
+        """Retain the optional failing summary stage."""
 
         super().__init__()
-        self.losses = iter((1.0, 2.0, 4.0))  # Per-batch token means.
+        self.failure = failure  # Optional summary failure.
 
-    def forward(
-        self,
-        *,
-        input_ids: torch.Tensor,
-        labels: torch.Tensor,
-        use_cache: bool,
-    ) -> SimpleNamespace:
-        """Return the next scalar loss under inference semantics."""
+    def update(self, *args: Any, **kwargs: object) -> None:
+        """Apply or reject one summary update."""
 
-        assert torch.equal(input_ids, labels)
-        assert use_cache is False
-        assert not torch.is_grad_enabled()
-        return SimpleNamespace(loss=torch.tensor(next(self.losses)))
+        if self.failure == "summary":
+            raise RuntimeError("summary unavailable")
+        super().update(*args, **kwargs)
+
+
+class BrokenWriter:
+    """Fail every append and count attempts without touching a real JSONL."""
+
+    def __init__(self) -> None:
+        """Start before any attempted write."""
+
+        self.calls = 0  # Number of append attempts.
+
+    def write(self, _payload: bytes) -> None:
+        """Fail the sole allowed append attempt."""
+
+        self.calls += 1
+        raise OSError("storage unavailable")
+
+    def flush(self) -> None:
+        """Provide the unused file interface."""
+
+    def fileno(self) -> int:
+        """Provide the unused file interface."""
+
+        return -1
+
+    def close(self) -> None:
+        """Provide best-effort close after the writer becomes unavailable."""
 
 
 def _runtime(
     tmp_path: Path,
     *,
-    detail: bool,
-    wandb: bool = False,
+    learner_debug: bool = True,
+    syncer_debug: bool = True,
     validation: bool = False,
-) -> SimpleNamespace:
-    """Build the resolved-like inputs consumed by Monitor."""
+    wandb: bool = False,
+) -> RuntimeRun:
+    """Create resolved-like runtime inputs and only the active diagnostic directories."""
 
     config = Config()
-    config.detail_debug_info = detail
-    config.run.name = "formal_run"
-    config.run.run_id = "run_01"
+    config.run.run_id = "run-monitor"
     config.run.shared_root = str(tmp_path)
-    config.model.name_or_path = "org/model"
-    config.data.dataset_name = "Salesforce/wikitext"
-    config.data.dataset_config_name = "wikitext-2-raw-v1"
-    config.inner_optimizer.name = "muon"
-    config.wandb.enabled = wandb
+    config.learner.debug_enabled = learner_debug
+    config.syncer.debug_enabled = syncer_debug
     config.validation.enabled = validation
+    config.validation.interval_global_steps = 5
     config.validation.val_batch_size = 2
-    config.validation.max_val_batches = 3
-    config.validation.preprocessed_artifact_path = str(tmp_path / "validation.safetensors")
-    config.sync.stop_after_outer_steps = 1
-    return SimpleNamespace(config=config, paths=RunPaths(tmp_path))
+    config.validation.max_val_batches = 2
+    config.validation.preprocessed_artifact_path = str(
+        tmp_path / "validation.safetensors"
+    )
+    config.wandb.enabled = wandb
+    config.sync.stop_after_outer_steps = 5
+    paths = RunPaths(tmp_path)
+    if learner_debug:
+        (paths.diagnostics / "learner").mkdir(parents=True)
+    if syncer_debug:
+        (paths.diagnostics / "syncer").mkdir(parents=True, exist_ok=True)
+    if validation:
+        (paths.diagnostics / "validation").mkdir(parents=True, exist_ok=True)
+    return RuntimeRun(config=config, run_record={"run_id": "run-monitor"}, paths=paths)
 
 
-def _prepared(*, created_at: float = 0.0) -> SimpleNamespace:
-    """Build CPU prepared-state fields for non-validation Monitor tests."""
+def _candidate(identity: str, *, path: str | None = None) -> SyncerContribution:
+    """Build one complete frozen contribution for base four."""
 
-    return SimpleNamespace(
-        control=SimpleNamespace(run_state=SimpleNamespace(created_at=created_at)),
-        device=torch.device("cpu"),
-        model=None,
-        param_index={"total_numel": 0, "params": []},
+    return SyncerContribution(
+        4,
+        identity,
+        path or f"updates/g4/{identity}--00000000-0000-4000-8000-000000000000.safetensors",
+        3,
+        30,
     )
 
 
-def _candidate(name: str, *, base: int = 0) -> SyncerContribution:
-    """Return one complete selected authority contribution."""
+def _finalized_control(weight_path: str) -> SyncerControlObservation:
+    """Build complete finalized target authority state."""
 
-    return SyncerContribution(base, name, f"updates/{name}.safetensors", 2, 10)
-
-
-def _append(path: Path, row: dict[str, Any]) -> None:
-    """Append one orjson row as an external actor would."""
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("ab") as handle:
-        handle.write(orjson.dumps(row) + b"\n")
-
-
-def _learner_row(
-    learner_id: str,
-    *,
-    base: int,
-    loss: float,
-    peak: int,
-    duration: float,
-) -> dict[str, Any]:
-    """Build one complete Learner aggregation source row."""
-
-    return {
-        "timestamp": 8.0,
-        "actor_kind": "learner",
-        "actor_id": learner_id,
-        "event_type": "learner_cycle",
-        "base_global_version": base,
-        "update_relative_path": f"updates/{learner_id}.safetensors",
-        "steps_since_base_at_snapshot": 2,
-        "tokens_since_base_at_snapshot": 10,
-        "resume_cursor": 2,
-        "completed_local_optimizer_steps": 2,
-        "cycle_started_at": 1.0,
-        "cycle_ended_at": 7.0,
-        "snapshot_last_step_loss": loss,
-        "cycle_peak_gpu_memory_allocated_bytes": peak,
-        "cycle_duration_seconds": duration,
-        "key_events": [
-            {"name": "global_model_loaded", "timestamp": 2.0, "version": base},
-            {"name": "state_transition", "timestamp": 3.0, "state": "inner_training"},
-            {
-                "name": "inner_cycle_completed",
-                "timestamp": 4.0,
-                "base_global_version": base,
-            },
-            {
-                "name": "update_published",
-                "timestamp": 5.0,
-                "base_global_version": base,
-            },
-        ],
-    }
+    state = RunState(
+        "run-monitor",
+        "finalized",
+        10.0,
+        2,
+        None,
+        None,
+        "target reached",
+        1,
+        20.0,
+        21.0,
+        30.0,
+        40.0,
+        30.0,
+        0,
+        0.0,
+        0.0,
+        0,
+    )
+    return SyncerControlObservation(GlobalModel(5, weight_path), state)
 
 
-def _syncer_row(actor_id: str, *, target: int = 1) -> dict[str, Any]:
-    """Build one complete target Syncer row suitable for recovery."""
-
-    return {
-        "timestamp": 8.0,
-        "actor_kind": "syncer",
-        "actor_id": actor_id,
-        "event_type": "syncer_cycle",
-        "global/step": target,
-        "train/mean_snapshot_last_step_loss": 2.0,
-        "learner/mean_cycle_peak_gpu_memory_allocated_bytes": 10.0,
-        "learner/mean_cycle_duration_seconds": 3.0,
-        "learner/source_count": 1,
-        "learner/source_ids": ["gone"],
-        "merge/learner_count": 1,
-        "merge/token_count": 10,
-        "merge/local_optimizer_steps": 2,
-        "merge/duration_seconds": 1.0,
-        "learning_rate/configured_outer": 0.1,
-        "learning_rate/configured_muon": 0.01,
-        "learning_rate/configured_fallback_adamw": 0.001,
-        "syncer/cycle_started_at": 1.0,
-        "syncer/cycle_ended_at": 7.0,
-        "syncer/cycle_duration_seconds": 4.0,
-        "syncer/cycle_peak_gpu_memory_allocated_bytes": 20,
-        "validation/status": "succeeded",
-    }
-
-
-def _read_rows(path: Path) -> list[dict[str, Any]]:
-    """Parse every complete local detail row with the production serializer."""
+def _read_rows(path: Path) -> list[dict[str, object]]:
+    """Parse every complete JSONL row written by one monitor."""
 
     return [orjson.loads(line) for line in path.read_bytes().splitlines()]
 
 
-def test_disabled_detail_is_a_real_noop_for_files_loss_cuda_and_wandb(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Default-disabled detail must avoid every collection and output boundary."""
+def test_actor_monitor_claim_identity_and_reserved_fields(tmp_path: Path) -> None:
+    """One active identity owns one claim and callers cannot replace common fields."""
 
-    runtime = _runtime(tmp_path, detail=False, wandb=True)
-    monkeypatch.setattr(
-        torch.cuda,
-        "reset_peak_memory_stats",
-        lambda _device: (_ for _ in ()).throw(AssertionError()),
-    )
-    monitor = Monitor(
-        runtime,
-        Telemetry(),
+    directory = tmp_path / "diagnostics/learner"
+    directory.mkdir(parents=True)
+    monitor = ActorMonitor(
+        diagnostics_root=tmp_path / "diagnostics",
         actor_kind="learner",
         actor_id="learner-a",
-        device=torch.device("cpu"),
-        wandb_init=lambda **_kwargs: (_ for _ in ()).throw(AssertionError()),
+        attempt_id="attempt-a",
     )
-
-    monitor.record_snapshot_last_step_loss(torch.tensor(2.0))
-    monitor.record_key_event("global_model_loaded", version=0)
-    monitor.finish()
-
-    assert not runtime.paths.diagnostics.exists()
-    assert not (tmp_path / "wandb").exists()
-
-
-def test_disabled_syncer_skips_clocks_cuda_files_and_wandb(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A disabled Syncer must cross its lifecycle without detail-side effects."""
-
-    runtime = _runtime(tmp_path, detail=False, wandb=True)
-
-    def forbidden(*_args: Any, **_kwargs: Any) -> None:
-        """Fail if a disabled detail boundary is touched."""
-
-        raise AssertionError("disabled detail boundary was touched")
-
-    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", forbidden)
-    monkeypatch.setattr(torch.cuda, "max_memory_allocated", forbidden)
-    monitor = Monitor(
-        runtime,
-        Telemetry(),
-        actor_kind="syncer",
-        actor_id="leader",
-        wall_clock=forbidden,
-        monotonic=forbidden,
-        wandb_init=forbidden,
-    )
-    prepared = _prepared()
-    prepared.device = torch.device("cuda")
-
-    monitor.start(prepared)
-    assert (
-        monitor.after_commit(
-            GlobalModel(1, "globals/g1.safetensors"),
-            (_candidate("a"),),
-            torch.empty(0),
-            merge_duration_seconds=0.25,
-        )
-        is None
-    )
-    assert (
-        monitor.finalize(
-            SimpleNamespace(
-                global_model=GlobalModel(1, "globals/g1.safetensors"),
-                run_state=SimpleNamespace(
-                    phase="finalized",
-                    finalized_at=9.0,
-                    training_time_seconds=8.0,
-                ),
-            )
-        )
-        is None
-    )
-    monitor.finish()
-
-    assert not runtime.paths.diagnostics.exists()
-    assert not (tmp_path / "wandb").exists()
-
-
-def test_learner_row_uses_loss_snapshot_ordered_events_and_exact_path(tmp_path: Path) -> None:
-    """A committed publication must emit its one canonical loss snapshot."""
-
-    runtime = _runtime(tmp_path, detail=True)
-    monitor = Monitor(
-        runtime,
-        Telemetry(),
-        actor_kind="learner",
-        actor_id="learner-a",
-        device=torch.device("cpu"),
-    )
-    monitor.record_key_event("global_model_loaded", version=0)
-    monitor.record_state_transition("inner_training")
-    monitor.record_snapshot_last_step_loss(torch.tensor(4.0, requires_grad=True))
-    monitor.record_key_event("inner_cycle_completed", base_global_version=0)
-    monitor.record_key_event("update_published", base_global_version=0)
-
-    emitted = monitor.emit_learner_cycle(
-        base_global_version=0,
-        update_relative_path="updates/a.safetensors",
-        steps_since_base_at_snapshot=2,
-        tokens_since_base_at_snapshot=8,
-        resume_cursor=3,
-        completed_local_optimizer_steps=2,
-    )
-    monitor.finish()
-
-    path = tmp_path / "diagnostics/learner/learner-a.debug.jsonl"
-    assert _read_rows(path)[0] == emitted
-    assert emitted is not None
-    assert emitted["snapshot_last_step_loss"] == 4.0
-    assert [event["name"] for event in emitted["key_events"]] == [
-        "global_model_loaded",
-        "state_transition",
-        "inner_cycle_completed",
-        "update_published",
-    ]
-
-
-def test_loss_snapshot_stays_detached_until_emission_rejects_nonfinite_value(
-    tmp_path: Path,
-) -> None:
-    """Recording stays device-side while emission validates the materialized scalar."""
-
-    telemetry = Telemetry()
-    monitor = Monitor(
-        _runtime(tmp_path, detail=True),
-        telemetry,
-        actor_kind="learner",
-        actor_id="learner-a",
-        device=torch.device("cpu"),
-    )
-    snapshot = torch.tensor(float("nan"), requires_grad=True)
-    monitor.record_snapshot_last_step_loss(snapshot)
-
-    assert monitor._snapshot_last_step_loss is not None
-    assert monitor._snapshot_last_step_loss.device == snapshot.device
-    assert not monitor._snapshot_last_step_loss.requires_grad
-    assert (
-        monitor.emit_learner_cycle(
-            base_global_version=0,
-            update_relative_path="updates/a.safetensors",
-            steps_since_base_at_snapshot=1,
-            tokens_since_base_at_snapshot=1,
-            resume_cursor=1,
-            completed_local_optimizer_steps=1,
-        )
-        is None
-    )
-    assert monitor._snapshot_last_step_loss is None
-    assert any(name == "detail_debug_write_failed" for name, _fields in telemetry.events)
-    monitor.finish()
-
-
-def test_sink_failures_are_diagnosed_without_shortening_the_open_cycle(
-    tmp_path: Path,
-) -> None:
-    """A failed publication row drops loss only and reports a later close failure."""
-
-    telemetry = Telemetry()
-    wall_times = iter((10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0))
-    monotonic_times = iter((100.0, 105.0, 106.0, 107.0))
-    monitor = Monitor(
-        _runtime(tmp_path, detail=True),
-        telemetry,
-        actor_kind="learner",
-        actor_id="learner-a",
-        device=torch.device("cpu"),
-        wall_clock=lambda: next(wall_times),
-        monotonic=lambda: next(monotonic_times),
-    )
-    monitor.record_key_event("global_model_loaded", version=0)
-    monitor.record_snapshot_last_step_loss(torch.tensor(2.0))
-    working_logger = monitor._logger
-
-    class FailingLogger:
-        """Raise whenever Monitor attempts a local row write."""
-
-        def info(self, *_args: Any, **_kwargs: Any) -> None:
-            """Model one non-authoritative sink failure."""
-
-            raise OSError("write failed")
-
-    monitor._logger = FailingLogger()
-    failed = monitor.emit_learner_cycle(
-        base_global_version=0,
-        update_relative_path="updates/failed.safetensors",
-        steps_since_base_at_snapshot=1,
-        tokens_since_base_at_snapshot=1,
-        resume_cursor=1,
-        completed_local_optimizer_steps=1,
-    )
-    assert failed is None
-    assert monitor._snapshot_last_step_loss is None
-    assert monitor._cycle_started_at == 10.0
-
-    monitor._logger = working_logger
-    monitor.record_key_event("inner_cycle_completed", base_global_version=0)
-    monitor.record_key_event("update_published", base_global_version=0)
-    monitor.record_state_transition("post_publish_wait")
-    monitor.record_snapshot_last_step_loss(torch.tensor(4.0))
-    emitted = monitor.emit_learner_cycle(
-        base_global_version=0,
-        update_relative_path="updates/succeeded.safetensors",
-        steps_since_base_at_snapshot=1,
-        tokens_since_base_at_snapshot=1,
-        resume_cursor=2,
-        completed_local_optimizer_steps=2,
-    )
-
-    assert emitted is not None
-    assert emitted["cycle_started_at"] == 10.0
-    assert emitted["snapshot_last_step_loss"] == 4.0
-    assert any(name == "detail_debug_write_failed" for name, _ in telemetry.events)
-    monitor.finish()
-
-
-def test_sink_initialization_and_close_failures_are_operational_events(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Non-authoritative sink setup and close failures must remain diagnosed."""
-
-    def fail_open(_monitor: Monitor) -> None:
-        """Model an unavailable local diagnostics sink."""
-
-        raise OSError("open failed")
-
-    telemetry = Telemetry()
-    monkeypatch.setattr(Monitor, "_open_detail_sink", fail_open)
-    unavailable = Monitor(
-        _runtime(tmp_path / "open", detail=True),
-        telemetry,
-        actor_kind="syncer",
-        actor_id="leader",
-    )
-    unavailable.finish()
-    assert any(name == "detail_debug_initialization_failed" for name, _ in telemetry.events)
-
-    monkeypatch.undo()
-    close_telemetry = Telemetry()
-    closing = Monitor(
-        _runtime(tmp_path / "close", detail=True),
-        close_telemetry,
-        actor_kind="syncer",
-        actor_id="leader",
-    )
-    assert closing._handler is not None
-    closing._handler.close()
-
-    class FailingClose:
-        """Raise while flushing a closing diagnostics sink."""
-
-        def flush(self) -> None:
-            """Model a close-boundary flush failure."""
-
-            raise OSError("close failed")
-
-        def close(self) -> None:
-            """Provide the remaining handler interface."""
-
-    closing._handler = FailingClose()  # type: ignore[assignment]
-    closing.finish()
-    assert any(name == "detail_debug_close_failed" for name, _ in close_telemetry.events)
-
-
-def test_direct_replace_discards_only_unpublished_loss_snapshot(tmp_path: Path) -> None:
-    """A replaced lineage must preserve its open timing, peak, and ordered event window."""
-
-    wall_times = iter((10.0, 11.0, 12.0, 13.0, 14.0, 15.0))
-    monotonic_times = iter((100.0, 105.0, 106.0))
-    monitor = Monitor(
-        _runtime(tmp_path, detail=True),
-        Telemetry(),
-        actor_kind="learner",
-        actor_id="learner-a",
-        device=torch.device("cpu"),
-        wall_clock=lambda: next(wall_times),
-        monotonic=lambda: next(monotonic_times),
-    )
-    monitor.record_key_event("state_transition", state="inner_training")
-    monitor.record_snapshot_last_step_loss(torch.tensor(2.0))
-    monitor.discard_learner_cycle()
-    monitor.record_key_event("global_model_loaded", version=1)
-    monitor.record_snapshot_last_step_loss(torch.tensor(4.0))
-
-    emitted = monitor.emit_learner_cycle(
-        base_global_version=1,
-        update_relative_path="updates/a.safetensors",
-        steps_since_base_at_snapshot=1,
-        tokens_since_base_at_snapshot=1,
-        resume_cursor=1,
-        completed_local_optimizer_steps=1,
-    )
-    monitor.finish()
-
-    assert emitted is not None
-    assert emitted["cycle_started_at"] == 10.0
-    assert emitted["cycle_duration_seconds"] == 5.0
-    assert emitted["snapshot_last_step_loss"] == 4.0
-    assert [event["name"] for event in emitted["key_events"]] == [
-        "state_transition",
-        "global_model_loaded",
-    ]
-
-
-def test_selected_rows_use_newest_exact_base_and_independent_fsum_means(
-    tmp_path: Path,
-) -> None:
-    """Only the frozen selected identities and their newest exact-base rows may aggregate."""
-
-    runtime = _runtime(tmp_path, detail=True)
-    malformed = _learner_row("b", base=0, loss=100.0, peak=100, duration=100.0)
-    malformed["key_events"][1]["unexpected"] = True
-    for row in (
-        _learner_row("a", base=0, loss=1.0, peak=10, duration=2.0),
-        _learner_row("a", base=0, loss=3.0, peak=30, duration=4.0),
-        _learner_row("b", base=1, loss=100.0, peak=100, duration=100.0),
-        _learner_row("b", base=0, loss=5.0, peak=50, duration=6.0),
-        malformed,
-        _learner_row("unselected", base=0, loss=100.0, peak=100, duration=100.0),
-    ):
-        _append(
-            tmp_path / f"diagnostics/learner/{row['actor_id']}.debug.jsonl",
-            row,
-        )
-    with (tmp_path / "diagnostics/learner/b.debug.jsonl").open("ab") as handle:
-        handle.write(b'{"snapshot_last_step_loss": NaN}\n')
-        handle.write(b'{"actor_kind": "learner"')
-    nonfinite = _learner_row("b", base=0, loss=float("nan"), peak=50, duration=6.0)
-    invalid_state = _learner_row("b", base=0, loss=5.0, peak=50, duration=6.0)
-    invalid_state["key_events"][1]["state"] = "unknown"
-    assert not Monitor._valid_learner_cycle(nonfinite, "b", 0)
-    assert not Monitor._valid_learner_cycle(invalid_state, "b", 0)
-    monitor = Monitor(runtime, Telemetry(), actor_kind="syncer", actor_id="leader")
-    monitor.start(_prepared())
-
-    emitted = monitor.after_commit(
-        GlobalModel(1, "globals/g1.safetensors"),
-        (_candidate("a"), _candidate("b")),
-        torch.empty(0),
-        merge_duration_seconds=0.25,
-    )
-    monitor.finish()
-
-    assert emitted is not None
-    assert emitted["train/mean_snapshot_last_step_loss"] == math.fsum((3.0, 5.0)) / 2
-    assert emitted["learner/mean_cycle_peak_gpu_memory_allocated_bytes"] == 40.0
-    assert emitted["learner/mean_cycle_duration_seconds"] == 5.0
-    assert emitted["learner/source_ids"] == ["a", "b"]
-
-
-def test_syncer_preparation_peak_survives_start_until_first_successful_row(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Attaching the prepared CUDA device must not reset first-cycle allocations."""
-
-    runtime = _runtime(tmp_path, detail=True)
-    _append(
-        tmp_path / "diagnostics/learner/a.debug.jsonl",
-        _learner_row("a", base=0, loss=1.0, peak=10, duration=2.0),
-    )
-    resets: list[torch.device] = []
-    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", resets.append)
-    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda _device: 321)
-    monitor = Monitor(runtime, Telemetry(), actor_kind="syncer", actor_id="leader")
-    prepared = _prepared()
-    prepared.device = torch.device("cuda")
-
-    monitor.start(prepared)
-    assert resets == []
-    emitted = monitor.after_commit(
-        GlobalModel(1, "globals/g1.safetensors"),
-        (_candidate("a"),),
-        torch.empty(0),
-        merge_duration_seconds=0.25,
-    )
-    monitor.finish()
-
-    assert emitted is not None
-    assert emitted["syncer/cycle_peak_gpu_memory_allocated_bytes"] == 321
-    assert resets == [torch.device("cuda")]
-
-
-def test_missing_selected_detail_retries_once_and_emits_no_partial_mean(tmp_path: Path) -> None:
-    """A missing selected row must produce diagnosed incomplete detail, not a partial mean."""
-
-    runtime = _runtime(tmp_path, detail=True)
-    _append(
-        tmp_path / "diagnostics/learner/a.debug.jsonl",
-        _learner_row("a", base=0, loss=1.0, peak=10, duration=2.0),
-    )
-    waits: list[float] = []
-    telemetry = Telemetry()
-    monitor = Monitor(
-        runtime,
-        telemetry,
-        actor_kind="syncer",
-        actor_id="leader",
-        sleep=waits.append,
-    )
-    monitor.start(_prepared())
-    validation = {
-        "status": "succeeded",
-        "duration_seconds": 1.5,
-        "loss": 2.25,
-        "ppl": math.exp(2.25),
-        "global_version": 1,
-    }
-
-    def due_validation(_version: int, _theta: torch.Tensor) -> dict[str, Any]:
-        """Return a due result that must survive the incomplete-source path."""
-
-        return validation
-
-    monitor._evaluate_due_validation = due_validation
-
-    assert (
-        monitor.after_commit(
-            GlobalModel(1, "globals/g1.safetensors"),
-            (_candidate("a"), _candidate("missing")),
-            torch.empty(0),
-            merge_duration_seconds=0.25,
-        )
-        is None
-    )
-    monitor.finish()
-
-    rows = _read_rows(tmp_path / "diagnostics/syncer/leader.debug.jsonl")
-    assert waits == [runtime.config.sync.scan_interval_seconds]
-    assert rows[0]["event_type"] == "syncer_cycle_incomplete"
-    assert "train/mean_snapshot_last_step_loss" not in rows[0]
-    assert rows[0]["validation/status"] == "succeeded"
-    assert rows[0]["validation/loss"] == 2.25
-    assert any(name == "detail_debug_sources_incomplete" for name, _fields in telemetry.events)
-
-
-def test_syncer_runs_validation_only_at_its_configured_cadence(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Detail rows must include validation only on independently due global steps."""
-
-    runtime = _runtime(tmp_path, detail=True, validation=True)
-    runtime.config.sync.stop_after_outer_steps = 2
-    runtime.config.validation.interval_global_steps = 2
-    for base in (0, 1):
-        _append(
-            tmp_path / "diagnostics/learner/a.debug.jsonl",
-            _learner_row("a", base=base, loss=2.0, peak=10, duration=3.0),
-        )
-    reader = Reader(torch.ones((1, 2), dtype=torch.long))
-    evaluated: list[int] = []
-
-    def evaluator(
-        _model: torch.nn.Module,
-        _reader: Reader,
-        _config: Config,
-        *,
-        global_version: int,
-        device: torch.device,
-    ) -> dict[str, Any]:
-        """Return one complete result while retaining each due version."""
-
-        assert device.type == "cuda"
-        evaluated.append(global_version)
-        return {
-            "status": "succeeded",
-            "dataset_size": 1,
-            "configured_max_examples": 1,
-            "selected_examples": 1,
-            "batch_count": 1,
-            "target_token_count": 1,
-            "duration_seconds": 0.5,
-            "loss": 2.0,
-            "ppl": math.exp(2.0),
-            "global_version": global_version,
-        }
-
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda _device: None)
-    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda _device: 0)
-    monitor = Monitor(
-        runtime,
-        Telemetry(),
-        actor_kind="syncer",
-        actor_id="leader",
-        validation_reader_factory=lambda _config: reader,
-        validation_evaluator=evaluator,
-    )
-    prepared = _prepared()
-    prepared.device = torch.device("cuda")
-    prepared.model = torch.nn.Module()
-    monitor.start(prepared)
-
-    non_due = monitor.after_commit(
-        GlobalModel(1, "globals/g1.safetensors"),
-        (_candidate("a", base=0),),
-        torch.empty(0),
-        merge_duration_seconds=0.25,
-    )
-    due = monitor.after_commit(
-        GlobalModel(2, "globals/g2.safetensors"),
-        (_candidate("a", base=1),),
-        torch.empty(0),
-        merge_duration_seconds=0.25,
-    )
-    monitor.finish()
-
-    assert non_due is not None and "validation/status" not in non_due
-    assert due is not None and due["validation/status"] == "succeeded"
-    assert evaluated == [2]
-    assert reader.closed is True
-
-
-def test_due_validation_executes_when_detail_is_disabled(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The validation gate must remain independent of disabled detail collection."""
-
-    runtime = _runtime(tmp_path, detail=False, validation=True)
-    reader = Reader(torch.ones((1, 2), dtype=torch.long))
-    evaluated: list[int] = []
-
-    def evaluator(
-        _model: torch.nn.Module,
-        _reader: Reader,
-        _config: Config,
-        *,
-        global_version: int,
-        device: torch.device,
-    ) -> dict[str, Any]:
-        """Record the independently due validation call."""
-
-        assert device.type == "cuda"
-        evaluated.append(global_version)
-        return {"status": "succeeded", "global_version": global_version}
-
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monitor = Monitor(
-        runtime,
-        Telemetry(),
-        actor_kind="syncer",
-        actor_id="leader",
-        validation_reader_factory=lambda _config: reader,
-        validation_evaluator=evaluator,
-    )
-    prepared = _prepared()
-    prepared.device = torch.device("cuda")
-    prepared.model = torch.nn.Module()
-    monitor.start(prepared)
-
-    assert (
-        monitor.after_commit(
-            GlobalModel(1, "globals/g1.safetensors"),
-            (_candidate("a"),),
-            torch.empty(0),
-            merge_duration_seconds=0.25,
-        )
-        is None
-    )
-    monitor.finish()
-
-    assert evaluated == [1]
-    assert reader.closed is True
-    assert not runtime.paths.diagnostics.exists()
-
-
-def test_validation_evaluator_exception_becomes_failed_cycle_fields(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """An evaluation exception must remain an explicit failed-validation result."""
-
-    runtime = _runtime(tmp_path, detail=True, validation=True)
-    _append(
-        tmp_path / "diagnostics/learner/a.debug.jsonl",
-        _learner_row("a", base=0, loss=2.0, peak=10, duration=3.0),
-    )
-    reader = Reader(torch.ones((2, 2), dtype=torch.long))
-
-    def evaluator(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-        """Model a validation computation failure at the evaluator boundary."""
-
-        raise ValueError("evaluation failed")
-
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda _device: None)
-    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda _device: 0)
-    monitor = Monitor(
-        runtime,
-        Telemetry(),
-        actor_kind="syncer",
-        actor_id="leader",
-        validation_reader_factory=lambda _config: reader,
-        validation_evaluator=evaluator,
-    )
-    prepared = _prepared()
-    prepared.device = torch.device("cuda")
-    prepared.model = torch.nn.Module()
-    monitor.start(prepared)
-
-    row = monitor.after_commit(
-        GlobalModel(1, "globals/g1.safetensors"),
-        (_candidate("a"),),
-        torch.empty(0),
-        merge_duration_seconds=0.25,
-    )
-    monitor.finish()
-
+    row = monitor.event("declared", base_global_version=0)
     assert row is not None
-    assert row["validation/status"] == "failed"
-    assert row["validation/error_category"] == "ValueError"
-    assert row["validation/dataset_size"] == 2
-    assert row["validation/selected_examples"] == 2
-    assert row["validation/batch_count"] == 0
-    assert row["validation/target_token_count"] == 0
-    assert "validation/error" not in row
-
-
-def test_wandb_receives_exact_local_cycle_then_exact_finalized_summary(tmp_path: Path) -> None:
-    """W&B calls must reuse canonical local rows and occur after their local emission."""
-
-    runtime = _runtime(tmp_path, detail=True, wandb=True)
-    _append(
-        tmp_path / "diagnostics/learner/a.debug.jsonl",
-        _learner_row("a", base=0, loss=2.0, peak=10, duration=3.0),
+    assert set(row).issuperset(
+        {"timestamp", "actor_kind", "actor_id", "attempt_id", "event_type"}
     )
-    telemetry = Telemetry()
-    order: list[str] = []
-    wandb_run = FakeRun(tmp_path, order)
-    captured: list[dict[str, Any]] = []
-    monitor = Monitor(
-        runtime,
-        telemetry,
-        actor_kind="syncer",
-        actor_id="leader",
-        wandb_init=lambda **kwargs: captured.append(kwargs) or wandb_run,
-    )
-    monitor.start(_prepared(created_at=1.0))
-    emit = monitor._try_emit
-
-    def ordered_emit(
-        event_type: str,
-        fields: dict[str, Any],
-    ) -> dict[str, Any] | None:
-        """Record successful local emission after its flushed write returns."""
-
-        row = emit(event_type, fields)
-        if row is not None:
-            order.append(f"local_{event_type}")
-        return row
-
-    monitor._try_emit = ordered_emit  # type: ignore[method-assign]
-    cycle = monitor.after_commit(
-        GlobalModel(1, "globals/g1.safetensors"),
-        (_candidate("a"),),
-        torch.empty(0),
-        merge_duration_seconds=0.25,
-    )
-    control = SimpleNamespace(
-        global_model=GlobalModel(1, "globals/g1.safetensors"),
-        run_state=SimpleNamespace(
-            phase="finalized",
-            finalized_at=9.0,
-            training_time_seconds=8.0,
-        ),
-    )
-    finalized = monitor.finalize(control)
-    monitor.finish()
-
-    assert wandb_identity(runtime.config, 1.0)[0].startswith("fsd-")
-    assert captured[0]["mode"] == runtime.config.wandb.mode
-    assert wandb_run.logs == [cycle]
-    assert wandb_run.summary == finalized
-    assert wandb_run.finished is True
-    assert order == [
-        "local_syncer_cycle",
-        "wandb_history",
-        "local_syncer_finalized",
-        "wandb_summary",
-    ]
-    history_event = next(
-        fields for name, fields in telemetry.events if name == "wandb_history_logged"
-    )
-    summary_event = next(
-        fields for name, fields in telemetry.events if name == "wandb_summary_updated"
-    )
-    assert history_event["debug_row"] == cycle
-    assert summary_event["debug_row"] == finalized
+    with pytest.raises(ValueError, match="reserved"):
+        monitor.event("invalid", actor_id="replacement")
+    with pytest.raises(FileExistsError):
+        ActorMonitor(
+            diagnostics_root=tmp_path / "diagnostics",
+            actor_kind="learner",
+            actor_id="learner-a",
+            attempt_id="attempt-b",
+        )
+    monitor.close()
+    monitor.close()
 
 
-@pytest.mark.parametrize(
-    ("failure", "event_name"),
-    [
-        ("initialization", "wandb_initialization_failed"),
-        ("history", "wandb_history_failed"),
-        ("summary", "wandb_summary_failed"),
-        ("finish", "wandb_finish_failed"),
-    ],
-)
-def test_wandb_failures_are_diagnosed_without_changing_local_results(
+def test_actor_serialization_failure_skips_one_row_but_io_failure_is_sticky(
     tmp_path: Path,
-    failure: str,
-    event_name: str,
 ) -> None:
-    """Every SDK failure boundary must preserve local rows and authority inputs."""
+    """Pre-write failures remain recoverable while uncertain append failures disable output."""
 
-    runtime = _runtime(tmp_path, detail=True, wandb=True)
-    _append(
-        tmp_path / "diagnostics/learner/a.debug.jsonl",
-        _learner_row("a", base=0, loss=2.0, peak=10, duration=3.0),
-    )
-    telemetry = Telemetry()
-    wandb_run = FakeRun(tmp_path, failure=failure)
-
-    def initialize(**_kwargs: Any) -> FakeRun:
-        """Fail only the selected SDK initialization boundary."""
-
-        if failure == "initialization":
-            raise RuntimeError("initialization failed")
-        return wandb_run
-
-    monitor = Monitor(
-        runtime,
-        telemetry,
+    directory = tmp_path / "diagnostics/syncer"
+    directory.mkdir(parents=True)
+    monitor = ActorMonitor(
+        diagnostics_root=tmp_path / "diagnostics",
         actor_kind="syncer",
-        actor_id="leader",
+        actor_id="syncer-a",
+        attempt_id="attempt-a",
+    )
+    assert monitor.event("invalid", value=math.nan) is None
+    assert monitor.event("healthy", value=1.0) is not None
+    original = monitor._handle
+    assert original is not None
+    original.close()
+    broken = BrokenWriter()
+    monitor._handle = broken
+    assert monitor.event("broken", value=2.0) is None
+    assert monitor.event("not_retried", value=3.0) is None
+    assert broken.calls == 1
+    monitor.close()
+
+
+def test_learner_cycle_is_single_flat_post_commit_row(tmp_path: Path) -> None:
+    """Learner cycle timing ends before JSON serialization and has no nested event buffer."""
+
+    runtime = _runtime(tmp_path, syncer_debug=False)
+    wall = Clock(20.0)
+    monotonic = Clock(5.0)
+    monitor = LearnerMonitor(
+        diagnostics_root=runtime.paths.diagnostics,
+        learner_id="learner-a",
+        attempt_id="attempt-a",
+        device=torch.device("cpu"),
+        wall_clock=wall,
+        monotonic=monotonic,
+    )
+    monitor.base_adopted(base_global_version=4)
+    monitor.state_changed("inner_training")
+    monitor.state_changed("inner_training")
+    monitor.record_snapshot_last_step_loss(torch.tensor(2.5))
+    monotonic.value = 8.0
+    original_serializer = monitor._serializer
+
+    def serialize(row: object) -> bytes:
+        """Advance time during serialization to prove it is outside elapsed duration."""
+
+        monotonic.value = 100.0
+        return original_serializer(row)
+
+    monitor._serializer = serialize
+    row = monitor.local_update_published(
+        base_global_version=4,
+        update_relative_path="updates/g4/learner-a--00000000-0000-4000-8000-000000000000.safetensors",
+        steps_since_base_at_snapshot=3,
+        tokens_since_base_at_snapshot=30,
+        resume_cursor=7,
+        completed_local_optimizer_steps=9,
+    )
+    assert row is not None
+    assert row["learner/cycle_elapsed_seconds"] == 3.0
+    assert row["train/snapshot_last_step_loss"] == 2.5
+    assert "key_events" not in row
+    rows = _read_rows(monitor.path)
+    assert [item["event_type"] for item in rows].count("learner_cycle") == 1
+    assert [item["event_type"] for item in rows].count("learner_state_changed") == 1
+    monitor.close()
+
+
+def test_syncer_cycle_aggregates_only_exact_frozen_learner_rows(tmp_path: Path) -> None:
+    """A same-base row with a different update identity cannot satisfy the frozen candidate."""
+
+    runtime = _runtime(tmp_path)
+    learner = LearnerMonitor(
+        diagnostics_root=runtime.paths.diagnostics,
+        learner_id="learner-a",
+        attempt_id="attempt-a",
+        device=torch.device("cpu"),
+    )
+    learner.base_adopted(base_global_version=4)
+    learner.record_snapshot_last_step_loss(torch.tensor(2.0))
+    candidate = _candidate("learner-a")
+    learner.local_update_published(
+        base_global_version=4,
+        update_relative_path=str(candidate.payload_relative_path),
+        steps_since_base_at_snapshot=3,
+        tokens_since_base_at_snapshot=30,
+        resume_cursor=1,
+        completed_local_optimizer_steps=3,
+    )
+    learner.close()
+    syncer = SyncerMonitor(
+        runtime_run=runtime,
+        owner_id="syncer-a",
+        attempt_id="syncer-a",
+        device=torch.device("cpu"),
+        learner_debug_enabled=True,
+    )
+    syncer.start_cycle()
+    row = syncer.global_model_committed(
+        global_model=GlobalModel(5, "globals/e2/syncer-a/g5/model.safetensors"),
+        candidates=(candidate,),
+        outer_relative_path="globals/e2/syncer-a/g5/model.safetensors.outer",
+        merge_duration_seconds=1.0,
+        validation_record=None,
+    )
+    assert row is not None
+    assert row["learner_debug/status"] == "complete"
+    assert row["train/mean_snapshot_last_step_loss"] == 2.0
+    assert "normalized_weights" not in row
+    assert not any(key.startswith("learning_rate/") for key in row)
+    syncer.close()
+
+
+def test_syncer_cycle_partial_and_disabled_aggregation_are_explicit(tmp_path: Path) -> None:
+    """Missing active inputs average only valid loss, while disabled reads expose no counts."""
+
+    runtime = _runtime(tmp_path)
+    candidate_a = _candidate("learner-a")
+    candidate_b = _candidate("learner-b")
+    learner = LearnerMonitor(
+        diagnostics_root=runtime.paths.diagnostics,
+        learner_id="learner-a",
+        attempt_id="attempt-a",
+        device=torch.device("cpu"),
+    )
+    learner.base_adopted(base_global_version=4)
+    learner.record_snapshot_last_step_loss(torch.tensor(4.0))
+    learner.local_update_published(
+        base_global_version=4,
+        update_relative_path=str(candidate_a.payload_relative_path),
+        steps_since_base_at_snapshot=3,
+        tokens_since_base_at_snapshot=30,
+        resume_cursor=1,
+        completed_local_optimizer_steps=3,
+    )
+    learner.close()
+    syncer = SyncerMonitor(
+        runtime_run=runtime,
+        owner_id="syncer-a",
+        attempt_id="syncer-a",
+        device=torch.device("cpu"),
+        learner_debug_enabled=True,
+    )
+    syncer.start_cycle()
+    partial = syncer.global_model_committed(
+        global_model=GlobalModel(5, "globals/e2/syncer-a/g5/model.safetensors"),
+        candidates=(candidate_a, candidate_b),
+        outer_relative_path="globals/e2/syncer-a/g5/model.safetensors.outer",
+        merge_duration_seconds=1.0,
+        validation_record=None,
+    )
+    assert partial is not None
+    assert partial["learner_debug/status"] == "partial"
+    assert partial["learner_debug/source_ids"] == ["learner-a"]
+    assert partial["learner_debug/missing_ids"] == ["learner-b"]
+    assert partial["train/mean_snapshot_last_step_loss"] == 4.0
+    syncer.close()
+
+    disabled = SyncerMonitor(
+        runtime_run=runtime,
+        owner_id="syncer-b",
+        attempt_id="syncer-b",
+        device=torch.device("cpu"),
+        learner_debug_enabled=False,
+    )
+    disabled.start_cycle()
+    row = disabled.global_model_committed(
+        global_model=GlobalModel(5, "globals/e3/syncer-b/g5/model.safetensors"),
+        candidates=(candidate_b,),
+        outer_relative_path="globals/e3/syncer-b/g5/model.safetensors.outer",
+        merge_duration_seconds=1.0,
+        validation_record=None,
+    )
+    assert row is not None
+    assert {key for key in row if key.startswith("learner_debug/")} == {
+        "learner_debug/status"
+    }
+    assert row["learner_debug/status"] == "disabled"
+    disabled.close()
+
+
+def test_syncer_finalized_copies_exact_target_subset_and_wandb_mapping(tmp_path: Path) -> None:
+    """Terminal summary receives the exact successful local final row without recomputation."""
+
+    runtime = _runtime(tmp_path, learner_debug=False, wandb=True)
+    fake_run = FakeRun(tmp_path)
+    logger = logging.Logger("test-wandb")
+    reporter = WandbReporter.try_open(
+        runtime_run=runtime,
+        created_at=10.0,
+        logger=logger,
+        wandb_init=lambda **_kwargs: fake_run,
+    )
+    assert reporter is not None
+    syncer = SyncerMonitor(
+        runtime_run=runtime,
+        owner_id="syncer-a",
+        attempt_id="syncer-a",
+        device=torch.device("cpu"),
+        learner_debug_enabled=False,
+        reporter=reporter,
+        logger=logger,
+    )
+    weight = "globals/e2/syncer-a/g5/model.safetensors"
+    syncer.start_cycle()
+    cycle = syncer.global_model_committed(
+        global_model=GlobalModel(5, weight),
+        candidates=(_candidate("learner-a"),),
+        outer_relative_path=f"{weight}.outer",
+        merge_duration_seconds=1.0,
+        validation_record=None,
+    )
+    final = syncer.finalized(_finalized_control(weight))
+    assert cycle is not None and final is not None
+    assert final["target_cycle_status"] == "complete"
+    assert final["learner_debug/status"] == "disabled"
+    assert "merge/duration_seconds" not in final
+    assert fake_run.logs == [cycle]
+    assert dict(fake_run.summary) == final
+    reporter.close()
+    reporter.close()
+    assert fake_run.finish_calls == 1
+    syncer.close()
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_syncer_finalized_recovery_reports_missing_or_ambiguous(
+    tmp_path: Path,
+    duplicate: bool,
+) -> None:
+    """Recovery never fabricates target debug fields from zero or multiple complete cycles."""
+
+    runtime = _runtime(tmp_path, learner_debug=False)
+    weight = "globals/e2/syncer-a/g5/model.safetensors"
+    if duplicate:
+        for actor in ("prior-a", "prior-b"):
+            monitor = SyncerMonitor(
+                runtime_run=runtime,
+                owner_id=actor,
+                attempt_id=actor,
+                device=torch.device("cpu"),
+                learner_debug_enabled=False,
+            )
+            monitor.start_cycle()
+            monitor.global_model_committed(
+                global_model=GlobalModel(5, weight),
+                candidates=(_candidate("learner-a"),),
+                outer_relative_path=f"{weight}.outer",
+                merge_duration_seconds=1.0,
+                validation_record=None,
+            )
+            monitor.close()
+    recovery = SyncerMonitor(
+        runtime_run=runtime,
+        owner_id="recovery",
+        attempt_id="recovery",
+        device=torch.device("cpu"),
+        learner_debug_enabled=False,
+    )
+    final = recovery.finalized(_finalized_control(weight))
+    assert final is not None
+    assert final["target_cycle_status"] == ("ambiguous" if duplicate else "missing")
+    assert "learner_debug/status" not in final
+    recovery.close()
+
+
+def test_validation_result_enforces_status_specific_schema() -> None:
+    """Success and failure cannot carry each other's metric fields."""
+
+    success = ValidationResult(
+        "succeeded", 4, 4, 4, 2, 12, 1.0, loss=2.0, ppl=math.exp(2.0)
+    )
+    failure = ValidationResult("failed", 4, 4, 0, 0, 0, 1.0, error_category="OSError")
+    assert success.loss == 2.0
+    assert failure.loss is None
+    with pytest.raises(ValueError, match="successful"):
+        ValidationResult("succeeded", 4, 4, 4, 2, 12, 1.0, loss=2.0, ppl=1.0)
+    with pytest.raises(ValueError, match="failed"):
+        ValidationResult("failed", 4, 4, 0, 0, 0, 1.0, loss=1.0, error_category="X")
+
+
+def test_validation_runner_is_independent_and_create_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Validation publishes its own target JSON even when both actor debug gates are off."""
+
+    runtime = _runtime(
+        tmp_path,
+        learner_debug=False,
+        syncer_debug=False,
+        validation=True,
+    )
+    reader = Reader()
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    result = ValidationResult(
+        "succeeded", 4, 4, 4, 2, 12, 1.0, loss=1.5, ppl=math.exp(1.5)
+    )
+    def publish_then_lose_response(path: Path, payload: bytes) -> None:
+        """Publish durably once and simulate loss of the successful response."""
+
+        publish_create_only_bytes(path, payload)
+        raise OSError("publication response lost")
+
+    runner = ValidationRunner(
+        runtime_run=runtime,
+        model=torch.nn.Linear(1, 1),
+        param_index={"parameter": "layout"},
+        device=torch.device("cuda"),
+        reader_factory=lambda _config: reader,
+        evaluator=lambda *_args, **_kwargs: result,
+        parameter_loader=lambda *_args, **_kwargs: None,
+        publisher=publish_then_lose_response,
+        wall_clock=lambda: 20.0,
+    )
+    global_model = GlobalModel(5, "globals/e1/syncer/g5/model.safetensors")
+    record = runner.run_and_publish(
+        global_model=global_model,
+        global_parameters=torch.tensor([1.0]),
+        syncer_owner_id="syncer",
+        leader_epoch=1,
+    )
+    assert record is not None
+    path = tmp_path / "diagnostics/validation/g5.json"
+    payload = orjson.loads(path.read_bytes())
+    assert payload["status"] == "succeeded"
+    assert payload["weight_relative_path"] == global_model.weight_relative_path
+    assert not (tmp_path / "diagnostics/learner").exists()
+    assert not (tmp_path / "diagnostics/syncer").exists()
+    with pytest.raises(RuntimeError, match="already attempted"):
+        runner.run_and_publish(
+            global_model=global_model,
+            global_parameters=torch.tensor([1.0]),
+            syncer_owner_id="syncer",
+            leader_epoch=1,
+        )
+    runner.close()
+    runner.close()
+    assert reader.closed
+
+
+def test_validation_projection_preserves_success_fields(tmp_path: Path) -> None:
+    """Syncer JSONL copies a validated result but not its config-only maximum or provenance."""
+
+    runtime = _runtime(tmp_path, learner_debug=False, validation=True)
+    result = ValidationResult(
+        "succeeded", 4, 4, 4, 2, 12, 1.0, loss=1.5, ppl=math.exp(1.5)
+    )
+    record = ValidationRecord(
+        5,
+        "globals/e1/syncer/g5/model.safetensors",
+        "diagnostics/validation/g5.json",
+        "syncer",
+        1,
+        20.0,
+        result,
+    )
+    monitor = SyncerMonitor(
+        runtime_run=runtime,
+        owner_id="syncer",
+        attempt_id="syncer",
+        device=torch.device("cpu"),
+        learner_debug_enabled=False,
+    )
+    monitor.start_cycle()
+    row = monitor.global_model_committed(
+        global_model=GlobalModel(5, record.weight_relative_path),
+        candidates=(_candidate("learner-a"),),
+        outer_relative_path=f"{record.weight_relative_path}.outer",
+        merge_duration_seconds=1.0,
+        validation_record=record,
+    )
+    assert row is not None
+    assert row["validation/loss"] == 1.5
+    assert row["validation/result_relative_path"] == record.result_relative_path
+    assert "validation/configured_max_examples" not in row
+    assert "validation/syncer_owner_id" not in row
+    monitor.close()
+
+
+def test_wandb_gate_parameters_and_directory_escape_are_conservative(tmp_path: Path) -> None:
+    """Reporter uses fixed identity/resume parameters and rejects SDK directory escape."""
+
+    runtime = _runtime(tmp_path, learner_debug=False, wandb=True)
+    captured: dict[str, object] = {}
+    fake = FakeRun(tmp_path)
+
+    def initialize(**kwargs: object) -> FakeRun:
+        """Capture the complete init contract before returning a valid run."""
+
+        captured.update(kwargs)
+        return fake
+
+    reporter = WandbReporter.try_open(
+        runtime_run=runtime,
+        created_at=10.0,
+        logger=logging.Logger("wandb-valid"),
         wandb_init=initialize,
     )
-    monitor.start(_prepared(created_at=1.0))
-    cycle = monitor.after_commit(
-        GlobalModel(1, "globals/g1.safetensors"),
-        (_candidate("a"),),
-        torch.empty(0),
-        merge_duration_seconds=0.25,
-    )
-    control = SimpleNamespace(
-        global_model=GlobalModel(1, "globals/g1.safetensors"),
-        run_state=SimpleNamespace(
-            phase="finalized",
-            finalized_at=9.0,
-            training_time_seconds=8.0,
-        ),
-    )
-    authority_input = (
-        control.global_model,
-        vars(control.run_state).copy(),
-    )
-    finalized = monitor.finalize(control)
-    monitor.finish()
-
-    assert cycle is not None
-    assert finalized is not None
-    assert (control.global_model, vars(control.run_state)) == authority_input
-    failure_fields = next(fields for name, fields in telemetry.events if name == event_name)
-    expected: dict[str, Any] = {
-        "error_category": "RuntimeError",
-        "error": f"{failure} failed",
-    }
-    if failure == "history":
-        expected["debug_row"] = cycle
-    elif failure == "summary":
-        expected["debug_row"] = finalized
-    assert failure_fields == expected
-
-
-def test_failed_local_syncer_row_suppresses_wandb_history(tmp_path: Path) -> None:
-    """W&B must never receive a Syncer row whose local JSONL emission failed."""
-
-    runtime = _runtime(tmp_path, detail=True, wandb=True)
-    _append(
-        tmp_path / "diagnostics/learner/a.debug.jsonl",
-        _learner_row("a", base=0, loss=2.0, peak=10, duration=3.0),
-    )
-    telemetry = Telemetry()
-    wandb_run = FakeRun(tmp_path)
-    monitor = Monitor(
-        runtime,
-        telemetry,
-        actor_kind="syncer",
-        actor_id="leader",
-        wandb_init=lambda **_kwargs: wandb_run,
-    )
-    monitor.start(_prepared(created_at=1.0))
-    working_logger = monitor._logger
-
-    class FailingLogger:
-        """Reject the selected local Syncer JSONL write."""
-
-        def info(self, *_args: Any, **_kwargs: Any) -> None:
-            """Model one local row failure before the W&B boundary."""
-
-            raise RuntimeError("local write failed")
-
-    monitor._logger = FailingLogger()
-    committed = GlobalModel(1, "globals/g1.safetensors")
-    emitted = monitor.after_commit(
-        committed,
-        (_candidate("a"),),
-        torch.empty(0),
-        merge_duration_seconds=0.25,
-    )
-    monitor._logger = working_logger
-    monitor.finish()
-
-    assert emitted is None
-    assert committed == GlobalModel(1, "globals/g1.safetensors")
-    assert wandb_run.logs == []
-    assert not any(
-        name in {"wandb_history_logged", "wandb_history_failed"}
-        for name, _fields in telemetry.events
-    )
-    failure_fields = next(
-        fields for name, fields in telemetry.events if name == "detail_debug_write_failed"
-    )
-    assert failure_fields == {
-        "detail_event_type": "syncer_cycle",
-        "error_category": "RuntimeError",
-        "error": "local write failed",
-    }
-
-
-def test_fresh_leader_recovers_unique_target_cycle_without_learner_readback(tmp_path: Path) -> None:
-    """Already-committed horizon finalization must copy one prior complete Syncer row."""
-
-    runtime = _runtime(tmp_path, detail=True)
-    source = _syncer_row("prior")
-    malformed = {**source, "actor_id": "malformed", "learner/source_count": 2}
-    _append(tmp_path / "diagnostics/syncer/malformed.debug.jsonl", malformed)
-    _append(tmp_path / "diagnostics/syncer/prior.debug.jsonl", source)
-    monitor = Monitor(runtime, Telemetry(), actor_kind="syncer", actor_id="replacement")
-    monitor.start(_prepared())
-    control = SimpleNamespace(
-        global_model=GlobalModel(1, "globals/g1.safetensors"),
-        run_state=SimpleNamespace(
-            phase="finalized",
-            finalized_at=9.0,
-            training_time_seconds=8.0,
-        ),
-    )
-
-    finalized = monitor.finalize(control)
-    monitor.finish()
-
-    assert finalized is not None
-    copied = {
-        key: value
-        for key, value in source.items()
-        if key.startswith(("train/", "learner/", "merge/", "learning_rate/", "validation/"))
-    }
-    assert {key: finalized[key] for key in copied} == copied
-    assert finalized["final_validation_status"] == "succeeded"
-    assert "syncer/cycle_duration_seconds" not in finalized
-
-
-@pytest.mark.parametrize("matching_rows", [0, 2])
-def test_fresh_leader_rejects_missing_or_ambiguous_target_cycles(
-    tmp_path: Path,
-    matching_rows: int,
-) -> None:
-    """Recovery must diagnose any target-step cardinality other than exactly one."""
-
-    runtime = _runtime(tmp_path, detail=True)
-    for index in range(matching_rows):
-        actor_id = f"prior-{index}"
-        _append(
-            tmp_path / f"diagnostics/syncer/{actor_id}.debug.jsonl",
-            _syncer_row(actor_id),
+    assert reporter is not None
+    assert captured["resume"] == "allow"
+    assert captured["id"] == "run-monitor"
+    assert captured["mode"] == "offline"
+    assert "config" in captured
+    escaped = FakeRun(tmp_path)
+    escaped.dir = str(tmp_path.parent / "escaped")
+    assert (
+        WandbReporter.try_open(
+            runtime_run=runtime,
+            created_at=10.0,
+            logger=logging.Logger("wandb-escape"),
+            wandb_init=lambda **_kwargs: escaped,
         )
-    telemetry = Telemetry()
-    monitor = Monitor(runtime, telemetry, actor_kind="syncer", actor_id="replacement")
-    monitor.start(_prepared())
-    control = SimpleNamespace(
-        global_model=GlobalModel(1, "globals/g1.safetensors"),
-        run_state=SimpleNamespace(
-            phase="finalized",
-            finalized_at=9.0,
-            training_time_seconds=8.0,
-        ),
+        is None
     )
-
-    assert monitor.finalize(control) is None
-    monitor.finish()
-    event = next(
-        fields for name, fields in telemetry.events if name == "detail_debug_target_recovery_failed"
-    )
-    assert event["matching_cycle_count"] == matching_rows
+    assert escaped.finish_calls == 1
+    reporter.close()
 
 
-def test_validation_weights_partial_batch_by_causal_target_tokens() -> None:
-    """A partial final batch must contribute every target without padding."""
+def test_wandb_identity_is_stable_and_slugged(tmp_path: Path) -> None:
+    """Immutable model, dataset, optimizer, run, and UTC time determine W&B names."""
 
-    config = Config()
-    config.validation.val_batch_size = 2
-    config.validation.max_val_batches = 3
-    reader = Reader(torch.arange(20, dtype=torch.long).reshape(5, 4))
-    model = SequencedLossModel()
-    model.train()
-
-    record = evaluate_validation(
-        model,
-        reader,
-        config,
-        global_version=2,
-        device=torch.device("cpu"),
-    )
-
-    assert record["status"] == "succeeded"
-    assert record["target_token_count"] == 15
-    assert record["loss"] == pytest.approx(2.0)
-    assert record["ppl"] == pytest.approx(math.exp(2.0))
-    assert model.training is True
+    runtime = _runtime(tmp_path)
+    runtime.config.model.name_or_path = "Org/Model X"
+    runtime.config.data.dataset_name = "Data Set"
+    runtime.config.data.dataset_config_name = "Subset/A"
+    project, name = wandb_identity(runtime.config, 0.0)
+    assert project == "fsd-org-model-x-data-set-subset-a-197001"
+    assert name == "full-protocol-adamw-run-monitor-7001010000"
 
 
-def test_validation_setup_remains_independent_when_detail_is_disabled(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Validation enablement must still enforce its fatal CUDA setup boundary."""
+def test_actor_monitor_module_has_no_runtime_tensor_or_wandb_import() -> None:
+    """The shared control-path module must remain loadable without optional heavy SDKs."""
 
-    runtime = _runtime(tmp_path, detail=False, validation=True)
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    monitor = Monitor(runtime, Telemetry(), actor_kind="syncer", actor_id="leader")
-    prepared = SimpleNamespace(
-        control=SimpleNamespace(run_state=SimpleNamespace(created_at=0.0)),
-        device=torch.device("cuda"),
-        model=torch.nn.Module(),
-        param_index={},
-    )
-
-    with pytest.raises(RuntimeError, match="validation requires"):
-        monitor.start(prepared)
-    monitor.finish()
-
-    assert not runtime.paths.diagnostics.exists()
-    assert not (tmp_path / "summary.json").exists()
+    source = Path(ActorMonitor.__module__.replace(".", "/") + ".py")
+    repository_source = Path(__file__).resolve().parents[2] / source
+    text = repository_source.read_text(encoding="utf-8")
+    assert "import wandb" not in text
+    tree = ast.parse(text)
+    runtime_imports = [
+        alias.name
+        for node in tree.body
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    ]
+    assert "torch" not in runtime_imports

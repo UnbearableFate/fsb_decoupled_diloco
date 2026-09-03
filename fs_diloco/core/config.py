@@ -143,6 +143,7 @@ class SyncSection(ConfigSection):
 class SyncerSection(ConfigSection):
     """Configure the leader process's tensor runtime and diagnostic retention."""
 
+    debug_enabled: bool = False  # Enable this Syncer owner's monitor and JSONL.
     device: str = "auto"
     compute_dtype: str = "float32"
     publish_dtype: str = "float32"
@@ -192,7 +193,9 @@ class ScalingSection(ConfigSection):
     consecutive_low_windows: int = 2
     cooldown_seconds: float = 300.0
     max_total_launch_requests: int = 16
+    # Shared by bootstrap, pending reconciliation, and dynamic capacity.
     launch_request_ttl_seconds: float = 900.0
+    # Shared scheduler evidence interval, including when dynamic scaling is disabled.
     scheduler_reconcile_interval_seconds: float = 30.0
     learner_pbs_script: str = "scripts/miyabi/agent/run_learner.pbs"
     learner_walltime: str | None = None
@@ -272,6 +275,7 @@ class IOSection(ConfigSection):
 class LearnerSection(ConfigSection):
     """Configure the fixed three-state Learner query and adoption behavior."""
 
+    debug_enabled: bool = False  # Enable each Learner identity's monitor and JSONL.
     inner_cycle_poll_interval_steps: int = 100  # State-1 optimizer-step query cadence.
     local_continue_poll_interval: int = 3  # Strategy-dependent state-2/3 interval.
     global_adoption_strategy: str = "replace"
@@ -296,7 +300,6 @@ class LeaderSection(ConfigSection):
 class Config(ConfigSection):
     """Aggregate the sole current configuration sections for one run."""
 
-    detail_debug_info: bool = False  # Enable per-cycle local diagnostics and W&B output.
     run: RunSection = field(default_factory=RunSection)
     model: ModelSection = field(default_factory=ModelSection)
     data: DataSection = field(default_factory=DataSection)
@@ -706,13 +709,17 @@ def _normalize_and_validate(config: Config) -> Config:
         raise ValueError("sync quorum must satisfy 1 <= min <= max <= stream_pool_size")
     if float(membership.heartbeat_dead_after_seconds) <= 0.0:
         raise ValueError("membership.heartbeat_dead_after_seconds must be > 0")
+    if scaling.launch_request_ttl_seconds <= 0.0:
+        raise ValueError("scaling.launch_request_ttl_seconds must be > 0")
+    if scaling.scheduler_reconcile_interval_seconds <= 0.0:
+        raise ValueError("scaling.scheduler_reconcile_interval_seconds must be > 0")
+    if scaling.launch_request_ttl_seconds < 2.0 * scaling.scheduler_reconcile_interval_seconds:
+        raise ValueError("scaling launch_request_ttl_seconds must cover two reconciliations")
     if scaling.enabled:
         if not 1 <= scaling.desired_contributors <= membership.stream_pool_size:
             raise ValueError("scaling.desired_contributors must be between 1 and stream_pool_size")
         if scaling.max_total_launch_requests < 0:
             raise ValueError("scaling.max_total_launch_requests must be non-negative")
-        if scaling.launch_request_ttl_seconds < 2.0 * scaling.scheduler_reconcile_interval_seconds:
-            raise ValueError("scaling launch_request_ttl_seconds must cover two reconciliations")
         if scaling.low_contributor_threshold >= scaling.desired_contributors:
             raise ValueError("scaling low_contributor_threshold must be below desired_contributors")
         if scaling.low_contributor_threshold < 0:

@@ -37,10 +37,15 @@ def _runtime_run(tmp_path: Path) -> SimpleNamespace:
     return SimpleNamespace(
         paths=SimpleNamespace(
             sqlite_db=tmp_path / "control/authority.sqlite3",
-            metrics=tmp_path / "metrics",
             shared_root=tmp_path,
+            diagnostics=tmp_path / "diagnostics",
         ),
         config=SimpleNamespace(
+            sync=SimpleNamespace(stop_after_outer_steps=5),
+            syncer=SimpleNamespace(debug_enabled=False),
+            learner=SimpleNamespace(debug_enabled=False),
+            wandb=SimpleNamespace(enabled=False),
+            validation=SimpleNamespace(enabled=False),
             scaling=SimpleNamespace(enabled=False),
             membership=SimpleNamespace(),
             leader=SimpleNamespace(
@@ -53,27 +58,6 @@ def _runtime_run(tmp_path: Path) -> SimpleNamespace:
             ),
         ),
     )
-
-
-def _fake_monitor_module() -> ModuleType:
-    """Return a lifecycle no-op for startup tests that replace the tensor runtime."""
-
-    monitor_module = ModuleType("fs_diloco.observability.monitor")
-
-    class FakeMonitor:
-        """Accept entrypoint lifecycle calls outside Monitor behavior tests."""
-
-        def __init__(self, *_args: object, **_kwargs: object) -> None:
-            """Accept immutable runtime and telemetry inputs."""
-
-        def finalize(self, _control: object) -> None:
-            """Accept the terminal production snapshot."""
-
-        def finish(self) -> None:
-            """Accept deterministic resource cleanup."""
-
-    monitor_module.Monitor = FakeMonitor  # type: ignore[attr-defined]
-    return monitor_module
 
 
 def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
@@ -91,11 +75,24 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     def run_normal_syncer(*args: object) -> bool:
         """Report the committed horizon after the tensor runtime boundary."""
 
-        assert args[5] is capacity_service
+        assert args[4] is capacity_service
         events.append("runtime")
         return True
 
     runtime_module.run_normal_syncer = run_normal_syncer  # type: ignore[attr-defined]
+
+    def prepare_fresh_leader(*_args: object) -> SimpleNamespace:
+        """Record tensor preparation after lease renewal and before services."""
+
+        events.append("prepared")
+        return SimpleNamespace(
+            control=SimpleNamespace(run_state=SimpleNamespace(created_at=10.0)),
+            device=None,
+            model=None,
+            param_index={},
+        )
+
+    runtime_module.prepare_fresh_leader = prepare_fresh_leader  # type: ignore[attr-defined]
 
     class FakeAuthority:
         """Commit one direct lease and retain the main connection lifecycle."""
@@ -168,11 +165,6 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
             events.append("terminal")
 
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
-    monkeypatch.setitem(
-        sys.modules,
-        "fs_diloco.observability.monitor",
-        _fake_monitor_module(),
-    )
     monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
     monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)
     monkeypatch.setattr(
@@ -192,7 +184,7 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     def cleanup_final_globals(
         paths: object,
         current: object,
-        _telemetry: object,
+        _monitor: object,
         *,
         keep_versions: int,
     ) -> tuple[str, ...]:
@@ -211,11 +203,6 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
         lambda **_kwargs: capacity_service,
     )
     monkeypatch.setattr(
-        syncer_entrypoint,
-        "ActorTelemetryWriter",
-        lambda *_args, **_kwargs: SimpleNamespace(event=lambda *_a, **_k: None),
-    )
-    monkeypatch.setattr(
         syncer_entrypoint.uuid,
         "uuid4",
         lambda: syncer_entrypoint.uuid.UUID("12345678-1234-4234-9234-123456789abc"),
@@ -226,6 +213,7 @@ def test_main_acquires_fresh_lease_before_importing_tensor_runtime(
     assert events == [
         "acquired",
         "renewing",
+        "prepared",
         "runtime",
         "terminal_ready",
         "terminal",
@@ -251,11 +239,24 @@ def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
     def run_normal_syncer(*args: object) -> bool:
         """Require the constructed capacity service at the runtime boundary."""
 
-        assert args[5] is service
+        assert args[4] is service
         events.append("runtime")
         return False
 
     runtime_module.run_normal_syncer = run_normal_syncer  # type: ignore[attr-defined]
+
+    def prepare_fresh_leader(*_args: object) -> SimpleNamespace:
+        """Record tensor preparation before capacity service construction."""
+
+        events.append("prepared")
+        return SimpleNamespace(
+            control=SimpleNamespace(run_state=SimpleNamespace(created_at=10.0)),
+            device=None,
+            model=None,
+            param_index={},
+        )
+
+    runtime_module.prepare_fresh_leader = prepare_fresh_leader  # type: ignore[attr-defined]
 
     class FakeAuthority:
         """Provide the main leadership connection for service wiring."""
@@ -348,21 +349,11 @@ def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
         return service
 
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.syncer", runtime_module)
-    monkeypatch.setitem(
-        sys.modules,
-        "fs_diloco.observability.monitor",
-        _fake_monitor_module(),
-    )
     monkeypatch.setattr(syncer_entrypoint, "load_runtime_run", lambda _path: runtime_run)
     monkeypatch.setattr(syncer_entrypoint, "SyncerAuthority", FakeAuthority)
     monkeypatch.setattr(syncer_entrypoint, "CapacityAuthority", capacity_role)
     monkeypatch.setattr(syncer_entrypoint, "LaunchAuthority", launch_role)
     monkeypatch.setattr(syncer_entrypoint, "LeaseRenewer", FakeRenewer)
-    monkeypatch.setattr(
-        syncer_entrypoint,
-        "ActorTelemetryWriter",
-        lambda *_args, **_kwargs: SimpleNamespace(event=lambda *_a, **_k: None),
-    )
     monkeypatch.setattr(syncer_entrypoint, "PBSScheduler", lambda: scheduler)
     monkeypatch.setattr(
         "fs_diloco.runtime.services.dynamic_capacity.DynamicCapacityService",
@@ -374,6 +365,7 @@ def test_main_wires_and_closes_capacity_roles_when_scaling_is_enabled(
     assert events == [
         "acquired",
         "renewing",
+        "prepared",
         "capacity_open",
         "launches_open",
         "service",

@@ -170,6 +170,7 @@ class AllocationLocalReplacement:
 
         return self.launches.advance_pending_launch(
             stream_id=slot.stream_id,
+            expected_source="allocation_local",
             request_id=str(slot.pending_launch_request_id),
             revision=int(slot.pending_launch_revision),
             current_state=str(slot.pending_launch_state),

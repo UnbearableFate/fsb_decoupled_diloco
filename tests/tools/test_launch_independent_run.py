@@ -71,6 +71,36 @@ def test_qsub_normalizes_the_scheduler_suffix_for_pending_identity(
     assert submission["job_id"] == "456"
 
 
+def test_qsub_nonzero_exit_is_uncertain_because_job_creation_is_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A child-process failure cannot by itself prove that PBS created no job."""
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Return a bare qsub error after the process crossed its creation boundary."""
+
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="server error")
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert launch_independent_run._qsub(["qsub", "learner.pbs"])["status"] == "uncertain"
+
+
+def test_qsub_exec_failure_is_the_only_locally_proven_rejection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Failure to create the qsub process proves that no external submission began."""
+
+    def run(_command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Raise before a qsub child process can exist."""
+
+        raise FileNotFoundError("qsub executable missing")
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    assert launch_independent_run._qsub(["qsub", "learner.pbs"])["status"] == "rejected"
+
+
 @pytest.mark.parametrize("value", [None, "00:09:59", "invalid", "00:00:00"])
 def test_submission_walltime_is_explicit_and_at_least_ten_minutes(value: str | None) -> None:
     """Every submitted role rejects absent, malformed, or undersized walltime."""
@@ -130,6 +160,28 @@ def test_initializer_without_unambiguous_success_submits_zero_actors(
     assert result["submission_status"] == expected_status
 
 
+def test_invalid_shared_pending_time_config_precedes_every_qsub(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Resolved-config rejection must occur before initializer, Syncer, or Learner PBS effects."""
+
+    kwargs = _launch_kwargs(tmp_path)
+    Path(kwargs["config_path"]).write_text(
+        Path(kwargs["config_path"]).read_text(encoding="utf-8")
+        + "scaling:\n  enabled: false\n  launch_request_ttl_seconds: 10\n"
+        + "  scheduler_reconcile_interval_seconds: 30\n",
+        encoding="utf-8",
+    )
+    calls: list[list[str]] = []
+    monkeypatch.setattr(launch_independent_run, "_qsub", calls.append)
+
+    with pytest.raises(ValueError, match="reconciliations"):
+        launch_independent_run.launch(**kwargs)
+
+    assert calls == []
+
+
 def test_invalid_final_root_after_initializer_success_submits_zero_actors(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -165,6 +217,14 @@ def test_syncer_uncertainty_stops_before_bootstrap_submission(
     """The initial Syncer has no launch history, so ambiguous qsub stops Learners."""
 
     calls: list[str] = []
+    kwargs = _launch_kwargs(tmp_path)
+    resolved = resolve_config(
+        kwargs["config_path"],
+        run_id="run",
+        shared_root=str(tmp_path / "run"),
+        project_root=tmp_path,
+    )
+    initialize_run(resolved, wall_time=lambda: 1.0)
 
     def qsub(command: list[str]) -> dict[str, str]:
         """Accept initialization and make the Syncer result ambiguous."""
@@ -176,9 +236,7 @@ def test_syncer_uncertainty_stops_before_bootstrap_submission(
         return {"status": "uncertain", "stderr": "scheduler unavailable"}
 
     monkeypatch.setattr(launch_independent_run, "_qsub", qsub)
-    monkeypatch.setattr(launch_independent_run, "validate_run_root", lambda *_a, **_k: None)
-
-    result = launch_independent_run.launch(**_launch_kwargs(tmp_path))
+    result = launch_independent_run.launch(**kwargs)
 
     assert calls == ["run_initializer.pbs", "run_syncer.pbs"]
     assert result["submission_status"] == "syncer_uncertain"
@@ -202,6 +260,7 @@ def test_successful_launch_persists_each_bootstrap_submission_outcome(
         if script == "run_initializer.pbs":
             return {"status": "submitted", "job_id": "init-1"}
         if script == "run_syncer.pbs":
+            assert set(requests) == {0, 1}
             return {"status": "submitted", "job_id": "syncer-1"}
         learner_index = qsub_order.count("run_learner.pbs")
         if learner_index == 1:
@@ -241,15 +300,19 @@ def test_successful_launch_persists_each_bootstrap_submission_outcome(
             self,
             *,
             stream_id: int,
+            expected_source: str,
             request_id: str,
             revision: int,
             current_state: str,
             target_state: str,
             pbs_job_id: str | None,
             observed_at: float,
+            max_clock_skew_seconds: float = 0.0,
         ) -> SimpleNamespace:
             """Record one exact request transition and return its next revision."""
 
+            assert expected_source == "bootstrap"
+            assert max_clock_skew_seconds >= 0.0
             assert requests[stream_id] == request_id
             assert revision in {0, 1}
             assert observed_at > 0.0
@@ -274,7 +337,7 @@ def test_successful_launch_persists_each_bootstrap_submission_outcome(
         (1, "planned", "submitting", None),
         (1, "submitting", "planned", None),
     ]
-    assert result["submission_status"] == "partial"
+    assert result["submission_status"] == "learner_blocked"
     assert result["accepted_learner_job_ids"] == ["learner-1"]
 
 

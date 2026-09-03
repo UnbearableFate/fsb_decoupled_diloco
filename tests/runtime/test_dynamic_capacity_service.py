@@ -53,6 +53,8 @@ class FakeScheduler:
         self.search_budgets: list[float] = []  # Shared budgets passed by reconciliation.
         self.queries: dict[tuple[str, bool], PBSJobObservation] = {}  # Known-job evidence.
         self.before_submit: Callable[[], None] | None = None  # Fence-order assertion hook.
+        self.before_search: Callable[[], None] | None = None  # Search-delay clock hook.
+        self.before_query: Callable[[str, bool], None] | None = None  # Query-delay clock hook.
 
     def submit_learner(self, **kwargs: Any) -> dict[str, Any]:
         """Record one submission after any durable-fence assertion."""
@@ -65,6 +67,8 @@ class FakeScheduler:
     def query(self, job_id: str, *, historical: bool = False) -> PBSJobObservation:
         """Return queued evidence or an explicit live no-record result."""
 
+        if self.before_query is not None:
+            self.before_query(job_id, historical)
         return self.queries.get(
             (job_id, historical),
             PBSJobObservation(job_id, "no_record", {}, 0, ""),
@@ -78,6 +82,8 @@ class FakeScheduler:
     ) -> SchedulerRequestSearch:
         """Return the currently queued combined live/history search."""
 
+        if self.before_search is not None:
+            self.before_search()
         self.search_budgets.append(timeout_seconds)
         return self.search
 
@@ -306,6 +312,7 @@ def test_disabled_preclosing_reconciles_every_central_request_state(
         )
         submitted = launches.advance_pending_launch(
             stream_id=1,
+            expected_source="pbs_scheduler",
             request_id="submitted",
             revision=int(submitted.pending_launch_revision),
             current_state="planned",
@@ -315,6 +322,7 @@ def test_disabled_preclosing_reconciles_every_central_request_state(
         )
         launches.advance_pending_launch(
             stream_id=1,
+            expected_source="pbs_scheduler",
             request_id="submitted",
             revision=int(submitted.pending_launch_revision),
             current_state="submitting",
@@ -332,6 +340,7 @@ def test_disabled_preclosing_reconciles_every_central_request_state(
         )
         uncertain = launches.advance_pending_launch(
             stream_id=2,
+            expected_source="pbs_scheduler",
             request_id="uncertain",
             revision=int(uncertain.pending_launch_revision),
             current_state="planned",
@@ -341,6 +350,7 @@ def test_disabled_preclosing_reconciles_every_central_request_state(
         )
         launches.advance_pending_launch(
             stream_id=2,
+            expected_source="pbs_scheduler",
             request_id="uncertain",
             revision=int(uncertain.pending_launch_revision),
             current_state="submitting",
@@ -363,6 +373,7 @@ def test_disabled_preclosing_reconciles_every_central_request_state(
         ):
             review = launches.advance_pending_launch(
                 stream_id=3,
+                expected_source="pbs_scheduler",
                 request_id="review",
                 revision=int(review.pending_launch_revision),
                 current_state=current_state,
@@ -575,6 +586,7 @@ def test_concurrent_reconcile_after_qsub_preserves_one_recoverable_request(
         slot = launches.read_slot(0)
         launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id=str(slot.pending_launch_request_id),
             revision=int(slot.pending_launch_revision),
             current_state="submitting",
@@ -627,6 +639,7 @@ def test_complete_absence_returns_the_same_uncertain_request_to_planned(
         )
         uncertain = launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="request",
             revision=0,
             current_state="planned",
@@ -636,6 +649,7 @@ def test_complete_absence_returns_the_same_uncertain_request_to_planned(
         )
         uncertain = launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="request",
             revision=int(uncertain.pending_launch_revision),
             current_state="submitting",
@@ -676,6 +690,7 @@ def test_submitting_request_with_complete_absence_returns_to_planned(
         )
         launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="not-submitted",
             revision=0,
             current_state="planned",
@@ -827,6 +842,7 @@ def test_known_job_query_failure_retains_identity_then_requires_review(tmp_path:
         )
         submitting = launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="known",
             revision=0,
             current_state="planned",
@@ -836,6 +852,7 @@ def test_known_job_query_failure_retains_identity_then_requires_review(tmp_path:
         )
         launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="known",
             revision=int(submitting.pending_launch_revision),
             current_state="submitting",
@@ -878,6 +895,7 @@ def test_submitted_job_remains_reserved_past_deadline_and_can_start(tmp_path: Pa
         )
         submitting = launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="slow",
             revision=0,
             current_state="planned",
@@ -887,6 +905,7 @@ def test_submitted_job_remains_reserved_past_deadline_and_can_start(tmp_path: Pa
         )
         launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="slow",
             revision=int(submitting.pending_launch_revision),
             current_state="submitting",
@@ -908,6 +927,178 @@ def test_submitted_job_remains_reserved_past_deadline_and_can_start(tmp_path: Pa
         slot = capacity.read_slot(0)
         assert slot.pending_launch_state == "started"
         assert slot.pending_pbs_job_id == "job-slow"
+        assert scheduler.submissions == []
+    finally:
+        capacity.close()
+        launches.close()
+
+
+@pytest.mark.parametrize("pending_state", ["planned", "submitting", "uncertain"])
+def test_bootstrap_without_a_job_id_is_read_only_for_syncer_reconciliation(
+    pending_state: str,
+    tmp_path: Path,
+) -> None:
+    """Syncer never searches, transitions, or submits a Launcher-owned unknown job."""
+
+    database = _database(tmp_path, slots=1)
+    clock = Clock()
+    scheduler = FakeScheduler()
+    capacity, launches, service = _service(database, clock, scheduler)
+    try:
+        slot = launches.create_bootstrap_launch(
+            stream_id=0,
+            request_id="bootstrap-0",
+            deadline=110.0,
+        )
+        if pending_state in {"submitting", "uncertain"}:
+            slot = launches.advance_pending_launch(
+                stream_id=0,
+                expected_source="bootstrap",
+                request_id="bootstrap-0",
+                revision=int(slot.pending_launch_revision),
+                current_state="planned",
+                target_state="submitting",
+                pbs_job_id=None,
+                observed_at=100.0,
+            )
+        if pending_state == "uncertain":
+            slot = launches.advance_pending_launch(
+                stream_id=0,
+                expected_source="bootstrap",
+                request_id="bootstrap-0",
+                revision=int(slot.pending_launch_revision),
+                current_state="submitting",
+                target_state="uncertain",
+                pbs_job_id=None,
+                observed_at=100.0,
+            )
+        with sqlite3.connect(database) as connection:
+            connection.execute(
+                "UPDATE run_state SET phase='preclosing', terminal_generation=1, "
+                "close_reason='test', close_requested_at=100.0, "
+                "registration_deadline=200.0"
+            )
+
+        before = launches.read_slot(0)
+        assert service.tick() == ("bootstrap_observed",)
+        after = launches.read_slot(0)
+
+        assert after == before
+        assert scheduler.submissions == []
+        assert scheduler.search_budgets == []
+    finally:
+        capacity.close()
+        launches.close()
+
+
+def test_known_bootstrap_job_is_observed_without_replacement_submission(tmp_path: Path) -> None:
+    """Syncer may advance a known bootstrap job while retaining its exact identity."""
+
+    database = _database(tmp_path, slots=1)
+    clock = Clock()
+    scheduler = FakeScheduler()
+    capacity, launches, service = _service(database, clock, scheduler)
+    try:
+        slot = launches.create_bootstrap_launch(
+            stream_id=0,
+            request_id="bootstrap-0",
+            deadline=110.0,
+        )
+        slot = launches.advance_pending_launch(
+            stream_id=0,
+            expected_source="bootstrap",
+            request_id="bootstrap-0",
+            revision=int(slot.pending_launch_revision),
+            current_state="planned",
+            target_state="submitting",
+            pbs_job_id=None,
+            observed_at=100.0,
+        )
+        launches.advance_pending_launch(
+            stream_id=0,
+            expected_source="bootstrap",
+            request_id="bootstrap-0",
+            revision=int(slot.pending_launch_revision),
+            current_state="submitting",
+            target_state="submitted",
+            pbs_job_id="job-bootstrap",
+            observed_at=100.0,
+        )
+        scheduler.queries[("job-bootstrap", False)] = PBSJobObservation(
+            "job-bootstrap", "running", {}, 0, ""
+        )
+        with sqlite3.connect(database) as connection:
+            connection.execute(
+                "UPDATE run_state SET phase='preclosing', terminal_generation=1, "
+                "close_reason='test', close_requested_at=100.0, "
+                "registration_deadline=200.0"
+            )
+
+        assert service.tick() == ("started",)
+        current = launches.read_slot(0)
+        assert current.pending_launch_source == "bootstrap"
+        assert current.pending_launch_state == "started"
+        assert current.pending_pbs_job_id == "job-bootstrap"
+        assert scheduler.submissions == []
+    finally:
+        capacity.close()
+        launches.close()
+
+
+def test_scheduler_delay_is_not_reused_for_the_next_pending_slot(tmp_path: Path) -> None:
+    """Each slot resamples after search so a later expired request cannot submit."""
+
+    database = _database(tmp_path, slots=2)
+    clock = Clock()
+    scheduler = FakeScheduler()
+    capacity, launches, service = _service(database, clock, scheduler)
+    try:
+        first = capacity.create_scale_out_launch(
+            stream_id=0,
+            request_id="first",
+            deadline=110.0,
+            observed_at=100.0,
+            next_dynamic_launch_at=100.0,
+            max_total_launch_requests=4,
+        )
+        first = launches.advance_pending_launch(
+            stream_id=0,
+            expected_source="pbs_scheduler",
+            request_id="first",
+            revision=int(first.pending_launch_revision),
+            current_state="planned",
+            target_state="submitting",
+            pbs_job_id=None,
+            observed_at=100.0,
+        )
+        launches.advance_pending_launch(
+            stream_id=0,
+            expected_source="pbs_scheduler",
+            request_id="first",
+            revision=int(first.pending_launch_revision),
+            current_state="submitting",
+            target_state="uncertain",
+            pbs_job_id=None,
+            observed_at=100.0,
+        )
+        capacity.create_scale_out_launch(
+            stream_id=1,
+            request_id="second",
+            deadline=110.0,
+            observed_at=100.0,
+            next_dynamic_launch_at=100.0,
+            max_total_launch_requests=4,
+        )
+        with sqlite3.connect(database) as connection:
+            connection.execute(
+                "UPDATE run_state SET phase='preclosing', terminal_generation=1, "
+                "close_reason='test', close_requested_at=100.0, "
+                "registration_deadline=200.0"
+            )
+        scheduler.before_search = lambda: setattr(clock, "now", 120.0)
+
+        assert service.tick() == ("deadline_cleared", "deadline_cleared")
+        assert all(slot.pending_launch_request_id is None for slot in launches.list_slots())
         assert scheduler.submissions == []
     finally:
         capacity.close()
@@ -1052,7 +1243,7 @@ def test_replacement_requires_stale_progress_and_terminal_scheduler_evidence(
         """Record that cleanup observes the durable fence before qsub."""
 
         cleanup_events.append(learner_id)
-        return ("updates/g0/old/orphan.safetensors",)
+        return ("updates/g0/old--550e8400-e29b-41d4-a716-446655440000.safetensors",)
 
     capacity, launches, service = _service(
         database,

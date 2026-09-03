@@ -30,7 +30,7 @@
 
 ## Formal metrics
 
-Finalized `run_state` 中的 `run_id`、`created_at`、`finalized_at` 和 `training_time_seconds`。Experiment 05 通过 `read_finalized_metrics` 读取这些 authority 值。Loss 门槛读取目标 global step 的完整 `syncer_cycle` 中的 `train/mean_snapshot_last_step_loss`；SQLite finalization 不读取 debug JSONL。
+Finalized `run_state` 中的 `run_id`、`created_at`、`finalized_at` 和 `training_time_seconds`。Experiment 05 通过 `read_finalized_metrics` 读取这些 authority 值。Loss 门槛读取目标 global step 的完整 `syncer_cycle` 中的 `train/mean_snapshot_last_step_loss`。最终 validation loss 只读取 `diagnostics/validation/gK.json`。SQLite finalization 不读取 actor JSONL 或 validation JSON。
 
 ## Harness evidence
 

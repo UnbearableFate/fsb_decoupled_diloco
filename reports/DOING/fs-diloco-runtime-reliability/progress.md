@@ -29,3 +29,30 @@
 - Affected validation and evidence: Experiment 05 current consumer adaptation under `PLAN-P5-G01`; candidate preflight and `R` under `PLAN-P6-W03`; formal job/evidence/readback under `PLAN-P6-W06` and `PLAN-P6-G03`; final requirement and job-ledger audits under `PLAN-P6-W04`.
 - Expected effect: one end-to-end integration check of the current artifact namespace, authority, timing, monitor, validation, retention and Experiment 05 consumer. Cost is one nine-node `debug-g` allocation with the harness's evidence-based `00:25:00` walltime.
 - Unresolved risk: queue availability and actual run validity cannot be established before candidate submission. Invalid or infrastructure-failed attempts will remain evidence but cannot satisfy the requirement.
+
+## 2026-09-04T01:39:00+09:00 — preparation checkpoint `P` (`05156ae7`)
+
+- Committed the exact package boundary, governing-input versions, CodeGraph/live-source map, 102 stable requirement rows, validation plan, job ledger, and completed DA-001 contract update.
+- The checkpoint contains the entry, all five authoritative members, `AGENTS.md`, and `paper_as_docs/scope.md` in its tree and changes no runtime behavior.
+- `PLAN-P0-W01` through `PLAN-P0-W04` and `PLAN-P0-G01` are closed. Phase 1 begins from this checkpoint.
+
+## 2026-09-04T03:16:00+09:00 — implementation and low-cost validation
+
+- Implemented the DAN artifact contract: flat `updates/gN/<learner>--<uuid4>.safetensors` artifacts, durable parent chains, file-before-SQL publication, pre-created batches of ten update namespaces, current-layout analysis and phase-sensitive runtime cleanup. Cleanup skips and records non-regular entries, preserves all open-run namespaces at or beyond the visible global, and never mutates Authority state.
+- Implemented BLO launch ownership: all bootstrap requests are reserved before any actor submission; Launcher alone advances `bootstrap` requests and submits Learners serially after the Syncer; pending mutation CAS includes source, request, revision and state; Learner registration consumes only its matching durable bootstrap authorization.
+- Implemented PLT time safety: shared pending timing values validate even with dynamic scaling disabled; each scheduler/action boundary takes a fresh wall-clock sample; qsub has two `before` checks; positive post-call evidence is retained; terminal hard-crash resolution checks the leader lease inside the write transaction and before commit.
+- Replaced the unified monitor and always-on telemetry surface with active-only `ActorMonitor`, `LearnerMonitor` and `SyncerMonitor`; added independent `ValidationRunner` and Syncer-debug-gated `WandbReporter`; removed runtime `metrics/`, `logs/`, duplicate events and the obsolete switch. Moved `clean_run` to the repository `tools/` directory and removed its dedicated pytest as required.
+- Migrated Experiment 05 evidence and all current website/documentation consumers to the canonical actor JSONL and per-version validation JSON schemas. Evidence format is version 5 and reads W&B artifacts only when W&B is active.
+- A review after the first integrated pass found and corrected two boundary defects before candidacy: Learner loss capture now uses base-local `inner_cycle_progress`, including carried successor work; fenced cleanup preserves pre-created future update namespaces. A final interface audit also removed the last independent `telemetry` parameter/name from current runtime services.
+
+### Validation evidence
+
+- Interactive allocation: `3288448.opbs` on `mg0003`, Python environment `.venv` (`fs-diloco-miyabi`).
+- `python -m compileall -q fs_diloco do_experiments/full_protocol/experiment05 tools tests website/scripts`: PASS.
+- `pytest -q tests`: PASS, `413 passed`, `14` dependency deprecation warnings, `7.21s`.
+- `ruff check fs_diloco do_experiments/full_protocol/experiment05 tools tests website/scripts`: PASS.
+- `python do_experiments/full_protocol/experiment05/validate.py`: PASS, all 11 static/runtime-wiring checks true.
+- Repository current-design residual searches and `git diff --check`: PASS with no matches or whitespace errors.
+- The complete suite was justified because the implementation changes shared configuration, Authority, storage publication, cleanup, Learner and Syncer runtime paths. The final targeted rerun after the monitor-interface cleanup passed `81` runtime/root tests, and the affected storage cleanup owner passed `10` tests before the complete `413`-test confirmation.
+
+The only remaining low-cost gate is the generated website source revision. It deliberately waits for the implementation checkpoint because the generator pins the latest commit that changes `fs_diloco`. After that pin and website validation, candidate `C`, detached preflight and records-only `R` can be established before the one authorized formal scenario.

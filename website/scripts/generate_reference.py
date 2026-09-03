@@ -22,9 +22,11 @@ MODULE_SUMMARIES = {
     "fs_diloco.modeling.outer_optim": "对扁平全局参数执行显式外层优化器更新。",
     "fs_diloco.modeling.param_index": "建立确定性的可训练参数索引，并在模型参数与扁平向量之间转换。",
     "fs_diloco.modeling.training": "构造 Full Protocol Learner 使用的内层优化器和学习率调度器。",
-    "fs_diloco.observability": "提供结构化进程日志和不可变 Actor 遥测。",
-    "fs_diloco.observability.logging_utils": "将带有唯一 Actor 身份的运行证明写入 JSONL。",
-    "fs_diloco.observability.monitor": "统一管理 Learner 与 Syncer 的可选详细诊断、验证和 W&B 输出。",
+    "fs_diloco.observability": "提供当前 Actor 的结构化诊断和可选 W&B 投影。",
+    "fs_diloco.observability.learner_monitor": "记录 Learner 的规范状态变化和已提交 cycle 诊断。",
+    "fs_diloco.observability.monitor": "提供 Actor 单写者 JSONL 和诊断测量基础能力。",
+    "fs_diloco.observability.syncer_monitor": "记录 Syncer 的规范 commit 和终态诊断。",
+    "fs_diloco.observability.wandb_reporter": "将本地成功记录以 best-effort 方式投影到 W&B。",
     "fs_diloco.protocol": "定义不依赖运行时和存储实现的 Full Protocol 值对象。",
     "fs_diloco.protocol._validation": "提供协议边界使用的严格、无外部依赖校验原语。",
     "fs_diloco.protocol.data_cursor": "定义索引化或物化训练数据的确定性游标和恢复状态。",
@@ -41,6 +43,7 @@ MODULE_SUMMARIES = {
     "fs_diloco.runtime.services.terminal": "执行 Full Protocol 的关闭、drain 和受限最终合并。",
     "fs_diloco.runtime.syncer": "组合 fenced Syncer 的服务、合并循环和终态流程。",
     "fs_diloco.runtime.syncer_entrypoint": "验证候选身份、获取 leader lease 并启动 Syncer。",
+    "fs_diloco.runtime.validation": "按独立配置对已提交全局版本执行验证并发布不可变结果。",
     "fs_diloco.storage": "汇集 Full Protocol 的持久化适配器。",
     "fs_diloco.storage.allocation_local": "执行 allocation-local fence-first 进程替换。",
     "fs_diloco.storage.artifact_cleanup": "清理已 fence 且进程终止的 Learner 无引用 update。",
@@ -51,9 +54,8 @@ MODULE_SUMMARIES = {
     "fs_diloco.storage.run_initializer": "以 crash-recoverable、no-replace 方式发布新的共享文件系统运行根目录。",
     "fs_diloco.storage.tensor_codec": "使用 Safetensors 编码并按规范路径读取权重、更新与外层状态。",
     "fs_diloco.syncer": "提供强制 fenced Syncer candidate 运行时的公开入口。",
-    "fs_diloco.tools": "汇集运行初始化、检查、operator request 和清理工具。",
+    "fs_diloco.tools": "汇集运行初始化、检查和 operator request 工具。",
     "fs_diloco.tools.analysis": "通过 durable authority 检查一个当前 Full Protocol 运行。",
-    "fs_diloco.tools.clean_run": "保守地筛选并删除已完成运行中的冗余输出。",
     "fs_diloco.tools.evaluation": "准备跨训练系统的评测输入，运行固定版本 lm-eval，并发布规范结果 CSV。",
     "fs_diloco.tools.init_run": "在提交 PBS Actor 前初始化不可变 Full Protocol 运行。",
     "fs_diloco.tools.launch_independent_run": "初始化运行并提交相互独立的 Full Protocol PBS Actor。",
@@ -115,18 +117,27 @@ MODULE_DESCRIPTIONS = {
         "它还根据完成的本地步数计算当前学习率倍率，使正常训练与恢复后的调度位置遵循同一配置契约。"
     ),
     "fs_diloco.observability": (
-        "该包提供 Actor 级结构化日志与不可变遥测接口。"
-        "观测记录带有运行和 Actor 身份，用于诊断进程行为，但不替代 SQLite authority 中的协议事实。"
-    ),
-    "fs_diloco.observability.logging_utils": (
-        "该模块把 Actor 生命周期和业务事件追加写入 JSONL 日志。"
-        "`ActorTelemetryWriter` 在每条记录中绑定稳定身份与时间信息，并采用显式刷新策略，使运行检查能够区分不同 Actor incarnation 的输出。"
+        "该包提供当前 Learner 与 Syncer 的进程内诊断接口，以及可选的 W&B 投影。"
+        "所有本地记录都绑定 Actor 和 attempt 身份，只描述已经成功完成的业务边界，不替代 SQLite authority 中的协议事实。"
     ),
     "fs_diloco.observability.monitor": (
-        "该模块通过 `Monitor` 统一管理 Learner 与 Syncer 的可选 cycle 统计和逐 Actor JSONL。"
-        "它汇总本次 merge 选中的 Learner 记录，按独立配置执行 validation，"
-        "并在详细诊断与 W&B 同时启用时镜像完整 Syncer 记录；"
-        "这些输出不参与 SQLite authority 决策。"
+        "该模块提供不依赖 Torch 导入的 `ActorMonitor` 基础类。"
+        "每个活跃 Actor 通过 create-only claim 独占一份 JSONL，单次序列化、追加、刷新和 fsync 组成记录尝试；"
+        "首个 I/O 故障会使写入永久停用，但不会影响业务协议继续运行。"
+    ),
+    "fs_diloco.observability.learner_monitor": (
+        "该模块只负责 Learner 的当前诊断。"
+        "它在成功采纳全局 base 后开始 cycle 计时，在 contribution 提交成功后记录对应更新身份、最后一步 loss、耗时和 GPU 峰值；"
+        "轮询状态仅在变化时写入。"
+    ),
+    "fs_diloco.observability.syncer_monitor": (
+        "该模块只负责当前 leader Syncer 的诊断。"
+        "它在全局模型提交后写入唯一规范 cycle，按确切 contribution 身份汇总可用 Learner 记录，并在终态复制目标 cycle 的规范字段；"
+        "缺失或损坏的可选诊断不会改变合并和关闭结果。"
+    ),
+    "fs_diloco.observability.wandb_reporter": (
+        "该模块延迟导入 W&B，并把已经成功写入本地的 Syncer cycle 和终态记录投影到远端。"
+        "初始化、history、summary 或 finish 失败都只输出当前进程警告，不会创建本地替代协议状态，也不会阻塞训练。"
     ),
     "fs_diloco.protocol": (
         "该包定义不依赖具体运行时和存储实现的 Full Protocol 值对象。"
@@ -192,6 +203,11 @@ MODULE_DESCRIPTIONS = {
         "该模块是 Syncer candidate 的进程入口。"
         "它加载 `config.yaml`、`run.json` 与四表 authority，竞争 leader lease，启动续租线程，并仅在持有当前 fence 时调用 `run_fenced_syncer`；失去 lease 后旧 candidate 不再拥有写权限。"
     ),
+    "fs_diloco.runtime.validation": (
+        "该模块按独立 validation 配置对满足 cadence 的已提交全局版本执行固定数据集评测。"
+        "每个版本最多尝试一次，并将成功指标或失败类别发布到 `diagnostics/validation/gK.json`；"
+        "结果通过 create-only 文件持久化，验证失败不回滚已经提交的全局模型。"
+    ),
     "fs_diloco.storage": (
         "该包汇集 Full Protocol 的文件系统与 SQLite 持久化适配器。"
         "包入口刻意保持轻量，使 Learner 能在注册阶段使用路径和 authority 而不提前导入 Torch 或 Safetensors；具体适配器从所属模块导入。"
@@ -234,17 +250,12 @@ MODULE_DESCRIPTIONS = {
     ),
     "fs_diloco.tools": (
         "该包提供 Full Protocol 运行生命周期的操作员控制面，而不实现训练或参数合并算法。"
-        "其中的命令分别负责初始化当前运行、提交独立 PBS Actor、只读检查 durable authority，以及在终态且 Actor 静止时清理无引用 attempt。"
+        "其中的命令分别负责初始化当前运行、提交独立 PBS Actor、只读检查 durable authority 和请求终态关闭。"
         "各工具共享 `config.yaml`、`run.json` 和四表 authority 身份，因此操作结果能够与确切运行绑定并接受后续审计。"
     ),
     "fs_diloco.tools.analysis": (
         "该模块从 SQLite durable authority 生成一个 Full Protocol 运行的只读状态摘要，不通过日志推断协议事实。"
         "摘要只读取 current config、run record、四张表和被表引用的文件；正式指标逐字段复制 finalized `run_state`，不查询 contribution 也不重新计算。"
-    ),
-    "fs_diloco.tools.clean_run": (
-        "该模块为已经终态且 Actor 静止的运行生成保守清理计划，并仅在显式 `--execute` 时删除冗余输出。"
-        "它要求空 leader lease、所有相关 PBS 作业的终态证据和完整 SQLite 引用集，仅把 globals/updates 下无引用的 attempt 或 staging 文件列为候选。"
-        "执行前会固化 manifest 并重新检查候选文件的路径、inode、大小和修改时间；失败或部分删除也会留下可审计结果。"
     ),
     "fs_diloco.tools.evaluation": (
         "该模块把 FS-DiLoCo、DDP 和 periodic-average 的训练制品解析为统一的 `TrainingRun`，"
@@ -283,7 +294,7 @@ SYMBOL_DESCRIPTION_OVERRIDES = {
     ),
     "fs_diloco.tools.init_run._populate_staging": (
         "在尚未公开的 staging root 中建立最小不可变启动契约。"
-        "函数创建 control、globals、updates、diagnostics 和 Actor 输出目录，写入 resolved config 与 run record，并初始化 SQLite schema、slot、run_state、global_model 和 genesis 文件。"
+        "函数创建 control、globals、updates、diagnostics 和配置启用的诊断目录，写入 resolved config 与 run record，并初始化 SQLite schema、slot、run_state、global_model 和 genesis 文件。"
     ),
     "fs_diloco.tools.launch_independent_run.launch": (
         "解析配置并初始化运行，然后生成一个 Syncer 和配置数量 bootstrap Learner 的独立 `qsub` 命令。"
@@ -297,19 +308,6 @@ SYMBOL_DESCRIPTION_OVERRIDES = {
     "fs_diloco.tools.request_terminal_close.main": (
         "解析 shared root 与人工原因，取得普通 Syncer candidate fence，并要求 current global 精确等于 K。"
         "校验通过后直接提交与自动路径相同的 preclosing transaction，再打印 committed run_state 身份；该入口不会发布控制文件或执行 merge。"
-    ),
-    "fs_diloco.tools.clean_run.build_cleanup_plan": (
-        "验证 current 运行根、终态四表状态、空 leader lease 和所有相关 PBS job 的明确结束证据，并在不删除文件的前提下冻结清理候选。"
-        "计划先构造 global_model 与所有已发布 contribution 的完整引用集，再只选择 globals/updates 下无引用的 attempt 或 staging 常规文件。"
-    ),
-    "fs_diloco.tools.clean_run.execute_cleanup": (
-        "执行已经冻结的 `CleanupPlan`，但先在该 run 的 diagnostics 目录发布状态为 `planned` 的新 manifest。"
-        "删除前函数重新构建计划以检测 scheduler、run 或候选变化，再逐项通过目录文件描述符复核 inode、大小、mtime 和文件类型；完成或失败都会原子更新 manifest。"
-    ),
-    "fs_diloco.tools.clean_run.main": (
-        "提供清理工具唯一的 dry-run/execute 命令行入口。"
-        "默认打印候选 manifest 而不删除文件；`--execute` 必须同时提供 run diagnostics 内的新 manifest 路径。"
-        "任何无法证明安全性的情况都会输出 `REFUSED` 并返回状态码 2，成功则输出确定性 JSON 结果。"
     ),
 }
 

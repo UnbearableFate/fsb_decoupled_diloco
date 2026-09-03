@@ -168,8 +168,8 @@ DELETED_SOURCE_FIELDS = {
     "syncer.device",
 }
 COMMON_ADDED_TARGET_FIELDS = {
-    "detail_debug_info",
     "data.preprocessed_artifact_path",
+    "learner.debug_enabled",
     "learner.local_continue_poll_interval",
     "learner.final_wait_poll_seconds",
     "model.compile",
@@ -179,6 +179,7 @@ COMMON_ADDED_TARGET_FIELDS = {
     "inner_optimizer.fallback_adamw.eps",
     "inner_optimizer.fallback_adamw.weight_decay",
     "syncer.device",
+    "syncer.debug_enabled",
     "wandb.enabled",
     "wandb.mode",
     "wandb.entity",
@@ -437,6 +438,7 @@ def _check_evidence_helpers() -> None:
                 "observed_at": 1.0,
             },
         )
+        (harness / "barrier" / "arrivals").mkdir(parents=True)
         for rank in range(WORLD_SIZE):
             publish_immutable_json(
                 harness / "barrier" / "arrivals" / f"rank_{rank:03d}.json",
@@ -482,7 +484,6 @@ def _check_evidence_helpers() -> None:
 
     facts = resolved_runtime_facts(
         SimpleNamespace(
-            detail_debug_info=True,
             sync=SimpleNamespace(
                 stop_after_outer_steps=7,
                 quorum_min=2,
@@ -492,6 +493,8 @@ def _check_evidence_helpers() -> None:
             model=SimpleNamespace(name_or_path="org/model"),
             data=SimpleNamespace(dataset_name="org/data", dataset_config_name="subset"),
             run=SimpleNamespace(name="run", run_id="run-id"),
+            learner=SimpleNamespace(debug_enabled=True),
+            syncer=SimpleNamespace(debug_enabled=True),
             inner_optimizer=SimpleNamespace(name="muon"),
             wandb=SimpleNamespace(enabled=True, mode="offline"),
             validation=SimpleNamespace(enabled=True, interval_global_steps=2),
@@ -503,12 +506,15 @@ def _check_evidence_helpers() -> None:
         "quorum_min": 2,
         "quorum_max": 3,
         "max_clock_skew_seconds": 0.5,
-        "detail_debug_info": True,
+        "learner_debug_enabled": True,
+        "syncer_debug_enabled": True,
         "wandb_enabled": True,
+        "wandb_active": True,
         "wandb_mode": "offline",
         "wandb_project": "fsd-org-model-org-data-subset-197001",
         "wandb_run_name": "run-muon-run-id-7001010000",
         "wandb_run_id": "run-id",
+        "run_id": "run-id",
         "validation_enabled": True,
         "validation_interval_global_steps": 2,
         "optimizer": "muon",
@@ -517,7 +523,7 @@ def _check_evidence_helpers() -> None:
     commits = [
         {
             "base_global_version": version - 1,
-            "target_global_version": version,
+            "global/step": version,
             "selected_learner_ids": ["a", "b"],
         }
         for version in range(1, int(facts["target_global_version"]) + 1)
@@ -536,17 +542,6 @@ def _check_evidence_helpers() -> None:
 def _check_debug_oracles() -> None:
     """Exercise diagnostic parsing, row completeness, and independent selected means."""
 
-    events = [
-        {"name": "global_model_loaded", "timestamp": 10.0},
-        {
-            "name": "state_transition",
-            "timestamp": 11.0,
-            "state": "inner_training",
-        },
-        {"name": "inner_cycle_completed", "timestamp": 12.0},
-        {"name": "update_published", "timestamp": 13.0},
-    ]
-
     def learner_row(actor_id: str, loss: float, peak: int, duration: float) -> dict[str, Any]:
         """Build one complete synthetic Learner publication row."""
 
@@ -554,19 +549,19 @@ def _check_debug_oracles() -> None:
             "timestamp": 14.0,
             "actor_kind": "learner",
             "actor_id": actor_id,
+            "attempt_id": f"attempt-{actor_id}",
             "event_type": "learner_cycle",
             "base_global_version": 0,
-            "update_relative_path": f"updates/{actor_id}.safetensors",
+            "update_relative_path": (
+                f"updates/g0/{actor_id}--00000000-0000-4000-8000-000000000000.safetensors"
+            ),
             "steps_since_base_at_snapshot": 2,
             "tokens_since_base_at_snapshot": 16,
             "resume_cursor": 2,
             "completed_local_optimizer_steps": 2,
-            "cycle_started_at": 10.0,
-            "cycle_ended_at": 14.0,
-            "cycle_duration_seconds": duration,
-            "cycle_peak_gpu_memory_allocated_bytes": peak,
-            "snapshot_last_step_loss": loss,
-            "key_events": events,
+            "train/snapshot_last_step_loss": loss,
+            "learner/cycle_elapsed_seconds": duration,
+            "learner/cycle_peak_gpu_memory_allocated_bytes": peak,
         }
 
     learners = [learner_row("learner-a", 1.0, 10, 2.0), learner_row("learner-b", 3.0, 20, 4.0)]
@@ -574,35 +569,36 @@ def _check_debug_oracles() -> None:
         raise RuntimeError("complete Learner debug rows failed the independent oracle")
     runtime_facts = {
         "target_global_version": 1,
+        "learner_debug_enabled": True,
         "validation_enabled": True,
         "validation_interval_global_steps": 1,
-        "optimizer": "muon",
     }
     cycle = {
         "timestamp": 20.0,
         "actor_kind": "syncer",
         "actor_id": "syncer-a",
+        "attempt_id": "attempt-syncer-a",
         "event_type": "syncer_cycle",
+        "base_global_version": 0,
         "global/step": 1,
+        "selected_learner_ids": ["learner-a", "learner-b"],
+        "weight_relative_path": "globals/e1/syncer-a/g1/model.safetensors",
+        "outer_relative_path": "globals/e1/syncer-a/g1/model.safetensors.outer",
         "merge/learner_count": 2,
         "merge/token_count": 32,
         "merge/local_optimizer_steps": 4,
         "merge/duration_seconds": 1.0,
-        "learning_rate/configured_outer": 0.5,
-        "learning_rate/configured_muon": 0.02,
-        "learning_rate/configured_fallback_adamw": 0.0003,
         "train/mean_snapshot_last_step_loss": 2.0,
-        "learner/mean_cycle_peak_gpu_memory_allocated_bytes": 15.0,
-        "learner/mean_cycle_duration_seconds": 3.0,
-        "learner/source_count": 2,
-        "learner/source_ids": ["learner-a", "learner-b"],
-        "syncer/cycle_started_at": 15.0,
-        "syncer/cycle_ended_at": 20.0,
-        "syncer/cycle_duration_seconds": 5.0,
+        "learner_debug/status": "complete",
+        "learner_debug/expected_count": 2,
+        "learner_debug/source_count": 2,
+        "learner_debug/source_ids": ["learner-a", "learner-b"],
+        "learner_debug/missing_ids": [],
+        "syncer/cycle_elapsed_seconds": 5.0,
         "syncer/cycle_peak_gpu_memory_allocated_bytes": 30,
+        "validation/result_relative_path": "diagnostics/validation/g1.json",
         "validation/status": "succeeded",
         "validation/dataset_size": 4,
-        "validation/configured_max_examples": 4,
         "validation/selected_examples": 4,
         "validation/batch_count": 2,
         "validation/target_token_count": 28,
@@ -618,7 +614,10 @@ def _check_debug_oracles() -> None:
         learners,
     ):
         raise RuntimeError("selected-Learner fsum oracle rejected exact means")
-    wrong_selection = dict(cycle, **{"learner/source_ids": ["learner-a", "learner-c"]})
+    wrong_selection = dict(
+        cycle,
+        **{"selected_learner_ids": ["learner-a", "learner-c"]},
+    )
     if _selected_aggregates_match(
         wrong_selection,
         ["learner-a", "learner-b"],
@@ -634,17 +633,32 @@ def _check_debug_oracles() -> None:
         syncer_root = run_root / "diagnostics" / "syncer"
         learner_root.mkdir(parents=True)
         syncer_root.mkdir(parents=True)
-        for row in learners:
-            path = learner_root / f"{row['actor_id']}.debug.jsonl"
+
+        def write_actor(path: Path, row: dict[str, Any]) -> None:
+            """Write one JSONL and its exact immutable writer-claim fixture."""
+
             path.write_text(json.dumps(row) + "\n", encoding="utf-8")
-        (syncer_root / "syncer-a.debug.jsonl").write_text(
-            json.dumps(cycle) + "\n",
-            encoding="utf-8",
-        )
+            path.with_suffix(path.suffix + ".writer-claim").write_text(
+                json.dumps(
+                    {
+                        "actor_kind": row["actor_kind"],
+                        "actor_id": row["actor_id"],
+                        "attempt_id": row["attempt_id"],
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+        for row in learners:
+            write_actor(learner_root / f"{row['actor_id']}.jsonl", row)
+        write_actor(syncer_root / "syncer-a.jsonl", cycle)
         parsed, inventory = _read_debug_rows(run_root)
         if inventory["parse_errors"] or len(parsed["learner"]) != 2 or len(parsed["syncer"]) != 1:
             raise RuntimeError("valid per-actor debug JSONL did not parse completely")
-        (syncer_root / "truncated.debug.jsonl").write_text("{}", encoding="utf-8")
+        truncated = dict(cycle, actor_id="truncated", attempt_id="attempt-truncated")
+        write_actor(syncer_root / "truncated.jsonl", truncated)
+        (syncer_root / "truncated.jsonl").write_text("{}", encoding="utf-8")
         _, malformed_inventory = _read_debug_rows(run_root)
         if not malformed_inventory["parse_errors"]:
             raise RuntimeError("truncated debug JSONL passed the production evidence reader")
@@ -745,8 +759,9 @@ def _check_config_migration() -> None:
                 f"Experiment 05 {optimizer} must use the profiled compiled model path"
             )
         expected_observability = {
-            "detail_debug_info": True,
+            "learner.debug_enabled": True,
             "syncer.device": "cuda",
+            "syncer.debug_enabled": True,
             "wandb.enabled": optimizer != "adamw",
             "wandb.mode": "offline" if optimizer == "adamw" else "online",
             "wandb.entity": None,
@@ -908,7 +923,8 @@ def _check_short_gate_config() -> None:
     ):
         raise RuntimeError("short Muon workload is not the exact nominal 100-by-5 gate")
     if not (
-        fs_config.detail_debug_info
+        fs_config.learner.debug_enabled
+        and fs_config.syncer.debug_enabled
         and fs_config.wandb.enabled
         and fs_config.wandb.mode == "offline"
         and fs_config.validation.enabled
@@ -987,7 +1003,10 @@ def _check_runtime_entry_paths() -> None:
     import structlog
     import torch
     import transformers
-    from fs_diloco.observability.monitor import Monitor
+    from fs_diloco.observability.learner_monitor import LearnerMonitor
+    from fs_diloco.observability.monitor import ActorMonitor
+    from fs_diloco.observability.syncer_monitor import SyncerMonitor
+    from fs_diloco.runtime.validation import ValidationRunner
 
     if not all(
         (
@@ -1000,7 +1019,10 @@ def _check_runtime_entry_paths() -> None:
             rank_wrapper,
             learner_entry.main,
             syncer_entry.main,
-            Monitor,
+            ActorMonitor,
+            LearnerMonitor,
+            SyncerMonitor,
+            ValidationRunner,
         )
     ):
         raise RuntimeError("formal runtime dependency import failed")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -36,7 +37,7 @@ class Clock:
         return self.now
 
 
-class Telemetry:
+class Monitor:
     """Retain non-authoritative events for ordering and boundary assertions."""
 
     def __init__(self) -> None:
@@ -53,15 +54,23 @@ class Telemetry:
 class Scheduler:
     """Return configurable live and historical PBS classifications."""
 
-    def __init__(self, classification: str = "running") -> None:
+    def __init__(
+        self,
+        classification: str = "running",
+        *,
+        before_query: Callable[[], None] | None = None,
+    ) -> None:
         """Use one classification for both views until a test changes it."""
 
         self.classification = classification  # Current fake scheduler result.
         self.queries: list[tuple[str, bool]] = []  # Exact queried job/view pairs.
+        self.before_query = before_query  # Optional deterministic scheduler delay hook.
 
     def query(self, job_id: str, *, historical: bool = False) -> PBSJobObservation:
         """Return one deterministic observation and record the requested view."""
 
+        if self.before_query is not None:
+            self.before_query()
         self.queries.append((job_id, historical))
         return PBSJobObservation(job_id, self.classification, {}, 0, "")
 
@@ -69,15 +78,18 @@ class Scheduler:
 class PendingService:
     """Record existing-launch reconciliation without changing Authority."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, on_tick: Callable[[], None] | None = None) -> None:
         """Start before any reconciliation pass."""
 
         self.calls = 0  # Number of terminal-owned pending passes.
+        self.on_tick = on_tick  # Optional deterministic reconciliation delay hook.
 
     def tick(self) -> tuple[str, ...]:
         """Record one pass and return its diagnostic action."""
 
         self.calls += 1
+        if self.on_tick is not None:
+            self.on_tick()
         return ("reconciled",)
 
 
@@ -178,7 +190,7 @@ def _service(
         authority=authority,
         fence=fence,
         scheduler=scheduler or Scheduler(),
-        telemetry=Telemetry(),
+        monitor=Monitor(),
         pending_launch_service=pending or PendingService(),
         wall_clock=clock,
         sleep=lambda _seconds: None,
@@ -248,6 +260,7 @@ def test_registration_guard_freezes_no_participant_and_pending_blocks_draining(
     with LaunchAuthority(runtime.paths.sqlite_db) as launches:
         launches.clear_pending_launch(
             stream_id=1,
+            expected_source="pbs_scheduler",
             request_id="request-1",
             revision=0,
             expected_states=("manual_review",),
@@ -291,6 +304,7 @@ def test_pending_owner_registered_before_deadline_joins_the_frozen_set(
         learner_id="learner-0",
         placement_id="placement-0",
         pbs_job_id="job-0",
+        expected_source="bootstrap",
         admitted_at=22.0,
         max_clock_skew_seconds=1.0,
     )
@@ -306,6 +320,48 @@ def test_pending_owner_registered_before_deadline_joins_the_frozen_set(
     authority.close()
 
 
+def test_preclosing_resamples_after_pending_reconciliation(tmp_path: Path) -> None:
+    """The drain deadline must derive from time after a blocking pending pass."""
+
+    runtime = _runtime(tmp_path, slots=0)
+    clock = Clock()
+    authority, fence = _leader(runtime, clock)
+    _commit_horizon(authority, fence, clock)
+    pending = PendingService(on_tick=lambda: setattr(clock, "now", 31.0))
+    service = _service(runtime, authority, fence, clock, pending=pending)
+    assert service.tick() == "preclosing"
+
+    clock.now = 25.0
+    assert service.tick() == "draining"
+    state = authority.read_run_state()
+    assert state.drain_deadline == 36.0
+    authority.close()
+
+
+def test_scheduler_delay_cannot_cross_terminal_leader_fence(tmp_path: Path) -> None:
+    """Authority must reject hard-crash mutation when query time exhausts the lease."""
+
+    runtime = _runtime(tmp_path, slots=1)
+    _activate(runtime, stream_id=0, learner_id="learner-0")
+    clock = Clock()
+    authority, fence = _leader(runtime, clock)
+    _commit_horizon(authority, fence, clock)
+    scheduler = Scheduler(
+        "finished",
+        before_query=lambda: setattr(clock, "now", 119.0),
+    )
+    service = _service(runtime, authority, fence, clock, scheduler=scheduler)
+    assert service.tick() == "preclosing"
+    clock.now = 25.0
+    assert service.tick() == "draining"
+
+    with pytest.raises(AuthorityFenceError, match="lost its leader fence"):
+        service.tick()
+
+    assert authority.read_slot(0).terminal_resolution is None
+    authority.close()
+
+
 def test_deadline_never_replaces_terminal_evidence_before_hard_crash(
     tmp_path: Path,
 ) -> None:
@@ -317,7 +373,7 @@ def test_deadline_never_replaces_terminal_evidence_before_hard_crash(
     try:
         connection.execute(
             "INSERT INTO learner_contributions VALUES "
-            "(0, 'learner-0', 'updates/g0/learner-0/a', 1, 10, 11.0, 12.0)"
+            "(0, 'learner-0', 'updates/g0/learner-0--550e8400-e29b-41d4-a716-446655440000.safetensors', 1, 10, 11.0, 12.0)"
         )
         connection.commit()
     finally:

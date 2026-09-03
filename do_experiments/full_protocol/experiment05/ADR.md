@@ -58,7 +58,7 @@
 - `model.compile`：固定为 `true`；正式性能证据要求所有 model-loading 角色使用同一 pre-index compiled execution path，语义 workload 字段保持不变。
 - `inner_optimizer`：`experiment_muon.yaml` 使用官方 Muon 与 fallback AdamW；`experiment_adamw.yaml` 仅使用 AdamW。两个完整配置共享累计本地 step 的 scheduler 坐标。AdamW 参数来自 commit `26ed382f5953817f5ab4bd7d6101ecf509fc7c5c` 中的 Experiment 05 配置，并按上表映射到当前 schema。Muon 与 fallback AdamW 参数属于 Muon profile 的当前设计新增字段。
 - `syncer.device`：validation 启用时固定为 `cuda`，不允许 CPU fallback。
-- `detail_debug_info`：完整 `normal` 运行固定为 `true`，启用本地逐周期详细统计。
+- `learner.debug_enabled` 与 `syncer.debug_enabled`：完整 `normal` 运行固定为 `true`，分别启用所属 actor 的本地 debug 输出。
 - `wandb.*`：Muon 的完整 `normal` 运行使用 `online` mode、稳定 run ID 和 run-root W&B 目录；AdamW 性能优化 profile 固定关闭 W&B，避免外部遥测影响计时。
 - `validation.*`：使用独立 validation split、独立预处理 artifact、每 5 个 global step 的 cadence，以及固定的 batch 上限。
 
@@ -94,8 +94,8 @@ Run root 的 `control/` 只包含当前生产初始化产物。Experiment 05 不
 
 ## 决定 7：详细诊断是单一非权威数据流
 
-`Monitor` 为每个 actor 身份写一个 `diagnostics/{learner,syncer}/<actor-id>.debug.jsonl` 文件。`detail_debug_info=false` 时，不采集 loss、时长或 CUDA 峰值，不写详细文件，也不产生 W&B 周期或终态输出。Validation 是否运行仍只由 `validation.enabled` 控制。
+`LearnerMonitor` 和 `SyncerMonitor` 分别为所属 actor 身份写入 `diagnostics/{learner,syncer}/<actor-id>.jsonl`，并使用独占的 writer claim。对应 `debug_enabled=false` 时，不构造 monitor，不采集 loss、时长或 CUDA 峰值，也不写 actor JSONL。W&B 以 Syncer debug 为前置条件；validation 只由 `validation.enabled` 控制。
 
-Learner 在 SQLite contribution publication commit 成功后、下一次等待或读取 global model 之前同步写入 `learner_cycle`。Syncer 只使用当前 merge 冻结选择的 Learner，并按 learner ID 与 base 读取最新完整行；三项均值均使用 `math.fsum(values) / count`。每次 global commit 后，Syncer 写入包含 validation、被选 Learner 均值及自身周期指标的 `syncer_cycle`。只有 `detail_debug_info` 与 `wandb.enabled` 同时为 `true` 时，才把同一行写入 W&B。
+Learner 在 SQLite contribution publication commit 成功后、下一次等待或读取 global model 之前同步写入 `learner_cycle`。Syncer 只读取当前 merge 的冻结候选，并精确匹配 learner ID、base、update path、snapshot steps 和 snapshot tokens。`complete` 或 `partial` 状态只对有效来源的 loss 使用 `math.fsum(values) / count`；Syncer 不聚合 Learner 时长或显存峰值。每次 global commit 后，Syncer 写入包含到期 validation 投影、Learner debug provenance 和自身周期指标的 `syncer_cycle`。只有 Syncer debug 与 `wandb.enabled` 同时为 `true` 时，才把本地写入成功的同一 mapping 交给 W&B。
 
-Authority finalization 后，`syncer_finalized` 复制目标 `syncer_cycle` 的统计字段，不重新计算。新 leader 在启动时若 authority 已到达目标版本，必须从全部 Syncer debug 文件恢复唯一完整的目标行；缺失或歧义均使详细证据无效。当前设计不创建 `summary.json`。
+Authority finalization 后，`syncer_finalized` 只复制目标 loss、Learner debug provenance 和已有的 validation 结果字段，不重新计算。新 leader 在启动时若 authority 已到达目标版本，必须从全部 Syncer JSONL 恢复唯一完整的目标行；缺失或歧义均使目标 debug 证据无效。最终 validation 仍由独立的 `diagnostics/validation/g25.json` 判定，不能用于补造目标 Syncer 行。当前设计不创建 `summary.json`。

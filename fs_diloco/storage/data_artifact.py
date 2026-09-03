@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .atomic_io import fsync_directory
+from .atomic_io import ensure_durable_directory_chain, fsync_directory
 
 if TYPE_CHECKING:
     import torch
@@ -176,8 +176,10 @@ def prepare_data_artifact(
         return _validate_artifact(path, recipe, cache_status="hit")
     except FileNotFoundError:
         pass
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _reject_symlinks(path.parent)
+    ensure_durable_directory_chain(
+        path.parent,
+        durable_ancestor=Path(path.anchor),
+    )
     lock_path = path.with_name(f".{path.name}.lock")
     lock_descriptor = os.open(
         lock_path,

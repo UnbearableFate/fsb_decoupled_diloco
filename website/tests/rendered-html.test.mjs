@@ -166,12 +166,14 @@ test("documents the complete fs_diloco.tools lifecycle and safety boundaries", a
   const launcher = apiManifest.modules.find(
     (item) => item.module === "fs_diloco.tools.launch_independent_run",
   );
-  const cleanup = apiManifest.modules.find(
-    (item) => item.module === "fs_diloco.tools.clean_run",
-  );
   assert.match(toolsPackage?.description ?? "", /运行生命周期的操作员控制面/);
   assert.match(launcher?.description ?? "", /先提交 Syncer 再逐个提交 bootstrap Learner/);
-  assert.match(cleanup?.description ?? "", /空 leader lease/);
+  assert.equal(
+    apiManifest.modules.some(
+      (item) => item.module === ["fs_diloco", "tools", "clean_run"].join("."),
+    ),
+    false,
+  );
 
   const html = await (await render("/reference/fs_diloco/tools/launch_independent_run")).text();
   assert.match(html, /职责与行为/);

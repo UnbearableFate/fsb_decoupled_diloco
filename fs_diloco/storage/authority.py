@@ -179,6 +179,7 @@ FaultInjector = Callable[[str], None]
 T = TypeVar("T")
 _RETRY = object()
 _MUTABLE_PHASES = ("open", "preclosing", "draining")
+_PENDING_SOURCES = frozenset({"bootstrap", "pbs_scheduler", "allocation_local"})
 _PENDING_TRANSITIONS: dict[str, frozenset[str]] = {
     "planned": frozenset({"submitting"}),
     "submitting": frozenset({"planned", "uncertain", "submitted", "started"}),
@@ -694,6 +695,7 @@ class _LearnerRegistrationRole(_AuthorityRole):
         learner_id: str,
         placement_id: str,
         pbs_job_id: str | None,
+        expected_source: str,
         admitted_at: float | None = None,
         max_clock_skew_seconds: float = 0.0,
     ) -> LearnerSlot:
@@ -702,8 +704,12 @@ class _LearnerRegistrationRole(_AuthorityRole):
         _nonempty(request_id, "request_id")
         _nonempty(learner_id, "learner_id")
         _nonempty(placement_id, "placement_id")
+        if expected_source not in _PENDING_SOURCES:
+            raise ValueError("expected_source is not a current pending launch source")
         if pbs_job_id is not None:
             _nonempty(pbs_job_id, "pbs_job_id")
+        if expected_source == "bootstrap" and pbs_job_id is None:
+            raise ValueError("bootstrap registration requires a normalized PBS job ID")
         now = _time(self.wall_clock() if admitted_at is None else admitted_at, "admitted_at")
         skew = _time(max_clock_skew_seconds, "max_clock_skew_seconds")
 
@@ -719,7 +725,10 @@ class _LearnerRegistrationRole(_AuthorityRole):
                 and slot.owner_state == "active"
             ):
                 return slot
-            if slot.pending_launch_request_id == request_id:
+            if (
+                slot.pending_launch_request_id == request_id
+                and slot.pending_launch_source == expected_source
+            ):
                 return _RETRY
             raise AuthorityConflictError("registration request is no longer current")
 
@@ -735,8 +744,23 @@ class _LearnerRegistrationRole(_AuthorityRole):
                 terminal_generation=NULL, close_resume_cursor=NULL,
                 terminal_resolution=NULL, terminal_ack_cursor=NULL
             WHERE stream_id=? AND pending_launch_request_id=?
-              AND pending_launch_state IN ('submitting','uncertain','submitted','started')
-              AND (pending_pbs_job_id IS NULL OR pending_pbs_job_id IS ?)
+              AND pending_launch_source=?
+              AND (
+                    (
+                        ?='bootstrap'
+                        AND pending_launch_state IN ('uncertain','submitted','started')
+                        AND pending_pbs_job_id IS NOT NULL
+                        AND pending_pbs_job_id=?
+                    )
+                    OR
+                    (
+                        ?<>'bootstrap'
+                        AND pending_launch_state IN (
+                            'submitting','uncertain','submitted','started'
+                        )
+                        AND (pending_pbs_job_id IS NULL OR pending_pbs_job_id IS ?)
+                    )
+              )
               AND (
                     (owner_state='vacant' AND pending_replace_learner_id IS NULL)
                     OR
@@ -758,6 +782,10 @@ class _LearnerRegistrationRole(_AuthorityRole):
                 now,
                 stream_id,
                 request_id,
+                expected_source,
+                expected_source,
+                pbs_job_id,
+                expected_source,
                 pbs_job_id,
                 now,
                 skew,
@@ -1190,7 +1218,6 @@ class SyncerAuthority(_AuthorityRole):
         learner_id: str,
         terminal_generation: int,
         scheduler_terminal_confirmed: bool,
-        observed_at: float,
         max_clock_skew_seconds: float,
     ) -> LearnerSlot:
         """Resolve a participant only when scheduler evidence proves exit."""
@@ -1199,8 +1226,8 @@ class SyncerAuthority(_AuthorityRole):
             raise ValueError("hard-crash resolution requires terminal scheduler evidence")
         _nonempty(learner_id, "learner_id")
         generation = _positive(terminal_generation, "terminal_generation")
-        now = _time(observed_at, "observed_at")
         skew = _time(max_clock_skew_seconds, "max_clock_skew_seconds")
+        lease_expiry: list[float] = []
 
         def recover() -> LearnerSlot | object:
             """Recognize a committed hard-crash resolution."""
@@ -1216,32 +1243,49 @@ class SyncerAuthority(_AuthorityRole):
                 return _RETRY
             raise AuthorityConflictError("participant has another terminal resolution")
 
-        return self._autocommit(
-            """
-            UPDATE learner_slots
-            SET terminal_resolution='hard_crash', terminal_ack_cursor=NULL
-            WHERE stream_id=? AND current_learner_id=? AND owner_state='draining'
-              AND terminal_generation=? AND terminal_resolution IS NULL
-              AND EXISTS (
-                    SELECT 1 FROM run_state
-                    WHERE singleton=1 AND phase='draining'
-                      AND terminal_generation=?
-                      AND leader_owner_id=? AND leader_epoch=?
-                      AND leader_lease_expires_at > ?
-              )
-            """,
-            (
-                stream_id,
-                learner_id,
-                generation,
-                generation,
-                fence.owner_id,
-                fence.epoch,
-                now + skew,
-            ),
-            recover,
-            stale_error=AuthorityFenceError,
-        )
+        def body(connection: sqlite3.Connection) -> LearnerSlot:
+            """Sample after acquiring the write lock and resolve one exact participant."""
+
+            now = _time(self.wall_clock(), "hard_crash_observed_at")
+            rows = _materialize(
+                connection,
+                """
+                SELECT leader_lease_expires_at FROM run_state
+                WHERE singleton=1 AND phase='draining'
+                  AND terminal_generation=?
+                  AND leader_owner_id=? AND leader_epoch=?
+                  AND leader_lease_expires_at > ?
+                """,
+                (generation, fence.owner_id, fence.epoch, now + skew),
+            )
+            if len(rows) != 1:
+                raise AuthorityFenceError("hard-crash resolution lost its leader fence")
+            lease_expiry[:] = [float(rows[0]["leader_lease_expires_at"])]
+            changed = connection.execute(
+                """
+                UPDATE learner_slots
+                SET terminal_resolution='hard_crash', terminal_ack_cursor=NULL
+                WHERE stream_id=? AND current_learner_id=? AND owner_state='draining'
+                  AND terminal_generation=? AND terminal_resolution IS NULL
+                """,
+                (stream_id, learner_id, generation),
+            ).rowcount
+            if changed != 1:
+                raise AuthorityFenceError("hard-crash participant fence is stale")
+            return _slot(
+                _materialize(
+                    connection,
+                    "SELECT * FROM learner_slots WHERE stream_id=?",
+                    (stream_id,),
+                )[0]
+            )
+
+        def commit_safe() -> bool:
+            """Prevent any commit attempt after the leader enters its guard band."""
+
+            return bool(lease_expiry and self.wall_clock() + skew < lease_expiry[0])
+
+        return self._transaction(body, recover, commit_is_safe=commit_safe)
 
     def finalize(
         self,
@@ -1737,6 +1781,7 @@ class LaunchAuthority(_AuthorityRole):
         self,
         *,
         stream_id: int,
+        expected_source: str,
         request_id: str,
         revision: int,
         current_state: str,
@@ -1748,6 +1793,8 @@ class LaunchAuthority(_AuthorityRole):
         """Apply one legal transition with exact request and revision fences."""
 
         request = _nonempty(request_id, "request_id")
+        if expected_source not in _PENDING_SOURCES:
+            raise ValueError("expected_source is not a current pending launch source")
         if target_state not in _PENDING_TRANSITIONS.get(current_state, frozenset()):
             raise ValueError(f"illegal launch transition {current_state!r} -> {target_state!r}")
         if isinstance(revision, bool) or revision < 0:
@@ -1772,6 +1819,7 @@ class LaunchAuthority(_AuthorityRole):
                 job_matches = pbs_job_id is None or slot.pending_pbs_job_id == pbs_job_id
             if (
                 slot.pending_launch_request_id == request
+                and slot.pending_launch_source == expected_source
                 and slot.pending_launch_revision == revision + 1
                 and slot.pending_launch_state == target_state
                 and job_matches
@@ -1779,6 +1827,7 @@ class LaunchAuthority(_AuthorityRole):
                 return slot
             if (
                 slot.pending_launch_request_id == request
+                and slot.pending_launch_source == expected_source
                 and slot.pending_launch_revision == revision
                 and slot.pending_launch_state == current_state
             ):
@@ -1795,7 +1844,12 @@ class LaunchAuthority(_AuthorityRole):
                     ELSE pending_pbs_job_id
                 END
             WHERE stream_id=? AND pending_launch_request_id=?
+              AND pending_launch_source=?
               AND pending_launch_revision=? AND pending_launch_state=?
+              AND (
+                    ?<>'planned' OR ?<>'submitting'
+                    OR ? + ? < pending_launch_deadline
+              )
               AND (
                     ? NOT IN ('submitted','started')
                     OR COALESCE(?, pending_pbs_job_id) IS NOT NULL
@@ -1819,8 +1873,13 @@ class LaunchAuthority(_AuthorityRole):
                 pbs_job_id,
                 stream_id,
                 request,
+                expected_source,
                 revision,
                 current_state,
+                current_state,
+                target_state,
+                now,
+                skew,
                 target_state,
                 pbs_job_id,
                 target_state,
@@ -1835,6 +1894,7 @@ class LaunchAuthority(_AuthorityRole):
         self,
         *,
         stream_id: int,
+        expected_source: str,
         request_id: str,
         revision: int,
         expected_states: Iterable[str],
@@ -1842,6 +1902,8 @@ class LaunchAuthority(_AuthorityRole):
         """End a request in place without history or budget refund."""
 
         request = _nonempty(request_id, "request_id")
+        if expected_source not in _PENDING_SOURCES:
+            raise ValueError("expected_source is not a current pending launch source")
         states = tuple(dict.fromkeys(expected_states))
         if not states or any(state not in _PENDING_TRANSITIONS for state in states):
             raise ValueError("expected_states must contain pending launch states")
@@ -1857,6 +1919,7 @@ class LaunchAuthority(_AuthorityRole):
                 return slot
             if (
                 slot.pending_launch_request_id == request
+                and slot.pending_launch_source == expected_source
                 and slot.pending_launch_revision == revision
                 and slot.pending_launch_state in states
             ):
@@ -1871,14 +1934,14 @@ class LaunchAuthority(_AuthorityRole):
                 pending_launch_revision=NULL, pending_pbs_job_id=NULL,
                 pending_launch_deadline=NULL
             WHERE stream_id=? AND pending_launch_request_id=?
-              AND pending_launch_revision=?
+              AND pending_launch_source=? AND pending_launch_revision=?
               AND pending_launch_state IN ({placeholders})
               AND EXISTS (
                     SELECT 1 FROM run_state
                     WHERE singleton=1 AND phase IN ('open','preclosing','draining')
               )
             """,
-            (stream_id, request, revision, *states),
+            (stream_id, request, expected_source, revision, *states),
             recover,
         )
 

@@ -101,7 +101,7 @@ export default function FaultTolerancePage() {
         <p>
           达到 K 后，preclosing 只解决已有 pending launch，draining 只收集每个 slot 的终态结果。
           Deadline 本身不能证明 hard crash；只有 live 或 historical PBS 明确 finished 才能写入该 resolution。
-          全部 slot 解决后，Syncer 在一个 transaction 中写入 finalized 时间、训练时长、最终 mean loss 和报告数，并清空 leader lease。
+          全部 slot 解决后，Syncer 在一个 transaction 中写入 finalized 时间和训练时长，并清空 leader lease。
         </p>
         <p>
           Learner 读取终态 K 后，在 ack 和退出前删除自己发布的全部 update。Syncer 完成 finalization 后删除
@@ -109,10 +109,9 @@ export default function FaultTolerancePage() {
           contribution 元数据，因此 finalization 与生产 reader 不依赖已删除的旧 payload。
         </p>
         <p>
-          <CodeReference module="fs_diloco.tools.clean_run" symbol="build_cleanup_plan" />
-          随后仍要求 terminal phase、空 lease、Actor 静止、完整 SQLite 引用集和常规文件身份。
-          <CodeReference module="fs_diloco.tools.clean_run" symbol="execute_cleanup" />
-          在删除前重建同一计划并逐项复核 parent directory handle、inode、大小和 mtime；任何变化都拒绝继续。
+          仓库维护脚本 <code>tools/clean_run.py</code> 随后仍要求 terminal phase、空 lease、Actor
+          静止、完整 SQLite 引用集和常规文件身份。脚本在删除前重建同一计划，并逐项复核 parent
+          directory handle、inode、大小和 mtime；任何变化都拒绝继续。Manifest 必须写到 run root 外部。
         </p>
       </section>
     </DocsPage>

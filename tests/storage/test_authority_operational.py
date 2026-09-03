@@ -135,6 +135,7 @@ def test_registration_response_loss_recovers_the_same_fresh_owner(
             learner_id="learner-fresh",
             placement_id="placement-0",
             pbs_job_id="job-0",
+            expected_source="pbs_scheduler",
         )
 
     assert fault.fired

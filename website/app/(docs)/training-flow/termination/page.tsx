@@ -109,9 +109,19 @@ export default function TerminationPage() {
           <CodeReference module="fs_diloco.tools.analysis" symbol="read_finalized_metrics" />
           只从 finalized <code>run_state</code> 复制 <code>created_at</code>、
           <code>finalized_at</code> 和 <code>training_time_seconds</code>。Reader 验证字段完整、
-          数值有限且时间自洽，但不查询 contribution、日志或 metrics 来重算。详细 debug 开启时，
-          <CodeReference module="fs_diloco.observability.monitor" symbol="Monitor" />
-          将 Learner loss 写入每个 actor 的 debug JSONL，并由 Syncer 从目标 global step 的完整
+          数值有限且时间自洽，但不查询 contribution 或诊断记录来重算。Learner debug 开启时，
+          <CodeReference
+            module="fs_diloco.observability.learner_monitor"
+            symbol="LearnerMonitor"
+            kind="class"
+          />
+          将 Learner loss 写入各自的 JSONL；Syncer debug 开启时，
+          <CodeReference
+            module="fs_diloco.observability.syncer_monitor"
+            symbol="SyncerMonitor"
+            kind="class"
+          />
+          从目标 global step 的完整
           <code>syncer_cycle</code> 中提供 <code>train/mean_snapshot_last_step_loss</code>。
         </p>
       </section>

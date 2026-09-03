@@ -24,6 +24,7 @@ Experiment 05 在一个 9 节点 PBS allocation 中运行 8 个 Learner 和 1 �
 - 最终 Syncer 的退出码为 `0`。
 - `run_state.training_time_seconds` 是有限值，且严格小于 `1200.0` 秒。
 - 目标 global step 的完整 `syncer_cycle` 中，`train/mean_snapshot_last_step_loss` 是有限值，且严格小于 `3.15`。
+- `diagnostics/validation/g25.json` 是唯一、schema 完整且身份匹配的成功 validation 记录。
 - 9 个 rank wrapper 全部完成，并且所有已记录的 actor 进程组均已回收。
 - 每个已提交 global version 的诊断事件都使用 final run 的 resolved config
   允许的 quorum。
@@ -31,11 +32,11 @@ Experiment 05 在一个 9 节点 PBS allocation 中运行 8 个 Learner 和 1 �
 
 共享训练路径至少需要三次独立测量的时间优化尝试；当前批量 loss/去除逐 step I/O、cache-free forward 和 pre-index compile 已满足该条件，fused AdamW 的无收益结果也保留为负证据。若某个有效场景在最多五次优化后仍无法低于 1200 秒，保留其最短且 loss 合格的结果并记录用户接受的时间限制；不得以 `train/mean_snapshot_last_step_loss >= 3.15` 换取更短时间。
 
-正式训练时间通过 `fs_diloco.tools.analysis.read_finalized_metrics` 从 finalized `run_state` 读取。Loss 门槛和最终 validation loss 读取 `diagnostics/syncer/*.debug.jsonl` 中目标 global step 唯一且完整的 `syncer_cycle`，并写入正式 evidence 的 `metrics.target_mean_snapshot_last_step_loss` 和 `metrics.target_validation_loss`。Harness 使用被选 Learner 的完整 `learner_cycle` 独立复算 loss snapshot、显存峰值和 cycle 时长三项均值，但不把结果写回 authority。SQLite 中不得存在已删除的 Learner cycle loss 字段、`run_state.final_mean_loss` 或 `run_state.final_report_count`。
+正式训练时间通过 `fs_diloco.tools.analysis.read_finalized_metrics` 从 finalized `run_state` 读取。Loss 门槛读取 `diagnostics/syncer/*.jsonl` 中目标 global step 唯一且完整的 `syncer_cycle`。最终 validation loss 只读取 `diagnostics/validation/g25.json`。两者分别写入正式 evidence 的 `metrics.target_mean_snapshot_last_step_loss` 和 `metrics.target_validation_loss`，不得互相替代。Harness 使用被选 Learner 的完整 `learner_cycle` 独立复算 loss snapshot 的不加权算术平均，但不把结果写回 authority。SQLite 中不得存在已删除的 Learner cycle loss 字段、`run_state.final_mean_loss` 或 `run_state.final_report_count`。
 
-完整 `normal` 运行将 `detail_debug_info` 和 validation 全部启用，并在 `G=5,10,15,20,25` 执行 validation。Muon profile 启用 W&B `online` mode；AdamW 性能优化 profile 固定关闭 W&B。每次 global commit 先写入完整的本地 `syncer_cycle`；启用 W&B 时再把同一行写入 W&B。终态 `syncer_finalized` 原样复制目标 `syncer_cycle` 的 `train/*`、`learner/*`、`merge/*`、`learning_rate/*` 和 `validation/*` 字段。新 Syncer 在已到达目标版本时，必须从全部 Syncer debug 文件恢复唯一的完整目标行；缺失或出现多行时，不得从 Learner 文件重新计算。W&B 初始化、history、terminal summary 或 `finish()` 失败不改变四表 authority，但会使正式 W&B 证据无效。当前设计不创建 `summary.json`。
+完整 `normal` 运行启用 `learner.debug_enabled`、`syncer.debug_enabled` 和 validation，并在 `G=5,10,15,20,25` 执行 validation。Muon profile 启用 W&B `online` mode；AdamW 性能优化 profile 固定关闭 W&B。每次 global commit 后，Syncer 先执行到期的 validation，再写入本地 `syncer_cycle`；启用 W&B 时，只有本地写入成功后才把同一 mapping 交给 W&B。终态 `syncer_finalized` 只复制目标 loss、`learner_debug/*` provenance，以及目标行中已有的 validation 状态与结果字段。新 Syncer 在已到达目标版本时，必须从全部 Syncer JSONL 恢复唯一的完整目标行；缺失或出现多行时，不得从 Learner JSONL 或 standalone validation JSON 重新计算。W&B 失败不改变本地 canonical event 或四表 authority。当前设计不创建 `summary.json`。
 
-详细文件固定为 `diagnostics/learner/<learner-id>.debug.jsonl` 和 `diagnostics/syncer/<leader-owner-id>.debug.jsonl`。每个成功 contribution 的 Learner 行必须晚于 SQLite publication commit；每个 Syncer 行必须晚于对应 global commit，并包含被选 Learner 的来源 ID、三项均值、Syncer 自身时长与 `torch.cuda.max_memory_allocated` 峰值字节数。
+Actor 文件固定为 `diagnostics/learner/<learner-id>.jsonl` 和 `diagnostics/syncer/<leader-owner-id>.jsonl`，并各有一个 `.writer-claim` 文件。每个成功 contribution 的 Learner 行必须晚于 SQLite publication commit。每个 Syncer 行必须晚于对应 global commit，并包含有序的 `selected_learner_ids`、Learner loss 的来源集合与不加权平均、Syncer cycle 时长，以及 `torch.cuda.max_memory_allocated` 峰值字节数。Syncer 不再聚合 Learner cycle 时长或显存峰值。
 
 ## 启动时间有效性
 
@@ -66,11 +67,11 @@ origin + BATCH_DELAY_SECONDS - PRE_QUORUM_MARGIN_SECONDS
 必须尚未启动，并且 `global_version` 必须为 `0`。这些时间条件只判定场景是否
 有效，不替代 `run_state.training_time_seconds`。
 
-## Syncer telemetry 完整性
+## Syncer canonical event 完整性
 
-每个 global version 必须存在且只能存在一个 `normal_global_committed` 事件。
-强制终止 Syncer 可能发生在 global CAS 成功之后、对应 telemetry 完成 fsync
-之前。如果事件缺失或 JSONL 尾部不完整，将该 run 分类为 `harness-failure`。
+每个 global version 必须存在且只能存在一个完整的 `syncer_cycle`。
+强制终止 Syncer 可能发生在 global CAS 成功之后、对应 canonical event 完成 fsync
+之前。如果 event 缺失或 JSONL 尾部不完整，将该 run 分类为 `harness-failure`。
 保留 run、log、harness 和 evidence，按 workflow 记录失败，并重新运行受影响的
 场景。不得根据 current global version 或 contribution 补写、推导缺失事件。
 

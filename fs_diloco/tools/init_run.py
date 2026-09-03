@@ -29,6 +29,7 @@ from ..modeling.param_index import (
 from ..storage.atomic_io import (
     atomic_write_bytes,
     atomic_write_json,
+    ensure_durable_directory_chain,
     fsync_directory,
     publish_create_only_bytes,
 )
@@ -80,8 +81,10 @@ def initialize_run(
     tensor_dtype = model_dtype(config.io.tensor_dtype)
     theta = flatten_trainable_params(model, parameter_index, dtype=tensor_dtype)
     outer_state = init_outer_state(theta, config.outer_optimizer)
-    final_root.parent.mkdir(parents=True, exist_ok=True)
-    fsync_directory(final_root.parent)
+    ensure_durable_directory_chain(
+        final_root.parent,
+        durable_ancestor=Path(final_root.anchor),
+    )
     if _entry_exists(final_root):
         validated = _validate_existing(
             final_root,
@@ -176,7 +179,25 @@ def _populate_staging(
 
     config = resolved.config
     paths = RunPaths(staging_root)
-    prepare_run_dirs(paths)
+    prepare_run_dirs(
+        paths,
+        stop_after_outer_steps=config.sync.stop_after_outer_steps,
+    )
+    if config.learner.debug_enabled:
+        ensure_durable_directory_chain(
+            paths.diagnostics / "learner",
+            durable_ancestor=paths.shared_root,
+        )
+    if config.syncer.debug_enabled:
+        ensure_durable_directory_chain(
+            paths.diagnostics / "syncer",
+            durable_ancestor=paths.shared_root,
+        )
+    if config.validation.enabled:
+        ensure_durable_directory_chain(
+            paths.diagnostics / "validation",
+            durable_ancestor=paths.shared_root,
+        )
     _call_fault(fault_hook, "after_directories")
     atomic_write_bytes(paths.config_yaml, resolved_config_bytes(config), mode=0o444)
     _call_fault(fault_hook, "after_config")
@@ -191,14 +212,9 @@ def _populate_staging(
     attempt_uuid = str(uuid.uuid4())
     genesis_path = paths.genesis_path(attempt_uuid)
     genesis_relative_path = paths.relative(genesis_path)
-    _initialize_database(
-        paths,
-        run_id=str(config.run.run_id),
-        stream_pool_size=config.membership.stream_pool_size,
-        genesis_relative_path=genesis_relative_path,
-        busy_timeout_ms=config.leader.business_busy_timeout_ms,
-        wall_time=wall_time,
-        fault_hook=fault_hook,
+    ensure_durable_directory_chain(
+        genesis_path.parent,
+        durable_ancestor=staging_root,
     )
     weight_tensors = {
         name: tensor.detach().cpu().contiguous()
@@ -215,6 +231,15 @@ def _populate_staging(
     }
     publish_create_only_bytes(RunPaths.outer_path(genesis_path), save(outer_tensors))
     _call_fault(fault_hook, "after_genesis_outer")
+    _initialize_database(
+        paths,
+        run_id=str(config.run.run_id),
+        stream_pool_size=config.membership.stream_pool_size,
+        genesis_relative_path=genesis_relative_path,
+        busy_timeout_ms=config.leader.business_busy_timeout_ms,
+        wall_time=wall_time,
+        fault_hook=fault_hook,
+    )
     return genesis_relative_path
 
 

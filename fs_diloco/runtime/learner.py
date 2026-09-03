@@ -17,8 +17,7 @@ from ..modeling.param_index import (
     load_flat_into_model,
 )
 from ..modeling.training import LocalOptimizerSet, build_local_optimizer_set
-from ..observability.logging_utils import ActorTelemetryWriter
-from ..observability.monitor import Monitor
+from ..observability.learner_monitor import LearnerMonitor
 from ..protocol.data_cursor import IndexedBlockCursor
 from ..storage.authority import (
     AuthorityFenceError,
@@ -59,7 +58,9 @@ class LearnerLoop:
         runtime_run: RuntimeRun,
         authority: LearnerAuthority,
         registration: "RegisteredLearner",
-        telemetry: ActorTelemetryWriter,
+        monitor: LearnerMonitor | None,
+        *,
+        device: torch.device | None = None,
     ) -> None:
         """Construct model and data state from only current global and stable progress."""
 
@@ -68,15 +69,8 @@ class LearnerLoop:
         self.paths = runtime_run.paths  # Canonical final-root paths.
         self.authority = authority  # Process-owned Learner authority connection.
         self.registration = registration  # Fresh identity and registered slot.
-        self.telemetry = telemetry  # Non-authoritative process diagnostics.
-        self.device = choose_device()  # Model and adapter compute device.
-        self.monitor = Monitor(  # Sole optional detail and loss-snapshot owner.
-            runtime_run,
-            telemetry,
-            actor_kind="learner",
-            actor_id=registration.learner_id,
-            device=self.device,
-        )
+        self.monitor = monitor  # Sole optional Learner debug state and writer.
+        self.device = device or choose_device()  # Model and adapter compute device.
         self.model = load_causal_lm(self.config.model)  # Sole trainable model instance.
         self.model.to(self.device)
         self.param_index = build_param_index(  # Deterministic in-memory tensor structure.
@@ -84,7 +78,8 @@ class LearnerLoop:
             model_name_or_path=self.config.model.name_or_path,
         )
         self.base_version = self._load_latest_startup_global()  # Successfully loaded base.
-        self.monitor.record_key_event("global_model_loaded", version=self.base_version)
+        if self.monitor is not None:
+            self.monitor.base_adopted(base_global_version=self.base_version)
         self.completed_local_steps = (  # Stable cumulative scheduler coordinate.
             registration.slot.completed_local_optimizer_steps
         )
@@ -126,7 +121,8 @@ class LearnerLoop:
             time.monotonic() + self.liveness_interval_seconds
         )
         self.force_poll = False  # Converts a lost liveness fence into a fresh full query.
-        self.monitor.record_state_transition(LearnerState.INNER_TRAINING.value)
+        if self.monitor is not None:
+            self.monitor.state_changed(LearnerState.INNER_TRAINING.value)
 
     def run(self) -> None:
         """Execute stable states until version ``K`` is observed and acknowledged."""
@@ -148,13 +144,13 @@ class LearnerLoop:
                 if completed:
                     return
         except Exception:
-            self.monitor.record_state_transition("error")
+            if self.monitor is not None:
+                self.monitor.state_changed("error")
             raise
         finally:
-            if completed:
-                self.monitor.record_state_transition("completed")
+            if completed and self.monitor is not None:
+                self.monitor.state_changed("completed")
             self.release_training()
-            self.monitor.finish()
 
     def _run_inner_training(self) -> bool:
         """Finish one full base cycle, polling only by successful-step count."""
@@ -185,16 +181,14 @@ class LearnerLoop:
             if action is GlobalAction.CURRENT:
                 raise
             return self._handle_noncurrent(observation, action)
-        self.monitor.record_key_event(
-            "inner_cycle_completed",
-            base_global_version=self.base_version,
-        )
         self.state = LearnerState.DECLARED_CONTINUING
-        self.monitor.record_state_transition(self.state.value)
+        if self.monitor is not None:
+            self.monitor.state_changed(self.state.value)
         self.poll_counter = SuccessfulStepPollCounter(
             self.config.learner.local_continue_poll_interval
         )
-        self.telemetry.event(
+        _debug_event(
+            self.monitor,
             "inner_cycle_declared",
             base_global_version=self.base_version,
             resume_cursor=self.cursor,
@@ -270,41 +264,33 @@ class LearnerLoop:
             if action is GlobalAction.CURRENT:
                 raise
             return self._handle_noncurrent(observation, action)
-        self.monitor.record_key_event(
-            "update_published",
-            base_global_version=self.base_version,
-        )
-        self.monitor.record_state_transition("post_publish_wait")
-        self.monitor.emit_learner_cycle(
-            base_global_version=self.base_version,
-            update_relative_path=relative_path,
-            steps_since_base_at_snapshot=snapshot_steps,
-            tokens_since_base_at_snapshot=snapshot_tokens,
-            resume_cursor=self.cursor,
-            completed_local_optimizer_steps=self.completed_local_steps,
-        )
+        if self.monitor is not None:
+            self.monitor.state_changed("post_publish_wait")
+            self.monitor.local_update_published(
+                base_global_version=self.base_version,
+                update_relative_path=relative_path,
+                steps_since_base_at_snapshot=snapshot_steps,
+                tokens_since_base_at_snapshot=snapshot_tokens,
+                resume_cursor=self.cursor,
+                completed_local_optimizer_steps=self.completed_local_steps,
+            )
         # The fresh flat snapshot is immutable, and publication never mutates it.
         self.published_anchor = snapshot
         self.predicted_anchor = None
         self.steps_since_base = 0
         self.tokens_since_base = 0
-        self.telemetry.event(
-            "local_update_published",
-            base_global_version=self.base_version,
-            payload_relative_path=relative_path,
-            steps_since_base_at_snapshot=snapshot_steps,
-            token_from_base_at_snapshot=snapshot_tokens,
-        )
         time.sleep(self.config.learner.post_publish_latest_wait_seconds)
         observation, action = self._observe_classified()
         if action is not GlobalAction.CURRENT:
             return self._handle_noncurrent(observation, action)
         if self.base_version == self.config.sync.stop_after_outer_steps - 1:
-            self.monitor.record_state_transition("final_wait")
+            if self.monitor is not None:
+                self.monitor.state_changed("final_wait")
             self.release_training()
             return self._final_wait()
         self.state = LearnerState.PUBLISHED_CONTINUING
-        self.monitor.record_state_transition(self.state.value)
+        if self.monitor is not None:
+            self.monitor.state_changed(self.state.value)
         self.poll_counter = SuccessfulStepPollCounter(
             self.config.learner.local_continue_poll_interval
         )
@@ -350,7 +336,8 @@ class LearnerLoop:
         tokens = 0
         accumulation = self.config.training.gradient_accumulation_steps
         capture_snapshot_loss = (
-            self.monitor.enabled and self.steps_since_base + 1 == self.config.training.inner_steps
+            self.monitor is not None
+            and self.inner_cycle_progress + 1 == self.config.training.inner_steps
         )
         model.train()
         for _micro_batch in range(accumulation):
@@ -381,6 +368,7 @@ class LearnerLoop:
         self.tokens_since_base += tokens
         self.cursor += accumulation
         if snapshot_last_step_loss is not None:
+            assert self.monitor is not None
             self.monitor.record_snapshot_last_step_loss(snapshot_last_step_loss)
         try:
             self._maybe_record_liveness()
@@ -435,7 +423,7 @@ class LearnerLoop:
             _cleanup_observed_learner_updates(
                 self.runtime_run,
                 self.registration.learner_id,
-                self.telemetry,
+                self.monitor,
                 global_version=observation.global_model.version,
             )
         return observation, action
@@ -488,15 +476,17 @@ class LearnerLoop:
         discarded_tokens = self.tokens_since_base
         self._load_global_into_model(observation.global_model.weight_relative_path)
         self.base_version = new_version
-        self.monitor.discard_learner_cycle()
-        self.monitor.record_key_event("global_model_loaded", version=new_version)
+        if self.monitor is not None:
+            self.monitor.cycle_discarded()
+            self.monitor.base_adopted(base_global_version=new_version)
         self.optimizer_set = build_local_optimizer_set(
             self._model(),
             self.config.inner_optimizer,
             completed_local_steps=self.completed_local_steps,
         )
         self.state = LearnerState.INNER_TRAINING
-        self.monitor.record_state_transition(self.state.value)
+        if self.monitor is not None:
+            self.monitor.state_changed(self.state.value)
         self.inner_cycle_progress = 0
         self.steps_since_base = 0
         self.tokens_since_base = 0
@@ -505,7 +495,8 @@ class LearnerLoop:
         self.poll_counter = SuccessfulStepPollCounter(
             self.config.learner.inner_cycle_poll_interval_steps
         )
-        self.telemetry.event(
+        _debug_event(
+            self.monitor,
             "global_direct_replace",
             version=new_version,
             discarded_steps=discarded_steps,
@@ -548,7 +539,11 @@ class LearnerLoop:
             self.config.inner_optimizer,
             completed_local_steps=self.completed_local_steps,
         )
-        self.telemetry.event("predicted_successor_prepared", base_global_version=self.base_version)
+        _debug_event(
+            self.monitor,
+            "predicted_successor_prepared",
+            base_global_version=self.base_version,
+        )
 
     def _adopt_successor(self, observation: LearnerObservation) -> None:
         """Carry exactly one adapter anchor's local work to direct successor ``X+1``."""
@@ -588,16 +583,19 @@ class LearnerLoop:
             raise RuntimeError("replace strategy must use direct replacement")
         load_flat_into_model(self._model(), outcome.parameters, self.param_index)
         self.base_version = new_version
-        self.monitor.record_key_event("global_model_loaded", version=new_version)
+        if self.monitor is not None:
+            self.monitor.base_adopted(base_global_version=new_version)
         self.state = LearnerState.INNER_TRAINING
-        self.monitor.record_state_transition(self.state.value)
+        if self.monitor is not None:
+            self.monitor.state_changed(self.state.value)
         self.inner_cycle_progress = 0
         self.published_anchor = None
         self.predicted_anchor = None
         self.poll_counter = SuccessfulStepPollCounter(
             self.config.learner.inner_cycle_poll_interval_steps
         )
-        self.telemetry.event(
+        _debug_event(
+            self.monitor,
             "global_successor_adopted",
             version=new_version,
             strategy=strategy,
@@ -627,7 +625,7 @@ class LearnerLoop:
             self.runtime_run,
             self.authority,
             self.registration,
-            self.telemetry,
+            self.monitor,
             base_version=self.base_version,
             cursor=self.cursor,
             completed_local_steps=self.completed_local_steps,
@@ -770,7 +768,7 @@ def _wait_for_terminal_ack(
     runtime_run: RuntimeRun,
     authority: LearnerAuthority,
     registration: "RegisteredLearner",
-    telemetry: ActorTelemetryWriter,
+    monitor: LearnerMonitor | None,
     *,
     base_version: int,
     cursor: int,
@@ -811,7 +809,8 @@ def _wait_for_terminal_ack(
                 terminal_ack_cursor=cursor,
                 completed_local_optimizer_steps=completed_local_steps,
             )
-            telemetry.event(
+            _debug_event(
+                monitor,
                 "terminal_acknowledged",
                 terminal_generation=state.terminal_generation,
                 data_cursor=cursor,
@@ -826,7 +825,7 @@ def _wait_for_terminal_ack(
 def _cleanup_observed_learner_updates(
     runtime_run: RuntimeRun,
     learner_id: str,
-    telemetry: ActorTelemetryWriter,
+    monitor: LearnerMonitor | None,
     *,
     global_version: int,
 ) -> None:
@@ -838,9 +837,11 @@ def _cleanup_observed_learner_updates(
         runtime_run.paths,
         learner_id,
         minimum_retained_base_version=minimum_retained,
+        monitor=monitor,
     )
     if removed:
-        telemetry.event(
+        _debug_event(
+            monitor,
             "learner_update_cleanup_completed",
             global_version=global_version,
             terminal=minimum_retained is None,
@@ -856,53 +857,74 @@ def run_registered_learner(
     """Run one fresh registered identity from current global or terminal wait."""
 
     config = runtime_run.config
-    telemetry_path = runtime_run.paths.metrics / "learner" / f"{registration.learner_id}.jsonl"
-    telemetry = ActorTelemetryWriter(
-        telemetry_path,
-        actor_kind="learner",
-        actor_id=registration.learner_id,
-        attempt_id=registration.learner_id,
-    )
-    current = authority.read_global_model()
-    target = config.sync.stop_after_outer_steps
-    if current.version > target:
-        telemetry.event(
-            "authority_horizon_error",
-            global_version=current.version,
-            target_version=target,
+    device = choose_device()
+    monitor = (
+        LearnerMonitor(
+            diagnostics_root=runtime_run.paths.diagnostics,
+            learner_id=registration.learner_id,
+            attempt_id=registration.learner_id,
+            device=device,
         )
-        raise RuntimeError("authority global version exceeds configured horizon")
-    observation = authority.observe(
-        stream_id=registration.stream_id,
-        learner_id=registration.learner_id,
-        base_global_version=current.version,
+        if config.learner.debug_enabled
+        else None
     )
-    if observation.run_state.phase == "error":
-        raise RuntimeError(f"run entered error: {observation.run_state.close_reason}")
-    if observation.global_model.version >= target:
-        if observation.global_model.version > target:
+    try:
+        current = authority.read_global_model()
+        target = config.sync.stop_after_outer_steps
+        if current.version > target:
+            _debug_event(
+                monitor,
+                "authority_horizon_error",
+                global_version=current.version,
+                target_version=target,
+            )
             raise RuntimeError("authority global version exceeds configured horizon")
-        _cleanup_observed_learner_updates(
-            runtime_run,
-            registration.learner_id,
-            telemetry,
-            global_version=observation.global_model.version,
+        observation = authority.observe(
+            stream_id=registration.stream_id,
+            learner_id=registration.learner_id,
+            base_global_version=current.version,
         )
-        _wait_for_terminal_ack(
-            runtime_run,
-            authority,
-            registration,
-            telemetry,
-            base_version=target,
-            cursor=registration.slot.resume_cursor,
-            completed_local_steps=registration.slot.completed_local_optimizer_steps,
-        )
-        return
-    if (
-        observation.run_state.phase != "open"
-        or observation.slot.current_learner_id != registration.learner_id
-        or observation.slot.owner_state != "active"
-    ):
-        raise AuthorityFenceError("Learner startup is no longer active and open")
-    loop = LearnerLoop(runtime_run, authority, registration, telemetry)
-    loop.run()
+        if observation.run_state.phase == "error":
+            raise RuntimeError(f"run entered error: {observation.run_state.close_reason}")
+        if observation.global_model.version >= target:
+            if observation.global_model.version > target:
+                raise RuntimeError("authority global version exceeds configured horizon")
+            _cleanup_observed_learner_updates(
+                runtime_run,
+                registration.learner_id,
+                monitor,
+                global_version=observation.global_model.version,
+            )
+            _wait_for_terminal_ack(
+                runtime_run,
+                authority,
+                registration,
+                monitor,
+                base_version=target,
+                cursor=registration.slot.resume_cursor,
+                completed_local_steps=registration.slot.completed_local_optimizer_steps,
+            )
+            return
+        if (
+            observation.run_state.phase != "open"
+            or observation.slot.current_learner_id != registration.learner_id
+            or observation.slot.owner_state != "active"
+        ):
+            raise AuthorityFenceError("Learner startup is no longer active and open")
+        loop = LearnerLoop(runtime_run, authority, registration, monitor, device=device)
+        loop.run()
+    finally:
+        if monitor is not None:
+            monitor.close()
+
+
+def _debug_event(
+    monitor: LearnerMonitor | None,
+    event_type: str,
+    **fields: object,
+) -> dict[str, object] | None:
+    """Write one Learner debug event only when its active monitor exists."""
+
+    if monitor is None:
+        return None
+    return monitor.event(event_type, **fields)

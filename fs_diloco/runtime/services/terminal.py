@@ -48,7 +48,7 @@ class TerminalService:
         authority: SyncerAuthority,
         fence: LeaderFence,
         scheduler: SchedulerAdapter,
-        telemetry: Any,
+        monitor: Any,
         pending_launch_service: PendingLaunchService,
         renewer: Any | None = None,
         wall_clock: Callable[[], float] = time.time,
@@ -60,11 +60,13 @@ class TerminalService:
         self.authority = authority  # Main-thread closing transaction role.
         self.fence = fence  # Fresh leader owner and epoch for every mutation.
         self.scheduler = scheduler  # Live and historical hard-crash evidence.
-        self.telemetry = telemetry  # Non-authoritative diagnostic event sink.
+        self.monitor = monitor  # Optional owner-provided Syncer diagnostics.
         self.pending_launch_service = pending_launch_service  # Existing-request reconciler.
         self.renewer = renewer  # Independent lease health and interruptible wait source.
         self.wall_clock = wall_clock  # Injectable Unix clock for absolute deadlines.
         self.sleep = sleep  # Fallback bounded wait when no renewer wait is exposed.
+        self._last_progress: str | None = None  # Suppresses unchanged terminal polling rows.
+        self._unresolved_reported_generation: int | None = None  # One overdue warning per close.
 
     def run(self, *, reason: str = "target_global_reached") -> FinalizedMetrics:
         """Run until finalized, or raise after a fenced or controlled-error result."""
@@ -75,7 +77,9 @@ class TerminalService:
             progress = self.tick(reason=reason)
             if isinstance(progress, FinalizedMetrics):
                 return progress
-            self.telemetry.event("terminal_progress", action=progress)
+            if progress != self._last_progress:
+                _event(self.monitor, "terminal_progress", action=progress)
+                self._last_progress = progress
             self._wait_one_slice()
 
     def tick(self, *, reason: str = "target_global_reached") -> str | FinalizedMetrics:
@@ -138,6 +142,10 @@ class TerminalService:
         self._reconcile_pending_launches()
         if any(slot.pending_launch_request_id is not None for slot in self.authority.list_slots()):
             return "pending_launches"
+        current = self.authority.read_run_state()
+        if current.phase != "preclosing" or current.terminal_generation != state.terminal_generation:
+            raise AuthorityFenceError("preclosing generation changed during reconciliation")
+        now = float(self.wall_clock())
         self.authority.begin_draining(
             self.fence,
             terminal_generation=state.terminal_generation,
@@ -151,7 +159,6 @@ class TerminalService:
     def _advance_draining(self, state: RunState) -> str | FinalizedMetrics:
         """Apply only terminal scheduler evidence, then finalize resolved participants."""
 
-        now = float(self.wall_clock())
         skew = float(self.runtime_run.config.leader.max_clock_skew_seconds)
         generation = state.terminal_generation
         for slot in self.authority.list_slots():
@@ -165,10 +172,10 @@ class TerminalService:
                 learner_id=str(slot.current_learner_id),
                 terminal_generation=generation,
                 scheduler_terminal_confirmed=True,
-                observed_at=now,
                 max_clock_skew_seconds=skew,
             )
-            self.telemetry.event(
+            _event(
+                self.monitor,
                 "terminal_hard_crash_resolved",
                 stream_id=slot.stream_id,
                 learner_id=slot.current_learner_id,
@@ -176,12 +183,19 @@ class TerminalService:
             )
 
         slots = tuple(self.authority.list_slots())
+        decision_now = float(self.wall_clock())
         if any(_awaiting_resolution(slot, generation=generation) for slot in slots):
-            if state.drain_deadline is not None and now - skew >= state.drain_deadline:
-                self.telemetry.event(
-                    "terminal_participants_unresolved",
-                    terminal_generation=generation,
-                )
+            if (
+                state.drain_deadline is not None
+                and decision_now - skew >= state.drain_deadline
+            ):
+                if self._unresolved_reported_generation != generation:
+                    _event(
+                        self.monitor,
+                        "terminal_participants_unresolved",
+                        terminal_generation=generation,
+                    )
+                    self._unresolved_reported_generation = generation
             return "drain_wait"
         try:
             metrics = self.authority.finalize(
@@ -195,23 +209,18 @@ class TerminalService:
             self.authority.transition_to_error(
                 self.fence,
                 reason=stable_reason,
-                observed_at=now,
+                observed_at=decision_now,
                 max_clock_skew_seconds=skew,
             )
-            self.telemetry.event("terminal_finalization_error", error=str(exc))
+            _event(self.monitor, "terminal_finalization_error", error=str(exc))
             raise TerminalFinalizationError(stable_reason) from exc
-        self.telemetry.event(
-            "terminal_finalized",
-            finalized_at=metrics.finalized_at,
-            training_time_seconds=metrics.training_time_seconds,
-        )
         return metrics
 
     def _reconcile_pending_launches(self) -> None:
         """Run one existing-request pass and record only diagnostics."""
 
         for action in self.pending_launch_service.tick():
-            self.telemetry.event("terminal_pending_launch_action", action=action)
+            _event(self.monitor, "terminal_pending_launch_action", action=action)
 
     def _scheduler_confirms_terminal(self, job_id: str) -> bool:
         """Require an explicit terminal class from the live or historical view."""
@@ -264,3 +273,10 @@ def _metrics_from_finalized_state(state: RunState) -> FinalizedMetrics:
         state.finalized_at,
         state.training_time_seconds,
     )
+
+
+def _event(monitor: Any, event_type: str, **fields: object) -> None:
+    """Write a Syncer debug event only when an active monitor or test sink exists."""
+
+    if monitor is not None:
+        monitor.event(event_type, **fields)

@@ -10,7 +10,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Sequence
 
-from ..observability.logging_utils import ActorTelemetryWriter
 from ..storage.artifact_cleanup import cleanup_fenced_learner_updates, cleanup_global_versions
 from ..storage.authority import (
     AnalysisAuthority,
@@ -140,22 +139,63 @@ def main(argv: Sequence[str] | None = None) -> None:
         fence = acquire_candidate(runtime_run, authority, owner_id=owner_id)
         if fence is None:
             return
-        telemetry = ActorTelemetryWriter(
-            runtime_run.paths.metrics / "syncer" / f"{owner_id}.jsonl",
-            actor_kind="syncer",
-            actor_id=owner_id,
-            attempt_id=owner_id,
-        )
-        telemetry.event("leadership_acquired", epoch=fence.epoch)
         renewer = LeaseRenewer(runtime_run, fence)
         renewer.start()
         capacity_roles: list[CapacityAuthority | LaunchAuthority] = []
+        monitor = None
+        validation_runner = None
+        reporter = None
         try:
-            from ..observability.monitor import Monitor
-            from .syncer import run_normal_syncer
+            from ..observability.monitor import actor_stdout_logger
+            from ..observability.syncer_monitor import SyncerMonitor
+            from .syncer import prepare_fresh_leader, run_normal_syncer
 
             scheduler = PBSScheduler()
             from .services.dynamic_capacity import DynamicCapacityService
+
+            prepared = prepare_fresh_leader(
+                runtime_run,
+                authority,
+                fence,
+                renewer,
+                None,
+            )
+            logger = (
+                actor_stdout_logger("syncer", owner_id, owner_id)
+                if config.syncer.debug_enabled
+                else None
+            )
+            if config.syncer.debug_enabled and config.wandb.enabled:
+                from ..observability.wandb_reporter import WandbReporter
+
+                assert logger is not None
+                reporter = WandbReporter.try_open(
+                    runtime_run=runtime_run,
+                    created_at=prepared.control.run_state.created_at,
+                    logger=logger,
+                )
+            if config.syncer.debug_enabled:
+                monitor = SyncerMonitor(
+                    runtime_run=runtime_run,
+                    owner_id=owner_id,
+                    attempt_id=owner_id,
+                    device=prepared.device,
+                    learner_debug_enabled=config.learner.debug_enabled,
+                    reporter=reporter,
+                    logger=logger,
+                )
+                monitor.event("leadership_acquired", epoch=fence.epoch)
+            if config.validation.enabled:
+                from .validation import ValidationRunner
+
+                if prepared.model is None:
+                    raise RuntimeError("validation requires the retained Syncer model")
+                validation_runner = ValidationRunner(
+                    runtime_run=runtime_run,
+                    model=prepared.model,
+                    param_index=prepared.param_index,
+                    device=prepared.device,
+                )
 
             capacity = CapacityAuthority(
                 runtime_run.paths.sqlite_db,
@@ -180,6 +220,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     runtime_run.paths,
                     snapshot,
                     learner_id,
+                    monitor=monitor,
                 )
 
             capacity_service = DynamicCapacityService(
@@ -192,52 +233,51 @@ def main(argv: Sequence[str] | None = None) -> None:
                 max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
                 cleanup_fenced_learner=cleanup_fenced_learner,
             )
-            monitor = Monitor(
+            reached_horizon = run_normal_syncer(
                 runtime_run,
-                telemetry,
-                actor_kind="syncer",
-                actor_id=owner_id,
+                authority,
+                fence,
+                renewer,
+                capacity_service,
+                monitor,
+                validation_runner,
+                prepared,
             )
-            try:
-                reached_horizon = run_normal_syncer(
-                    runtime_run,
-                    authority,
-                    fence,
-                    renewer,
-                    telemetry,
-                    capacity_service,
+            if reached_horizon:
+                TerminalService(
+                    runtime_run=runtime_run,
+                    authority=authority,
+                    fence=fence,
+                    scheduler=scheduler,
+                    monitor=monitor,
+                    pending_launch_service=capacity_service,
+                    renewer=renewer,
+                ).run()
+                control = authority.observe_control()
+                removed = cleanup_global_versions(
+                    runtime_run.paths,
+                    control.global_model,
                     monitor,
+                    keep_versions=1,
                 )
-                if reached_horizon:
-                    TerminalService(
-                        runtime_run=runtime_run,
-                        authority=authority,
-                        fence=fence,
-                        scheduler=scheduler,
-                        telemetry=telemetry,
-                        pending_launch_service=capacity_service,
-                        renewer=renewer,
-                    ).run()
-                    control = authority.observe_control()
-                    removed = cleanup_global_versions(
-                        runtime_run.paths,
-                        control.global_model,
-                        telemetry,
+                if removed and monitor is not None:
+                    monitor.event(
+                        "global_version_cleanup_completed",
+                        global_version=control.global_model.version,
                         keep_versions=1,
+                        removed_paths=removed,
                     )
-                    if removed:
-                        telemetry.event(
-                            "global_version_cleanup_completed",
-                            global_version=control.global_model.version,
-                            keep_versions=1,
-                            removed_paths=removed,
-                        )
-                    monitor.finalize(control)
-                else:
-                    renewer.raise_if_failed()
-            finally:
-                monitor.finish()
+                if monitor is not None:
+                    monitor.finalized(control)
+            else:
+                renewer.raise_if_failed()
         finally:
+            if reporter is not None:
+                reporter.close()
+            if validation_runner is not None:
+                validation_runner.close()
+            if monitor is not None:
+                monitor.close()
             for role in reversed(capacity_roles):
                 role.close()
             renewer.stop()

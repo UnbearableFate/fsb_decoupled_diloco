@@ -12,6 +12,8 @@ import torch
 from safetensors.torch import save
 
 from fs_diloco.core.config import Config
+from fs_diloco.storage import data_artifact as data_artifact_module
+from fs_diloco.storage.atomic_io import ensure_durable_directory_chain
 from fs_diloco.storage.data_artifact import (
     BlockBuildResult,
     DataArtifactCorruptionError,
@@ -287,3 +289,47 @@ def test_validation_projection_reuses_the_pipeline_with_an_independent_recipe(
     assert projected.data.train_split == "validation"
     assert projected.data.preprocessed_artifact_path != config.data.preprocessed_artifact_path
     assert config.data.dataset_name == "organization/dataset"
+
+
+def test_training_and_validation_artifacts_prepare_their_full_parent_chains(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both external artifact roles must durably prepare parents before publication."""
+
+    config = _config(tmp_path)
+    config.syncer.device = "cuda"
+    config.validation.enabled = True
+    config.validation.dataset_name = "organization/validation"
+    config.validation.dataset_config_name = "held-out"
+    config.validation.revision = "d" * 40
+    config.validation.split = "validation"
+    config.validation.preprocessed_artifact_path = str(
+        tmp_path / "deep" / "validation" / "input_ids.safetensors"
+    )
+    config.validation.val_batch_size = 2
+    config.validation.max_val_batches = 1
+    config.validate()
+    calls: list[tuple[Path, Path]] = []
+
+    def record_chain(target: Path, *, durable_ancestor: Path) -> Path:
+        """Record and delegate the production durable-chain contract."""
+
+        calls.append((Path(target), Path(durable_ancestor)))
+        return ensure_durable_directory_chain(target, durable_ancestor=durable_ancestor)
+
+    monkeypatch.setattr(
+        data_artifact_module,
+        "ensure_durable_directory_chain",
+        record_chain,
+    )
+
+    prepare_data_artifact(config, block_builder=_builder)
+    prepare_data_artifact(validation_artifact_config(config), block_builder=_builder)
+
+    expected_parents = {
+        Path(str(config.data.preprocessed_artifact_path)).parent,
+        Path(str(config.validation.preprocessed_artifact_path)).parent,
+    }
+    assert {target for target, _ancestor in calls} == expected_parents
+    assert all(ancestor == Path(target.anchor) for target, ancestor in calls)

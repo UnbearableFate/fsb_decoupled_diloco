@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { CodeReference } from "../../components/CodeReference";
 import { Callout, CodeBlock } from "../../components/Content";
 import { DocsPage } from "../../components/DocsPage";
 
@@ -22,14 +21,14 @@ const manualClose = `python -m fs_diloco.tools.request_terminal_close \\
   --reason "operator confirmed post-horizon close"`;
 
 const cleanup = `# 1. 只生成删除清单
-python -m fs_diloco.tools.clean_run \\
+python tools/clean_run.py \\
   --run-root /path/to/completed/run
 
 # 2. 人工核对清单后执行，并把结果写到报告目录
-python -m fs_diloco.tools.clean_run \\
+python tools/clean_run.py \\
   --run-root /path/to/completed/run \\
   --execute \\
-  --manifest /path/to/completed/run/diagnostics/cleanup-manifest.json`;
+  --manifest /path/to/report/cleanup-manifest.json`;
 
 export default function UserGuidePage() {
   return (
@@ -153,8 +152,8 @@ export default function UserGuidePage() {
             <p>不可变 run ID、authority 相对路径、原始命令行与推断参数。</p>
           </div>
           <div>
-            <code>metrics/&lt;actor&gt;/...</code>
-            <p>按 actor attempt 写入的 JSONL 运行事件。</p>
+            <code>diagnostics/&lt;actor&gt;/...</code>
+            <p>仅在对应 debug 开关启用时写入的 actor JSONL；它不是权威状态。</p>
           </div>
         </div>
         <p>
@@ -258,9 +257,8 @@ export default function UserGuidePage() {
           预处理数据；当前设计不提供跨 run 自动引用计数或自动 GC。
         </p>
         <p>
-          清理边界以
-          <CodeReference module="fs_diloco.tools.clean_run" symbol="build_cleanup_plan" />
-          和 <CodeReference module="fs_diloco.tools.clean_run" symbol="execute_cleanup" /> 为准。
+          清理边界以仓库维护脚本 <code>tools/clean_run.py</code> 为准。该脚本不是
+          <code>fs_diloco</code> 运行时 API，所有 manifest 路径必须位于 run root 外部。
         </p>
       </section>
     </DocsPage>

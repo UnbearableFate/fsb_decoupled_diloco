@@ -90,12 +90,11 @@ mkdir -p "$REPORT_ROOT/preflight"
 
 提交执行记录，并把生成的 commit ID 作为 control revision `R`。在 `R` 存在前，不要提交第一个正式场景。
 
-## 5. 按修复验证顺序提交正式场景
+## 5. 按当前任务要求提交正式场景
 
-本次 `new-design-review-repair` 只重新运行 `stagger_3_3_2` 和
-`syncer_failureous`。必须先确认 `stagger_3_3_2` 有效且产品检查通过，再提交
-`syncer_failureous`。不得并行提交，也不得仅因 candidate commit 改变而重新运行
-其余五个场景。
+只提交当前 Spec 或用户明确要求的场景。不得仅因 candidate commit 改变而重新运行
+其他场景。需要运行多个场景时，按实施计划规定的顺序逐个提交；前一个场景通过后，
+再提交下一个场景。
 
 在 candidate worktree 中执行 `submit.sh`。第二个参数是 `CONFIG_PROFILE`；取值 `adamw` 或 `muon` 时分别选择对应的完整训练配置。第三个参数是 control worktree 根目录，第四个参数是当前任务的活动报告根目录：
 
@@ -104,18 +103,16 @@ CANDIDATE=/work/xg24i002/x10041/fsb_decoupled_diloco-exp05-candidate
 CONTROL=/work/xg24i002/x10041/fsb_decoupled_diloco
 REPORT_ROOT="$CONTROL/reports/DOING/<work-id>"
 
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" stagger_3_3_2 muon "$CONTROL" "$REPORT_ROOT"
-"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" syncer_failureous muon "$CONTROL" "$REPORT_ROOT"
+"$CANDIDATE/do_experiments/full_protocol/experiment05/submit.sh" normal adamw "$CONTROL" "$REPORT_ROOT"
 ```
 
-将第二个参数改为 `adamw` 可提交相同场景的 AdamW 版本。快速验证门槛使用 `muon-short`；该 profile 不属于完整训练。
+第二个参数也可以使用 `muon`。快速验证门槛使用 `muon-short`；该 profile 不属于完整训练。
 
 每次提交后保存输出中的 `allocation_job_id`、`run_root`、`log_root` 和 `evidence_output`。按顺序等待当前场景结束并检查 evidence，再提交下一个场景。不要并行提交正式场景。
 
-对 `normal`、`stagger_4_4`、`learner_failure_simultaneous`、
-`learner_failure_staggered` 和 `dual_syncer`，分别检查既有 evidence 的 source
-behavior、配置、输入、环境、acceptance 和场景语义是否仍适用。逐项记录复用或
-失效决定。任一维度受影响时，不得复用对应 evidence。
+未被当前任务要求重新运行的场景，只在当前 Spec 允许复用历史 evidence 时检查适用性。
+逐项记录 source behavior、配置、输入、环境、acceptance 和场景语义的复用或失效决定。
+任一维度受影响时，不得复用对应 evidence。
 
 ## 6. 检查单个场景
 
@@ -136,8 +133,8 @@ sed -n '1,260p' EVIDENCE_OUTPUT
 - `metrics.training_time_seconds` 严格小于 `1200.0`。
 - `metrics.target_mean_snapshot_last_step_loss` 严格小于 `3.15`。该值来自目标 global step
   的完整 `syncer_cycle` row 中的 `train/mean_snapshot_last_step_loss`。
-- `metrics.target_validation_loss` 是目标 global step 唯一且完整的
-  `syncer_cycle` 中有限、非负的 `validation/loss`；AdamW 优化循环以该值和
+- `metrics.target_validation_loss` 是唯一且完整的
+  `diagnostics/validation/gK.json` 中有限、非负的 `loss`；AdamW 优化循环以该值和
   `metrics.training_time_seconds` 相对锁定 baseline 的严格双下降作为成功条件。
 - `candidate_commit` 等于 `C`。
 
@@ -156,20 +153,20 @@ sed -n '1,260p' EVIDENCE_OUTPUT
   2 已启动，rank 3 至 7 尚未启动，并且 `global_version == 0`。
 
 强制终止 Syncer 可能发生在 global CAS 成功与
-`normal_global_committed` telemetry fsync 之间。如果 commit 事件缺失或 JSONL
+`syncer_cycle` fsync 之间。如果 canonical event 缺失或 JSONL
 尾部不完整，将该 run 分类为 `harness-failure`。该 run 不得进入正式 summary。
 保留全部证据，在 workflow 的 `failures.md` 和 job ledger 中记录分类，然后重新
-运行受影响场景。不得根据 current global version 或 contribution 补写事件。
+运行受影响场景。不得根据 current global version、contribution 或 standalone
+validation JSON 补写 event。
 
 时间优化尝试按实施计划 11.3 的共享训练路径干预计数；不把未改代码的随机重跑算作新尝试。至少三次有测量证据且 loss 合格的尝试已经完成后，低于 1200 秒的场景可以进入下一项。若有效场景仍超时，继续优化到最多五次；五次后保留最短且目标 `syncer_cycle` 的 `train/mean_snapshot_last_step_loss < 3.15` 的有效结果，明确记录用户接受的时间限制，再继续下一项。
 
 ## 7. 完成正式审计
 
-两个 required rerun 均通过，并且其余五个场景都有复用或失效决定后：
+当前任务要求的正式场景通过后：
 
-1. 在 control worktree 记录两个新场景的 job ID、run ID、evidence 路径和产品指标。
-2. 记录其余五个场景的 evidence 路径、适用性检查和复用或失效决定。复用的 evidence
-   可以来自较早 candidate；不得为了统一 candidate identity 改写历史 evidence。
+1. 在 control worktree 记录新场景的 job ID、run ID、evidence 路径和产品指标。
+2. 按当前 Spec 记录其他场景的复用或失效决定；不得为了统一 candidate identity 改写历史 evidence。
 3. 确认 candidate worktree 仍然 clean、detached，并保持在 `C`。
-4. 更新 Phase 8 requirements、execution、progress、failure 和 experiment report。
-5. 仅在所有 requirements 行均为 `PASS` 或存在用户明确接受的限制时，将 new-design 计划移入 `plans/DONE/new-design`，并将报告移入 `reports/checked/new-design`。
+4. 更新当前 Work ID 的 requirements、execution、progress、failure 和 experiment report。
+5. 仅在所有 requirements 行均为 `PASS` 或存在用户明确接受的限制时，按 workflow 移动计划包和报告包。

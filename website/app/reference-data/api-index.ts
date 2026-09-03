@@ -126,7 +126,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.modeling",
     "counts": {
       "classes": 0,
-      "functions": 5,
+      "functions": 6,
       "methods": 0
     }
   },
@@ -159,7 +159,7 @@ export const apiModuleIndex = [
   {
     "module": "fs_diloco.observability",
     "route": "/reference/fs_diloco/observability",
-    "summary": "提供结构化进程日志和不可变 Actor 遥测。",
+    "summary": "提供当前 Actor 的结构化诊断和可选 W&B 投影。",
     "isPackage": true,
     "visibility": "public",
     "package": "fs_diloco.observability",
@@ -170,29 +170,55 @@ export const apiModuleIndex = [
     }
   },
   {
-    "module": "fs_diloco.observability.logging_utils",
-    "route": "/reference/fs_diloco/observability/logging_utils",
-    "summary": "将带有唯一 Actor 身份的运行证明写入 JSONL。",
+    "module": "fs_diloco.observability.learner_monitor",
+    "route": "/reference/fs_diloco/observability/learner_monitor",
+    "summary": "记录 Learner 的规范状态变化和已提交 cycle 诊断。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.observability",
     "counts": {
       "classes": 1,
       "functions": 0,
-      "methods": 2
+      "methods": 6
     }
   },
   {
     "module": "fs_diloco.observability.monitor",
     "route": "/reference/fs_diloco/observability/monitor",
-    "summary": "统一管理 Learner 与 Syncer 的可选详细诊断、验证和 W&B 输出。",
+    "summary": "提供 Actor 单写者 JSONL 和诊断测量基础能力。",
     "isPackage": false,
     "visibility": "public",
     "package": "fs_diloco.observability",
     "counts": {
-      "classes": 2,
-      "functions": 8,
-      "methods": 33
+      "classes": 1,
+      "functions": 6,
+      "methods": 11
+    }
+  },
+  {
+    "module": "fs_diloco.observability.syncer_monitor",
+    "route": "/reference/fs_diloco/observability/syncer_monitor",
+    "summary": "记录 Syncer 的规范 commit 和终态诊断。",
+    "isPackage": false,
+    "visibility": "public",
+    "package": "fs_diloco.observability",
+    "counts": {
+      "classes": 1,
+      "functions": 5,
+      "methods": 7
+    }
+  },
+  {
+    "module": "fs_diloco.observability.wandb_reporter",
+    "route": "/reference/fs_diloco/observability/wandb_reporter",
+    "summary": "将本地成功记录以 best-effort 方式投影到 W&B。",
+    "isPackage": false,
+    "visibility": "public",
+    "package": "fs_diloco.observability",
+    "counts": {
+      "classes": 1,
+      "functions": 2,
+      "methods": 5
     }
   },
   {
@@ -282,8 +308,8 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 1,
-      "functions": 3,
-      "methods": 24
+      "functions": 4,
+      "methods": 25
     }
   },
   {
@@ -308,7 +334,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 1,
-      "functions": 4,
+      "functions": 5,
       "methods": 0
     }
   },
@@ -348,7 +374,7 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 2,
       "functions": 0,
-      "methods": 20
+      "methods": 21
     }
   },
   {
@@ -360,8 +386,8 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime.services",
     "counts": {
       "classes": 4,
-      "functions": 0,
-      "methods": 8
+      "functions": 1,
+      "methods": 9
     }
   },
   {
@@ -373,7 +399,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime.services",
     "counts": {
       "classes": 4,
-      "functions": 2,
+      "functions": 3,
       "methods": 10
     }
   },
@@ -386,7 +412,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.runtime",
     "counts": {
       "classes": 6,
-      "functions": 12,
+      "functions": 13,
       "methods": 3
     }
   },
@@ -400,6 +426,19 @@ export const apiModuleIndex = [
     "counts": {
       "classes": 1,
       "functions": 3,
+      "methods": 6
+    }
+  },
+  {
+    "module": "fs_diloco.runtime.validation",
+    "route": "/reference/fs_diloco/runtime/validation",
+    "summary": "按独立配置对已提交全局版本执行验证并发布不可变结果。",
+    "isPackage": false,
+    "visibility": "public",
+    "package": "fs_diloco.runtime",
+    "counts": {
+      "classes": 3,
+      "functions": 5,
       "methods": 6
     }
   },
@@ -438,7 +477,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 0,
-      "functions": 5,
+      "functions": 7,
       "methods": 0
     }
   },
@@ -451,7 +490,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 1,
-      "functions": 8,
+      "functions": 10,
       "methods": 0
     }
   },
@@ -490,8 +529,8 @@ export const apiModuleIndex = [
     "package": "fs_diloco.storage",
     "counts": {
       "classes": 1,
-      "functions": 4,
-      "methods": 15
+      "functions": 7,
+      "methods": 14
     }
   },
   {
@@ -536,7 +575,7 @@ export const apiModuleIndex = [
   {
     "module": "fs_diloco.tools",
     "route": "/reference/fs_diloco/tools",
-    "summary": "汇集运行初始化、检查、operator request 和清理工具。",
+    "summary": "汇集运行初始化、检查和 operator request 工具。",
     "isPackage": true,
     "visibility": "public",
     "package": "fs_diloco.tools",
@@ -557,19 +596,6 @@ export const apiModuleIndex = [
       "classes": 1,
       "functions": 8,
       "methods": 0
-    }
-  },
-  {
-    "module": "fs_diloco.tools.clean_run",
-    "route": "/reference/fs_diloco/tools/clean_run",
-    "summary": "保守地筛选并删除已完成运行中的冗余输出。",
-    "isPackage": false,
-    "visibility": "public",
-    "package": "fs_diloco.tools",
-    "counts": {
-      "classes": 4,
-      "functions": 13,
-      "methods": 4
     }
   },
   {
@@ -607,7 +633,7 @@ export const apiModuleIndex = [
     "package": "fs_diloco.tools",
     "counts": {
       "classes": 0,
-      "functions": 10,
+      "functions": 11,
       "methods": 0
     }
   },
@@ -627,12 +653,12 @@ export const apiModuleIndex = [
 ] as const;
 
 export const apiReferenceStats = {
-  "modules": 48,
+  "modules": 50,
   "packages": 9,
   "classes": 98,
-  "functions": 228,
-  "methods": 205,
-  "fields": 415,
-  "variables": 37,
-  "symbols": 983
+  "functions": 239,
+  "methods": 203,
+  "fields": 429,
+  "variables": 40,
+  "symbols": 1009
 } as const;

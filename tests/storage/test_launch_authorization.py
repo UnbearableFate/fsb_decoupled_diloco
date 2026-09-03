@@ -429,6 +429,7 @@ def test_launch_budget_remains_consumed_after_request_clear(
         )
         launches.clear_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="request-0",
             revision=int(planned.pending_launch_revision),
             expected_states=("planned",),
@@ -582,6 +583,7 @@ def test_allocation_local_recovers_uncertain_spawn_without_resubmission(
         )
         submitting = launches.advance_pending_launch(
             stream_id=0,
+            expected_source="allocation_local",
             request_id="allocation-0",
             revision=0,
             current_state="planned",
@@ -632,6 +634,7 @@ def test_allocation_local_rearms_when_a_started_process_disappears(
         )
         submitting = launches.advance_pending_launch(
             stream_id=0,
+            expected_source="allocation_local",
             request_id="allocation-0",
             revision=0,
             current_state="planned",
@@ -641,6 +644,7 @@ def test_allocation_local_rearms_when_a_started_process_disappears(
         )
         launches.advance_pending_launch(
             stream_id=0,
+            expected_source="allocation_local",
             request_id="allocation-0",
             revision=int(submitting.pending_launch_revision),
             current_state="submitting",
@@ -723,6 +727,7 @@ def test_allocation_local_unknown_spawn_requires_review_at_deadline(
         )
         launches.advance_pending_launch(
             stream_id=0,
+            expected_source="allocation_local",
             request_id="allocation-0",
             revision=0,
             current_state="planned",
@@ -779,6 +784,7 @@ def test_manual_review_applies_only_explicit_absence_or_unique_job_evidence(
             )
             submitting = launches.advance_pending_launch(
                 stream_id=stream_id,
+                expected_source="pbs_scheduler",
                 request_id=request_id,
                 revision=0,
                 current_state="planned",
@@ -788,6 +794,7 @@ def test_manual_review_applies_only_explicit_absence_or_unique_job_evidence(
             )
             uncertain = launches.advance_pending_launch(
                 stream_id=stream_id,
+                expected_source="pbs_scheduler",
                 request_id=request_id,
                 revision=int(submitting.pending_launch_revision),
                 current_state="submitting",
@@ -797,6 +804,7 @@ def test_manual_review_applies_only_explicit_absence_or_unique_job_evidence(
             )
             launches.advance_pending_launch(
                 stream_id=stream_id,
+                expected_source="pbs_scheduler",
                 request_id=request_id,
                 revision=int(uncertain.pending_launch_revision),
                 current_state="uncertain",
@@ -807,6 +815,7 @@ def test_manual_review_applies_only_explicit_absence_or_unique_job_evidence(
 
         absent = launches.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="absent",
             revision=3,
             current_state="manual_review",
@@ -816,6 +825,7 @@ def test_manual_review_applies_only_explicit_absence_or_unique_job_evidence(
         )
         unique = launches.advance_pending_launch(
             stream_id=1,
+            expected_source="pbs_scheduler",
             request_id="unique",
             revision=3,
             current_state="manual_review",
@@ -851,6 +861,7 @@ def test_pending_launch_revision_and_state_machine_reject_stale_updates(
     launch = LaunchAuthority(database)
     submitting = launch.advance_pending_launch(
         stream_id=0,
+        expected_source="pbs_scheduler",
         request_id="request-0",
         revision=0,
         current_state="planned",
@@ -860,6 +871,7 @@ def test_pending_launch_revision_and_state_machine_reject_stale_updates(
     )
     submitted = launch.advance_pending_launch(
         stream_id=0,
+        expected_source="pbs_scheduler",
         request_id="request-0",
         revision=1,
         current_state="submitting",
@@ -870,6 +882,7 @@ def test_pending_launch_revision_and_state_machine_reject_stale_updates(
     with pytest.raises(AuthorityConflictError):
         launch.advance_pending_launch(
             stream_id=0,
+            expected_source="pbs_scheduler",
             request_id="request-0",
             revision=1,
             current_state="submitting",
@@ -879,6 +892,7 @@ def test_pending_launch_revision_and_state_machine_reject_stale_updates(
         )
     cleared = launch.clear_pending_launch(
         stream_id=0,
+        expected_source="pbs_scheduler",
         request_id="request-0",
         revision=2,
         expected_states=("submitted",),
@@ -890,3 +904,43 @@ def test_pending_launch_revision_and_state_machine_reject_stale_updates(
     assert capacity.read_run_state().dynamic_launches_started == 1
     capacity.close()
     launch.close()
+
+
+def test_pending_mutations_reject_a_caller_with_the_wrong_source(
+    authority_database: Callable[..., Path],
+) -> None:
+    """Source is part of every pending-request CAS, not advisory caller metadata."""
+
+    database = authority_database()
+    with CapacityAuthority(database) as capacity, LaunchAuthority(database) as launches:
+        planned = capacity.create_scale_out_launch(
+            stream_id=0,
+            request_id="request-0",
+            deadline=100.0,
+            observed_at=20.0,
+            next_dynamic_launch_at=30.0,
+            max_total_launch_requests=2,
+        )
+        with pytest.raises(AuthorityConflictError):
+            launches.advance_pending_launch(
+                stream_id=0,
+                expected_source="bootstrap",
+                request_id="request-0",
+                revision=int(planned.pending_launch_revision),
+                current_state="planned",
+                target_state="submitting",
+                pbs_job_id=None,
+                observed_at=21.0,
+            )
+        with pytest.raises(AuthorityConflictError):
+            launches.clear_pending_launch(
+                stream_id=0,
+                expected_source="bootstrap",
+                request_id="request-0",
+                revision=int(planned.pending_launch_revision),
+                expected_states=("planned",),
+            )
+        current = launches.read_slot(0)
+        assert current.pending_launch_source == "pbs_scheduler"
+        assert current.pending_launch_state == "planned"
+        assert current.pending_launch_revision == 0

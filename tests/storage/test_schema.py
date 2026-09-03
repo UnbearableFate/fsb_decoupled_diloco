@@ -71,7 +71,8 @@ def test_contribution_rows_allow_only_declaration_or_complete_publication() -> N
             "(base_global_version, learner_id, inner_cycle_declared_at) VALUES (0, 'l0', 1.0)"
         )
         connection.execute(
-            "INSERT INTO learner_contributions VALUES (0, 'l1', 'updates/g0/l1/a', 1, 2, 1.0, 2.0)"
+            "INSERT INTO learner_contributions VALUES "
+            "(0, 'l1', 'updates/g0/l1--550e8400-e29b-41d4-a716-446655440000.safetensors', 1, 2, 1.0, 2.0)"
         )
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(

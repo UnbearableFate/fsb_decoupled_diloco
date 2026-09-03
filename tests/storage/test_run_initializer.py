@@ -99,15 +99,65 @@ def test_fresh_run_contains_only_current_initialization_authorities(tmp_path: Pa
     assert {path.name for path in paths.shared_root.iterdir()} == {
         "config.yaml",
         "control",
-        "diagnostics",
         "globals",
-        "logs",
-        "metrics",
         "updates",
     }
+    assert not paths.diagnostics.exists()
     assert {path.name for path in paths.control.iterdir()} == {
         "authority.sqlite3",
         "run.json",
+    }
+    assert {path.name for path in paths.updates.iterdir()} == {
+        f"g{version}" for version in range(10)
+    }
+
+
+@pytest.mark.parametrize(
+    ("learner_debug", "syncer_debug", "validation", "expected"),
+    [
+        (False, False, False, set()),
+        (True, False, False, {"learner"}),
+        (False, True, False, {"syncer"}),
+        (True, True, False, {"learner", "syncer"}),
+    ],
+)
+def test_initializer_creates_only_active_diagnostic_namespaces(
+    learner_debug: bool,
+    syncer_debug: bool,
+    validation: bool,
+    expected: set[str],
+    tmp_path: Path,
+) -> None:
+    """Each feature gate exclusively owns creation of its diagnostics subdirectory."""
+
+    resolved = _resolved(tmp_path, "diagnostics")
+    resolved.config.learner.debug_enabled = learner_debug
+    resolved.config.syncer.debug_enabled = syncer_debug
+    resolved.config.validation.enabled = validation
+    initialize_run(resolved, wall_time=lambda: 1.0)
+
+    paths = RunPaths(Path(str(resolved.config.run.shared_root)))
+    if expected:
+        assert {path.name for path in paths.diagnostics.iterdir()} == expected
+    else:
+        assert not paths.diagnostics.exists()
+
+
+@pytest.mark.parametrize("stop_after_outer_steps", [1, 7])
+def test_initializer_clips_the_first_update_batch_before_the_terminal_version(
+    stop_after_outer_steps: int,
+    tmp_path: Path,
+) -> None:
+    """A fresh run exposes every usable first-batch namespace and never gK."""
+
+    resolved = _resolved(tmp_path, f"batch-{stop_after_outer_steps}")
+    resolved.config.sync.stop_after_outer_steps = stop_after_outer_steps
+
+    initialize_run(resolved, wall_time=lambda: 1.0)
+
+    paths = RunPaths(Path(str(resolved.config.run.shared_root)))
+    assert {entry.name for entry in paths.updates.iterdir()} == {
+        f"g{version}" for version in range(stop_after_outer_steps)
     }
 
 

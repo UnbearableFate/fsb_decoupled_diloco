@@ -18,6 +18,7 @@ def _runtime_run(tmp_path: Path) -> SimpleNamespace:
         paths=SimpleNamespace(sqlite_db=tmp_path / "control/authority.sqlite3"),
         config=SimpleNamespace(
             membership=SimpleNamespace(stream_pool_size=2),
+            sync=SimpleNamespace(scan_interval_seconds=0.5),
             leader=SimpleNamespace(
                 business_busy_timeout_ms=1234,
                 max_clock_skew_seconds=1.0,
@@ -61,6 +62,18 @@ def test_main_registers_fresh_identity_before_importing_training_runtime(
             registered_kwargs.append(kwargs)
             return SimpleNamespace(resume_cursor=7, completed_local_optimizer_steps=11)
 
+        def read_slot(self, stream_id: int) -> SimpleNamespace:
+            """Expose the already persisted bootstrap job identity."""
+
+            assert stream_id == 1
+            return SimpleNamespace(
+                pending_launch_request_id="request-0",
+                pending_launch_source="bootstrap",
+                pending_launch_state="submitted",
+                pending_pbs_job_id="job-0",
+                pending_launch_deadline=1000.0,
+            )
+
     def run_registered(*args: object) -> None:
         """Record that the Torch-dependent boundary follows registration."""
 
@@ -102,6 +115,7 @@ def test_main_registers_fresh_identity_before_importing_training_runtime(
             "learner_id": "12345678-1234-4234-9234-123456789abc",
             "placement_id": "placement-0",
             "pbs_job_id": "job-0",
+            "expected_source": "bootstrap",
             "max_clock_skew_seconds": 1.0,
         }
     ]
@@ -138,6 +152,18 @@ def test_pbs_job_identity_is_the_default_unique_placement(
             captured.append((str(kwargs["placement_id"]), kwargs["pbs_job_id"]))
             return SimpleNamespace(resume_cursor=0, completed_local_optimizer_steps=0)
 
+        def read_slot(self, stream_id: int) -> SimpleNamespace:
+            """Expose one submitted request matching the normalized environment ID."""
+
+            assert stream_id == 0
+            return SimpleNamespace(
+                pending_launch_request_id="request-0",
+                pending_launch_source="bootstrap",
+                pending_launch_state="submitted",
+                pending_pbs_job_id="987",
+                pending_launch_deadline=1000.0,
+            )
+
     monkeypatch.setenv("PBS_JOBID", "987.server")
     monkeypatch.setitem(sys.modules, "fs_diloco.runtime.learner", fake_runtime)
     monkeypatch.setattr(learner_entrypoint, "load_runtime_run", lambda root: runtime_run)
@@ -173,6 +199,7 @@ def test_direct_registration_rejects_nonrandom_or_out_of_pool_identity(
             placement_id="placement-0",
             pbs_job_id=None,
             learner_id="12345678-1234-4234-9234-123456789abc",
+            expected_source="bootstrap",
         )
     with pytest.raises(ValueError, match="random UUID"):
         learner_entrypoint.register_learner(
@@ -183,4 +210,71 @@ def test_direct_registration_rejects_nonrandom_or_out_of_pool_identity(
             placement_id="placement-0",
             pbs_job_id=None,
             learner_id="12345678-1234-1234-9234-123456789abc",
+            expected_source="bootstrap",
         )
+
+
+def test_bootstrap_registration_waits_read_only_until_its_job_id_is_persisted() -> None:
+    """An early Learner must leave submitting untouched and retry only authority reads."""
+
+    states = iter(
+        [
+            SimpleNamespace(
+                pending_launch_request_id="request-0",
+                pending_launch_source="bootstrap",
+                pending_launch_state="submitting",
+                pending_pbs_job_id=None,
+                pending_launch_deadline=20.0,
+            ),
+            SimpleNamespace(
+                pending_launch_request_id="request-0",
+                pending_launch_source="bootstrap",
+                pending_launch_state="submitted",
+                pending_pbs_job_id="job-0",
+                pending_launch_deadline=20.0,
+            ),
+        ]
+    )
+    sleeps: list[float] = []
+    authority = SimpleNamespace(read_slot=lambda _stream_id: next(states))
+
+    source = learner_entrypoint._await_registration_source(
+        authority,
+        stream_id=0,
+        launch_request_id="request-0",
+        pbs_job_id="job-0",
+        poll_seconds=0.5,
+        wall_clock=lambda: 10.0,
+        sleep=sleeps.append,
+    )
+
+    assert source == "bootstrap"
+    assert sleeps == [0.5]
+
+
+def test_bootstrap_registration_identity_mismatch_fails_without_polling() -> None:
+    """A request or PBS identity mismatch cannot be repaired by waiting or mutation."""
+
+    authority = SimpleNamespace(
+        read_slot=lambda _stream_id: SimpleNamespace(
+            pending_launch_request_id="request-0",
+            pending_launch_source="bootstrap",
+            pending_launch_state="submitted",
+            pending_pbs_job_id="job-other",
+            pending_launch_deadline=20.0,
+        )
+    )
+    sleeps: list[float] = []
+
+    with pytest.raises(RuntimeError, match="job ID"):
+        learner_entrypoint._await_registration_source(
+            authority,
+            stream_id=0,
+            launch_request_id="request-0",
+            pbs_job_id="job-0",
+            poll_seconds=0.5,
+            wall_clock=lambda: 10.0,
+            sleep=sleeps.append,
+        )
+
+    assert sleeps == []

@@ -93,6 +93,6 @@ def _require_matching_vectors(*values: torch.Tensor) -> None:
 
 
 def _norm(value: torch.Tensor) -> float:
-    """Return a stable float32 L2 norm for telemetry."""
+    """Return a stable float32 L2 norm for optional actor diagnostics."""
 
     return float(torch.linalg.vector_norm(value, dtype=torch.float32).item())

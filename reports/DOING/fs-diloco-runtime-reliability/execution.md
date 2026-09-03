@@ -7,7 +7,7 @@
 - Task branch: `work/fs-diloco-runtime-reliability`
 - Starting commit: `94eb7d246cb0b71176c63d184677f73bf9336599` (`94eb7d24`)
 - Started: `2026-09-04T01:33:07+09:00`
-- Current phase: Phase 0, workflow preparation
+- Current phase: Phase 6, candidate preparation after integrated low-cost validation
 - Coordinator: root agent; this record package has one writer
 - Environment: Miyabi login host `miyabi-g1`; login-node activity is control-plane and static inspection only
 
@@ -63,7 +63,7 @@ CodeGraph was consulted before repository search. The live source then confirmed
 | MON tool and website | move `fs_diloco/tools/clean_run.py` to `tools/clean_run.py`; update `website/scripts/generate_reference.py`, generated reference data, user guide, reference and fault-tolerance pages | delete `tests/test_clean_run.py` as required; website rendered/reference checks and static CLI smoke own the remaining surface |
 | MON Experiment 05 consumer | `do_experiments/full_protocol/experiment05/{experiment_adamw.yaml,evidence.py,validate.py,allocation_runner.py,rank_wrapper.py,README.md,RUNBOOK.md,ADR.md,GLOSSARY.md}` | dependency-light `validate.py`, detached prepare-only preflight, then formal `PLAN-EXP05-S01` |
 
-The current live design still contains the superseded nested update path, `detail_debug_info`, unified `Monitor`, always-on `ActorTelemetryWriter`, `metrics/`, `.debug.jsonl`, embedded validation/W&B, and the runtime `clean_run` entry. Those are observed starting facts, not accepted completion behavior.
+The implementation now has one flat UUID update layout, source-fenced pending launch state, action-local deadline decisions, active-only actor monitors, independent validation, gated W&B, and a root maintenance-only `tools/clean_run.py`. Repository-wide current-surface searches found no superseded runtime path, switch, type, event, or tool entry after the integrated validation pass.
 
 ## Validation plan
 
@@ -78,8 +78,9 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Checkpoint | Identity | State |
 | --- | --- | --- |
 | Starting HEAD | `94eb7d24` | recorded |
-| Preparation `P` | pending | package boundary, mapping, DA-001 and records must be committed first |
-| Candidate `C` | pending | requires all applicable low-cost gates |
+| Preparation `P` | `05156ae7` | committed package boundary, DA-001, 102-row requirement index and implementation map; no runtime behavior changed |
+| Implementation checkpoint | pending | complete implementation and low-cost evidence before generated website source pin |
+| Candidate `C` | pending | requires website source pin, detached preflight and a clean checkout |
 | Records-only `R` | pending | required before `PLAN-EXP05-S01` submission |
 | Finalization `F` | pending | requires relocation and post-move gate |
 

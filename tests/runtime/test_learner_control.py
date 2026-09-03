@@ -87,12 +87,12 @@ def _optimizer_step_loop(
 
     loop.monitor = SimpleNamespace(enabled=True, record_snapshot_last_step_loss=record_snapshot)
     loop.completed_local_steps = 0
+    loop.inner_cycle_progress = 0
     loop.steps_since_base = 0
     loop.tokens_since_base = 0
     loop.cursor = 0
     loop.force_poll = False
     loop._maybe_record_liveness = lambda: None
-    loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: actions.append("telemetry"))
     return loop, actions, recorded_losses
 
 
@@ -246,7 +246,7 @@ def test_fresh_new_global_read_applies_normal_or_terminal_update_retention(
     loop.base_version = 2
     loop.registration = SimpleNamespace(stream_id=1, learner_id="learner")
     loop.authority = SimpleNamespace(observe=lambda **_kwargs: observation)
-    loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
+    loop.monitor = None
     calls: list[int | None] = []
 
     def cleanup(
@@ -254,11 +254,13 @@ def test_fresh_new_global_read_applies_normal_or_terminal_update_retention(
         learner_id: str,
         *,
         minimum_retained_base_version: int | None,
+        monitor: object | None,
     ) -> tuple[str, ...]:
         """Capture the filesystem-only boundary selected by the observed global."""
 
         assert actual_paths is paths
         assert learner_id == "learner"
+        assert monitor is None
         calls.append(minimum_retained_base_version)
         return ()
 
@@ -322,10 +324,7 @@ def test_optimizer_step_skips_loss_inspection_when_detail_is_disabled(
     """Disabled detail must not inspect or materialize even a non-finite loss."""
 
     loop, actions, recorded_losses = _optimizer_step_loop((float("nan"),))
-    loop.monitor = SimpleNamespace(
-        enabled=False,
-        record_snapshot_last_step_loss=lambda _loss: pytest.fail("loss was recorded"),
-    )
+    loop.monitor = None
     monkeypatch.setattr(
         learner_module.torch,
         "stack",
@@ -339,16 +338,16 @@ def test_optimizer_step_skips_loss_inspection_when_detail_is_disabled(
     assert (loop.completed_local_steps, loop.steps_since_base, loop.tokens_since_base) == (1, 1, 1)
 
 
-@pytest.mark.parametrize("steps_since_base", [0, 2])
+@pytest.mark.parametrize("inner_cycle_progress", [0, 2])
 def test_optimizer_step_does_not_capture_before_or_after_inner_boundary(
-    steps_since_base: int,
+    inner_cycle_progress: int,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Only the step that reaches inner_steps may materialize a loss snapshot."""
 
     loop, actions, recorded_losses = _optimizer_step_loop((1.0,))
     loop.config.training.inner_steps = 2
-    loop.steps_since_base = steps_since_base
+    loop.inner_cycle_progress = inner_cycle_progress
     monkeypatch.setattr(
         learner_module.torch,
         "stack",
@@ -359,6 +358,21 @@ def test_optimizer_step_does_not_capture_before_or_after_inner_boundary(
 
     assert actions == ["zero:True", "optimizer", "scheduler"]
     assert recorded_losses == []
+
+
+def test_optimizer_step_captures_inner_boundary_after_carried_successor_work() -> None:
+    """Carried post-publication steps must not suppress the new base-cycle loss."""
+
+    loop, actions, recorded_losses = _optimizer_step_loop((2.0,))
+    loop.config.training.inner_steps = 2
+    loop.inner_cycle_progress = 1
+    loop.steps_since_base = 4
+
+    loop._train_one_step()
+
+    assert actions == ["zero:True", "optimizer", "scheduler", "monitor"]
+    assert len(recorded_losses) == 1
+    assert torch.equal(recorded_losses[0], torch.tensor(2.0))
 
 
 def test_second_optimizer_failure_stops_before_schedulers_and_success_counters() -> None:
@@ -417,11 +431,9 @@ def test_learner_detail_row_follows_sql_commit_and_precedes_wait_and_read(
         publish_local_update=lambda **_kwargs: order.append("sql_commit")
     )
     loop.monitor = SimpleNamespace(
-        record_key_event=lambda *_args, **_kwargs: None,
-        record_state_transition=lambda *_args, **_kwargs: None,
-        emit_learner_cycle=lambda **_kwargs: order.append("detail"),
+        state_changed=lambda *_args, **_kwargs: None,
+        local_update_published=lambda **_kwargs: order.append("detail"),
     )
-    loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
     loop._model = lambda: torch.nn.Linear(1, 1)
     loop._observe_classified = lambda: (order.append("read") or observation, GlobalAction.CURRENT)
     monkeypatch.setattr(
@@ -473,9 +485,8 @@ def test_failed_sqlite_publication_emits_nothing_and_keeps_monitor_cycle(
 
     loop.authority = SimpleNamespace(publish_local_update=fail_commit)
     loop.monitor = SimpleNamespace(
-        record_key_event=lambda *_args, **_kwargs: pytest.fail("event was recorded"),
-        record_state_transition=lambda *_args, **_kwargs: pytest.fail("transition was recorded"),
-        emit_learner_cycle=lambda **_kwargs: pytest.fail("detail row was emitted"),
+        state_changed=lambda *_args, **_kwargs: pytest.fail("transition was recorded"),
+        local_update_published=lambda **_kwargs: pytest.fail("detail row was emitted"),
     )
     loop._model = lambda: torch.nn.Linear(1, 1)
     loop._observe_classified = lambda: (
@@ -549,10 +560,9 @@ def test_inner_state_polls_by_relative_success_count_and_forces_cycle_end_query(
     loop.registration = SimpleNamespace(stream_id=1, learner_id="learner")
     loop.state = LearnerState.INNER_TRAINING
     loop.monitor = SimpleNamespace(
-        record_key_event=lambda *_args, **_kwargs: None,
-        record_state_transition=lambda *_args, **_kwargs: None,
+        state_changed=lambda *_args, **_kwargs: None,
+        event=lambda *_args, **_kwargs: None,
     )
-    loop.telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
     loop.authority = SimpleNamespace(
         declare_inner_cycle=lambda **kwargs: events.append(f"declare:{kwargs['resume_cursor']}")
     )
@@ -670,13 +680,13 @@ def test_draining_participant_ack_commits_terminal_cursor_without_json() -> None
         )
     )
     registration = SimpleNamespace(stream_id=1, learner_id="learner")
-    telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
+    monitor = SimpleNamespace(event=lambda *_args, **_kwargs: None)
 
     learner_module._wait_for_terminal_ack(
         runtime_run,
         authority,
         registration,
-        telemetry,
+        monitor,
         base_version=4,
         cursor=19,
         completed_local_steps=7,

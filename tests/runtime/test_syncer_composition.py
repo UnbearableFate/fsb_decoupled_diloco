@@ -50,7 +50,7 @@ class _Clock:
         self.now += seconds
 
 
-class _Telemetry:
+class _Monitor:
     """Retain ordered event names and fields for boundary assertions."""
 
     def __init__(self) -> None:
@@ -72,7 +72,7 @@ def _row(learner_id: str, *, published: bool) -> SyncerContribution:
     return SyncerContribution(
         0,
         learner_id,
-        f"updates/g0/{learner_id}/attempt.safetensors",
+        f"updates/g0/{learner_id}--550e8400-e29b-41d4-a716-446655440000.safetensors",
         1,
         1,
     )
@@ -100,7 +100,7 @@ def _grace(
         expected_version=0,
         scan=lambda: next(scans),
         wait_until=clock.wait_until,
-        telemetry=_Telemetry(),
+        monitor=_Monitor(),
         monotonic=clock.monotonic,
     )
     assert frozen is not None
@@ -245,7 +245,7 @@ def test_cleanup_reclaims_only_unreferenced_older_epoch_files(tmp_path: Path) ->
         paths,
         LeaderFence("current", 2),
         GlobalModel(2, paths.relative(referenced)),
-        _Telemetry(),
+        _Monitor(),
     )
 
     assert removed == (paths.relative(orphan),)
@@ -263,15 +263,15 @@ def test_cleanup_repeated_scan_reclaims_a_stale_writer_late_orphan(tmp_path: Pat
     current.parent.mkdir(parents=True)
     current.write_bytes(b"weights")
     paths.outer_path(current).write_bytes(b"outer")
-    telemetry = _Telemetry()
+    monitor = _Monitor()
     fence = LeaderFence("current", 3)
     model = GlobalModel(0, paths.relative(current))
-    assert cleanup_stale_global_epochs(paths, fence, model, telemetry) == ()
+    assert cleanup_stale_global_epochs(paths, fence, model, monitor) == ()
     late = paths.global_path(2, "stale", 1, "late")
     late.parent.mkdir(parents=True)
     late.write_bytes(b"late")
 
-    assert cleanup_stale_global_epochs(paths, fence, model, telemetry) == (paths.relative(late),)
+    assert cleanup_stale_global_epochs(paths, fence, model, monitor) == (paths.relative(late),)
     assert not late.exists()
 
 
@@ -305,9 +305,9 @@ def test_cleanup_retries_a_failed_deletion_at_the_next_boundary(
     fence = LeaderFence("current", 2)
     model = GlobalModel(0, paths.relative(current))
 
-    assert cleanup_stale_global_epochs(paths, fence, model, _Telemetry()) == ()
+    assert cleanup_stale_global_epochs(paths, fence, model, _Monitor()) == ()
     assert orphan.is_file()
-    assert cleanup_stale_global_epochs(paths, fence, model, _Telemetry()) == (
+    assert cleanup_stale_global_epochs(paths, fence, model, _Monitor()) == (
         paths.relative(orphan),
     )
     assert not orphan.exists()
@@ -352,7 +352,7 @@ def test_version_k_returns_only_after_shared_fresh_leader_preparation(
         authority,
         LeaderFence("owner", 1),
         SimpleNamespace(raise_if_failed=lambda: None),
-        _Telemetry(),
+        monitor=_Monitor(),
     )
     assert len(preparations) == 1
 
@@ -446,8 +446,7 @@ def test_capacity_tick_precedes_each_prequorum_contribution_scan(
         Authority(),
         LeaderFence("owner", 1),
         Renewer(),
-        _Telemetry(),
-        Capacity(),
+        capacity_service=Capacity(),
     )
 
     assert order == ["capacity", "scan"]

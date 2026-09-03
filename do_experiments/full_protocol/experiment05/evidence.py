@@ -8,7 +8,7 @@ import signal
 import sqlite3
 import uuid
 from dataclasses import asdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from harness_io import publish_immutable_json, read_immutable_json
@@ -38,7 +38,13 @@ SHORT_PRODUCT_GATE_KEYS = (
     "finite_target_mean_snapshot_last_step_loss",
 )
 
-_COMMON_DEBUG_FIELDS = {"timestamp", "actor_kind", "actor_id", "event_type"}
+_COMMON_DEBUG_FIELDS = {
+    "timestamp",
+    "actor_kind",
+    "actor_id",
+    "attempt_id",
+    "event_type",
+}
 _LEARNER_CYCLE_FIELDS = {
     *_COMMON_DEBUG_FIELDS,
     "base_global_version",
@@ -47,38 +53,38 @@ _LEARNER_CYCLE_FIELDS = {
     "tokens_since_base_at_snapshot",
     "resume_cursor",
     "completed_local_optimizer_steps",
-    "cycle_started_at",
-    "cycle_ended_at",
-    "cycle_duration_seconds",
-    "cycle_peak_gpu_memory_allocated_bytes",
-    "snapshot_last_step_loss",
-    "key_events",
+    "train/snapshot_last_step_loss",
+    "learner/cycle_elapsed_seconds",
+    "learner/cycle_peak_gpu_memory_allocated_bytes",
 }
 _SYNCER_CYCLE_FIELDS = {
     *_COMMON_DEBUG_FIELDS,
+    "base_global_version",
     "global/step",
+    "selected_learner_ids",
+    "weight_relative_path",
+    "outer_relative_path",
     "merge/learner_count",
     "merge/token_count",
     "merge/local_optimizer_steps",
     "merge/duration_seconds",
-    "learning_rate/configured_outer",
-    "train/mean_snapshot_last_step_loss",
-    "learner/mean_cycle_peak_gpu_memory_allocated_bytes",
-    "learner/mean_cycle_duration_seconds",
-    "learner/source_count",
-    "learner/source_ids",
-    "syncer/cycle_started_at",
-    "syncer/cycle_ended_at",
-    "syncer/cycle_duration_seconds",
+    "syncer/cycle_elapsed_seconds",
     "syncer/cycle_peak_gpu_memory_allocated_bytes",
+    "learner_debug/status",
 }
-_FINAL_COPY_PREFIXES = (
-    "train/",
-    "learner/",
-    "merge/",
-    "learning_rate/",
-    "validation/",
-)
+_FINAL_COPY_KEYS = {
+    "train/mean_snapshot_last_step_loss",
+    "learner_debug/status",
+    "learner_debug/expected_count",
+    "learner_debug/source_count",
+    "learner_debug/source_ids",
+    "learner_debug/missing_ids",
+    "validation/status",
+    "validation/result_relative_path",
+    "validation/loss",
+    "validation/ppl",
+    "validation/error_category",
+}
 
 
 def evaluate_product_gates(
@@ -190,7 +196,7 @@ def expected_actor_attempt_count(scenario_name: str) -> int:
 def resolved_runtime_facts(config: Any, *, created_at: float) -> dict[str, Any]:
     """Return the sole runtime-owned target, quorum, and schedule-skew facts."""
 
-    from fs_diloco.observability.monitor import wandb_identity
+    from fs_diloco.observability.wandb_reporter import wandb_identity
 
     project, run_name = wandb_identity(config, created_at)
     return {
@@ -198,12 +204,15 @@ def resolved_runtime_facts(config: Any, *, created_at: float) -> dict[str, Any]:
         "quorum_min": int(config.sync.quorum_min),
         "quorum_max": int(config.sync.quorum_max),
         "max_clock_skew_seconds": float(config.leader.max_clock_skew_seconds),
-        "detail_debug_info": bool(config.detail_debug_info),
+        "learner_debug_enabled": bool(config.learner.debug_enabled),
+        "syncer_debug_enabled": bool(config.syncer.debug_enabled),
         "wandb_enabled": bool(config.wandb.enabled),
+        "wandb_active": bool(config.syncer.debug_enabled and config.wandb.enabled),
         "wandb_mode": config.wandb.mode,
         "wandb_project": project,
         "wandb_run_name": run_name,
         "wandb_run_id": config.run.run_id,
+        "run_id": config.run.run_id,
         "validation_enabled": bool(config.validation.enabled),
         "validation_interval_global_steps": int(config.validation.interval_global_steps),
         "optimizer": config.inner_optimizer.name,
@@ -241,27 +250,6 @@ def _read_rank_records(harness_root: Path) -> list[dict[str, Any]]:
         read_immutable_json(harness_root / "ranks" / f"rank_{rank:03d}_done.json")
         for rank in range(WORLD_SIZE)
     ]
-
-
-def _read_operational_events(run_root: Path) -> list[dict[str, Any]]:
-    """Read Learner and Syncer operational events without deriving metrics."""
-
-    events: list[dict[str, Any]] = []
-    for actor_kind in ("learner", "syncer"):
-        metrics_root = run_root / "metrics" / actor_kind
-        for path in sorted(metrics_root.glob("*.jsonl")):
-            with path.open("r", encoding="utf-8") as handle:
-                for line_number, line in enumerate(handle, start=1):
-                    try:
-                        row = json.loads(line)
-                    except json.JSONDecodeError as exc:
-                        raise RuntimeError(
-                            f"invalid operational telemetry {path}:{line_number}"
-                        ) from exc
-                    if not isinstance(row, dict):
-                        raise RuntimeError(f"non-object operational telemetry {path}:{line_number}")
-                    events.append(row)
-    return events
 
 
 def _runtime_facts(
@@ -396,20 +384,47 @@ def _read_debug_rows(
 
     rows = {"learner": [], "syncer": []}
     files: dict[str, list[str]] = {"learner": [], "syncer": []}
+    claims: dict[str, list[str]] = {"learner": [], "syncer": []}
     errors: list[str] = []
-    suffix = ".debug.jsonl"
+    suffix = ".jsonl"
     for actor_kind in rows:
         root = run_root / "diagnostics" / actor_kind
         if not root.is_dir():
             errors.append(f"missing directory: {root.relative_to(run_root)}")
             continue
-        for path in sorted(root.iterdir()):
+        entries = sorted(root.iterdir())
+        expected_claims = {
+            path.with_suffix(path.suffix + ".writer-claim")
+            for path in entries
+            if path.name.endswith(suffix)
+        }
+        for path in entries:
             relative = path.relative_to(run_root).as_posix()
+            if path in expected_claims:
+                continue
             if path.is_symlink() or not path.is_file() or not path.name.endswith(suffix):
                 errors.append(f"unexpected diagnostic entry: {relative}")
                 continue
             actor_id = path.name[: -len(suffix)]
             files[actor_kind].append(relative)
+            claim_path = path.with_suffix(path.suffix + ".writer-claim")
+            claim_relative = claim_path.relative_to(run_root).as_posix()
+            try:
+                claim = json.loads(claim_path.read_bytes())
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                errors.append(f"invalid writer claim: {claim_relative}")
+                continue
+            if (
+                not isinstance(claim, dict)
+                or set(claim) != {"actor_kind", "actor_id", "attempt_id"}
+                or claim.get("actor_kind") != actor_kind
+                or claim.get("actor_id") != actor_id
+                or not isinstance(claim.get("attempt_id"), str)
+                or not claim["attempt_id"]
+            ):
+                errors.append(f"writer claim identity mismatch: {claim_relative}")
+                continue
+            claims[actor_kind].append(claim_relative)
             try:
                 content = path.read_bytes()
             except OSError as exc:
@@ -431,6 +446,7 @@ def _read_debug_rows(
                     not _COMMON_DEBUG_FIELDS <= set(row)
                     or row.get("actor_kind") != actor_kind
                     or row.get("actor_id") != actor_id
+                    or row.get("attempt_id") != claim["attempt_id"]
                     or not _is_number(row.get("timestamp"))
                 ):
                     errors.append(f"invalid row identity: {relative}:{line_number}")
@@ -438,58 +454,20 @@ def _read_debug_rows(
                 rows[actor_kind].append(row)
     return rows, {
         "files": files,
+        "claims": claims,
         "row_counts": {kind: len(kind_rows) for kind, kind_rows in rows.items()},
         "parse_errors": errors,
     }
 
 
-def _duration_is_consistent(row: dict[str, Any], *, prefix: str) -> bool:
-    """Validate wall-clock endpoints and a separately monotonic duration."""
-
-    started = row.get(f"{prefix}cycle_started_at")
-    ended = row.get(f"{prefix}cycle_ended_at")
-    duration = row.get(f"{prefix}cycle_duration_seconds")
-    return (
-        _is_number(started)
-        and _is_number(ended)
-        and _is_number(duration)
-        and float(ended) >= float(started)
-    )
-
-
 def _learner_cycle_is_complete(row: dict[str, Any]) -> bool:
     """Validate the exact observable contract of one successful Learner publication."""
 
-    events = row.get("key_events")
-    if not isinstance(events, list) or not events:
-        return False
-    required_names = {
-        "global_model_loaded",
-        "inner_cycle_completed",
-        "update_published",
-        "state_transition",
-    }
-    event_names = [event.get("name") for event in events if isinstance(event, dict)]
-    event_times = [event.get("timestamp") for event in events if isinstance(event, dict)]
-    transition_states = [
-        event.get("state")
-        for event in events
-        if isinstance(event, dict) and event.get("name") == "state_transition"
-    ]
-    allowed_states = {
-        "inner_training",
-        "declared_continuing",
-        "post_publish_wait",
-        "published_continuing",
-        "final_wait",
-        "completed",
-        "error",
-    }
     return (
-        _LEARNER_CYCLE_FIELDS <= set(row)
+        set(row) == _LEARNER_CYCLE_FIELDS
         and row.get("event_type") == "learner_cycle"
-        and isinstance(row.get("update_relative_path"), str)
-        and bool(row["update_relative_path"])
+        and row.get("actor_kind") == "learner"
+        and _is_canonical_relative_path(row.get("update_relative_path"))
         and isinstance(row.get("base_global_version"), int)
         and not isinstance(row["base_global_version"], bool)
         and row["base_global_version"] >= 0
@@ -504,19 +482,11 @@ def _learner_cycle_is_complete(row: dict[str, Any]) -> bool:
             isinstance(row.get(field), int) and not isinstance(row[field], bool) and row[field] >= 0
             for field in ("resume_cursor", "completed_local_optimizer_steps")
         )
-        and _duration_is_consistent(row, prefix="")
-        and isinstance(row.get("cycle_peak_gpu_memory_allocated_bytes"), int)
-        and not isinstance(row["cycle_peak_gpu_memory_allocated_bytes"], bool)
-        and row["cycle_peak_gpu_memory_allocated_bytes"] >= 0
-        and _is_number(row.get("snapshot_last_step_loss"))
-        and len(event_names) == len(events)
-        and required_names <= set(event_names)
-        and bool(transition_states)
-        and all(state in allowed_states for state in transition_states)
-        and all(_is_number(value) for value in event_times)
-        and event_times == sorted(event_times)
-        and float(row["cycle_started_at"]) <= float(event_times[0])
-        and float(event_times[-1]) <= float(row["cycle_ended_at"])
+        and _is_number(row.get("train/snapshot_last_step_loss"))
+        and _is_number(row.get("learner/cycle_elapsed_seconds"))
+        and isinstance(row.get("learner/cycle_peak_gpu_memory_allocated_bytes"), int)
+        and not isinstance(row["learner/cycle_peak_gpu_memory_allocated_bytes"], bool)
+        and row["learner/cycle_peak_gpu_memory_allocated_bytes"] >= 0
     )
 
 
@@ -527,14 +497,6 @@ def _syncer_cycle_is_complete(
 ) -> bool:
     """Validate one canonical Syncer cycle, including due validation metrics."""
 
-    optimizer_fields = (
-        {"learning_rate/configured_adamw"}
-        if runtime_facts["optimizer"] == "adamw"
-        else {
-            "learning_rate/configured_muon",
-            "learning_rate/configured_fallback_adamw",
-        }
-    )
     version = row.get("global/step")
     if not _is_positive_int(version):
         return False
@@ -546,8 +508,22 @@ def _syncer_cycle_is_complete(
     validation_fields = {key for key in row if key.startswith("validation/")}
     validation_complete = not validation_due and not validation_fields
     if validation_due:
+        expected_validation = {
+            "validation/result_relative_path",
+            "validation/status",
+            "validation/dataset_size",
+            "validation/selected_examples",
+            "validation/batch_count",
+            "validation/target_token_count",
+            "validation/duration_seconds",
+            "validation/loss",
+            "validation/ppl",
+        }
         validation_complete = (
-            row.get("validation/status") == "succeeded"
+            validation_fields == expected_validation
+            and row.get("validation/status") == "succeeded"
+            and row.get("validation/result_relative_path")
+            == f"diagnostics/validation/g{version}.json"
             and all(
                 _is_number(row.get(field))
                 for field in (
@@ -561,30 +537,61 @@ def _syncer_cycle_is_complete(
                 _is_positive_int(row.get(field))
                 for field in (
                     "validation/dataset_size",
-                    "validation/configured_max_examples",
                     "validation/selected_examples",
                     "validation/batch_count",
                     "validation/target_token_count",
                 )
             )
+            and _ppl_matches_loss(
+                float(row["validation/ppl"]),
+                float(row["validation/loss"]),
+            )
         )
-    source_ids = row.get("learner/source_ids")
+    selected_ids = row.get("selected_learner_ids")
+    learner_fields = {
+        key
+        for key in row
+        if key.startswith("learner_debug/")
+        or key == "train/mean_snapshot_last_step_loss"
+    }
+    learner_debug_enabled = bool(runtime_facts["learner_debug_enabled"])
+    expected_learner_fields = {"learner_debug/status"}
+    learner_complete = row.get("learner_debug/status") == "disabled"
+    if learner_debug_enabled:
+        expected_learner_fields |= {
+            "learner_debug/expected_count",
+            "learner_debug/source_count",
+            "learner_debug/source_ids",
+            "learner_debug/missing_ids",
+            "train/mean_snapshot_last_step_loss",
+        }
+        learner_complete = (
+            row.get("learner_debug/status") == "complete"
+            and row.get("learner_debug/source_ids") == selected_ids
+            and row.get("learner_debug/missing_ids") == []
+            and row.get("learner_debug/expected_count") == len(selected_ids or [])
+            and row.get("learner_debug/source_count") == len(selected_ids or [])
+            and _is_number(row.get("train/mean_snapshot_last_step_loss"))
+        )
+    expected_fields = _SYNCER_CYCLE_FIELDS | expected_learner_fields | validation_fields
     return (
-        _SYNCER_CYCLE_FIELDS | optimizer_fields <= set(row)
+        set(row) == expected_fields
         and row.get("event_type") == "syncer_cycle"
+        and row.get("actor_kind") == "syncer"
+        and row.get("base_global_version") == version - 1
+        and isinstance(selected_ids, list)
+        and bool(selected_ids)
+        and selected_ids == sorted(selected_ids)
+        and len(selected_ids) == len(set(selected_ids))
+        and all(isinstance(actor_id, str) and actor_id for actor_id in selected_ids)
+        and _is_canonical_relative_path(row.get("weight_relative_path"))
+        and row.get("outer_relative_path") == f"{row.get('weight_relative_path')}.outer"
         and all(
             _is_number(row.get(field))
             for field in {
                 "merge/duration_seconds",
-                "learning_rate/configured_outer",
-                "train/mean_snapshot_last_step_loss",
-                "learner/mean_cycle_peak_gpu_memory_allocated_bytes",
-                "learner/mean_cycle_duration_seconds",
-                "syncer/cycle_started_at",
-                "syncer/cycle_ended_at",
-                "syncer/cycle_duration_seconds",
+                "syncer/cycle_elapsed_seconds",
             }
-            | optimizer_fields
         )
         and all(
             _is_positive_int(row.get(field))
@@ -592,18 +599,153 @@ def _syncer_cycle_is_complete(
                 "merge/learner_count",
                 "merge/token_count",
                 "merge/local_optimizer_steps",
-                "learner/source_count",
             )
         )
+        and row.get("merge/learner_count") == len(selected_ids)
         and isinstance(row.get("syncer/cycle_peak_gpu_memory_allocated_bytes"), int)
         and not isinstance(row["syncer/cycle_peak_gpu_memory_allocated_bytes"], bool)
         and row["syncer/cycle_peak_gpu_memory_allocated_bytes"] >= 0
-        and isinstance(source_ids, list)
-        and len(source_ids) == len(set(source_ids))
-        and all(isinstance(actor_id, str) and actor_id for actor_id in source_ids)
-        and _duration_is_consistent(row, prefix="syncer/")
+        and learner_fields == expected_learner_fields
+        and learner_complete
         and validation_complete
     )
+
+
+def _is_canonical_relative_path(value: Any) -> bool:
+    """Return whether a value is one canonical nonempty POSIX relative path."""
+
+    if not isinstance(value, str) or not value or "\\" in value:
+        return False
+    path = PurePosixPath(value)
+    return bool(
+        not path.is_absolute()
+        and value == path.as_posix()
+        and path.parts
+        and all(part not in {".", ".."} for part in path.parts)
+    )
+
+
+def _read_validation_records(
+    run_root: Path,
+    runtime_facts: dict[str, Any],
+    cycles_by_target: dict[int, list[dict[str, Any]]],
+) -> tuple[dict[str, bool], float | None, dict[str, Any]]:
+    """Validate the complete due-version set and return only target JSON loss."""
+
+    enabled = bool(runtime_facts["validation_enabled"])
+    directory = run_root / "diagnostics" / "validation"
+    target = int(runtime_facts["target_global_version"])
+    interval = int(runtime_facts["validation_interval_global_steps"])
+    expected_versions = {
+        version
+        for version in range(1, target + 1)
+        if version % interval == 0 or version == target
+    }
+    files: list[Path] = []
+    unexpected: list[str] = []
+    if directory.is_dir():
+        for path in sorted(directory.iterdir()):
+            if path.is_symlink() or not path.is_file() or not path.name.startswith("g"):
+                unexpected.append(path.relative_to(run_root).as_posix())
+            else:
+                files.append(path)
+    records: dict[int, dict[str, Any]] = {}
+    errors = [f"unexpected validation entry: {path}" for path in unexpected]
+    for path in files:
+        relative = path.relative_to(run_root).as_posix()
+        try:
+            version = int(path.stem.removeprefix("g"))
+            row = json.loads(path.read_bytes())
+        except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
+            errors.append(f"invalid validation record: {relative}")
+            continue
+        if path.name != f"g{version}.json" or not isinstance(row, dict) or version in records:
+            errors.append(f"duplicate or non-object validation record: {relative}")
+            continue
+        success_fields = {
+            "schema_version",
+            "run_id",
+            "global_version",
+            "weight_relative_path",
+            "syncer_owner_id",
+            "leader_epoch",
+            "timestamp",
+            "status",
+            "dataset_size",
+            "configured_max_examples",
+            "selected_examples",
+            "batch_count",
+            "target_token_count",
+            "duration_seconds",
+            "loss",
+            "ppl",
+        }
+        cycles = cycles_by_target.get(version, [])
+        cycle = cycles[0] if len(cycles) == 1 else None
+        valid = (
+            set(row) == success_fields
+            and row.get("schema_version") == 1
+            and row.get("run_id") == runtime_facts["run_id"]
+            and row.get("global_version") == version
+            and row.get("status") == "succeeded"
+            and _is_canonical_relative_path(row.get("weight_relative_path"))
+            and isinstance(row.get("syncer_owner_id"), str)
+            and bool(row.get("syncer_owner_id"))
+            and _is_positive_int(row.get("leader_epoch"))
+            and _is_number(row.get("timestamp"))
+            and _is_positive_int(row.get("dataset_size"))
+            and _is_positive_int(row.get("configured_max_examples"))
+            and _is_positive_int(row.get("selected_examples"))
+            and _is_positive_int(row.get("batch_count"))
+            and _is_positive_int(row.get("target_token_count"))
+            and int(row.get("selected_examples", 0))
+            <= min(
+                int(row.get("dataset_size", 0)),
+                int(row.get("configured_max_examples", 0)),
+            )
+            and _is_number(row.get("duration_seconds"))
+            and _is_number(row.get("loss"))
+            and _is_number(row.get("ppl"), minimum=math.ulp(0.0))
+            and _ppl_matches_loss(
+                float(row.get("ppl", math.nan)),
+                float(row.get("loss", math.nan)),
+            )
+            and cycle is not None
+            and row.get("weight_relative_path") == cycle.get("weight_relative_path")
+            and row.get("syncer_owner_id") == cycle.get("actor_id")
+            and float(cycle.get("timestamp", -1.0)) >= float(row.get("timestamp", math.inf))
+        )
+        if not valid:
+            errors.append(f"invalid validation schema or identity: {relative}")
+            continue
+        records[version] = row
+    target_record = records.get(target)
+    if not enabled:
+        conditions = {
+            "validation_disabled_no_directory": not directory.exists(),
+            "validation_due_records_complete": not files,
+            "target_validation_succeeded": True,
+        }
+        return conditions, None, {"files": [], "parse_errors": errors}
+    conditions = {
+        "validation_directory_present": directory.is_dir() and not directory.is_symlink(),
+        "validation_due_records_complete": set(records) == expected_versions and not errors,
+        "target_validation_succeeded": target_record is not None,
+    }
+    target_loss = float(target_record["loss"]) if target_record is not None else None
+    return conditions, target_loss, {
+        "files": [path.relative_to(run_root).as_posix() for path in files],
+        "parse_errors": errors,
+    }
+
+
+def _ppl_matches_loss(ppl: float, loss: float) -> bool:
+    """Check PPL against exp(loss) while treating overflow as invalid evidence."""
+
+    try:
+        return math.isclose(ppl, math.exp(loss), rel_tol=1.0e-12)
+    except OverflowError:
+        return False
 
 
 def _authority_schema_conditions(run_root: Path) -> dict[str, bool]:
@@ -636,16 +778,18 @@ def _selected_aggregates_match(
     if count == 0 or len(selected_rows) != count:
         return False
     return (
-        cycle.get("learner/source_ids") == selected_ids
-        and cycle.get("learner/source_count") == count
+        cycle.get("selected_learner_ids") == selected_ids
+        and cycle.get("learner_debug/status") == "complete"
+        and cycle.get("learner_debug/source_ids") == selected_ids
+        and cycle.get("learner_debug/missing_ids") == []
+        and cycle.get("learner_debug/expected_count") == count
+        and cycle.get("learner_debug/source_count") == count
         and cycle.get("merge/learner_count") == count
         and cycle.get("train/mean_snapshot_last_step_loss")
-        == math.fsum(float(row["snapshot_last_step_loss"]) for row in selected_rows) / count
-        and cycle.get("learner/mean_cycle_peak_gpu_memory_allocated_bytes")
-        == math.fsum(float(row["cycle_peak_gpu_memory_allocated_bytes"]) for row in selected_rows)
+        == math.fsum(
+            float(row["train/snapshot_last_step_loss"]) for row in selected_rows
+        )
         / count
-        and cycle.get("learner/mean_cycle_duration_seconds")
-        == math.fsum(float(row["cycle_duration_seconds"]) for row in selected_rows) / count
     )
 
 
@@ -653,50 +797,31 @@ def _observability_conditions(
     run_root: Path,
     snapshot: dict[str, Any],
     runtime_facts: dict[str, Any],
-    events: list[dict[str, Any]],
-    commits: list[dict[str, Any]],
 ) -> tuple[dict[str, bool], float | None, float | None, dict[str, Any]]:
-    """Validate local debug rows, independent aggregates, order, and W&B mirroring."""
+    """Validate canonical actor rows, standalone validation, and final evidence."""
 
     target = int(runtime_facts["target_global_version"])
     rows, inventory = _read_debug_rows(run_root)
     learner_cycles = [row for row in rows["learner"] if row.get("event_type") == "learner_cycle"]
     syncer_cycles = [row for row in rows["syncer"] if row.get("event_type") == "syncer_cycle"]
     finalized_rows = [row for row in rows["syncer"] if row.get("event_type") == "syncer_finalized"]
-    history = [row for row in events if row.get("event_type") == "wandb_history_logged"]
-    summaries = [row for row in events if row.get("event_type") == "wandb_summary_updated"]
-    failures = [
-        row
-        for row in events
-        if str(row.get("event_type", "")).startswith("wandb_")
-        and str(row.get("event_type", "")).endswith("_failed")
-    ]
-    detail_failures = [
-        row
-        for row in events
-        if row.get("event_type")
-        in {
-            "detail_debug_initialization_failed",
-            "detail_debug_write_failed",
-            "detail_debug_close_failed",
-            "detail_debug_sources_incomplete",
-            "detail_debug_target_recovery_failed",
-            "syncer_monitor_failed",
-        }
-    ]
-    detail_enabled = bool(runtime_facts["detail_debug_info"])
-    wandb_enabled = detail_enabled and bool(runtime_facts["wandb_enabled"])
+    learner_debug_enabled = bool(runtime_facts["learner_debug_enabled"])
+    syncer_debug_enabled = bool(runtime_facts["syncer_debug_enabled"])
+    wandb_active = bool(runtime_facts["wandb_active"])
     common_conditions = {
         "summary_file_absent": not (run_root / "summary.json").exists(),
+        "legacy_metrics_directory_absent": not (run_root / "metrics").exists(),
+        "legacy_logs_directory_absent": not (run_root / "logs").exists(),
         **_authority_schema_conditions(run_root),
     }
-    if not detail_enabled:
-        no_debug_entries = not any(inventory["files"].values())
+    if not syncer_debug_enabled:
         return (
             {
                 **common_conditions,
-                "detail_disabled_no_debug_files": no_debug_entries,
-                "detail_disabled_no_wandb_rows": not history and not summaries,
+                "syncer_debug_disabled_no_files": not inventory["files"]["syncer"],
+                "learner_debug_gate_matches_files": learner_debug_enabled
+                == bool(inventory["files"]["learner"]),
+                "wandb_inactive_without_syncer_debug": not (run_root / "wandb").exists(),
             },
             None,
             None,
@@ -728,11 +853,6 @@ def _observability_conditions(
         key = (str(contribution["learner_id"]), int(contribution["base_global_version"]))
         matching = learner_by_key.get(key, [])
         row = matching[0] if len(matching) == 1 else {}
-        update_events = [
-            event
-            for event in row.get("key_events", [])
-            if isinstance(event, dict) and event.get("name") == "update_published"
-        ]
         publication_matches.append(
             len(matching) == 1
             and row.get("update_relative_path") == contribution["payload_relative_path"]
@@ -742,26 +862,22 @@ def _observability_conditions(
             == contribution["token_from_base_at_snapshot"]
             and contribution["local_update_published_at"] is not None
             and float(row["timestamp"]) >= float(contribution["local_update_published_at"])
-            and len(update_events) == 1
-            and float(update_events[0]["timestamp"])
-            >= float(contribution["local_update_published_at"])
         )
 
     commits_by_target: dict[int, list[dict[str, Any]]] = {}
-    for commit in commits:
-        commits_by_target.setdefault(int(commit["target_global_version"]), []).append(commit)
+    for commit in syncer_cycles:
+        if _is_positive_int(commit.get("global/step")):
+            commits_by_target.setdefault(int(commit["global/step"]), []).append(commit)
     complete_cycles_by_target: dict[int, list[dict[str, Any]]] = {}
     for row in syncer_cycles:
         if syncer_complete[id(row)]:
             complete_cycles_by_target.setdefault(int(row["global/step"]), []).append(row)
     aggregate_matches: list[bool] = []
-    order_matches: list[bool] = []
     for version in range(1, target + 1):
         version_commits = commits_by_target.get(version, [])
         version_cycles = complete_cycles_by_target.get(version, [])
         if len(version_commits) != 1 or len(version_cycles) != 1:
             aggregate_matches.append(False)
-            order_matches.append(False)
             continue
         commit = version_commits[0]
         cycle = version_cycles[0]
@@ -783,99 +899,63 @@ def _observability_conditions(
             and cycle.get("merge/local_optimizer_steps")
             == sum(int(row["steps_since_base_at_snapshot"]) for row in selected_contributions)
         )
-        order_matches.append(
-            _is_number(commit.get("timestamp"))
-            and float(cycle["timestamp"]) >= float(commit["timestamp"])
-        )
-
     target_cycles = complete_cycles_by_target.get(target, [])
     target_cycle = target_cycles[0] if len(target_cycles) == 1 else None
     state = snapshot["run_state"]
     final_row = finalized_rows[0] if len(finalized_rows) == 1 else None
     copied_fields = (
-        {key: value for key, value in target_cycle.items() if key.startswith(_FINAL_COPY_PREFIXES)}
+        {key: target_cycle[key] for key in _FINAL_COPY_KEYS if key in target_cycle}
         if target_cycle is not None
         else {}
     )
     final_prefixed_fields = (
-        {key: value for key, value in final_row.items() if key.startswith(_FINAL_COPY_PREFIXES)}
+        {key: final_row[key] for key in _FINAL_COPY_KEYS if key in final_row}
         if final_row is not None
         else {}
     )
-    expected_validation_status = (
-        target_cycle.get("validation/status", "missing") if target_cycle is not None else None
-    )
+    final_always = _COMMON_DEBUG_FIELDS | {
+        "global/step",
+        "weight_relative_path",
+        "finalized_at",
+        "training_time_seconds",
+        "target_cycle_status",
+    }
     final_matches = (
         final_row is not None
-        and _COMMON_DEBUG_FIELDS <= set(final_row)
+        and set(final_row) == final_always | set(copied_fields)
         and final_row.get("actor_kind") == "syncer"
         and final_row.get("global/step") == target
-        and final_row.get("global_weights_path") == snapshot["global_model"]["weight_relative_path"]
+        and final_row.get("weight_relative_path")
+        == snapshot["global_model"]["weight_relative_path"]
         and final_row.get("finalized_at") == state["finalized_at"]
         and final_row.get("training_time_seconds") == state["training_time_seconds"]
-        and final_row.get("final_validation_status") == expected_validation_status
+        and final_row.get("target_cycle_status") == "complete"
         and _is_number(final_row.get("finalized_at"))
         and _is_number(final_row.get("training_time_seconds"))
         and _is_number(final_row.get("timestamp"))
         and target_cycle is not None
+        and float(final_row["timestamp"]) >= float(final_row["finalized_at"])
         and float(final_row["timestamp"]) >= float(target_cycle["timestamp"])
         and final_prefixed_fields == copied_fields
     )
-
-    initialization = [row for row in events if row.get("event_type") == "wandb_initialized"]
-    history_matches = len(history) == target and all(
-        len(complete_cycles_by_target.get(version, [])) == 1
-        and len(
-            [event for event in history if event.get("debug_row", {}).get("global/step") == version]
-        )
-        == 1
-        and next(
-            event for event in history if event.get("debug_row", {}).get("global/step") == version
-        )["debug_row"]
-        == complete_cycles_by_target[version][0]
-        and float(
-            next(
-                event
-                for event in history
-                if event.get("debug_row", {}).get("global/step") == version
-            )["timestamp"]
-        )
-        >= float(complete_cycles_by_target[version][0]["timestamp"])
-        for version in range(1, target + 1)
-    )
-    final_wandb_matches = (
-        final_row is not None
-        and len(summaries) == 1
-        and summaries[0].get("debug_row") == final_row
-        and float(summaries[0]["timestamp"]) >= float(final_row["timestamp"])
-        and any(
-            row.get("event_type") == "wandb_finished"
-            and _is_number(row.get("timestamp"))
-            and float(row["timestamp"]) >= float(summaries[0]["timestamp"])
-            for row in events
-        )
-    )
     wandb_conditions = {
-        "wandb_initialization_identity": not wandb_enabled
-        or bool(initialization)
-        and all(
-            row.get("mode") == runtime_facts["wandb_mode"]
-            and row.get("project") == runtime_facts["wandb_project"]
-            and row.get("run_name") == runtime_facts["wandb_run_name"]
-            and row.get("run_id") == runtime_facts["wandb_run_id"]
-            and Path(str(row.get("effective_directory")))
-            .resolve()
-            .is_relative_to((run_root / "wandb").resolve())
-            for row in initialization
-        ),
-        "wandb_exact_debug_rows": not wandb_enabled or history_matches,
-        "wandb_exact_terminal_row_and_finish": not wandb_enabled or final_wandb_matches,
-        "wandb_no_sdk_failure": not wandb_enabled or not failures,
-        "wandb_run_root_directory": not wandb_enabled or (run_root / "wandb").is_dir(),
+        "wandb_active_directory_contained": not wandb_active
+        or (run_root / "wandb").is_dir()
+        and not (run_root / "wandb").is_symlink(),
+        "wandb_inactive_no_directory": wandb_active or not (run_root / "wandb").exists(),
     }
+    validation_conditions, target_validation_loss, validation_inventory = (
+        _read_validation_records(
+            run_root,
+            runtime_facts,
+            complete_cycles_by_target,
+        )
+    )
+    inventory["validation"] = validation_inventory
     conditions = {
         **common_conditions,
-        "detail_debug_info_enabled": detail_enabled,
+        "learner_debug_enabled": learner_debug_enabled,
+        "syncer_debug_enabled": syncer_debug_enabled,
         "wandb_profile_matches": (
             not runtime_facts["wandb_enabled"]
             if runtime_facts["optimizer"] == "adamw"
@@ -883,10 +963,13 @@ def _observability_conditions(
         ),
         "validation_enabled": bool(runtime_facts["validation_enabled"]),
         "debug_jsonl_files_parse_completely": not inventory["parse_errors"],
-        "detail_debug_no_reported_failure": not detail_failures,
         "learner_debug_file_per_actor": (
             len(inventory["files"]["learner"]) == len({row["actor_id"] for row in rows["learner"]})
             and len(inventory["files"]["learner"]) >= LEARNER_COUNT
+        ),
+        "one_writer_claim_per_actor_file": all(
+            len(inventory["files"][kind]) == len(inventory["claims"][kind])
+            for kind in ("learner", "syncer")
         ),
         "syncer_debug_files_present": bool(inventory["files"]["syncer"]),
         "all_learner_cycles_complete": bool(learner_cycles) and all(learner_complete.values()),
@@ -900,19 +983,14 @@ def _observability_conditions(
             )
         ),
         "selected_learner_aggregates_match": bool(aggregate_matches) and all(aggregate_matches),
-        "syncer_rows_follow_global_commits": bool(order_matches) and all(order_matches),
         "unique_complete_target_cycle_recoverable": len(target_cycles) == 1,
         "syncer_finalized_copies_target_without_recompute": final_matches,
+        **validation_conditions,
         **wandb_conditions,
     }
     target_mean_snapshot_last_step_loss = (
         float(target_cycle["train/mean_snapshot_last_step_loss"])
         if target_cycle is not None
-        else None
-    )
-    target_validation_loss = (
-        float(target_cycle["validation/loss"])
-        if target_cycle is not None and _is_number(target_cycle.get("validation/loss"))
         else None
     )
     return conditions, target_mean_snapshot_last_step_loss, target_validation_loss, inventory
@@ -1188,13 +1266,13 @@ def _commit_conditions(
 ) -> dict[str, bool]:
     """Validate diagnostic committed selections for all authoritative versions."""
 
-    versions = [int(row["target_global_version"]) for row in commits]
+    versions = [int(row["global/step"]) for row in commits]
     return {
-        "one_commit_event_per_global_version": (
+        "one_syncer_cycle_per_global_version": (
             len(commits) == target and sorted(versions) == list(range(1, target + 1))
         ),
         "committed_selections_within_configured_quorum": all(
-            int(row["base_global_version"]) + 1 == int(row["target_global_version"])
+            int(row["base_global_version"]) + 1 == int(row["global/step"])
             and quorum_min <= len(row.get("selected_learner_ids", [])) <= quorum_max
             for row in commits
         ),
@@ -1230,9 +1308,9 @@ def build_evidence(
         exits,
         rank_records,
     )
-    operational_events = _read_operational_events(run_root)
+    debug_rows, _debug_inventory = _read_debug_rows(run_root)
     commits = [
-        row for row in operational_events if row.get("event_type") == "normal_global_committed"
+        row for row in debug_rows["syncer"] if row.get("event_type") == "syncer_cycle"
     ]
     slots = snapshot["learner_slots"]
     retention_conditions, artifact_inventory = _artifact_retention(run_root, snapshot)
@@ -1245,8 +1323,6 @@ def build_evidence(
         run_root,
         snapshot,
         runtime_facts,
-        operational_events,
-        commits,
     )
     validity_conditions = {
         "mpirun_exit_zero": mpirun_returncode == 0,
@@ -1316,7 +1392,7 @@ def build_evidence(
         release["scenario_time_origin"]
     )
     result = {
-        "format_version": 4,
+        "format_version": 5,
         "experiment": "experiment05",
         "scenario": scenario_name,
         "run_id": snapshot["run_state"]["run_id"],
@@ -1341,7 +1417,8 @@ def build_evidence(
             "quorum_min": quorum_min,
             "quorum_max": quorum_max,
             "learner_count": LEARNER_COUNT,
-            "detail_debug_info": runtime_facts["detail_debug_info"],
+            "learner_debug_enabled": runtime_facts["learner_debug_enabled"],
+            "syncer_debug_enabled": runtime_facts["syncer_debug_enabled"],
             "wandb_enabled": runtime_facts["wandb_enabled"],
             "wandb_mode": runtime_facts["wandb_mode"],
             "validation_enabled": runtime_facts["validation_enabled"],
@@ -1363,10 +1440,9 @@ def build_evidence(
             str(run_root / "control" / "run.json"),
             str(run_root / "control" / "authority.sqlite3"),
             str(run_root / "diagnostics"),
-            str(run_root / "wandb"),
-            str(run_root / "metrics"),
             str(harness_root),
-        ],
+        ]
+        + ([str(run_root / "wandb")] if runtime_facts["wandb_active"] else []),
         "first_actor_started_at": min(float(item["started_at"]) for item in starts_index.values()),
     }
     return publish_immutable_json(evidence_output, result)
@@ -1392,7 +1468,7 @@ def build_failure_evidence(
     return publish_immutable_json(
         output,
         {
-            "format_version": 4,
+            "format_version": 5,
             "experiment": "experiment05",
             "scenario": scenario_name,
             "run_id": run_id,

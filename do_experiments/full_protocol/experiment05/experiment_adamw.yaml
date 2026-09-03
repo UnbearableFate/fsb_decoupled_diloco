@@ -1,5 +1,3 @@
-detail_debug_info: true
-
 run:
   name: experiment05_full_protocol_adamw
 model:
@@ -23,6 +21,7 @@ sync:
   scan_interval_seconds: 0.5
   stop_after_outer_steps: 25
 syncer:
+  debug_enabled: true
   device: cuda
   compute_dtype: float32
   publish_dtype: float32
@@ -85,6 +84,7 @@ outer_optimizer:
 io:
   tensor_dtype: bfloat16
 learner:
+  debug_enabled: true
   inner_cycle_poll_interval_steps: 2
   local_continue_poll_interval: 3
   global_adoption_strategy: rebase_post_publish_delta

@@ -13,7 +13,11 @@ from fs_diloco.core.config import Config, config_to_dict, load_config, resolve_c
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIGS = tuple(sorted((ROOT / "configs").rglob("*.yaml")))
+CONFIGS = tuple(
+    path
+    for path in sorted((ROOT / "configs").rglob("*.yaml"))
+    if "evaluation" not in path.parts
+)
 
 
 def synthetic_config() -> Config:
@@ -48,18 +52,20 @@ def test_algorithm_defaults_match_the_current_design() -> None:
     assert config.learner.post_publish_latest_wait_seconds == 2.0
     assert config.learner.final_wait_poll_seconds == 2.0
     assert config.wandb.enabled is False
-    assert config.detail_debug_info is False
+    assert config.learner.debug_enabled is False
+    assert config.syncer.debug_enabled is False
     assert config.wandb.mode == "offline"
     assert config.validation.enabled is False
 
 
-def test_detail_debug_switch_rejects_non_boolean_values() -> None:
-    """The top-level detail collection gate must not accept truthy scalar aliases."""
+@pytest.mark.parametrize("actor", ["learner", "syncer"])
+def test_actor_debug_switches_reject_non_boolean_values(actor: str) -> None:
+    """Each actor-owned debug gate must reject truthy scalar aliases."""
 
     config = synthetic_config()
-    config.detail_debug_info = 1  # type: ignore[assignment]
+    setattr(getattr(config, actor), "debug_enabled", 1)
 
-    with pytest.raises(ValueError, match="detail_debug_info must be a boolean"):
+    with pytest.raises(ValueError, match=rf"{actor}\.debug_enabled must be a boolean"):
         config.validate()
 
 
@@ -237,6 +243,7 @@ def test_config_serialization_contains_only_the_current_learner_fields() -> None
     learner = config_to_dict(Config())["learner"]
 
     assert set(learner) == {
+        "debug_enabled",
         "inner_cycle_poll_interval_steps",
         "local_continue_poll_interval",
         "global_adoption_strategy",
@@ -321,3 +328,33 @@ def test_enabled_validation_rejects_the_training_dataset_split() -> None:
 
     with pytest.raises(ValueError, match="training split"):
         config.validate()
+
+
+@pytest.mark.parametrize(
+    ("ttl", "interval"),
+    [(0.0, 30.0), (900.0, 0.0), (59.0, 30.0)],
+)
+def test_disabled_scaling_still_validates_shared_pending_launch_times(
+    ttl: float,
+    interval: float,
+) -> None:
+    """Bootstrap and reconciliation consume their time policy even without scale-out."""
+
+    config = synthetic_config()
+    config.scaling.enabled = False
+    config.scaling.launch_request_ttl_seconds = ttl
+    config.scaling.scheduler_reconcile_interval_seconds = interval
+
+    with pytest.raises(ValueError, match="scaling"):
+        config.validate()
+
+
+def test_pending_launch_time_ratio_accepts_its_exact_shared_boundary() -> None:
+    """A TTL equal to two reconciliation intervals is the valid closed boundary."""
+
+    config = synthetic_config()
+    config.scaling.enabled = False
+    config.scaling.launch_request_ttl_seconds = 60.0
+    config.scaling.scheduler_reconcile_interval_seconds = 30.0
+
+    config.validate()

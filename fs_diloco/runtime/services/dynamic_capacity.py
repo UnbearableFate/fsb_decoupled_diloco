@@ -89,20 +89,22 @@ class DynamicCapacityService:
     def _tick(self) -> tuple[str, ...]:
         """Run one due observation, reconciliation, replacement, and scale-out pass."""
 
-        now = float(self.wall_clock())
+        entry_now = float(self.wall_clock())
         state = self.capacity.read_run_state()
         if state.phase == "preclosing":
-            return self._reconcile_pending(now)
-        if not self.scaling.enabled:
-            return ()
+            return self._reconcile_pending()
         if state.phase != "open":
             return ("capacity_closed",)
-        if state.next_capacity_observation_at > now:
+        if state.next_capacity_observation_at > entry_now:
             return ()
 
-        actions = list(self._reconcile_pending(now))
+        actions = list(self._reconcile_pending())
+        if not self.scaling.enabled:
+            return tuple(actions)
         slots = tuple(self.capacity.list_slots())
-        replacement = self._confirmed_lost_slot(slots, now=now)
+        replacement = self._confirmed_lost_slot(slots)
+        decision_now = float(self.wall_clock())
+        state = self.capacity.read_run_state()
         already_fenced = False
         if replacement is None:
             replacement = next(
@@ -120,7 +122,7 @@ class DynamicCapacityService:
             replacement is not None
             and self.scaling.max_total_launch_requests > 0
             and state.dynamic_launches_started < self.scaling.max_total_launch_requests
-            and state.next_dynamic_launch_at <= now
+            and state.next_dynamic_launch_at <= decision_now
         ):
             try:
                 request_id = str(uuid.uuid4())
@@ -129,9 +131,9 @@ class DynamicCapacityService:
                         stream_id=replacement.stream_id,
                         learner_id=str(replacement.current_learner_id),
                         request_id=request_id,
-                        deadline=now + self.scaling.launch_request_ttl_seconds,
-                        observed_at=now,
-                        next_dynamic_launch_at=now + self.scaling.cooldown_seconds,
+                        deadline=decision_now + self.scaling.launch_request_ttl_seconds,
+                        observed_at=decision_now,
+                        next_dynamic_launch_at=(decision_now + self.scaling.cooldown_seconds),
                         max_total_launch_requests=self.scaling.max_total_launch_requests,
                     )
                 else:
@@ -139,37 +141,43 @@ class DynamicCapacityService:
                         stream_id=replacement.stream_id,
                         learner_id=str(replacement.current_learner_id),
                         request_id=request_id,
-                        deadline=now + self.scaling.launch_request_ttl_seconds,
-                        observed_at=now,
-                        stale_progress_before=(now - self.membership.heartbeat_dead_after_seconds),
+                        deadline=decision_now + self.scaling.launch_request_ttl_seconds,
+                        observed_at=decision_now,
+                        stale_progress_before=(
+                            decision_now - self.membership.heartbeat_dead_after_seconds
+                        ),
                         scheduler_terminal_confirmed=True,
-                        next_dynamic_launch_at=now + self.scaling.cooldown_seconds,
+                        next_dynamic_launch_at=(decision_now + self.scaling.cooldown_seconds),
                         max_total_launch_requests=self.scaling.max_total_launch_requests,
                     )
             except AuthorityConflictError:
                 actions.append("replacement_conflict")
             else:
                 actions.append("replacement_planned")
-                actions.extend(self._safe_reconcile_slot(planned, now=now))
+                actions.extend(self._safe_reconcile_slot(planned))
 
         slots = tuple(self.capacity.list_slots())
-        productive = sum(self._productive(slot, now=now) for slot in slots)
+        observation_now = float(self.wall_clock())
+        productive = sum(self._productive(slot, now=observation_now) for slot in slots)
         reserved = sum(slot.pending_launch_request_id is not None for slot in slots)
         observed_low = productive + reserved <= self.scaling.low_contributor_threshold
         try:
             state = self.capacity.record_capacity_observation(
                 observed_low=observed_low,
-                observed_at=now,
-                next_observation_at=now + self.scaling.scheduler_reconcile_interval_seconds,
+                observed_at=observation_now,
+                next_observation_at=(
+                    observation_now + self.scaling.scheduler_reconcile_interval_seconds
+                ),
             )
         except AuthorityConflictError:
             return (*actions, "observation_conflict")
 
         total_capacity = productive + reserved
+        scale_now = float(self.wall_clock())
         if (
             state.capacity_low_streak >= self.scaling.consecutive_low_windows
             and total_capacity < self.scaling.desired_contributors
-            and state.next_dynamic_launch_at <= now
+            and state.next_dynamic_launch_at <= scale_now
             and self.scaling.max_total_launch_requests > 0
             and state.dynamic_launches_started < self.scaling.max_total_launch_requests
         ):
@@ -188,16 +196,16 @@ class DynamicCapacityService:
                     planned = self.capacity.create_scale_out_launch(
                         stream_id=vacant.stream_id,
                         request_id=str(uuid.uuid4()),
-                        deadline=now + self.scaling.launch_request_ttl_seconds,
-                        observed_at=now,
-                        next_dynamic_launch_at=now + self.scaling.cooldown_seconds,
+                        deadline=scale_now + self.scaling.launch_request_ttl_seconds,
+                        observed_at=scale_now,
+                        next_dynamic_launch_at=scale_now + self.scaling.cooldown_seconds,
                         max_total_launch_requests=self.scaling.max_total_launch_requests,
                     )
                 except AuthorityConflictError:
                     actions.append("scale_out_conflict")
                 else:
                     actions.append("scale_out_planned")
-                    actions.extend(self._safe_reconcile_slot(planned, now=now))
+                    actions.extend(self._safe_reconcile_slot(planned))
         return tuple(actions)
 
     def _productive(self, slot: LearnerSlot, *, now: float) -> bool:
@@ -213,13 +221,13 @@ class DynamicCapacityService:
     def _confirmed_lost_slot(
         self,
         slots: tuple[LearnerSlot, ...],
-        *,
-        now: float,
     ) -> LearnerSlot | None:
         """Return one stale active owner only with terminal scheduler evidence."""
 
-        stale_before = now - self.membership.heartbeat_dead_after_seconds
         for slot in slots:
+            stale_before = (
+                float(self.wall_clock()) - self.membership.heartbeat_dead_after_seconds
+            )
             if (
                 slot.owner_state != "active"
                 or slot.current_learner_id is None
@@ -237,7 +245,7 @@ class DynamicCapacityService:
                 return slot
         return None
 
-    def _reconcile_pending(self, now: float) -> tuple[str, ...]:
+    def _reconcile_pending(self) -> tuple[str, ...]:
         """Reconcile every materialized pending request once."""
 
         actions: list[str] = []
@@ -246,10 +254,10 @@ class DynamicCapacityService:
                 slot.pending_launch_request_id is not None
                 and slot.pending_launch_source != "allocation_local"
             ):
-                actions.extend(self._safe_reconcile_slot(slot, now=now))
+                actions.extend(self._safe_reconcile_slot(slot))
         return tuple(actions)
 
-    def _safe_reconcile_slot(self, slot: LearnerSlot, *, now: float) -> tuple[str, ...]:
+    def _safe_reconcile_slot(self, slot: LearnerSlot) -> tuple[str, ...]:
         """Treat a concurrent exact-request transition as recoverable reconciliation."""
 
         cleanup_actions: tuple[str, ...] = ()
@@ -261,11 +269,11 @@ class DynamicCapacityService:
             if removed:
                 cleanup_actions = ("replacement_cleanup_completed",)
         try:
-            return (*cleanup_actions, *self._reconcile_slot(slot, now=now))
+            return (*cleanup_actions, *self._reconcile_slot(slot))
         except AuthorityConflictError:
             return (*cleanup_actions, "pending_conflict")
 
-    def _reconcile_slot(self, slot: LearnerSlot, *, now: float) -> tuple[str, ...]:
+    def _reconcile_slot(self, slot: LearnerSlot) -> tuple[str, ...]:
         """Advance one exact request from its current revision and scheduler evidence."""
 
         if slot.pending_launch_source == "allocation_local":
@@ -274,15 +282,34 @@ class DynamicCapacityService:
         state = str(slot.pending_launch_state)
         if state == "manual_review":
             return ("manual_review",)
-        if self._deadline_guarded(slot, now=now):
+        if slot.pending_launch_source == "bootstrap":
+            if slot.pending_pbs_job_id is None:
+                return ("bootstrap_observed",)
+            return self._reconcile_known_job(slot)
+        if slot.pending_launch_source != "pbs_scheduler":
+            raise RuntimeError("pending launch request has an unsupported source")
+        decision_now = float(self.wall_clock())
+        if self._deadline_guarded(slot, now=decision_now):
             return ("deadline_guard",)
         if state == "planned":
-            if self._deadline_elapsed(slot, now=now):
+            if self._deadline_elapsed(slot, now=decision_now):
                 self._clear_pending(slot)
                 return ("deadline_cleared",)
             if not self.scaling.enabled:
                 return ("planned",)
-            slot = self._advance(slot, "submitting", pbs_job_id=None, now=now)
+            slot = self._advance(slot, "submitting", pbs_job_id=None, now=decision_now)
+            submission_now = float(self.wall_clock())
+            if not self._deadline_before(slot, now=submission_now):
+                planned = self._advance(
+                    slot,
+                    "planned",
+                    pbs_job_id=None,
+                    now=submission_now,
+                )
+                if self._deadline_elapsed(planned, now=submission_now):
+                    self._clear_pending(planned)
+                    return ("deadline_cleared",)
+                return ("deadline_guard",)
             result = self.scheduler.submit_learner(
                 script=self.scaling.learner_pbs_script,
                 launch_request_id=request_id,
@@ -293,43 +320,46 @@ class DynamicCapacityService:
             )
             returncode = result.get("returncode")
             job_id = result.get("job_id_normalized")
+            resolved_at = float(self.wall_clock())
             if returncode == 0 and isinstance(job_id, str):
-                self._advance(slot, "submitted", pbs_job_id=job_id, now=now)
+                self._advance(slot, "submitted", pbs_job_id=job_id, now=resolved_at)
                 return ("submitted",)
+            search, search_resolved_at = self._search_pending_request(slot)
             return self._resolve_request_search(
                 slot,
-                self._search_pending_request(slot, now=now),
-                now=now,
+                search,
+                now=search_resolved_at,
                 allow_absence=type(returncode) is int and returncode > 0,
             )
         if state in {"submitting", "uncertain"} and slot.pending_pbs_job_id is None:
+            search, resolved_at = self._search_pending_request(slot)
             return self._resolve_request_search(
                 slot,
-                self._search_pending_request(slot, now=now),
-                now=now,
+                search,
+                now=resolved_at,
             )
         if state in {"submitted", "started", "uncertain"}:
-            return self._reconcile_known_job(slot, now=now)
+            return self._reconcile_known_job(slot)
         raise RuntimeError(f"unsupported pending launch state: {state}")
 
     def _search_pending_request(
         self,
         slot: LearnerSlot,
-        *,
-        now: float,
-    ) -> SchedulerRequestSearch:
+    ) -> tuple[SchedulerRequestSearch, float]:
         """Bound both scheduler views by the interval and request's remaining lifetime."""
 
         if slot.pending_launch_deadline is None:
             raise RuntimeError("pending launch request has no evidence deadline")
+        started_at = float(self.wall_clock())
         budget = min(
             self.scaling.scheduler_reconcile_interval_seconds,
-            max(0.0, slot.pending_launch_deadline - now),
+            max(0.0, slot.pending_launch_deadline - started_at),
         )
-        return self.scheduler.search_launch_request(
+        search = self.scheduler.search_launch_request(
             str(slot.pending_launch_request_id),
             timeout_seconds=budget,
         )
+        return search, float(self.wall_clock())
 
     def _resolve_request_search(
         self,
@@ -359,7 +389,7 @@ class DynamicCapacityService:
             return ("manual_review",)
         return ("uncertain",)
 
-    def _reconcile_known_job(self, slot: LearnerSlot, *, now: float) -> tuple[str, ...]:
+    def _reconcile_known_job(self, slot: LearnerSlot) -> tuple[str, ...]:
         """Advance a request with a known PBS job from live and historical evidence."""
 
         job_id = str(slot.pending_pbs_job_id)
@@ -367,22 +397,28 @@ class DynamicCapacityService:
         observation = live
         if live.classification in {"no_record", "query_failed"}:
             observation = self.scheduler.query(job_id, historical=True)
+        resolved_at = float(self.wall_clock())
         if observation.classification == "finished":
             self._clear_pending(slot)
             return ("terminal_cleared",)
         if observation.classification == "running":
             if slot.pending_launch_state == "started":
                 return ("started",)
-            self._advance(slot, "started", pbs_job_id=job_id, now=now)
+            self._advance(slot, "started", pbs_job_id=job_id, now=resolved_at)
             return ("started",)
         if observation.classification in {"queued", "prologue", "suspended"}:
             if slot.pending_launch_state in {"submitted", "started"}:
                 return (str(slot.pending_launch_state),)
-            self._advance(slot, "submitted", pbs_job_id=job_id, now=now)
+            self._advance(slot, "submitted", pbs_job_id=job_id, now=resolved_at)
             return ("submitted",)
-        uncertain = self._ensure_uncertain(slot, now=now)
-        if self._deadline_elapsed(uncertain, now=now):
-            self._advance(uncertain, "manual_review", pbs_job_id=job_id, now=now)
+        uncertain = self._ensure_uncertain(slot, now=resolved_at)
+        if self._deadline_elapsed(uncertain, now=resolved_at):
+            self._advance(
+                uncertain,
+                "manual_review",
+                pbs_job_id=job_id,
+                now=resolved_at,
+            )
             return ("manual_review",)
         return ("uncertain",)
 
@@ -433,6 +469,7 @@ class DynamicCapacityService:
 
         return self.launches.advance_pending_launch(
             stream_id=slot.stream_id,
+            expected_source=str(slot.pending_launch_source),
             request_id=str(slot.pending_launch_request_id),
             revision=int(slot.pending_launch_revision),
             current_state=str(slot.pending_launch_state),
@@ -447,6 +484,7 @@ class DynamicCapacityService:
 
         return self.launches.clear_pending_launch(
             stream_id=slot.stream_id,
+            expected_source=str(slot.pending_launch_source),
             request_id=str(slot.pending_launch_request_id),
             revision=int(slot.pending_launch_revision),
             expected_states=(str(slot.pending_launch_state),),
@@ -467,4 +505,12 @@ class DynamicCapacityService:
             slot.pending_launch_deadline is not None
             and now + self.max_clock_skew_seconds >= slot.pending_launch_deadline
             and now - self.max_clock_skew_seconds < slot.pending_launch_deadline
+        )
+
+    def _deadline_before(self, slot: LearnerSlot, *, now: float) -> bool:
+        """Return whether a fresh sample permits starting an external submission."""
+
+        return bool(
+            slot.pending_launch_deadline is not None
+            and now + self.max_clock_skew_seconds < slot.pending_launch_deadline
         )

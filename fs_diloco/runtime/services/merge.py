@@ -12,7 +12,7 @@ import torch
 from ...modeling.outer_optim import outer_optimizer_step
 from ...protocol.merge import normalized_update_weights, weighted_average_tensors
 from ...storage.artifact_cleanup import cleanup_global_versions
-from ...storage.atomic_io import publish_create_only_bytes
+from ...storage.atomic_io import ensure_durable_directory_chain, publish_create_only_bytes
 from ...storage.authority import (
     AuthorityFenceError,
     GlobalModel,
@@ -21,6 +21,7 @@ from ...storage.authority import (
     SyncerContribution,
 )
 from ...storage.run_initializer import RuntimeRun
+from ...storage.paths import UPDATE_NAMESPACE_BATCH_SIZE, ensure_update_namespace_batch
 from ...storage.tensor_codec import (
     dtype_from_name,
     encode_global_weights,
@@ -50,6 +51,7 @@ class MergeResult:
 
     global_model: GlobalModel  # Sole committed ``G+1`` pointer.
     selected_learner_ids: tuple[str, ...]  # Freeze-order identities.
+    outer_relative_path: str  # Matching committed-version optimizer sidecar path.
 
 
 class MergeService:
@@ -61,7 +63,7 @@ class MergeService:
         runtime_run: RuntimeRun,
         authority: SyncerAuthority,
         fence: LeaderFence,
-        telemetry: Any,
+        monitor: Any,
         theta: torch.Tensor,
         outer_state: dict[str, torch.Tensor],
         param_index: dict[str, Any],
@@ -75,7 +77,7 @@ class MergeService:
         self.runtime_run = runtime_run  # Final-root config, run record, and paths.
         self.authority = authority  # Main-thread Syncer authority connection.
         self.fence = fence  # Current owner/epoch business-write fence.
-        self.telemetry = telemetry  # Non-authoritative structured diagnostics.
+        self.monitor = monitor  # Optional owner-provided Syncer diagnostics.
         self.theta = theta  # Current committed global in compute dtype.
         self.outer_state = outer_state  # Matching committed outer state.
         self.param_index = param_index  # Deterministic in-memory parameter structure.
@@ -170,13 +172,21 @@ class MergeService:
             attempt_uuid,
         )
         outer_path = paths.outer_path(weight_path)
-        stage = "weight_publication"
+        stage = "update_namespace"
         try:
+            self._prepare_target_namespace(target_version)
+            stage = "global_directory"
+            ensure_durable_directory_chain(
+                weight_path.parent,
+                durable_ancestor=paths.shared_root,
+            )
+            stage = "weight_publication"
             publish_create_only_bytes(weight_path, weight_payload)
             stage = "outer_publication"
             publish_create_only_bytes(outer_path, outer_payload)
         except FileExistsError as exc:
-            self.telemetry.event(
+            _event(
+                self.monitor,
                 "normal_publication_uuid_collision",
                 weight_relative_path=paths.relative(weight_path),
             )
@@ -204,27 +214,37 @@ class MergeService:
         removed = cleanup_global_versions(
             paths,
             committed,
-            self.telemetry,
+            self.monitor,
             keep_versions=2,
         )
         if removed:
-            self.telemetry.event(
+            _event(
+                self.monitor,
                 "global_version_cleanup_completed",
                 global_version=committed.version,
                 keep_versions=2,
                 removed_paths=removed,
             )
         identities = tuple(candidate.learner_id for candidate in selected)
-        self.telemetry.event(
-            "normal_global_committed",
-            base_global_version=base_global_version,
-            target_global_version=committed.version,
-            selected_learner_ids=identities,
-            normalized_weights=weights,
-            weight_relative_path=committed.weight_relative_path,
-            outer_relative_path=paths.relative(outer_path),
-        )
-        return MergeResult(committed, identities)
+        return MergeResult(committed, identities, paths.relative(outer_path))
+
+    def _prepare_target_namespace(self, target_version: int) -> None:
+        """Make the target version's update directory durable before global visibility."""
+
+        paths = self.runtime_run.paths
+        stop = self.runtime_run.config.sync.stop_after_outer_steps
+        if target_version >= stop:
+            return
+        if target_version % UPDATE_NAMESPACE_BATCH_SIZE == 0:
+            ensure_update_namespace_batch(
+                paths,
+                first_version=target_version,
+                stop_after_outer_steps=stop,
+            )
+            return
+        directory = paths.update_directory(target_version)
+        if directory.is_symlink() or not directory.is_dir():
+            raise RuntimeError(f"update namespace is unavailable for g{target_version}")
 
     def _validate_candidates(
         self,
@@ -308,3 +328,10 @@ class MergeService:
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise NormalMergeError("candidate snapshot tokens are invalid")
         return value
+
+
+def _event(monitor: Any, event_type: str, **fields: object) -> None:
+    """Write a Syncer debug event only when an active monitor or test sink exists."""
+
+    if monitor is not None:
+        monitor.event(event_type, **fields)

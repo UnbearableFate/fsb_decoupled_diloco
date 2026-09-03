@@ -43,30 +43,38 @@ def _candidate(
     learner_id: str,
     value: float,
     *,
+    base_version: int = 0,
     steps: int,
     tokens: int,
 ) -> SyncerContribution:
     """Publish and describe one complete current-base Learner snapshot."""
 
-    relative = f"updates/g0/{learner_id}/attempt.safetensors"
-    publish_local_update(root / relative, torch.tensor([value]), _index())
-    return SyncerContribution(0, learner_id, relative, steps, tokens)
+    attempt = str(uuid.uuid5(uuid.NAMESPACE_DNS, learner_id)).replace("-5", "-4", 1)
+    path = RunPaths(root).update_path(base_version, learner_id, attempt)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    relative = RunPaths(root).relative(path)
+    publish_local_update(path, torch.tensor([value]), _index())
+    return SyncerContribution(base_version, learner_id, relative, steps, tokens)
 
 
 class _Authority:
     """Provide safe control reads and assert file-before-SQL ordering."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, current_version: int = 0) -> None:
         """Bind the run root and initialize publication observations."""
 
         self.root = root  # Run root used to verify committed artifact paths.
+        self.current_version = current_version  # Global version exposed by control reads.
         self.commit_calls: list[dict[str, object]] = []  # Captured normal CAS inputs.
 
     def observe_control(self):
         """Return one safe open leader observation for base zero."""
 
         return SimpleNamespace(
-            global_model=GlobalModel(0, "globals/genesis/g0/origin.safetensors"),
+            global_model=GlobalModel(
+                self.current_version,
+                "globals/genesis/g0/origin.safetensors",
+            ),
             run_state=SimpleNamespace(
                 phase="open",
                 close_reason=None,
@@ -82,8 +90,11 @@ class _Authority:
         relative = str(kwargs["weight_relative_path"])
         assert (self.root / relative).is_file()
         assert Path(f"{self.root / relative}.outer").is_file()
+        target_version = int(kwargs["base_global_version"]) + 1
+        if target_version < 25:
+            assert RunPaths(self.root).update_directory(target_version).is_dir()
         self.commit_calls.append(kwargs)
-        return GlobalModel(1, relative)
+        return GlobalModel(target_version, relative)
 
 
 def _service(
@@ -98,14 +109,22 @@ def _service(
     config.sync.quorum_max = len(candidates)
     config.syncer.device = "cpu"
     config.leader.max_clock_skew_seconds = 0.0
-    runtime_run = SimpleNamespace(config=config, paths=RunPaths(root))
+    paths = RunPaths(root)
+    if paths.updates.is_dir():
+        for version in range(min(10, config.sync.stop_after_outer_steps)):
+            paths.update_directory(version).mkdir(exist_ok=True)
+    runtime_run = SimpleNamespace(config=config, paths=paths)
+    base_version = candidates[0].base_global_version if candidates else 0
     service = MergeService(
         runtime_run=runtime_run,
         authority=authority,
         fence=LeaderFence("owner", 1),
-        telemetry=SimpleNamespace(event=lambda *_args, **_kwargs: None),
+        monitor=SimpleNamespace(event=lambda *_args, **_kwargs: None),
         theta=torch.tensor([0.0]),
-        outer_state={"step": torch.tensor(0), "momentum": torch.tensor([0.0])},
+        outer_state={
+            "step": torch.tensor(base_version),
+            "momentum": torch.tensor([0.0]),
+        },
         param_index=_index(),
         device=torch.device("cpu"),
         wall_clock=lambda: 0.0,
@@ -164,7 +183,7 @@ def test_merge_publishes_both_files_before_one_global_cas(
     def cleanup_after_commit(
         _paths: RunPaths,
         current: GlobalModel,
-        _telemetry: object,
+        _monitor: object,
         *,
         keep_versions: int,
     ) -> tuple[str, ...]:
@@ -185,13 +204,72 @@ def test_merge_publishes_both_files_before_one_global_cas(
     assert str(authority.commit_calls[0]["weight_relative_path"]).startswith("globals/e1/owner/g1/")
 
 
+def test_merge_prepares_a_new_update_batch_before_committing_its_boundary_global(
+    tmp_path: Path,
+) -> None:
+    """Publishing G10 must durably create g10 through g19 before its SQL pointer."""
+
+    candidate = _candidate(
+        tmp_path,
+        "learner-a",
+        1.0,
+        base_version=9,
+        steps=1,
+        tokens=1,
+    )
+    authority = _Authority(tmp_path, current_version=9)
+
+    result = _service(tmp_path, authority, (candidate,)).merge_once(
+        base_global_version=9,
+        candidates=(candidate,),
+    )
+
+    assert result.global_model.version == 10
+    assert {entry.name for entry in RunPaths(tmp_path).updates.iterdir()} == {
+        f"g{version}" for version in range(20)
+    }
+
+
+def test_update_batch_failure_prevents_global_files_and_sql_commit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed namespace barrier must stop before global artifact or authority visibility."""
+
+    candidate = _candidate(
+        tmp_path,
+        "learner-a",
+        1.0,
+        base_version=9,
+        steps=1,
+        tokens=1,
+    )
+    authority = _Authority(tmp_path, current_version=9)
+
+    def fail_batch(*_args: object, **_kwargs: object) -> None:
+        """Inject a storage failure at the namespace publication barrier."""
+
+        raise OSError("injected update namespace failure")
+
+    monkeypatch.setattr(merge_module, "ensure_update_namespace_batch", fail_batch)
+
+    with pytest.raises(RetryableMergeError, match="update_namespace"):
+        _service(tmp_path, authority, (candidate,)).merge_once(
+            base_global_version=9,
+            candidates=(candidate,),
+        )
+
+    assert authority.commit_calls == []
+    assert not RunPaths(tmp_path).globals.exists()
+
+
 def test_invalid_referenced_payload_never_publishes_or_commits_global(tmp_path: Path) -> None:
     """A stable candidate structure failure must stop the whole frozen merge."""
 
     missing = SyncerContribution(
         0,
         "learner-a",
-        "updates/g0/learner-a/missing.safetensors",
+        "updates/g0/learner-a--550e8400-e29b-41d4-a716-446655440000.safetensors",
         1,
         1,
     )
@@ -301,7 +379,7 @@ def test_uuid_collision_retries_with_a_fresh_global_attempt(
             raise_if_failed=lambda: None,
             wait=lambda _seconds: False,
         ),
-        service.telemetry,
+        service.monitor,
         service,
         base_global_version=0,
         candidates=(candidate,),
@@ -350,7 +428,7 @@ def test_publication_os_error_retries_same_freeze_with_a_fresh_attempt(
         authority,
         service.fence,
         renewer,
-        service.telemetry,
+        service.monitor,
         service,
         base_global_version=0,
         candidates=(candidate,),
@@ -399,7 +477,7 @@ def test_torch_oom_retries_the_same_frozen_candidate_set(
         authority,
         service.fence,
         renewer,
-        service.telemetry,
+        service.monitor,
         service,
         base_global_version=0,
         candidates=(candidate,),
@@ -412,7 +490,13 @@ def test_torch_oom_retries_the_same_frozen_candidate_set(
 def test_stable_payload_error_is_not_classified_as_resource_retry(tmp_path: Path) -> None:
     """Referenced payload exhaustion must remain a stable frozen-input failure."""
 
-    missing = SyncerContribution(0, "learner-a", "updates/g0/learner-a/missing", 1, 1)
+    missing = SyncerContribution(
+        0,
+        "learner-a",
+        "updates/g0/learner-a--550e8400-e29b-41d4-a716-446655440000.safetensors",
+        1,
+        1,
+    )
     authority = _Authority(tmp_path)
     service = _service(tmp_path, authority, (missing,))
     service.runtime_run.config.leader.learner_recovery_wait_seconds = 0.0
@@ -452,7 +536,7 @@ def test_resource_retry_deadline_preserves_original_category_and_stage(tmp_path:
             authority,
             service.fence,
             SimpleNamespace(raise_if_failed=lambda: None),
-            service.telemetry,
+            service.monitor,
             service,
             base_global_version=0,
             candidates=(candidate,),
@@ -510,7 +594,7 @@ def test_fence_loss_stops_resource_retry_before_a_second_merge(tmp_path: Path) -
                 raise_if_failed=lambda: None,
                 wait=lambda _seconds: False,
             ),
-            service.telemetry,
+            service.monitor,
             service,
             base_global_version=0,
             candidates=(candidate,),

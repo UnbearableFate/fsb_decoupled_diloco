@@ -11,12 +11,13 @@ import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from ..core.config import ResolvedConfig, resolve_config
 from ..runtime.pbs_scheduler import normalize_job_id
-from ..storage.authority import LaunchAuthority
+from ..storage.authority import AuthorityConflictError, LaunchAuthority
 from ..storage.paths import RunPaths
 from ..storage.run_initializer import validate_run_root
 
@@ -59,7 +60,7 @@ def _qsub(command: list[str]) -> dict[str, Any]:
         completed = subprocess.run(command, check=False, capture_output=True, text=True)
     except OSError as exc:
         return {
-            "status": "uncertain",
+            "status": "rejected",
             "returncode": None,
             "stdout": "",
             "stderr": repr(exc),
@@ -67,18 +68,24 @@ def _qsub(command: list[str]) -> dict[str, Any]:
         }
     stdout = completed.stdout.strip()
     submission: dict[str, Any] = {
-        "status": "rejected",
+        "status": "uncertain",
         "returncode": int(completed.returncode),
         "stdout": stdout,
         "stderr": completed.stderr.strip(),
         "command": list(command),
     }
-    if completed.returncode == 0 and stdout:
-        submission["status"] = "submitted"
-        submission["job_id"] = normalize_job_id(stdout.splitlines()[-1])
+    lines = stdout.splitlines()
+    if completed.returncode == 0 and len(lines) == 1:
+        try:
+            job_id = normalize_job_id(lines[0])
+        except ValueError as exc:
+            submission["stderr"] = f"qsub returned an invalid job ID: {exc}"
+        else:
+            submission["status"] = "submitted"
+            submission["job_id"] = job_id
     elif completed.returncode == 0:
         submission["status"] = "uncertain"
-        submission["stderr"] = "qsub returned success without an explicit job ID"
+        submission["stderr"] = "qsub returned success without one explicit job ID"
     return submission
 
 
@@ -170,6 +177,7 @@ def launch(
     learner_walltime: str | None = None,
     log_root: str | Path | None = None,
     actor_queue: str | None = None,
+    wall_clock: Callable[[], float] = time.time,
 ) -> dict[str, Any]:
     """Initialize on compute, validate the final root, then submit all actors."""
 
@@ -243,15 +251,6 @@ def launch(
         return result
     result["final_root_validated"] = True
 
-    syncer_submission = _qsub(syncer_command)
-    result["syncer_submission"] = syncer_submission
-    if syncer_submission["status"] != "submitted":
-        result["submission_status"] = (
-            "syncer_uncertain" if syncer_submission["status"] == "uncertain" else "syncer_failed"
-        )
-        return result
-    result["syncer_job_id"] = syncer_submission["job_id"]
-
     paths = RunPaths(Path(str(resolved.config.run.shared_root)))
     learner_submissions: list[dict[str, Any]] = []
     result["learner_submissions"] = learner_submissions
@@ -259,28 +258,113 @@ def launch(
         paths.sqlite_db,
         busy_timeout_ms=resolved.config.leader.business_busy_timeout_ms,
     ) as launches:
+        reserved: list[tuple[int, str, Any, float, list[str]]] = []
         for stream_id, template in enumerate(learner_templates):
             request_id = str(uuid.uuid4())
-            request = launches.create_bootstrap_launch(
-                stream_id=stream_id,
-                request_id=request_id,
-                deadline=time.time() + float(resolved.config.scaling.launch_request_ttl_seconds),
+            deadline = wall_clock() + float(
+                resolved.config.scaling.launch_request_ttl_seconds
             )
-            request = launches.advance_pending_launch(
-                stream_id=stream_id,
-                request_id=request_id,
-                revision=int(request.pending_launch_revision),
-                current_state="planned",
-                target_state="submitting",
-                pbs_job_id=None,
-                observed_at=time.time(),
-            )
+            try:
+                request = launches.create_bootstrap_launch(
+                    stream_id=stream_id,
+                    request_id=request_id,
+                    deadline=deadline,
+                )
+            except AuthorityConflictError as exc:
+                result["submission_status"] = "bootstrap_reservation_failed"
+                result["bootstrap_reservation_error"] = repr(exc)
+                return result
             variables_index = template.index("-v") + 1
             learner_command = list(template)
             learner_command[variables_index] = _append_pbs_variables(
                 learner_command[variables_index],
                 {"FS_DILOCO_LAUNCH_REQUEST_ID": request_id},
             )
+            reserved.append((stream_id, request_id, request, deadline, learner_command))
+
+        result["bootstrap_request_ids"] = [request_id for _, request_id, *_ in reserved]
+        syncer_submission = _qsub(syncer_command)
+        result["syncer_submission"] = syncer_submission
+        if syncer_submission["status"] != "submitted":
+            result["submission_status"] = (
+                "syncer_uncertain"
+                if syncer_submission["status"] == "uncertain"
+                else "syncer_failed"
+            )
+            return result
+        result["syncer_job_id"] = syncer_submission["job_id"]
+
+        for stream_id, request_id, request, deadline, learner_command in reserved:
+            transition_now = float(wall_clock())
+            if not _deadline_before(
+                transition_now,
+                deadline=deadline,
+                max_clock_skew_seconds=resolved.config.leader.max_clock_skew_seconds,
+            ):
+                learner_submissions.append(
+                    {
+                        "status": "deadline_blocked",
+                        "stream_id": stream_id,
+                        "request_id": request_id,
+                    }
+                )
+                break
+            try:
+                request = launches.advance_pending_launch(
+                    stream_id=stream_id,
+                    expected_source="bootstrap",
+                    request_id=request_id,
+                    revision=int(request.pending_launch_revision),
+                    current_state="planned",
+                    target_state="submitting",
+                    pbs_job_id=None,
+                    observed_at=transition_now,
+                    max_clock_skew_seconds=(
+                        resolved.config.leader.max_clock_skew_seconds
+                    ),
+                )
+            except AuthorityConflictError as exc:
+                learner_submissions.append(
+                    {
+                        "status": "state_conflict",
+                        "stream_id": stream_id,
+                        "request_id": request_id,
+                        "error": repr(exc),
+                    }
+                )
+                break
+            submission_now = float(wall_clock())
+            if not _deadline_before(
+                submission_now,
+                deadline=deadline,
+                max_clock_skew_seconds=resolved.config.leader.max_clock_skew_seconds,
+            ):
+                try:
+                    launches.advance_pending_launch(
+                        stream_id=stream_id,
+                        expected_source="bootstrap",
+                        request_id=request_id,
+                        revision=int(request.pending_launch_revision),
+                        current_state="submitting",
+                        target_state="planned",
+                        pbs_job_id=None,
+                        observed_at=submission_now,
+                    )
+                except AuthorityConflictError as exc:
+                    status = "state_conflict"
+                    error = repr(exc)
+                else:
+                    status = "deadline_blocked"
+                    error = None
+                outcome = {
+                    "status": status,
+                    "stream_id": stream_id,
+                    "request_id": request_id,
+                }
+                if error is not None:
+                    outcome["error"] = error
+                learner_submissions.append(outcome)
+                break
             submission = _qsub(learner_command)
             submission["stream_id"] = stream_id
             submission["request_id"] = request_id
@@ -294,29 +378,50 @@ def launch(
             else:
                 target_state = "uncertain"
                 pbs_job_id = None
-            launches.advance_pending_launch(
-                stream_id=stream_id,
-                request_id=request_id,
-                revision=int(request.pending_launch_revision),
-                current_state="submitting",
-                target_state=target_state,
-                pbs_job_id=pbs_job_id,
-                observed_at=time.time(),
-            )
+            try:
+                launches.advance_pending_launch(
+                    stream_id=stream_id,
+                    expected_source="bootstrap",
+                    request_id=request_id,
+                    revision=int(request.pending_launch_revision),
+                    current_state="submitting",
+                    target_state=target_state,
+                    pbs_job_id=pbs_job_id,
+                    observed_at=float(wall_clock()),
+                )
+            except AuthorityConflictError as exc:
+                submission["persist_status"] = "state_conflict"
+                submission["persist_error"] = repr(exc)
+                break
+            submission["persist_status"] = target_state
+            if target_state != "submitted":
+                break
     accepted = [
         str(submission["job_id"])
         for submission in learner_submissions
         if submission["status"] == "submitted"
+        and submission.get("persist_status") == "submitted"
     ]
     result["accepted_learner_job_ids"] = accepted
-    if len(accepted) == len(learner_submissions):
+    if len(accepted) == len(learner_templates):
         result["learner_job_ids"] = accepted
         result["submission_status"] = "submitted"
     elif any(submission["status"] == "uncertain" for submission in learner_submissions):
         result["submission_status"] = "learner_uncertain"
     else:
-        result["submission_status"] = "partial"
+        result["submission_status"] = "learner_blocked"
     return result
+
+
+def _deadline_before(
+    observed_at: float,
+    *,
+    deadline: float,
+    max_clock_skew_seconds: float,
+) -> bool:
+    """Return whether a fresh launcher sample permits starting bootstrap qsub."""
+
+    return observed_at + max_clock_skew_seconds < deadline
 
 
 def _pbs_variables(values: dict[str, str]) -> str:

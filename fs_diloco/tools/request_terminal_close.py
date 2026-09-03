@@ -8,7 +8,6 @@ import time
 import uuid
 from pathlib import Path
 
-from ..observability.logging_utils import ActorTelemetryWriter
 from ..runtime.syncer_entrypoint import LeaseRenewer, acquire_candidate
 from ..storage.authority import LeaderFence, RunState, SyncerAuthority
 from ..storage.run_initializer import RuntimeRun, load_runtime_run
@@ -80,23 +79,43 @@ def main(argv: list[str] | None = None) -> None:
             else:
                 from ..runtime.syncer import prepare_fresh_leader
 
-                telemetry = ActorTelemetryWriter(
-                    runtime_run.paths.metrics / "syncer" / f"{owner_id}.jsonl",
-                    actor_kind="syncer",
-                    actor_id=owner_id,
-                    attempt_id=owner_id,
-                )
                 renewer = LeaseRenewer(runtime_run, fence)
                 renewer.start()
+                monitor = None
                 try:
-                    prepare_fresh_leader(runtime_run, authority, fence, renewer, telemetry)
+                    prepared = prepare_fresh_leader(
+                        runtime_run,
+                        authority,
+                        fence,
+                        renewer,
+                        None,
+                    )
+                    if config.syncer.debug_enabled:
+                        from ..observability.syncer_monitor import SyncerMonitor
+
+                        monitor = SyncerMonitor(
+                            runtime_run=runtime_run,
+                            owner_id=owner_id,
+                            attempt_id=owner_id,
+                            device=prepared.device,
+                            learner_debug_enabled=config.learner.debug_enabled,
+                        )
+                        monitor.event("leadership_acquired", epoch=fence.epoch)
                     state = request_close(
                         runtime_run,
                         authority,
                         fence,
                         reason=args.reason,
                     )
+                    if monitor is not None:
+                        monitor.event(
+                            "terminal_close_requested",
+                            terminal_generation=state.terminal_generation,
+                            phase=state.phase,
+                        )
                 finally:
+                    if monitor is not None:
+                        monitor.close()
                     renewer.stop()
     print(
         json.dumps(

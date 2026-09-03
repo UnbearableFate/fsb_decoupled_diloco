@@ -52,6 +52,7 @@ def _registered(database: Path) -> LearnerAuthority:
         learner_id="learner-0",
         placement_id="placement-0",
         pbs_job_id="job-0",
+        expected_source="bootstrap",
     )
     return learner
 
@@ -78,6 +79,7 @@ def test_registration_consumes_pending_and_preserves_stable_progress(
             learner_id="learner-0",
             placement_id="placement-0",
             pbs_job_id="job-0",
+            expected_source="bootstrap",
         )
 
     assert slot.owner_state == "active"
@@ -107,6 +109,7 @@ def test_registration_rejects_a_placement_already_owned_by_another_stream(
             learner_id="learner-0",
             placement_id="shared-placement",
             pbs_job_id="job-0",
+            expected_source="bootstrap",
         )
 
         with pytest.raises(AuthorityConflictError, match="constraint rejected"):
@@ -116,12 +119,61 @@ def test_registration_rejects_a_placement_already_owned_by_another_stream(
                 learner_id="learner-1",
                 placement_id="shared-placement",
                 pbs_job_id="job-1",
+                expected_source="bootstrap",
             )
 
         second = learner.read_slot(1)
         assert second.owner_state == "vacant"
         assert second.current_learner_id is None
         assert second.pending_launch_request_id == "request-1"
+
+
+@pytest.mark.parametrize(
+    ("state", "stored_job_id", "expected_source", "process_job_id"),
+    [
+        ("submitting", "job-0", "bootstrap", "job-0"),
+        ("uncertain", None, "bootstrap", "job-0"),
+        ("submitted", "job-0", "pbs_scheduler", "job-0"),
+        ("submitted", "job-other", "bootstrap", "job-0"),
+    ],
+)
+def test_bootstrap_registration_requires_exact_source_state_and_job_fences(
+    state: str,
+    stored_job_id: str | None,
+    expected_source: str,
+    process_job_id: str,
+    authority_database: Callable[..., Path],
+) -> None:
+    """A bootstrap process cannot consume a request before its exact job is durable."""
+
+    database = authority_database()
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute(
+            """
+            UPDATE learner_slots
+            SET pending_launch_request_id='request-0', pending_launch_source='bootstrap',
+                pending_launch_state=?, pending_launch_revision=1,
+                pending_pbs_job_id=?, pending_launch_deadline=1000.0
+            WHERE stream_id=0
+            """,
+            (state, stored_job_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    with LearnerAuthority(database, wall_clock=lambda: 20.0) as learner:
+        with pytest.raises(AuthorityConflictError):
+            learner.register(
+                stream_id=0,
+                request_id="request-0",
+                learner_id="learner-0",
+                placement_id="placement-0",
+                pbs_job_id=process_job_id,
+                expected_source=expected_source,
+            )
+        assert learner.read_slot(0).pending_launch_request_id == "request-0"
 
 
 def test_declaration_and_publication_commit_progress_and_metrics_atomically(
@@ -143,7 +195,7 @@ def test_declaration_and_publication_commit_progress_and_metrics_atomically(
             stream_id=0,
             learner_id="learner-0",
             base_global_version=0,
-            payload_relative_path="updates/g0/learner-0/attempt.safetensors",
+            payload_relative_path="updates/g0/learner-0--550e8400-e29b-41d4-a716-446655440000.safetensors",
             steps_since_base_at_snapshot=4,
             token_from_base_at_snapshot=128,
             resume_cursor=32,
@@ -288,7 +340,7 @@ def test_publication_fault_preserves_declaration_and_prior_progress(
             stream_id=0,
             learner_id="learner-0",
             base_global_version=0,
-            payload_relative_path="updates/g0/learner-0/attempt.safetensors",
+            payload_relative_path="updates/g0/learner-0--550e8400-e29b-41d4-a716-446655440000.safetensors",
             steps_since_base_at_snapshot=3,
             token_from_base_at_snapshot=48,
             resume_cursor=20,
@@ -352,7 +404,7 @@ def test_published_contribution_survives_later_slot_replacement(
         stream_id=0,
         learner_id="learner-0",
         base_global_version=0,
-        payload_relative_path="updates/g0/learner-0/attempt.safetensors",
+        payload_relative_path="updates/g0/learner-0--550e8400-e29b-41d4-a716-446655440000.safetensors",
         steps_since_base_at_snapshot=1,
         token_from_base_at_snapshot=16,
         resume_cursor=8,

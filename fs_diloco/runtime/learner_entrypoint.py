@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
@@ -58,6 +60,7 @@ def register_learner(
     placement_id: str,
     pbs_job_id: str | None,
     learner_id: str,
+    expected_source: str,
 ) -> RegisteredLearner:
     """Consume one pending request using a caller-owned fresh process identity."""
 
@@ -76,6 +79,7 @@ def register_learner(
         learner_id=learner_id,
         placement_id=placement_id,
         pbs_job_id=pbs_job_id,
+        expected_source=expected_source,
         max_clock_skew_seconds=config.leader.max_clock_skew_seconds,
     )
     return RegisteredLearner(
@@ -88,6 +92,44 @@ def register_learner(
     )
 
 
+def _await_registration_source(
+    authority: LearnerAuthority,
+    *,
+    stream_id: int,
+    launch_request_id: str,
+    pbs_job_id: str | None,
+    poll_seconds: float,
+    wall_clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
+) -> str:
+    """Wait read-only for a bootstrap job ID, or return another current source."""
+
+    while True:
+        slot = authority.read_slot(stream_id)
+        if slot.pending_launch_request_id != launch_request_id:
+            raise RuntimeError("launch request is no longer current for this stream")
+        source = slot.pending_launch_source
+        if source not in {"bootstrap", "pbs_scheduler", "allocation_local"}:
+            raise RuntimeError("launch request has an unsupported source")
+        if source != "bootstrap":
+            return source
+        if pbs_job_id is None:
+            raise ValueError("bootstrap Learner requires a normalized PBS job ID")
+        if slot.pending_pbs_job_id is not None:
+            if slot.pending_pbs_job_id != pbs_job_id:
+                raise RuntimeError("bootstrap PBS job ID does not match the pending request")
+            if slot.pending_launch_state in {"submitted", "started", "uncertain"}:
+                return source
+            raise RuntimeError("bootstrap request with a job ID is not registerable")
+        if slot.pending_launch_state == "manual_review":
+            raise RuntimeError("bootstrap request requires manual review")
+        if slot.pending_launch_state not in {"planned", "submitting", "uncertain"}:
+            raise RuntimeError("bootstrap request is not waiting for a submission result")
+        deadline = slot.pending_launch_deadline
+        now = float(wall_clock())
+        if deadline is None or now >= deadline:
+            raise TimeoutError("bootstrap registration deadline elapsed before job persistence")
+        sleep(min(poll_seconds, deadline - now))
 def main(argv: Sequence[str] | None = None) -> None:
     """Load the final run root, register directly, then import the Torch runtime."""
 
@@ -99,6 +141,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         runtime_run.paths.sqlite_db,
         busy_timeout_ms=runtime_run.config.leader.business_busy_timeout_ms,
     ) as authority:
+        expected_source = _await_registration_source(
+            authority,
+            stream_id=args.stream_id,
+            launch_request_id=args.launch_request_id,
+            pbs_job_id=pbs_job_id,
+            poll_seconds=runtime_run.config.sync.scan_interval_seconds,
+        )
         registration = register_learner(
             runtime_run,
             authority,
@@ -107,6 +156,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             placement_id=placement_id,
             pbs_job_id=pbs_job_id,
             learner_id=learner_id,
+            expected_source=expected_source,
         )
         from .learner import run_registered_learner
 

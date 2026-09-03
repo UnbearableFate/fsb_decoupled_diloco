@@ -9,7 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from fs_diloco.storage.atomic_io import publish_create_only_bytes
+from fs_diloco.storage import atomic_io
+from fs_diloco.storage.atomic_io import (
+    ensure_durable_directory_chain,
+    publish_create_only_bytes,
+)
 from fs_diloco.storage.artifact_cleanup import (
     cleanup_fenced_learner_updates,
     cleanup_global_versions,
@@ -22,7 +26,75 @@ from fs_diloco.storage.authority import (
     LearnerAuthority,
     SyncerAuthority,
 )
-from fs_diloco.storage.paths import RunPaths
+from fs_diloco.storage.paths import RunPaths, ensure_update_namespace_batch
+
+
+_ATTEMPT_A = "550e8400-e29b-41d4-a716-446655440000"
+_ATTEMPT_B = "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
+
+
+def test_create_only_publication_requires_a_real_existing_parent(tmp_path: Path) -> None:
+    """Protocol publishers must never acquire responsibility for directory creation."""
+
+    missing = tmp_path / "missing" / "artifact"
+    with pytest.raises(FileNotFoundError):
+        publish_create_only_bytes(missing, b"payload")
+    assert not missing.parent.exists()
+
+    regular_file = tmp_path / "regular-file"
+    regular_file.write_bytes(b"not a directory")
+    with pytest.raises(NotADirectoryError):
+        publish_create_only_bytes(regular_file / "artifact", b"payload")
+
+    real_parent = tmp_path / "real-parent"
+    real_parent.mkdir()
+    symlink_parent = tmp_path / "symlink-parent"
+    symlink_parent.symlink_to(real_parent, target_is_directory=True)
+    with pytest.raises(NotADirectoryError):
+        publish_create_only_bytes(symlink_parent / "artifact", b"payload")
+
+
+def test_durable_chain_replays_parent_barriers_for_existing_components(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A retry must fsync each parent even when an interrupted mkdir remains visible."""
+
+    trusted = tmp_path / "trusted"
+    trusted.mkdir()
+    target = trusted / "already-visible" / "leaf"
+    target.mkdir(parents=True)
+    synchronized: list[Path] = []
+    monkeypatch.setattr(atomic_io, "_fsync_directory", synchronized.append)
+
+    result = ensure_durable_directory_chain(target, durable_ancestor=trusted)
+
+    assert result == target
+    assert synchronized == [trusted, trusted / "already-visible"]
+
+
+def test_update_batch_is_flat_bounded_and_replays_its_root_barrier(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A partial prior batch is completed through K-1 and always syncs updates once."""
+
+    paths = RunPaths(tmp_path)
+    paths.updates.mkdir()
+    paths.update_directory(0).mkdir()
+    synchronized: list[Path] = []
+    monkeypatch.setattr("fs_diloco.storage.paths.fsync_directory", synchronized.append)
+
+    ensure_update_namespace_batch(
+        paths,
+        first_version=0,
+        stop_after_outer_steps=4,
+    )
+
+    assert {entry.name for entry in paths.updates.iterdir()} == {"g0", "g1", "g2", "g3"}
+    assert synchronized == [paths.updates]
+    with pytest.raises(ValueError, match="multiple"):
+        ensure_update_namespace_batch(paths, first_version=1, stop_after_outer_steps=4)
 
 
 def test_create_only_publication_never_replays_or_replaces_a_uuid_attempt(
@@ -31,6 +103,7 @@ def test_create_only_publication_never_replays_or_replaces_a_uuid_attempt(
     """A writer attempt name is unique, so any existing target is a collision."""
 
     target = tmp_path / "globals/e1/owner/g1/attempt.safetensors"
+    target.parent.mkdir(parents=True)
     publication = publish_create_only_bytes(target, b"first")
 
     assert publication.path.read_bytes() == b"first"
@@ -50,6 +123,7 @@ def test_global_pointer_is_committed_only_after_attempt_files_exist(
     weight_relative_path = "globals/e1/owner/g1/attempt.safetensors"
     weights = tmp_path / weight_relative_path
     outer = Path(f"{weights}.outer")
+    weights.parent.mkdir(parents=True)
     publish_create_only_bytes(weights, b"weights")
     publish_create_only_bytes(outer, b"outer")
     syncer = SyncerAuthority(database)
@@ -90,7 +164,8 @@ def test_local_payload_before_sql_remains_an_unreferenced_orphan(
         connection.commit()
     finally:
         connection.close()
-    relative = "updates/g0/learner-0/attempt.safetensors"
+    relative = "updates/g0/learner-0--attempt.safetensors"
+    (tmp_path / relative).parent.mkdir(parents=True)
     with LearnerAuthority(database) as learner:
         learner.declare_inner_cycle(
             stream_id=0,
@@ -115,6 +190,7 @@ def test_failed_global_cas_leaves_unreferenced_attempt_for_fenced_cleanup(
 
     database = authority_database()
     attempt = tmp_path / "globals/e1/stale/g1/attempt.safetensors"
+    attempt.parent.mkdir(parents=True)
     publish_create_only_bytes(attempt, b"orphan")
     syncer = SyncerAuthority(database)
     lease = syncer.acquire_leadership(
@@ -151,6 +227,7 @@ def test_global_version_cleanup_retains_two_versions_then_only_the_final_version
         3: paths.global_path(1, "owner", 3, "version-3"),
     }
     for version, path in versions.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         publish_create_only_bytes(path, f"weights-{version}".encode())
         publish_create_only_bytes(paths.outer_path(path), f"outer-{version}".encode())
     outside = tmp_path / "outside"
@@ -159,10 +236,10 @@ def test_global_version_cleanup_retains_two_versions_then_only_the_final_version
     unsafe = paths.globals / "e9" / "owner" / "g0"
     unsafe.parent.mkdir(parents=True)
     unsafe.symlink_to(outside, target_is_directory=True)
-    telemetry = SimpleNamespace(event=lambda *_args, **_kwargs: None)
+    monitor = SimpleNamespace(event=lambda *_args, **_kwargs: None)
     current = GlobalModel(3, paths.relative(versions[3]))
 
-    removed = cleanup_global_versions(paths, current, telemetry, keep_versions=2)
+    removed = cleanup_global_versions(paths, current, monitor, keep_versions=2)
 
     assert set(removed) == {
         paths.relative(versions[0]),
@@ -173,7 +250,7 @@ def test_global_version_cleanup_retains_two_versions_then_only_the_final_version
     assert all(not versions[version].exists() for version in (0, 1))
     assert all(versions[version].is_file() for version in (2, 3))
 
-    cleanup_global_versions(paths, current, telemetry, keep_versions=1)
+    cleanup_global_versions(paths, current, monitor, keep_versions=1)
 
     assert not versions[2].exists()
     assert versions[3].is_file()
@@ -190,9 +267,10 @@ def test_active_learner_cleanup_retains_one_base_then_removes_every_update(
 
     database = authority_database()
     paths = RunPaths(tmp_path)
-    owned = [paths.update_path(base, "learner-0", f"owned-{base}") for base in range(3)]
-    unrelated = paths.update_path(0, "learner-1", "unrelated")
+    owned = [paths.update_path(base, "learner-0", _ATTEMPT_A) for base in range(3)]
+    unrelated = paths.update_path(0, "learner-1", _ATTEMPT_B)
     for path in (*owned, unrelated):
+        path.parent.mkdir(parents=True, exist_ok=True)
         publish_create_only_bytes(path, path.name.encode())
     with sqlite3.connect(database) as connection:
         connection.executemany(
@@ -235,15 +313,18 @@ def test_fenced_learner_cleanup_preserves_every_published_update(
 
     database = authority_database()
     paths = RunPaths(tmp_path)
-    protected = paths.update_path(0, "learner-0", "published")
-    orphan = paths.update_path(1, "learner-0", "orphan")
-    other_owner = paths.update_path(1, "learner-1", "unrelated")
+    protected = paths.update_path(0, "learner-0", _ATTEMPT_A)
+    orphan = paths.update_path(1, "learner-0", _ATTEMPT_B)
+    other_owner = paths.update_path(1, "learner-1", _ATTEMPT_A)
     temporary = orphan.with_name(f".{orphan.name}.temporary.create-only")
     unknown = orphan.with_name(f".{orphan.name}.temporary.unknown")
+    future_namespace = paths.update_directory(9)
     for path in (protected, orphan, other_owner):
+        path.parent.mkdir(parents=True, exist_ok=True)
         publish_create_only_bytes(path, path.name.encode())
     temporary.write_bytes(b"unpublished")
     unknown.write_bytes(b"unknown")
+    future_namespace.mkdir()
     with sqlite3.connect(database) as connection:
         connection.execute(
             """
@@ -273,15 +354,30 @@ def test_fenced_learner_cleanup_preserves_every_published_update(
     assert not temporary.exists()
     assert unknown.is_file()
     assert other_owner.is_file()
+    assert future_namespace.is_dir()
 
     outside = tmp_path / "outside"
     outside.write_bytes(b"must survive")
     link = orphan.with_name("linked")
     link.symlink_to(outside)
-    with pytest.raises(RuntimeError, match="non-regular"):
-        cleanup_fenced_learner_updates(paths, snapshot, "learner-0")
+    events: list[tuple[str, dict[str, object]]] = []
+    monitor = SimpleNamespace(
+        event=lambda event_type, **fields: events.append((event_type, fields))
+    )
+    assert cleanup_fenced_learner_updates(
+        paths,
+        snapshot,
+        "learner-0",
+        monitor=monitor,
+    ) == ()
     with pytest.raises(RuntimeError, match="exact fenced owner"):
         cleanup_fenced_learner_updates(paths, snapshot, "learner-1")
     assert link.is_symlink()
+    assert events == [
+        (
+            "learner_update_cleanup_skipped",
+            {"path": str(link)},
+        )
+    ]
     assert outside.read_bytes() == b"must survive"
     assert other_owner.is_file()
