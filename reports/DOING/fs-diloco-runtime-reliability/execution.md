@@ -7,7 +7,7 @@
 - Task branch: `work/fs-diloco-runtime-reliability`
 - Starting commit: `94eb7d246cb0b71176c63d184677f73bf9336599` (`94eb7d24`)
 - Started: `2026-09-04T01:33:07+09:00`
-- Current phase: Phase 6, accepted candidate awaiting records-only checkpoint and formal submission
+- Current phase: Phase 6, correcting an invalid formal-harness candidate before replacement candidacy
 - Coordinator: root agent; this record package has one writer
 - Environment: Miyabi login host `miyabi-g1`; login-node activity is control-plane and static inspection only
 
@@ -81,8 +81,9 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Preparation `P` | `05156ae7` | committed package boundary, DA-001, 102-row requirement index and implementation map; no runtime behavior changed |
 | Implementation checkpoint | `5a3cef9` | complete production, test, Experiment 05 consumer and documentation implementation; Python and residual gates passed |
 | Rejected candidate attempt | `38e9f0fe` | detached preflight passed, but post-preflight documentation audit found an obsolete baseline-relative/three-to-five-attempt instruction; rejected before `R` or formal submission |
-| Candidate `C` | `f71c721e` | accepted full candidate; clean detached checkout and executable preflight passed |
-| Records-only `R` | pending | required before `PLAN-EXP05-S01` submission |
+| Rejected formal candidate | `f71c721e` | preflight passed, but formal allocation initialization exposed a missing `expected_source` harness argument before actors launched |
+| Candidate `C` | pending | requires the harness fix, affected validation and replacement detached preflight |
+| Records-only `R` | `22ce49ea` | records for rejected candidate `f71c721e`; a replacement records-only commit is required for the next candidate |
 | Finalization `F` | pending | requires relocation and post-move gate |
 
 ## Completion gates

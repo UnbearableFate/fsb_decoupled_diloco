@@ -157,6 +157,7 @@ def _initialize_run(
             )
             submitting = launches.advance_pending_launch(
                 stream_id=stream_id,
+                expected_source="bootstrap",
                 request_id=request_id,
                 revision=int(planned.pending_launch_revision),
                 current_state="planned",
@@ -166,6 +167,7 @@ def _initialize_run(
             )
             launches.advance_pending_launch(
                 stream_id=stream_id,
+                expected_source="bootstrap",
                 request_id=request_id,
                 revision=int(submitting.pending_launch_revision),
                 current_state="submitting",

@@ -24,7 +24,11 @@ for import_root in (PROJECT_ROOT, SCRIPT_DIR):
     if str(import_root) not in sys.path:
         sys.path.insert(0, str(import_root))
 
-from allocation_runner import _materialize_scenario_config, _mpi_command  # noqa: E402
+from allocation_runner import (  # noqa: E402
+    _initialize_run,
+    _materialize_scenario_config,
+    _mpi_command,
+)
 from evidence import (  # noqa: E402
     PRODUCT_GATE_KEYS,
     SHORT_PRODUCT_GATE_KEYS,
@@ -1122,6 +1126,58 @@ def _check_submission_preflight(control_root: Path, report_root: Path) -> None:
             )
 
 
+def _check_allocation_initialization_preflight(report_root: Path) -> None:
+    """Execute allocation-owned run and bootstrap initialization without launching MPI."""
+
+    from fs_diloco.storage.authority import AnalysisAuthority
+    from fs_diloco.storage.paths import RunPaths
+
+    candidate = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    root = report_root.resolve() / "preflight" / "runtime-initialization" / candidate[:12]
+    if root.exists():
+        raise RuntimeError("candidate allocation-initialization preflight already exists")
+    harness_root = root / "harness"
+    harness_root.mkdir(parents=True)
+    run_root = root / "run"
+    run_id = f"preflight-allocation-{candidate[:12]}"
+    resolved_config = _initialize_run(
+        SCRIPT_DIR / "experiment_adamw.yaml",
+        project_root=PROJECT_ROOT,
+        run_id=run_id,
+        run_root=run_root,
+        harness_root=harness_root,
+        pbs_job_id="9000000.opbs",
+    )
+    if resolved_config != run_root / "config.yaml" or not resolved_config.is_file():
+        raise RuntimeError("allocation initialization did not publish its resolved config")
+    manifest = read_immutable_json(harness_root / "bootstrap_requests.json")
+    requests = manifest.get("requests")
+    if not isinstance(requests, list) or len(requests) != LEARNER_COUNT:
+        raise RuntimeError("allocation initialization did not publish eight bootstrap requests")
+    expected_requests = {
+        int(item["stream_id"]): str(item["request_id"])
+        for item in requests
+        if isinstance(item, dict)
+    }
+    paths = RunPaths(run_root)
+    with AnalysisAuthority(paths.sqlite_db) as analysis:
+        snapshot = analysis.snapshot()
+    if len(expected_requests) != LEARNER_COUNT or any(
+        slot.pending_launch_source != "bootstrap"
+        or slot.pending_launch_state != "submitted"
+        or slot.pending_pbs_job_id != "9000000"
+        or slot.pending_launch_request_id != expected_requests.get(slot.stream_id)
+        for slot in snapshot.slots
+    ):
+        raise RuntimeError("allocation initialization published inconsistent bootstrap authority")
+
+
 def _check_baseline_submission_preflight(control_root: Path, report_root: Path) -> None:
     """Exercise the actual two-mode baseline submitter for every formal config class."""
 
@@ -1253,6 +1309,9 @@ def run_validation(arguments: argparse.Namespace) -> dict[str, Any]:
         checks["baseline_submission_preflight"] = lambda: _check_baseline_submission_preflight(
             arguments.preflight_control_root,
             arguments.preflight_report_root,
+        )
+        checks["allocation_initialization_preflight"] = lambda: (
+            _check_allocation_initialization_preflight(arguments.preflight_report_root)
         )
     results: dict[str, bool] = {}
     errors: list[str] = []

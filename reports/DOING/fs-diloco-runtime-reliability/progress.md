@@ -79,3 +79,19 @@ The only remaining low-cost gate is the generated website source revision. It de
 - Created `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-f71c721` as a clean detached checkout of exact `C`.
 - On interactive job `3288588.opbs`, the detached validator passed all 13 checks and the actual `submit.sh normal adamw` prepare-only path reported the exact candidate-owned AdamW config and `allocation_job_id=NOT_SUBMITTED`. The checkout remained clean and detached.
 - Reconciled the allocation as historical `FINISH`, exit status 0, used walltime `00:01:22`. Candidate `C` is accepted. The exact absolute acceptance contract is recorded in `execution.md`; no baseline or other scenario may substitute.
+
+## 2026-09-04T03:28:00+09:00 — invalid formal attempt on `f71c721e`
+
+- Submitted the one required `normal` AdamW command from the clean detached candidate after records commit `22ce49ea`. PBS job `3288594.opbs` received the requested nine `debug-g` nodes and entered running state.
+- Allocation initialization failed before MPI or any actor launch: `allocation_runner._initialize_run()` called the newly source-fenced `LaunchAuthority.advance_pending_launch()` without `expected_source="bootstrap"`. The create-only formal record `formal/20260904_032528_e1_adamw_normal.json` is `INVALID`, with `validity.valid=false`, `product_pass=false` and the exact TypeError. Historical scheduler state is `FINISH`; used walltime was `00:00:32` and the process exit was nonzero.
+- Root cause: the production Launcher, allocation-local service and unit callers were migrated, but the Experiment 05 allocation-owned bootstrap publisher was missed. The previous preflight imported the runner and constructed MPI arguments but did not execute allocation-owned run initialization, so it could not detect the call-contract mismatch.
+- Corrective scope is limited to `allocation_runner.py` and the existing `validate.py` owner. Both bootstrap transitions now pass the exact `bootstrap` source. Detached preflight is extended to execute `_initialize_run()` in a candidate-labeled isolated report namespace, then verify eight submitted bootstrap requests against an Authority snapshot without calling MPI or qsub.
+- This invalid attempt cannot satisfy `PLAN-EXP05-S01`. Candidate `f71c721e` is rejected; after targeted validation, a replacement candidate, detached preflight and records-only checkpoint will be established before rerunning the same required scenario. No other Experiment 05 scenario is authorized or needed.
+
+## 2026-09-04T03:32:17+09:00 — formal-harness correction validated
+
+- On interactive job `3288595.opbs`, `py_compile` and Ruff passed for the two changed Experiment 05 Python files.
+- The dependency-light Experiment 05 validator passed all 11 checks.
+- A direct isolated execution of `_initialize_run()` loaded the production AdamW config/model, initialized the final-root layout and verified all eight Authority slots as `bootstrap/submitted` with the normalized parent PBS job ID. This reproduces the exact boundary that failed before MPI and now passes.
+- The first diagnostic assertion expected the unnormalized `9000000.opbs`; the observed canonical Authority value was `9000000`, as required by `normalize_job_id`. The preflight assertion was corrected to the canonical value and the initialization check passed. This was a validation-oracle error, not a second product defect.
+- Reconciled the validation allocation as historical `FINISH`, exit status 0, used walltime `00:03:08`. No broader tests or scenarios were rerun because only the Experiment 05 harness consumer and its validator changed.
