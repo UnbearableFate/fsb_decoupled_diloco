@@ -82,7 +82,8 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Implementation checkpoint | `5a3cef9` | complete production, test, Experiment 05 consumer and documentation implementation; Python and residual gates passed |
 | Rejected candidate attempt | `38e9f0fe` | detached preflight passed, but post-preflight documentation audit found an obsolete baseline-relative/three-to-five-attempt instruction; rejected before `R` or formal submission |
 | Rejected formal candidate | `f71c721e` | preflight passed, but formal allocation initialization exposed a missing `expected_source` harness argument before actors launched |
-| Candidate `C` | pending | requires the harness fix, affected validation and replacement detached preflight |
+| Rejected candidate attempt | `2919cc48` | expanded preflight passed, but persisted a 475 MiB initialized model tree inside the report package; rejected before `R` or formal submission |
+| Candidate `C` | pending | corrected harness and bounded preflight implementation require a clean replacement commit and detached preflight |
 | Records-only `R` | `22ce49ea` | records for rejected candidate `f71c721e`; a replacement records-only commit is required for the next candidate |
 | Finalization `F` | pending | requires relocation and post-move gate |
 
@@ -99,7 +100,7 @@ Completion requires every current requirements row to be `PASS` or explicitly au
 - Configuration: candidate-owned `do_experiments/full_protocol/experiment05/experiment_adamw.yaml`; resolved optimizer `adamw`, target `K=25`, eight Learners plus one Syncer in one nine-node allocation.
 - Required scenario set: exactly `PLAN-EXP05-S01`, `normal` with the AdamW profile. No historical run, baseline, or other Experiment 05 scenario may substitute.
 - Preflight evidence: `preflight/f71c721e/candidate-validation.json` and `preflight/f71c721e/submit-normal-adamw.txt`; both passed on `3288588.opbs`, and prepare-only reported `allocation_job_id=NOT_SUBMITTED`.
-- Expected formal outputs: one explicit run root under `runs/full_protocol/experiment05/f71c721e4e2b/`, one matching log root under `logs/experiment05/f71c721e4e2b/`, and one create-only formal JSON under this report package's `formal/` directory.
+- Expected formal outputs: one explicit candidate-labeled run root under `runs/full_protocol/experiment05/`, one matching log root under `logs/experiment05/`, and one create-only formal JSON under this report package's `formal/` directory.
 
 ## Formal acceptance contract
 
