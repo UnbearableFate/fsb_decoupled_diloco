@@ -179,7 +179,7 @@ def _cleanup_learner_namespace(
     minimum_preserved_directory_version: int | None,
     monitor: Any,
 ) -> tuple[str, ...]:
-    """Delete selected flat artifacts through one no-follow update-root traversal."""
+    """Delete owned flat artifacts while tolerating concurrent other-owner cleanup."""
 
     flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -211,7 +211,15 @@ def _cleanup_learner_namespace(
             try:
                 deleted = False
                 for name in sorted(os.listdir(base_descriptor)):
-                    metadata = os.stat(name, dir_fd=base_descriptor, follow_symlinks=False)
+                    try:
+                        metadata = os.stat(
+                            name,
+                            dir_fd=base_descriptor,
+                            follow_symlinks=False,
+                        )
+                    except FileNotFoundError:
+                        # Another Learner may delete its own file after this shared listing.
+                        continue
                     if not stat.S_ISREG(metadata.st_mode):
                         _event(
                             monitor,

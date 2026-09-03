@@ -7,7 +7,7 @@
 - Task branch: `work/fs-diloco-runtime-reliability`
 - Starting commit: `94eb7d246cb0b71176c63d184677f73bf9336599` (`94eb7d24`)
 - Started: `2026-09-04T01:33:07+09:00`
-- Current phase: Phase 6, accepted replacement candidate; awaiting the corrected required formal retry
+- Current phase: Phase 6, correcting a formal-run flat-cleanup race before replacement candidacy
 - Coordinator: root agent; this record package has one writer
 - Environment: Miyabi login host `miyabi-g1`; login-node activity is control-plane and static inspection only
 
@@ -84,15 +84,16 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Rejected formal candidate | `f71c721e` | preflight passed, but formal allocation initialization exposed a missing `expected_source` harness argument before actors launched |
 | Rejected candidate attempt | `2919cc48` | expanded preflight passed, but persisted a 475 MiB initialized model tree inside the report package; rejected before `R` or formal submission |
 | Rejected formal candidate | `66afded7` | preflight passed, but MPI ranks could not publish terminal records because allocation setup omitted their create-only parent directories |
-| Candidate `C` | `12f7a803` | allocation-owned durable harness parents; accepted after clean detached executable preflight |
-| Records-only `R` | pending | `4b910929` belongs to rejected candidate `66afded7`; the accepted candidate's records-only checkpoint is the next action |
+| Rejected formal candidate | `12f7a803` | reached global 25, but one Learner hit a concurrent flat-cleanup disappearance and prevented finalization |
+| Candidate `C` | pending | concurrent other-owner cleanup tolerance requires a new commit and clean detached preflight |
+| Records-only `R` | `81f01bd1` | records for rejected candidate `12f7a803`; a replacement records-only checkpoint is required for the next candidate |
 | Finalization `F` | pending | requires relocation and post-move gate |
 
 ## Completion gates
 
 Completion requires every current requirements row to be `PASS` or explicitly authorized `LIMITATION_ACCEPTED`, all task-owned PBS rows to be terminal, the formal `normal` AdamW run to be valid and product-PASS with successful production readback, the complete plan/report packages to be relocated together, and the post-move gate to pass before `F`.
 
-## Accepted formal candidate
+## Latest rejected formal candidate
 
 - Candidate: `12f7a8039bb3720c1cc3a929c965d0f7ffcacf7d` (`12f7a803`).
 - Source branch: `work/fs-diloco-runtime-reliability`.
@@ -102,6 +103,7 @@ Completion requires every current requirements row to be `PASS` or explicitly au
 - Required scenario set: exactly `PLAN-EXP05-S01`, `normal` with the AdamW profile. No historical run, invalid attempt, baseline, or other Experiment 05 scenario may substitute.
 - Preflight evidence: `preflight/12f7a803/candidate-validation.json`, `preflight/12f7a803/submit-normal-adamw.txt`, and bounded allocation-initialization record `preflight/runtime-initialization/12f7a8039bb3.json`; all passed on `3288654.opbs`, and prepare-only reported `allocation_job_id=NOT_SUBMITTED`.
 - Expected formal outputs: one explicit candidate-labeled run root under `runs/full_protocol/experiment05/`, one matching log root under `logs/experiment05/`, and one create-only formal JSON under this report package's `formal/` directory.
+- Formal result: job `3288655.opbs` is invalid. It reached global 25 with target loss `3.0699987752096995` and successful validation loss `3.0686937308311464`, but one Learner failed during a concurrent other-owner cleanup disappearance. Terminal resolution could not finalize an allocation-local participant while its parent PBS allocation remained live; the Syncer reached the wrapper deadline and the immutable record is `INVALID`.
 
 ## Formal acceptance contract
 

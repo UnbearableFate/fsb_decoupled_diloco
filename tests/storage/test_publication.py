@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from fs_diloco.storage import atomic_io
+from fs_diloco.storage import artifact_cleanup, atomic_io
 from fs_diloco.storage.atomic_io import (
     ensure_durable_directory_chain,
     publish_create_only_bytes,
@@ -303,6 +303,45 @@ def test_active_learner_cleanup_retains_one_base_then_removes_every_update(
     assert after == before
     assert not owned[2].exists()
     assert unrelated.is_file()
+
+
+def test_active_learner_cleanup_tolerates_concurrent_other_owner_removal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Shared flat-directory scans must tolerate another owner deleting its file."""
+
+    paths = RunPaths(tmp_path)
+    owned = paths.update_path(0, "learner-0", _ATTEMPT_A)
+    unrelated = paths.update_path(0, "learner-1", _ATTEMPT_B)
+    owned.parent.mkdir(parents=True)
+    publish_create_only_bytes(owned, b"owned")
+    publish_create_only_bytes(unrelated, b"unrelated")
+    real_stat = artifact_cleanup.os.stat
+
+    def stat_after_other_owner_cleanup(
+        name: str,
+        *,
+        dir_fd: int | None = None,
+        follow_symlinks: bool = True,
+    ) -> object:
+        """Remove the unrelated entry between shared listing and metadata lookup."""
+
+        if name == unrelated.name and dir_fd is not None:
+            artifact_cleanup.os.unlink(name, dir_fd=dir_fd)
+        return real_stat(name, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(artifact_cleanup.os, "stat", stat_after_other_owner_cleanup)
+
+    removed = cleanup_learner_updates(
+        paths,
+        "learner-0",
+        minimum_retained_base_version=None,
+    )
+
+    assert removed == (paths.relative(owned),)
+    assert not owned.exists()
+    assert not unrelated.exists()
 
 
 def test_fenced_learner_cleanup_preserves_every_published_update(

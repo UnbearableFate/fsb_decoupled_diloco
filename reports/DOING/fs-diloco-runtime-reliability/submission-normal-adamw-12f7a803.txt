@@ -1,0 +1,15 @@
+mode=formal
+allocation_job_id=3288655.opbs
+experiment_id=1
+scenario=normal
+config_profile=adamw
+optimizer=adamw
+queue=debug-g
+walltime=00:25:00
+candidate_commit=12f7a8039bb3720c1cc3a929c965d0f7ffcacf7d
+config=/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-12f7a80/do_experiments/full_protocol/experiment05/experiment_adamw.yaml
+run_id=experiment05_e1_adamw_normal_20260904_035914
+run_root=/work/xg24i002/x10041/fsb_decoupled_diloco/runs/full_protocol/experiment05/12f7a8039bb3/experiment05_e1_adamw_normal_20260904_035914
+log_root=/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/12f7a8039bb3/experiment05_e1_adamw_normal_20260904_035914
+evidence_output=/work/xg24i002/x10041/fsb_decoupled_diloco/reports/DOING/fs-diloco-runtime-reliability/formal/20260904_035914_e1_adamw_normal.json
+allocation_log=/work/xg24i002/x10041/fsb_decoupled_diloco/logs/experiment05/12f7a8039bb3/experiment05_e1_adamw_normal_20260904_035914_allocation.log

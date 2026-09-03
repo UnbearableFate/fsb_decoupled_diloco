@@ -130,3 +130,16 @@ The only remaining low-cost gate is the generated website source revision. It de
 - On interactive job `3288654.opbs`, the detached validator passed all 14 checks. The executable allocation preflight verified the complete fixed harness parent topology, initialized all eight source-fenced bootstrap requests as `bootstrap/submitted`, removed the temporary heavy tree, and retained one 349-byte create-only result.
 - The actual `submit.sh normal adamw` prepare-only path reported `allocation_job_id=NOT_SUBMITTED`, exact candidate `12f7a8039bb3720c1cc3a929c965d0f7ffcacf7d`, queue `debug-g`, walltime `00:25:00`, candidate-owned config and explicit control/report roots. The detached checkout remained clean.
 - Reconciled the allocation as historical `FINISH`, exit status 0, used walltime `00:01:51`. Candidate `C` is accepted; a new records-only checkpoint is required before the corrected formal retry.
+
+## 2026-09-04T04:18:53+09:00 — concurrent flat-cleanup defect reproduced and corrected
+
+- The running formal scenario reached global 25 with target mean snapshot loss `3.0699987752096995` and successful `g25` validation loss `3.0686937308311464`, but one Learner exited at global 13. Its traceback proved a shared flat-directory race: it listed another Learner's update immediately before that owner deleted the same pathname, then treated the expected `os.stat` `FileNotFoundError` as fatal.
+- Cleanup now treats only disappearance between shared listing and metadata lookup as a benign concurrent-owner action. Existing non-regular-entry diagnostics and errors after an owned-file metadata read remain unchanged.
+- Added a deterministic regression in the existing storage publication/cleanup owner. On interactive job `3288674.opbs`, pycompile and Ruff passed, and `tests/storage/test_publication.py` plus `tests/runtime/test_learner_control.py` passed all 36 tests. Scheduler history is `FINISH`, exit status 0, used walltime `00:02:06`.
+
+## 2026-09-04T04:23:35+09:00 — invalid formal attempt on `12f7a803`
+
+- PBS job `3288655.opbs` completed with historical `FINISH`, exit status 1, used walltime `00:23:37`. All nine rank wrappers published terminal records and every actor process group was reaped.
+- Before the cleanup race, training reached global 25 in about 10 minutes. The canonical target `syncer_cycle` reported mean snapshot last-step loss `3.0699987752096995`, and `diagnostics/validation/g25.json` succeeded with loss `3.0686937308311464`.
+- Rank 5 exited at global 13 on the reproduced concurrent cleanup `FileNotFoundError`. Because allocation-local actors share the still-running parent PBS identity, terminal hard-crash evidence could not resolve that participant while the Syncer was live; the Syncer then reached its bounded wrapper deadline. Authority therefore remained in `draining`, so the create-only formal record `formal/20260904_035914_e1_adamw_normal.json` is `INVALID`, with no accepted formal metrics and `product_pass=false`.
+- Candidate `12f7a803` is rejected. The targeted cleanup correction and its passing deterministic owner tests are ready for replacement candidacy; this invalid run cannot satisfy the user-required scenario.
