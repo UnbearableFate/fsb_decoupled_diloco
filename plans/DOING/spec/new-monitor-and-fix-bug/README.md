@@ -34,12 +34,12 @@
 
 ### 1.1 与现行设计的关系
 
-本包以 [`plans/DONE/new-design/README.md`](../../DONE/new-design/README.md) 所路由的当前系统设计为基线，并与以下已完成工作存在直接重叠：
+本包以 [`plans/DONE/new-design/README.md`](../../../DONE/new-design/README.md) 所路由的当前系统设计为基线，并与以下已完成工作存在直接重叠：
 
-- [`plans/DONE/new-design-review-repair/spec.md`](../../DONE/new-design-review-repair/spec.md) 的 pending reconciliation、scheduler budget 和四表不变量继续成立；BLO/PLT 只在 source 所有权、共享配置校验和 fresh-time 边界内给出新的当前合同。
-- [`plans/DONE/model-retention-cleanup/spec.md`](../../DONE/model-retention-cleanup/spec.md) 的正常与 terminal retention 生命周期继续成立；DAN 把它适配到 flat update namespace，并明确 SQL contribution path 转为历史元数据后的解释。
-- [`plans/DONE/debug-info/debug-info.md`](../../DONE/debug-info/debug-info.md) 在观测配置、Monitor 结构、JSONL/W&B/validation 输出和 Experiment 05 consumer 范围内由 MON 的完整当前合同取代；旧 `detail_debug_info`、旧路径和旧 event schema 不作为兼容行为保留。
-- [`plans/DONE/training-validation/training-validation-requirements.md`](../../DONE/training-validation/training-validation-requirements.md) 的 validation 独立开关、cadence、计算语义和“只由实际 global committer 执行、不补做缺失版本”继续成立；MON 只把可更新 `summary.json` 输出替换为独立的 per-version create-only JSON，并定义其可选 Syncer/W&B 投影。
+- [`plans/DONE/new-design-review-repair/spec.md`](../../../DONE/new-design-review-repair/spec.md) 的 pending reconciliation、scheduler budget 和四表不变量继续成立；BLO/PLT 只在 source 所有权、共享配置校验和 fresh-time 边界内给出新的当前合同。
+- [`plans/DONE/model-retention-cleanup/spec.md`](../../../DONE/model-retention-cleanup/spec.md) 的正常与 terminal retention 生命周期继续成立；DAN 把它适配到 flat update namespace，并明确 SQL contribution path 转为历史元数据后的解释。
+- [`plans/DONE/debug-info/debug-info.md`](../../../DONE/debug-info/debug-info.md) 在观测配置、Monitor 结构、JSONL/W&B/validation 输出和 Experiment 05 consumer 范围内由 MON 的完整当前合同取代；旧 `detail_debug_info`、旧路径和旧 event schema 不作为兼容行为保留。
+- [`plans/DONE/training-validation/training-validation-requirements.md`](../../../DONE/training-validation/training-validation-requirements.md) 的 validation 独立开关、cadence、计算语义和“只由实际 global committer 执行、不补做缺失版本”继续成立；MON 只把可更新 `summary.json` 输出替换为独立的 per-version create-only JSON，并定义其可选 Syncer/W&B 投影。
 
 `paper_as_docs/scope.md` 已把文件系统协议能力定义为受支持环境的前置条件，并排除为这些能力新增运行时探针。旧设计中要求启动时执行 deployment capability probe 的条款因此不再是当前实现要求；DAN 仍完整保留受支持环境内的目录持久化、文件发布和 file-before-SQL 顺序。
 
@@ -98,7 +98,7 @@
 | `BLO-001`–`BLO-012`、`BLO-INV-01`–`BLO-INV-07` | BLO | bootstrap 提交与 registration 不变量 |
 | `PLT-CFG-001`–`PLT-CFG-003`、`PLT-LCH-001`、`PLT-TIM-001`–`PLT-TIM-004`、`PLT-ACT-001`–`PLT-ACT-003`、`PLT-TRM-001`、`PLT-BND-001`、`PLT-TST-001` | PLT | 配置和时间安全验收 |
 | `MON-001`–`MON-016` | MON | 观测、validation、W&B 和工具边界验收 |
-| `PLAN-P0-W01`–`PLAN-P0-W04`、`PLAN-P0-G01`；`PLAN-P1-W01`–`PLAN-P1-W04`、`PLAN-P1-G01`；`PLAN-P2-W01`–`PLAN-P2-W03`、`PLAN-P2-G01`；`PLAN-P3-W01`–`PLAN-P3-W04`、`PLAN-P3-G01`；`PLAN-P4-W01`–`PLAN-P4-W04`、`PLAN-P4-G01`；`PLAN-P5-W01`–`PLAN-P5-W04`、`PLAN-P5-G01`；`PLAN-P6-W01`–`PLAN-P6-W05`、`PLAN-P6-G01`–`PLAN-P6-G02` | 实施计划 | 阶段工作项与 gate |
+| `PLAN-P0-W01`–`PLAN-P0-W04`、`PLAN-P0-G01`；`PLAN-P1-W01`–`PLAN-P1-W04`、`PLAN-P1-G01`；`PLAN-P2-W01`–`PLAN-P2-W03`、`PLAN-P2-G01`；`PLAN-P3-W01`–`PLAN-P3-W04`、`PLAN-P3-G01`；`PLAN-P4-W01`–`PLAN-P4-W04`、`PLAN-P4-G01`；`PLAN-P5-W01`–`PLAN-P5-W04`、`PLAN-P5-G01`；`PLAN-P6-W01`–`PLAN-P6-W06`、`PLAN-P6-G01`–`PLAN-P6-G03`、`PLAN-EXP05-S01` | 实施计划 | 阶段工作项、正式场景与 gate |
 
 `requirements.csv` 必须逐行复制上表中的全部稳定 ID，包括 `*-INV-*` 不变量和 PLAN 工作/gate ID，并记录源文件与章节。不得再为同一不变量另造同义需求。章节号、列表号和 README 摘要不得作为 requirement ID。已发布 ID 不重用；受控调整时保留 supersession 历史。
 
@@ -106,4 +106,4 @@
 
 只有 `implementation-plan.md` 的最终 gate 通过、所有当前 requirement 行均为 `PASS` 或明确的 `LIMITATION_ACCEPTED`，且没有未解释的 `PENDING` 或 `FAIL` 时，整个 package 才能完成。不得把单个成员的实现完成描述为 package 完成。
 
-执行生命周期使用 preparation checkpoint `P`、实现候选 `C`、仅在正式提交存在时使用的 records-only `R`，以及 finalization commit `F`。其中 `C`、`R` 和 `F` 由 `plans/workflow-v2.md` 第 4、8 节定义；`P` 是本包在该 workflow 之外增加的准备检查点，只用于固定 package boundary 与 requirements 映射（`PLAN-P0-W04`），不改变 workflow 对 `C`、`R`、`F` 的任何要求，也不构成实验候选。完成时按 `plans/workflow-v2.md` 整体移动五个权威成员和本 README 到 `plans/DONE/fs-diloco-runtime-reliability/`，并把完整执行记录移动到 `reports/checked/fs-diloco-runtime-reliability/`。不得单独移动成员。搬迁时必须把本 README 第 1 节中的 package root、entry、execution plan、execution records 和状态更新为最终 locator，并同时修正第 1.1 节指向 `plans/DONE/` 既有工作的相对链接（搬迁后 `../../DONE/` 前缀不再解析）；执行期旧路径只作为 `execution.md` 中的历史事实保留。应从最终位置执行 package link、evidence locator、活动引用和 `git diff --check` 的 post-move gate，再创建 `F`。
+执行生命周期使用 preparation checkpoint `P`、实现候选 `C`、首次正式提交前的 records-only `R`，以及 finalization commit `F`。其中 `C`、`R` 和 `F` 由 `plans/workflow-v2.md` 第 4、8 节定义；`P` 是本包在该 workflow 之外增加的准备检查点，只用于固定 package boundary 与 requirements 映射（`PLAN-P0-W04`），不改变 workflow 对 `C`、`R`、`F` 的任何要求，也不构成实验候选。2026-09-04 的用户追加要求使 `PLAN-EXP05-S01` 成为必需正式场景，因此本次执行必须建立 `R`。完成时按 `plans/workflow-v2.md` 整体移动五个权威成员和本 README 到 `plans/DONE/fs-diloco-runtime-reliability/`，并把完整执行记录移动到 `reports/checked/fs-diloco-runtime-reliability/`。不得单独移动成员。搬迁时必须把本 README 第 1 节中的 package root、entry、execution plan、execution records 和状态更新为最终 locator，并同时修正第 1.1 节指向 `plans/DONE/` 既有工作的相对链接（搬迁后 `../../DONE/` 前缀不再解析）；执行期旧路径只作为 `execution.md` 中的历史事实保留。应从最终位置执行 package link、evidence locator、活动引用和 `git diff --check` 的 post-move gate，再创建 `F`。

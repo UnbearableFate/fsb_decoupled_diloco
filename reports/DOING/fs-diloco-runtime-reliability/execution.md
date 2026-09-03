@@ -1,0 +1,88 @@
+# FS-DiLoCo runtime reliability execution record
+
+## Task identity
+
+- Work ID: `fs-diloco-runtime-reliability`
+- Workflow: `plans/workflow-v2.md`
+- Task branch: `work/fs-diloco-runtime-reliability`
+- Starting commit: `94eb7d246cb0b71176c63d184677f73bf9336599` (`94eb7d24`)
+- Started: `2026-09-04T01:33:07+09:00`
+- Current phase: Phase 0, workflow preparation
+- Coordinator: root agent; this record package has one writer
+- Environment: Miyabi login host `miyabi-g1`; login-node activity is control-plane and static inspection only
+
+## Input boundary
+
+- Package root: `plans/DOING/spec/new-monitor-and-fix-bug/`
+- Entry document: `plans/DOING/spec/new-monitor-and-fix-bug/README.md`
+- Entry status: excluded from the authoritative member list; it owns only the manifest, contract routing, and cross-member composition.
+- Execution-plan member: `plans/DOING/spec/new-monitor-and-fix-bug/implementation-plan.md`
+- Stable work ID: `fs-diloco-runtime-reliability`
+
+The exact authoritative member set, in required reading order, is:
+
+| Order | Member | Contract owner | State at preparation |
+| ---: | --- | --- | --- |
+| 1 | `durable-artifact-namespace-design.md` | `DAN-*`, artifact paths, directory durability, publisher preconditions, runtime cleanup layout | committed at `94eb7d24` |
+| 2 | `bootstrap-launch-ownership-design.md` | `BLO-*`, bootstrap source/state ownership, Launcher ordering, registration authorization | committed at `94eb7d24` |
+| 3 | `pending-launch-timing-safety-design.md` | `PLT-*`, shared timing config, fresh wall-clock boundaries, deadline and terminal fence timing | committed at `94eb7d24` |
+| 4 | `monitor-switch-design.md` | `MON-*`, observation config, monitor lifecycle/schema, validation, W&B, `clean_run` packaging | committed at `94eb7d24` |
+| 5 | `implementation-plan.md` | `PLAN-*`, execution order, ownership, validation, evidence, formal scenario and completion gates | worktree-only controlled adjustment DA-001 over committed blob `eb9ca755` |
+
+After the entry, the documents were read in the required order above and then the execution plan was read. No neighboring plan, historical report, or completed design is an authoritative package member. The entry document is worktree-only because DA-001 updates its stable-ID manifest and required `R` lifecycle; its starting committed blob is `408cdc12`.
+
+## External governing inputs
+
+| Path | Role | State at preparation |
+| --- | --- | --- |
+| `AGENTS.md` | repository policy | committed blob `ff779672`, present in starting commit `94eb7d24` |
+| `paper_as_docs/scope.md` | supported environment and excluded failure classes | committed blob `863ac453`, present in starting commit `94eb7d24` |
+| `plans/workflow-v2.md` | execution, evidence, candidate, formal-run and completion lifecycle | committed blob `4ce722cf`, present in starting commit `94eb7d24` |
+
+The preparation checkpoint and every candidate must contain these exact governing versions unless a controlled adjustment records a later version. No unrelated `paper_as_docs/` content is in scope.
+
+## Controlled design adjustments
+
+- [DA-001](progress.md#da-001-required-final-experiment-05-normal-adamw-run) records the user's 2026-09-04 requirement to run one final Experiment 05 `normal` AdamW formal scenario. It changes only the implementation-plan-owned validation, candidate/record lifecycle and completion gates. The package root, authoritative product members, entry status, contract ownership and execution order are unchanged.
+
+## Current implementation map
+
+CodeGraph was consulted before repository search. The live source then confirmed these unique ownership and nearest-test boundaries.
+
+| Contract | Production paths and call boundary | Nearest existing test or validator owner |
+| --- | --- | --- |
+| DAN paths and publication | `fs_diloco/storage/paths.py` (`RunPaths`, `prepare_run_dirs`); `atomic_io.py` (`ensure_dir`, `publish_create_only_bytes`); `fs_diloco/tools/init_run.py`; `storage/run_initializer.py`; `storage/data_artifact.py`; `storage/tensor_codec.py` | `tests/storage/test_publication.py`, `test_run_initializer.py`, `test_data_artifact.py`, `tests/test_tensor_codec.py`, `tests/test_atomic_io.py` |
+| DAN global/update integration | `fs_diloco/runtime/services/merge.py`; `runtime/learner.py`; `runtime/syncer.py`; `storage/authority.py` publication calls | `tests/test_merge.py`, `tests/runtime/test_syncer_composition.py`, `test_syncer_fault_boundary.py`, `test_learner_control.py` |
+| DAN cleanup and analysis | `fs_diloco/storage/artifact_cleanup.py`; `fs_diloco/tools/analysis.py`; current `fs_diloco/tools/clean_run.py` | `tests/storage/test_publication.py`, `tests/tools/test_analysis.py`; root `clean_run` will use the specified static and CLI smoke rather than a dedicated pytest |
+| BLO Authority fence | `fs_diloco/storage/authority.py` pending CAS and registration operations | `tests/storage/test_authority_membership.py`, `test_launch_authorization.py` |
+| BLO Launcher and Learner | `fs_diloco/tools/launch_independent_run.py`; `fs_diloco/runtime/learner_entrypoint.py` | `tests/tools/test_launch_independent_run.py`, `tests/runtime/test_learner_entrypoint.py` |
+| BLO/PLT Syncer pending path | `fs_diloco/runtime/services/dynamic_capacity.py`; scheduler boundary in `runtime/pbs_scheduler.py` remains monotonic-budget owner | `tests/runtime/test_dynamic_capacity_service.py`; `test_pbs_scheduler.py` only if live impact reaches the unchanged scheduler contract |
+| PLT config and terminal | `fs_diloco/core/config.py`; `runtime/services/terminal.py`; `storage/authority.py::resolve_hard_crash` | `tests/test_config.py`, `tests/runtime/test_terminal_service.py`, `tests/storage/test_state_machine.py`, Launcher test above |
+| MON actor components | current `fs_diloco/observability/monitor.py` and `logging_utils.py`; integrations in `runtime/learner.py`, `learner_entrypoint.py`, `syncer.py`, `syncer_entrypoint.py`, `services/merge.py`, `terminal.py`, `dynamic_capacity.py`, and terminal-close tooling | `tests/runtime/test_monitor.py` is the single monitor/validation/W&B functional owner; adjacent composition/startup/terminal/capacity owners change only when their boundary changes |
+| MON run layout and config | `fs_diloco/core/config.py`; `storage/paths.py`; `tools/init_run.py`; `storage/run_initializer.py` | `tests/test_config.py`, `tests/storage/test_run_initializer.py` |
+| MON tool and website | move `fs_diloco/tools/clean_run.py` to `tools/clean_run.py`; update `website/scripts/generate_reference.py`, generated reference data, user guide, reference and fault-tolerance pages | delete `tests/test_clean_run.py` as required; website rendered/reference checks and static CLI smoke own the remaining surface |
+| MON Experiment 05 consumer | `do_experiments/full_protocol/experiment05/{experiment_adamw.yaml,evidence.py,validate.py,allocation_runner.py,rank_wrapper.py,README.md,RUNBOOK.md,ADR.md,GLOSSARY.md}` | dependency-light `validate.py`, detached prepare-only preflight, then formal `PLAN-EXP05-S01` |
+
+The current live design still contains the superseded nested update path, `detail_debug_info`, unified `Monitor`, always-on `ActorTelemetryWriter`, `metrics/`, `.debug.jsonl`, embedded validation/W&B, and the runtime `clean_run` entry. Those are observed starting facts, not accepted completion behavior.
+
+## Validation plan
+
+Login-host static work may include source inspection, CodeGraph, repository residual searches, Markdown/link checks, shell syntax, Python syntax compilation that does not use the project environment, generated-file diff review, and `git diff --check`.
+
+Project Python tests, Ruff, environment-dependent validators and candidate preflight will run in one or more continuous Miyabi interactive compute allocations. Each allocation will be recorded in `jobs.csv` before its results are retained, and the same live PTY will be reused across the corresponding validation window. The initial owner set is the exact test set named by DAN, BLO, PLT and MON plus the existing Experiment 05 dependency-light validator; validation expands only from concrete shared-path failure evidence.
+
+The user-required formal plan is exactly one final Experiment 05 scenario: `submit.sh normal adamw`. It runs only after affected validation passes, candidate `C` is committed, a clean detached checkout is prepared, the actual submitter preflight passes, and records-only commit `R` exists. The formal artifact must pass validity and product checks, production readback, and terminal scheduler reconciliation. No historical run substitutes for this scenario and no relative-baseline improvement is required.
+
+## Checkpoint identities
+
+| Checkpoint | Identity | State |
+| --- | --- | --- |
+| Starting HEAD | `94eb7d24` | recorded |
+| Preparation `P` | pending | package boundary, mapping, DA-001 and records must be committed first |
+| Candidate `C` | pending | requires all applicable low-cost gates |
+| Records-only `R` | pending | required before `PLAN-EXP05-S01` submission |
+| Finalization `F` | pending | requires relocation and post-move gate |
+
+## Completion gates
+
+Completion requires every current requirements row to be `PASS` or explicitly authorized `LIMITATION_ACCEPTED`, all task-owned PBS rows to be terminal, the formal `normal` AdamW run to be valid and product-PASS with successful production readback, the complete plan/report packages to be relocated together, and the post-move gate to pass before `F`.

@@ -36,7 +36,7 @@ reports/DOING/fs-diloco-runtime-reliability/
 2. 开始改动前使用 CodeGraph 和 live source 核对调用路径、当前接口和最近的测试 owner。若代码已漂移，先记录事实；若影响契约，按 workflow 的受控调整流程修改拥有该契约的成员。
 3. Python 测试、Ruff 和项目虚拟环境检查只能在 Miyabi interactive compute node 上执行。同一连续验证窗口复用一个已记录 allocation；login node 只做控制面工作。
 4. 验证按行为影响从小到大展开。不得仅因 commit 或 source identity 改变而重跑全部测试或实验。
-5. 本包默认不要求 candidate training、正式 PBS 训练、性能基准或多节点实验。无论是否有正式实验，都保留 preparation checkpoint `P`、通过低成本验证的实现候选 `C` 和 finalization commit `F`；records-only `R` 只在第一次正式场景提交前创建。若影响分析证明确定性测试不能覆盖一个本包必须验证的实际 PBS、进程组合或在线 W&B 边界，应按 workflow 记录验证扩大的证据与原因，增加最小受影响场景，并执行 formal candidate preflight、提交正式 job 和建立 `R`。验证范围扩大本身不等于设计调整；只有产品契约、acceptance 或执行 gate 随之改变时，才适用 workflow 第 6 节的受控调整流程。
+5. 2026-09-04 的用户追加要求把一个 Experiment 05 `normal` AdamW 正式场景加入完成门槛。除该场景外，本包不默认要求其他 candidate training、正式 PBS 训练、性能基准或多节点实验。执行必须保留 preparation checkpoint `P`、通过低成本验证的实现候选 `C`、首次正式提交前的 records-only `R` 和 finalization commit `F`。若影响分析证明确定性测试还不能覆盖另一个本包必须验证的实际 PBS、进程组合或在线 W&B 边界，应按 workflow 记录验证扩大的证据与原因，仅增加最小受影响场景。验证范围扩大本身不等于设计调整；只有场景改变 acceptance、执行 gate 或产品契约时，才适用 workflow 第 6 节的受控调整流程。
 6. 不新增旧 run 兼容、schema 迁移、配置别名、fallback、环境探针、内容摘要或 post-`K` 恢复状态机。
 7. 共享模块按本计划的串行 gate 修改。并行轨道不得同时编辑同一生产文件或测试 owner；发生新增重叠时先停在汇合 gate 重新分配所有权。
 
@@ -136,7 +136,8 @@ reports/DOING/fs-diloco-runtime-reliability/
 
 - **PLAN-P6-W01** — 在一个已记录的 Miyabi interactive allocation 中，按受影响行为运行各阶段最小 Python 测试和 Ruff。只有共享失败证据证明影响扩大时才增加 owner 测试，并在 `progress.md` 记录原因。
 - **PLAN-P6-W02** — 执行仓库范围静态审计：旧 update layout、旧 monitor/event/config 名、`fs_diloco.tools.clean_run`、不受 source 约束的 Syncer qsub、跨阻塞调用复用的 tick-wide time、兼容/fallback/schema/config 残留，以及 package 内部链接。
-- **PLAN-P6-W03** — 低成本验证和静态审计通过后，创建包含完整 package、实现、测试、当前文档、上位约束和执行记录的候选 `C`，并建立干净的 detached candidate checkout。若影响分析或受控调整已经增加正式场景，再按 workflow 第 4、5 节完成 formal preflight、records-only `R`、提交与 readback；没有正式场景时明确记录 `R` 不适用。
+- **PLAN-P6-W03** — 低成本验证和静态审计通过后，创建包含完整 package、实现、测试、当前文档、上位约束和执行记录的候选 `C`，并建立干净的 detached candidate checkout。按 workflow 第 4 节完成覆盖 `normal`/`adamw` 实际 materializer、生产 loader、提交参数、输出路径和 report-root 的 executable formal preflight；preflight 通过后在 control worktree 建立 records-only `R`，再进入正式提交。
+- **PLAN-P6-W06** — 从固定到 `C` 的干净 detached checkout，使用当前 `do_experiments/full_protocol/experiment05/submit.sh normal adamw` 提交且只提交 `PLAN-EXP05-S01`。提交前预建 `jobs.csv` 行；作业结束后同时核对 live/history scheduler 状态、正式 evidence 和生产 reader readback。无效运行不得满足场景，必须按 workflow 保留并分类；只有行为证据证明需要时才扩大到其他 Experiment 05 场景。
 - **PLAN-P6-W04** — Coordinator 逐行审计 `requirements.csv`，把当前需求收敛为 `PASS` 或有明确授权与证据的 `LIMITATION_ACCEPTED`；`PENDING`、`FAIL`、未登记调整和无 evidence 的概括性 PASS 均阻止完成。随后写入 `report.md`，汇总实现范围、验证命令与环境、正式场景或其不适用理由、失败、限制和兼容性影响。
 - **PLAN-P6-W05** — 按 workflow 整体移动本 package 和报告包，更新 README 当前 locator 与 relocation manifest，从最终位置执行链接、evidence locator、活动引用和 `git diff --check` 的 post-move gate，再创建 finalization commit `F`。若搬迁需要改变代码、测试、validator、harness、行为或 evidence 语义，停止 finalization，先建立新 `C` 并执行受影响验证。
 
@@ -144,6 +145,11 @@ reports/DOING/fs-diloco-runtime-reliability/
 
 - **PLAN-P6-G01** — 四份产品设计的全部当前 requirement 均由要求的 evidence 支持；各成员的完成条件、跨成员组合规则和本计划 gate 同时满足。
 - **PLAN-P6-G02** — 最终位置可独立解释 package boundary、实现、验证、未执行项和剩余限制；没有成员被单独搬迁，也没有把文档检查表述为 runtime、PBS、GPU、training 或 W&B 验证。
+- **PLAN-P6-G03** — `PLAN-EXP05-S01` 有一个对候选 `C` 有效、产品 PASS 且经生产 reader 成功回读的 create-only 正式 artifact；对应 PBS job 已核对为终态，所有 actor 进程组已回收，且 `jobs.csv` 不留 queued/running 条目。
+
+### 9.3 用户要求的正式场景
+
+- **PLAN-EXP05-S01** — 在所有低成本验证通过且 `C`、detached checkout、formal preflight 与 `R` 均建立后，最后运行一次 Experiment 05 `normal` AdamW 完整场景。该场景使用候选中的 `experiment_adamw.yaml` 和当前 production/harness 入口，必须达到 resolved `K=25`、`run_state.phase=finalized`、最终 Syncer 与全部 rank 正常退出并回收、`training_time_seconds` 为有限值且严格小于 `1200.0`、目标 `syncer_cycle` 的 `train/mean_snapshot_last_step_loss` 为有限值且严格小于 `3.15`，以及 `diagnostics/validation/g25.json` 为 schema 与 identity 均有效的 `succeeded` 记录。正式 evidence 顶层必须同时为 validity true、product PASS，并精确标识 `C`；artifact 发布后必须通过生产 reader 从显式 run root 回读。该场景用于确认本包的当前路径、authority、pending timing、monitor、validation、retention 与 Experiment 05 consumer 能组合运行，不要求相对历史 baseline 的性能改善，也不得以历史 evidence 替代本次运行。
 
 ## 10. 验证矩阵与扩大条件
 
@@ -156,8 +162,8 @@ reports/DOING/fs-diloco-runtime-reliability/
 | monitor、独立 validation JSON、W&B 和 Experiment 05 consumer | MON 第 12 节指定的 owner | switch matrix + injected failure + static call-path/consumer checks |
 | package 与 current-reference consistency | `README.md` 和各权威成员 | Markdown/link/reference/static diff checks |
 
-正式 PBS smoke 不是默认 gate。若测试或实现证据显示 `qsub`、在线 W&B 或实际进程组合的真实环境行为无法由确定性 fake 覆盖，应记录影响分析与扩大理由，并增加一个最小受影响场景。仅增加验证不要求修改产品设计；若新增场景改变 acceptance、执行 gate 或产品契约，则必须先按 workflow 的受控调整流程更新对应契约所有者、稳定场景 ID、`requirements.csv`、`jobs.csv` 和 candidate/record 生命周期。训练、性能和多节点实验不因本包的控制面与观测改造自动成为要求；未运行新 Experiment 05 时，旧正式结果只保留为历史证据，不得用来宣称新开关、目录或 validation JSON 已完成真实运行验证。
+`PLAN-EXP05-S01` 是用户明确要求的唯一默认正式 PBS gate。若测试或实现证据显示 `qsub`、在线 W&B 或另一实际进程组合仍无法由确定性 fake 与该场景覆盖，应记录影响分析与扩大理由，并只增加最小受影响场景。仅增加验证不要求修改产品设计；若新增场景改变 acceptance、执行 gate 或产品契约，则必须先按 workflow 的受控调整流程更新对应契约所有者、稳定场景 ID、`requirements.csv`、`jobs.csv` 和 candidate/record 生命周期。除 `PLAN-EXP05-S01` 外，训练、性能和多节点实验不因本包的控制面与观测改造自动成为要求；旧正式结果只保留为历史证据，不得替代本次候选的场景。
 
 ## 11. 完成定义
 
-单个阶段或成员通过不等于 package 完成。只有 `PLAN-P6-G01` 与 `PLAN-P6-G02` 均通过、workflow 的最终 requirement/job-ledger 审计无阻塞项、post-move gate 在最终路径执行成功，且所有失败、跳过和环境限制均有准确记录时，Work ID `fs-diloco-runtime-reliability` 才能标记完成。
+单个阶段或成员通过不等于 package 完成。只有 `PLAN-P6-G01`、`PLAN-P6-G02` 与 `PLAN-P6-G03` 均通过、workflow 的最终 requirement/job-ledger 审计无阻塞项、post-move gate 在最终路径执行成功，且所有失败、跳过和环境限制均有准确记录时，Work ID `fs-diloco-runtime-reliability` 才能标记完成。
