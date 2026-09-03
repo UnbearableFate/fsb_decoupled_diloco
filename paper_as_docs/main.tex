@@ -1,0 +1,407 @@
+%%%%%%%% MLSys 2025 PAPER DRAFT %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass{article}
+
+% Recommended packages from the MLSys template.
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subfigure}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+
+% Improve interaction between hyperref and the algorithm counter.
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+
+% Blind-review style. Use \usepackage[accepted]{mlsys2025} after acceptance.
+\usepackage{mlsys2025}
+
+\newcommand{\fsd}{\textsc{FS-DiLoCo}}
+
+\mlsystitlerunning{FS-DiLoCo: Queue-Native Training over Shared Storage}
+
+\begin{document}
+
+\twocolumn[
+\mlsystitle{FS-DiLoCo: Queue-Native Decoupled Language-Model Training over Shared Storage}
+
+\begin{mlsysauthorlist}
+\mlsysauthor{Anonymous Authors}{anon}
+\end{mlsysauthorlist}
+
+\mlsysaffiliation{anon}{Anonymous Institution}
+\mlsyscorrespondingauthor{Anonymous Authors}{anonymous@example.com}
+
+\mlsyskeywords{distributed training, large language models, shared file systems, fault tolerance, high-performance computing}
+
+\vskip 0.3in
+
+\begin{abstract}
+Low-frequency model synchronization makes it possible to reconsider shared storage as an online training data plane rather than only a checkpoint destination.
+We present \fsd{}, a queue-native decomposition of DiLoCo-style training into independently scheduled Learner and Syncer processes that communicate through immutable safetensors artifacts and a compact SQLite authority on a shared file system.
+The protocol separates local-cycle completion from update publication, collects a bounded current-version candidate set with a staged grace period, and advances the global model through a fenced compare-and-swap commit.
+Four authority tables define the committed model, Learner contributions, run lifecycle, and stable stream ownership, so process replacement recovers from durable facts without reconstructing private optimizer or speculative state.
+We implement the resulting full-model protocol and define an experimental methodology for separating storage overhead, recovery behavior, and optimization quality.
+\end{abstract}
+]
+
+\printAffiliationsAndNotice{}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Distributed language-model training usually assumes that participating workers can join a long-lived communication group or reach a persistent online service.
+That assumption fits tightly coupled data parallelism, but it is awkward on batch-scheduled high-performance computing (HPC) systems.
+Individual jobs may start at different times, receive different wall-time limits, or be replaced independently.
+They may share a parallel file system while lacking a deployable cross-job RPC service, a stable parameter server, or a common lifetime in which collective communication remains available.
+
+Local SGD reduces communication by allowing workers to take several optimizer steps before averaging \cite{stich2019localsgd}.
+Federated averaging similarly aggregates independently computed local updates \cite{mcmahan2017fedavg}.
+DiLoCo applies this separation to language-model pre-training: inner optimizers perform many local steps, while an outer optimizer updates a global model at a much lower frequency \cite{douillard2023diloco}.
+The resulting interval between global updates creates a systems opportunity.
+When communication occurs every few seconds or minutes rather than every training step, a shared file system may offer sufficient latency while also providing persistence across process and allocation boundaries.
+
+Using files for online training is not equivalent to periodically writing checkpoints.
+A correct storage data plane must answer which file is committed, which process may publish it, and what a replacement process may infer after a crash.
+It must prevent a delayed writer from advancing the model after losing ownership, avoid treating a partially written payload as an update, and keep current-version discovery independent of an ever-growing directory scan.
+The training protocol must also define how local work proceeds while an aggregator waits for quorum, because a naive barrier can erase the benefit of decoupling.
+
+\fsd{} addresses these concerns with two independently restartable roles.
+A \emph{Learner} trains from a committed global version, records completion of an inner cycle, and publishes at most one immutable full-parameter update for that base version.
+A leader-fenced \emph{Syncer} collects only updates derived from the current global, applies an outer optimizer, publishes the successor artifacts, and atomically changes the authoritative global pointer.
+The shared run directory contains immutable configuration and tensor artifacts; four SQLite tables carry the small set of facts that affect protocol decisions.
+Neither a process-local cache nor the presence of an unreferenced file can advance the logical run.
+
+This separation makes the logical training run outlive any particular Learner or Syncer process.
+Stable stream identifiers retain data position and learning-rate progress, whereas every Learner incarnation receives a fresh identity.
+A replacement resumes the stream from its durable cursor and the current global model, but it does not attempt to reconstruct uncommitted parameters, optimizer moments, or post-publication speculation.
+Likewise, a new Syncer restarts candidate collection from the committed global rather than recovering an expired in-memory timer or selection batch.
+These choices sacrifice exact replay to keep recovery outcomes unique and auditable.
+
+The paper studies the following systems question:
+
+\begin{quote}
+Can low-frequency, decoupled language-model training use shared storage as its communication plane while retaining predictable online cost, crash-consistent progress, and useful training throughput in a batch-scheduled environment?
+\end{quote}
+
+\fsd{} establishes the mechanism needed to investigate that question through a full-model, current-base protocol over a shared POSIX file system, SQLite locking, and independently fenced roles.
+Fragmented payloads, historical-base stale updates, object storage, and sharded multi-Syncer ownership fall outside the scope of this protocol.
+The evaluation must therefore separate three issues: the overhead of storage transport, the operational value of process-level recovery and staggered scheduling, and the optimization quality of the resulting update schedule.
+
+This work makes four contributions:
+
+\begin{itemize}
+    \item a storage-native learner--syncer architecture that does not require a persistent cross-job communication service;
+    \item a three-state Learner protocol that separates cycle completion, publication eligibility, and post-publication continuation;
+    \item a crash-consistent publication protocol in which immutable artifacts precede a fenced SQLite commit, with four tables defining global, contribution, lifecycle, and stream authority; and
+    \item a deterministic staged-grace merge protocol that bounds each candidate set, uses current-base work accounting, and can restart after Syncer failure without persisted selection state.
+\end{itemize}
+
+\section{Method}
+\label{sec:method}
+
+\subsection{Problem Setting and Design Goals}
+
+Consider a logical training run with a final global version $K$, a stable pool of $M$ data streams, and one or more independently scheduled process incarnations over time.
+At any instant, at most one Learner owns each stream and at most one Syncer holds a safe leader lease.
+All roles can read and write a shared file-system namespace that provides file locking and atomic publication primitives required by SQLite and the artifact publisher.
+Roles do not assume direct network reachability to one another.
+
+The system targets five properties.
+First, a complete file becomes visible before any authority row refers to it.
+Second, a late process cannot mutate protocol state after losing its owner or leader fence.
+Third, a replacement derives one recovery action from committed state instead of replaying ambiguous commands.
+Fourth, the Syncer scans only contributions for the current base version and freezes at most a configured quorum maximum.
+Fifth, training completion is a committed version fact, not an inference from process exits or local step counts.
+
+\begin{figure*}[t]
+\centering
+\fbox{\parbox{0.95\textwidth}{
+\centering
+\textbf{Independent Learner jobs}
+$\;\longrightarrow\;$ immutable local-update safetensors
+$\;\longrightarrow\;$
+\textbf{shared run directory}
+$\;\longleftarrow\;$ committed global and outer-state safetensors
+$\;\longleftarrow\;$
+\textbf{leader-fenced Syncer job}
+\\[0.5em]
+The same directory contains an immutable resolved configuration, an immutable launch descriptor, and a four-table SQLite authority. Learners record declarations, publications, liveness, and stable progress. The Syncer reads current-base publications and is the only role that can commit $G\!\rightarrow\!G+1$.
+}}
+\caption{\fsd{} separates bulk tensor transfer from protocol authority. Artifact existence alone has no effect; a fenced SQLite row makes an artifact part of the logical run.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Run Initialization and Persistent State}
+
+A compute-side initializer resolves the configuration, prepares the training input, constructs the model and outer-optimizer genesis, and builds a complete run in a sibling staging directory.
+It publishes the final run root only after the configuration, run descriptor, four-table database, global version $0$, and its outer-state sidecar have been persisted.
+This ordering prevents Learners or Syncers from observing a run root whose genesis is incomplete.
+
+The run root contains one immutable snapshot of the fully resolved configuration.
+A separate immutable launch descriptor records the run identity, the authority location, the invocation, and values inferred during initialization without duplicating the configuration.
+Each process reconstructs a deterministic parameter index in memory from the configured model and uses it to validate tensor names, shapes, dtypes, and element counts.
+
+Table~\ref{tab:authority} summarizes the current authority.
+The database intentionally stores pointers and protocol facts rather than tensor values.
+Runtime loss and validation measurements belong to diagnostic monitoring, not to the state required for recovery.
+
+\begin{table*}[t]
+\caption{The four relations that constitute persistent protocol authority.}
+\label{tab:authority}
+\vskip 0.1in
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{p{0.23\textwidth}p{0.27\textwidth}p{0.38\textwidth}}
+\toprule
+Authority relation & Core state & Protocol responsibility \\
+\midrule
+Global model & Singleton version and relative weights path & Names the only committed global model. The outer-state path is derived from the weights path. \\
+Learner contribution & Base version, fresh Learner identity, optional payload path, snapshot steps and tokens, declaration and publication times & Represents a declaration while the payload is absent and a published update once the payload and snapshot metadata are complete. \\
+Run lifecycle & Run phase, creation and finalization times, leader owner, epoch and lease, closure generation, deadlines, and capacity throttles & Fences Syncer transitions and orders the open, pre-closing, draining, finalized, and error phases. \\
+Stream ownership & Stable stream, current incarnation and placement, durable cursor and step count, pending launch, and terminal resolution & Fences Learner transitions, authorizes replacement, and preserves only the stream progress needed to restart. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The authority uses two distinct identities.
+A \emph{stream ID} is stable and determines the data shard and continuation cursor.
+A \emph{Learner ID} is a fresh random identity created once per process incarnation.
+Registration conditionally installs that identity as the current owner of a stream and consumes the matching launch request.
+Every declaration, publication, progress update, and terminal acknowledgement checks the current owner in the same database action.
+Consequently, a replaced process may retain memory and continue executing briefly, but it cannot commit new protocol state.
+
+\subsection{Learner Protocol}
+\label{sec:learner}
+
+Let $X$ denote the base version of a Learner's current parameter lineage and $G$ the authoritative global version.
+Normal execution satisfies $0 \leq X \leq G \leq K$.
+The Learner never trains on version $K$; observing $G=K$ enters terminal waiting, while $G>K$ is an authority error.
+
+Each inner cycle contains exactly $H$ successful local optimizer steps.
+A step may contain gradient accumulation over multiple micro-batches, but counters advance only after the optimizer step succeeds.
+The Learner tracks the cycle position, cumulative local optimizer steps, steps and tokens represented by the current parameter lineage, and the next data cursor.
+The cumulative step count determines the learning-rate schedule and is preserved across replacement; the inner optimizer moments and unpublished parameter state remain process-local.
+
+The three stable states are shown in Figure~\ref{fig:learner-state}.
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox{0.93\columnwidth}{
+\centering
+\textsc{Train}$(X)$
+$\xrightarrow[\text{commit declaration}]{H\ \text{successful steps}}$
+\textsc{Declared}$(X)$
+\\[0.55em]
+$\xrightarrow[\text{commit update}]{\text{declarations}\geq q_{\min}}$
+fixed post-publish wait
+$\longrightarrow$
+\textsc{Published}$(X)$
+\\[0.55em]
+$\xrightarrow{\text{observe newer }G<K}$
+\textsc{Train}$(G)$
+}}
+\caption{The Learner state machine. The fixed post-publication wait and final wait are transition states, not additional training states.}
+\label{fig:learner-state}
+\end{figure}
+
+\paragraph{Inner training.}
+In the training state for base $X$, the Learner has not yet declared a contribution for that base.
+The Learner trains for a complete inner cycle and periodically reads the authority by successful-step count.
+If $G$ advances before the declaration, the Learner discards old-lineage parameter work, loads $G$, resets its per-base counters and optimizer moments, and starts a full new cycle.
+It retains the data cursor and cumulative learning-rate phase, so replacement does not replay consumed data or warmup.
+
+After the cycle, a conditional insert records a lightweight completion declaration.
+The declaration proves that the Learner completed the prescribed cycle on $X$; it does not claim that a payload exists or that the work will be selected.
+The write also persists the cursor and cumulative optimizer-step count at this durable continuation boundary.
+
+\paragraph{Declaration quorum and publication.}
+In the declared state, the authority contains a completion record but no payload reference.
+While fewer than $q_{\min}$ declarations exist for $X$, the Learner continues training in short intervals and rechecks the authority.
+Once the declaration count reaches $q_{\min}$, it freezes a full trainable-parameter snapshot $P_i$, along with the represented step count $S_i>0$ and token count $T_i>0$.
+It writes the snapshot to a temporary file, publishes an immutable create-only artifact, and then conditionally fills the contribution row.
+The publication transition rechecks $G=X$, the open run phase, and current stream ownership.
+File I/O and model computation occur outside SQLite transactions.
+
+The publication commit is the visibility boundary.
+A file that exists without a non-null authority pointer is an orphan, not an update.
+Conversely, once the pointer is committed, the update remains a valid fact for base $X$ even if its producer subsequently exits or is fenced.
+The Learner retains the exact immutable snapshot as a \emph{published anchor}; this avoids rereading its own payload and provides the reference for post-publication adoption.
+
+\paragraph{Post-publication continuation.}
+After a fixed wait with neither training nor authority queries, the Learner reads $G$ once.
+For the final base $X=K-1$, it waits without further training for the Syncer to publish $K$.
+For earlier bases, behavior depends on the configured adoption strategy.
+Direct replacement performs idle polling.
+The rebase and prediction strategies continue local training in short intervals while waiting for the direct successor.
+
+For rebase, let $P_i$ be the published anchor and $L_i$ the Learner parameters when version $X+1$ becomes visible.
+The post-publication local displacement is carried onto the committed successor:
+\begin{equation}
+    L_i' = \theta_{X+1} + (L_i - P_i).
+    \label{eq:rebase}
+\end{equation}
+Only work after publication is carried, so work already represented by $P_i$ is not applied twice.
+Prediction instead forms a provisional successor from the current global and outer-optimizer state, trains from that anchor, and applies the same displacement form when the real successor arrives.
+Both adapters are restricted to $G=X+1$.
+If the Learner observes a jump beyond the direct successor, it discards speculative work and performs direct replacement from the latest committed global.
+
+Every successful adoption resets the inner-cycle position to zero.
+Carried speculative steps change the starting parameters and accounting for the new lineage, but they do not reduce the required $H$ steps in the next complete inner cycle.
+This rule keeps the meaning of a declaration stable across adoption strategies.
+
+\subsection{Syncer Collection and Merge}
+\label{sec:syncer}
+
+The Syncer obtains a lease identified by a fresh owner ID and a monotonically increasing leader epoch.
+An independent renewer maintains the lease.
+Every business write checks the owner, epoch, safe lease interval, run phase, and expected global version.
+Only the current leader can commit a successor; losing the fence stops the old Syncer rather than initiating an unfenced recovery path.
+
+For current version $G<K$, the Syncer queries only contributions with base $G$.
+Rows with null payloads are declarations; complete non-null rows are published updates.
+The Syncer does not construct an eligible set from process liveness, and it does not invalidate a committed update when its Learner disappears.
+Before $q_{\min}$ published updates exist, it performs periodic pre-quorum scans without reading tensor payloads.
+
+Once published quorum exists, the Syncer runs a staged grace period of base duration $T$.
+If $q_{\max}$ updates are already present, it freezes immediately.
+Otherwise it scans after $0.7T$, records the contribution identities observed at that point, and scans again at $T$.
+If the second scan contains a newly observed declaration that remains unpublished, the Syncer adds a $0.2T$ window.
+Each later window uses the same rule.
+It freezes when the published count reaches $q_{\max}$ or a planned scan sees no new pending declaration.
+An old pending declaration does not extend the grace period repeatedly.
+
+This mechanism gives Learners that are visibly close to publication additional time without polling continuously or waiting for every registered process.
+The extension count has no independent protocol cap: a continuing sequence of fresh declarations can continue to extend the window.
+External resource limits and the capacity/replacement control plane bound the deployment, while an exhausted automatic recovery budget requires operator action rather than a silent reduction of $q_{\min}$.
+
+The scan that establishes the stop condition is also the candidate freeze.
+The Syncer sorts published rows by Learner identity and selects at most $q_{\max}$; it performs no second scan that could move the cutoff.
+For each frozen candidate $i$, the payload $P_i$ must match the parameter structure, and its $S_i$ and $T_i$ values must be positive.
+The normalized merge weights are
+\begin{align}
+    a_i &= \frac{T_i^2}{S_i},
+    & w_i &= \frac{a_i}{\sum_{j \in \mathcal{C}_G} a_j},
+    & \bar{P}_G &= \sum_{i \in \mathcal{C}_G} w_i P_i,
+    \label{eq:weights}
+\end{align}
+where $\mathcal{C}_G$ is the frozen current-base candidate set.
+The Syncer reduces candidates in deterministic identity order and can release each tensor after adding it to the accumulator.
+It does not mix historical-base updates or apply a staleness penalty.
+
+The outer optimizer receives the pseudo-gradient
+\begin{equation}
+    g_G^{\mathrm{outer}} = \theta_G - \bar{P}_G
+\end{equation}
+and produces $(\theta_{G+1}, o_{G+1})$ from the committed parameters and outer state $(\theta_G,o_G)$.
+The optimizer and its hyperparameters come from the resolved configuration; the reference configuration uses Nesterov momentum.
+
+\subsection{Crash-Consistent Global Publication}
+\label{sec:publication}
+
+Each global version consists of an immutable weights file and an immutable outer-state sidecar.
+The sidecar path is derived deterministically from the weights path, so the authority needs only one artifact pointer.
+The Syncer publishes both create-only files and makes their directory entries durable before attempting the database commit.
+It then executes a fenced compare-and-swap that advances the authoritative global version from $G$ to $G+1$ only if the run remains open, the leader fence remains safe, and the stored version is still $G$.
+
+This order divides every failure into a small number of cases.
+A crash before both files are published leaves no committed successor.
+A crash after publication but before the compare-and-swap leaves unreferenced artifacts that cannot affect training.
+A successful compare-and-swap makes $G+1$ the sole current global even if the response is lost; recovery re-reads the authoritative pointer before deciding whether another action is necessary.
+If another leader or phase transition wins, the losing files remain orphans.
+
+A successor Syncer loads the committed global and outer state, discards all process-local grace and frozen-candidate state, and starts collection again for the current version.
+Before its first fenced business action, it scans expired leader-epoch namespaces and removes unreferenced global attempts while protecting the current global and sidecar.
+It repeats this maintenance at outer-loop boundaries to collect files written late by an old leader.
+No grace-deadline, selection-history, or publication-intent table is required for recovery.
+
+\subsection{Learner Replacement and Run Finalization}
+
+The capacity controller combines durable Learner progress with scheduler evidence.
+When a process is confirmed lost, it fences the old incarnation and creates at most one pending replacement request in the same stable stream row.
+Submission transitions are recorded before and after the scheduler call; an uncertain scheduler result is reconciled by request and job identity rather than by submitting another job speculatively.
+The replacement process receives a fresh Learner identity, consumes the authorized request, restores the stream cursor and cumulative local-step count, and begins a new inner cycle from the current global.
+
+Recovery deliberately excludes private training state.
+The replacement does not resume the declared or published state, nor does it reconstruct a published anchor, predicted parameters, or inner-optimizer moments.
+Old declarations remain historical facts, and old published updates remain eligible only while their base is the current $G$.
+This boundary makes recovery deterministic at the cost of discarding work since the last durable continuation point.
+
+Version $K$ is the only normal training-completion fact.
+After observing it, Learners stop training while the Syncer moves the run through pre-closing and draining.
+The Syncer resolves pending launches, fixes the terminal participant set, and collects either an acknowledgement or hard-crash evidence for each participant.
+Finalization atomically records the completion time and clears the leader lease.
+No terminal contribution cohort or special low-quorum merge is introduced.
+
+\section{Evaluation Plan}
+\label{sec:evaluation}
+
+The evaluation uses matched model, data, precision, optimizer, and token budgets and reports both wall-clock time and completed work.
+It is organized around four questions:
+
+\begin{enumerate}
+    \item What overhead does the storage data plane add relative to no communication, a naive checkpoint exchange, and a network aggregation baseline?
+    \item Do live artifact volume, database working set, current-base discovery latency, and Syncer duty cycle remain stable as the number of outer updates grows?
+    \item How much progress and time are lost under staggered starts, Learner replacement, Syncer termination, and overlapping leader candidates?
+    \item Under matched tokens and multiple seeds, how do full-model current-base updates affect held-out loss relative to synchronous and local-training controls?
+\end{enumerate}
+
+The measurement matrix should vary model size, Learner count, quorum, inner-cycle length, storage latency, and publication dtype.
+Each performance plot should decompose local training, snapshot construction, write and read I/O, quorum and grace waiting, reduction, outer optimization, global publication, adoption, validation, and shutdown.
+Fragmented payloads should be evaluated only after the full-model reference is stable, with a crossover analysis that compares payload savings against added coordination and adoption delay.
+
+\section{Limitations and Research Agenda}
+
+The design assumes a trusted shared POSIX file system with SQLite locking semantics.
+It does not establish behavior for object-store consistency, node-power-loss durability, or malicious post-publication mutation.
+Automatic liveness also assumes that capacity management can eventually restore $q_{\min}$ publishable Learners; a permanently unavailable scheduler or an unresolved submission requires operator intervention.
+
+The protocol selects only current-base updates.
+It therefore does not yet answer whether base-relative displacement can recover useful stale work under heterogeneous timing.
+The full-model payload also leaves open when fragmentation becomes beneficial: smaller files may reduce transfer time while increasing synchronization, head-of-line blocking, and adoption cost.
+These are experimental questions, not properties inferred from artifact size alone.
+
+Finally, the four-table design keeps the online decision surface compact and current-version scans narrow, but long-run boundedness still requires direct measurement of database pages, retained contribution rows, live files, cleanup backlog, and discovery latency.
+A paper claim about bounded operating cost should depend on those measurements rather than on schema size alone.
+
+\section{Related Work}
+
+\fsd{} inherits the separation between local inner optimization and infrequent outer updates from DiLoCo \cite{douillard2023diloco} and shares the broad communication-reduction motivation of local SGD \cite{stich2019localsgd} and federated averaging \cite{mcmahan2017fedavg}.
+Its systems focus is different: it externalizes model exchange, process ownership, and recovery authority to storage so independently scheduled jobs can advance one logical run.
+Elastic collective training and parameter-server systems adapt membership while retaining an online communication service. Checkpoint/restart systems persist progress but do not normally use storage as the per-round model-exchange plane. \fsd{} instead couples low-frequency aggregation with storage-resident authority, while retaining DiLoCo's optimization mechanism rather than claiming it as a new contribution.
+
+\section{Conclusion}
+
+\fsd{} turns a low-frequency learner--aggregator algorithm into a storage-native protocol for batch-scheduled training.
+Its central mechanism is a strict separation between immutable tensor artifacts and four-table transactional authority, coupled with explicit Learner states and a restartable, leader-fenced Syncer.
+This design provides the substrate for measuring storage overhead, recovery behavior, and training quality. Its performance and scalability depend on the empirical boundaries identified in Section~\ref{sec:evaluation}.
+
+\begin{thebibliography}{3}
+
+\bibitem[Douillard et~al.(2023)]{douillard2023diloco}
+Arthur Douillard, Qixuan Feng, Andrei Rusu, Rachita Chhaparia, Yani Donchev,
+Adhiguna Kuncoro, Marc'Aurelio Ranzato, Arthur Szlam, and Jiajun Shen.
+2023.
+\newblock DiLoCo: Distributed low-communication training of language models.
+\newblock \emph{arXiv preprint arXiv:2311.08105}.
+
+\bibitem[McMahan et~al.(2017)]{mcmahan2017fedavg}
+H.~Brendan McMahan, Eider Moore, Daniel Ramage, Seth Hampson, and Blaise
+Ag\"uera y Arcas.
+2017.
+\newblock Communication-efficient learning of deep networks from decentralized data.
+\newblock In \emph{Proceedings of the 20th International Conference on Artificial
+Intelligence and Statistics}, pages 1273--1282.
+
+\bibitem[Stich(2019)]{stich2019localsgd}
+Sebastian~U. Stich.
+2019.
+\newblock Local SGD converges fast and communicates little.
+\newblock In \emph{Proceedings of the 7th International Conference on Learning
+Representations}.
+
+\end{thebibliography}
+
+\end{document}

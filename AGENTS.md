@@ -6,6 +6,8 @@ This file supplements the personal agent instructions with repository-specific p
 
 Use the global CodeGraph rule for code understanding when `.codegraph/` exists. Do not duplicate the managed CodeGraph instructions in this file.
 
+[`paper_as_docs/scope.md`](paper_as_docs/scope.md) is the repository-wide authority for assumed environment capabilities and excluded failure classes. Within that subject matter, it governs the interpretation of Specs and review prompts. Read and apply it when designing, implementing, or reviewing the project. Do not add probes, fallback paths, or defensive branches solely for conditions that it declares out of scope. When a requirement needs to expand those boundaries, update the scope document explicitly before implementation.
+
 <!-- SDD_ORCHESTRATOR_START -->
 ## SDD Orchestrator Repository Profile
 

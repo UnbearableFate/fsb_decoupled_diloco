@@ -36,5 +36,18 @@ wandb
 reports/**/training-validation/**/request-cache/
 reports/**/training-validation/**/samples_*.jsonl
 
+# LaTeX compilation intermediates for the paper draft.
+paper_as_docs/*.aux
+paper_as_docs/*.bbl
+paper_as_docs/*.bcf
+paper_as_docs/*.blg
+paper_as_docs/*.fdb_latexmk
+paper_as_docs/*.fls
+paper_as_docs/*.log
+paper_as_docs/*.out
+paper_as_docs/*.run.xml
+paper_as_docs/*.synctex.gz
+paper_as_docs/*.toc
+
 .agents
 skills-lock.json
