@@ -7,7 +7,7 @@
 - Task branch: `work/fs-diloco-runtime-reliability`
 - Starting commit: `94eb7d246cb0b71176c63d184677f73bf9336599` (`94eb7d24`)
 - Started: `2026-09-04T01:33:07+09:00`
-- Current phase: Phase 6, correcting an invalid formal-harness candidate before replacement candidacy
+- Current phase: Phase 6, accepted replacement candidate; awaiting the required formal retry
 - Coordinator: root agent; this record package has one writer
 - Environment: Miyabi login host `miyabi-g1`; login-node activity is control-plane and static inspection only
 
@@ -83,8 +83,8 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Rejected candidate attempt | `38e9f0fe` | detached preflight passed, but post-preflight documentation audit found an obsolete baseline-relative/three-to-five-attempt instruction; rejected before `R` or formal submission |
 | Rejected formal candidate | `f71c721e` | preflight passed, but formal allocation initialization exposed a missing `expected_source` harness argument before actors launched |
 | Rejected candidate attempt | `2919cc48` | expanded preflight passed, but persisted a 475 MiB initialized model tree inside the report package; rejected before `R` or formal submission |
-| Candidate `C` | pending | corrected harness and bounded preflight implementation require a clean replacement commit and detached preflight |
-| Records-only `R` | `22ce49ea` | records for rejected candidate `f71c721e`; a replacement records-only commit is required for the next candidate |
+| Candidate `C` | `66afded7` | corrected harness and bounded allocation-initialization preflight; accepted after clean detached preflight |
+| Records-only `R` | pending | `22ce49ea` belongs to rejected candidate `f71c721e`; the accepted candidate's records-only checkpoint is the next action |
 | Finalization `F` | pending | requires relocation and post-move gate |
 
 ## Completion gates
@@ -93,13 +93,13 @@ Completion requires every current requirements row to be `PASS` or explicitly au
 
 ## Accepted formal candidate
 
-- Candidate: `f71c721e4e2bd256504f05a98eb840f25c8be05b` (`f71c721e`).
+- Candidate: `66afded76b6a3871afb8a3c856ef0607b97a8eab` (`66afded7`).
 - Source branch: `work/fs-diloco-runtime-reliability`.
-- Detached checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-f71c721`; clean and detached at the candidate identity.
+- Detached checkout: `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-66afded`; clean and detached at the candidate identity.
 - Input package: `plans/DOING/spec/new-monitor-and-fix-bug/`, with the exact authoritative member set and ordering recorded above.
 - Configuration: candidate-owned `do_experiments/full_protocol/experiment05/experiment_adamw.yaml`; resolved optimizer `adamw`, target `K=25`, eight Learners plus one Syncer in one nine-node allocation.
 - Required scenario set: exactly `PLAN-EXP05-S01`, `normal` with the AdamW profile. No historical run, baseline, or other Experiment 05 scenario may substitute.
-- Preflight evidence: `preflight/f71c721e/candidate-validation.json` and `preflight/f71c721e/submit-normal-adamw.txt`; both passed on `3288588.opbs`, and prepare-only reported `allocation_job_id=NOT_SUBMITTED`.
+- Preflight evidence: `preflight/66afded7/candidate-validation.json`, `preflight/66afded7/submit-normal-adamw.txt`, and bounded allocation-initialization record `preflight/runtime-initialization/66afded76b6a.json`; all passed on `3288611.opbs`, and prepare-only reported `allocation_job_id=NOT_SUBMITTED`.
 - Expected formal outputs: one explicit candidate-labeled run root under `runs/full_protocol/experiment05/`, one matching log root under `logs/experiment05/`, and one create-only formal JSON under this report package's `formal/` directory.
 
 ## Formal acceptance contract
