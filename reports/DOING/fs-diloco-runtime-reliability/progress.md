@@ -123,3 +123,10 @@ The only remaining low-cost gate is the generated website source revision. It de
 - On interactive job `3288646.opbs`, `py_compile` and Ruff passed for the three affected Experiment 05 Python files, and the dependency-light validator passed all 11 definition/runtime-wiring checks.
 - The executable allocation-initialization preflight loaded the production AdamW config/model, initialized the eight source-fenced bootstrap requests, and verified every fixed barrier, actor, timeline, and rank publication parent before removing its temporary heavy tree. This directly covers the boundary that failed in formal MPI.
 - Reconciled the validation allocation as historical `FINISH`, exit status 0, used walltime `00:02:05`. No product module, unit-test owner, website surface, or other Experiment 05 scenario is affected, so validation did not expand.
+
+## 2026-09-04T03:57:50+09:00 — accepted replacement candidate `C` (`12f7a803`)
+
+- Committed allocation-owned harness directory preparation and retained invalid-attempt records as `12f7a8039bb3720c1cc3a929c965d0f7ffcacf7d`, then created `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-12f7a80` as its exact clean detached checkout.
+- On interactive job `3288654.opbs`, the detached validator passed all 14 checks. The executable allocation preflight verified the complete fixed harness parent topology, initialized all eight source-fenced bootstrap requests as `bootstrap/submitted`, removed the temporary heavy tree, and retained one 349-byte create-only result.
+- The actual `submit.sh normal adamw` prepare-only path reported `allocation_job_id=NOT_SUBMITTED`, exact candidate `12f7a8039bb3720c1cc3a929c965d0f7ffcacf7d`, queue `debug-g`, walltime `00:25:00`, candidate-owned config and explicit control/report roots. The detached checkout remained clean.
+- Reconciled the allocation as historical `FINISH`, exit status 0, used walltime `00:01:51`. Candidate `C` is accepted; a new records-only checkpoint is required before the corrected formal retry.
