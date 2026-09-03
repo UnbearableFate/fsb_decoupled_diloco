@@ -85,6 +85,7 @@ The user-required formal plan is exactly one final Experiment 05 scenario: `subm
 | Rejected candidate attempt | `2919cc48` | expanded preflight passed, but persisted a 475 MiB initialized model tree inside the report package; rejected before `R` or formal submission |
 | Rejected formal candidate | `66afded7` | preflight passed, but MPI ranks could not publish terminal records because allocation setup omitted their create-only parent directories |
 | Rejected formal candidate | `12f7a803` | reached global 25, but one Learner hit a concurrent flat-cleanup disappearance and prevented finalization |
+| Cleanup correction checkpoint | `80a39342` | concurrent other-owner disappearance tolerance, deterministic regression, and invalid-attempt records |
 | Candidate `C` | pending | concurrent other-owner cleanup tolerance requires a new commit and clean detached preflight |
 | Records-only `R` | `81f01bd1` | records for rejected candidate `12f7a803`; a replacement records-only checkpoint is required for the next candidate |
 | Finalization `F` | pending | requires relocation and post-move gate |

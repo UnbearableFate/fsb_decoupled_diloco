@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceRevision": "5a3cef918ce97c1b20d0176def440fa590ba8ad5",
+  "sourceRevision": "80a39342a3803065913d36ee85700bae3283c855",
   "stats": {
     "modules": 50,
     "packages": 9,
@@ -13814,7 +13814,7 @@
           "signature": "_cleanup_learner_namespace(paths: RunPaths, learner_id: str, *, protected: set[str], minimum_retained_base_version: int | None, minimum_preserved_directory_version: int | None, monitor: Any) -> tuple[str, ...]",
           "summary": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。",
           "description": "处理Learner；具体协作调用、返回值和失败边界由当前实现约束。调用契约包含 `paths`、`learner_id`、`protected`、`minimum_retained_base_version`、`minimum_preserved_directory_version`、`monitor`；类型、默认值和传参方式以当前签名及下方 Parameters 表为准。返回 `tuple[str, ...]` 类型的结果。实现直接组合 `os.open`、`RuntimeError`、`os.listdir`、`_BASE_DIRECTORY.fullmatch`、`_event`、`os.stat` 等 13 项 完成该职责，相关下游异常会继续传给调用方。当前函数体还会直接抛出 `RuntimeError`，触发条件应结合源码分支判断。",
-          "docstring": "Delete selected flat artifacts through one no-follow update-root traversal.",
+          "docstring": "Delete owned flat artifacts while tolerating concurrent other-owner cleanup.",
           "parameters": [
             {
               "name": "paths",
@@ -13868,7 +13868,7 @@
           ],
           "decorators": [],
           "line": 173,
-          "endLine": 249
+          "endLine": 257
         },
         {
           "name": "_update_owner",
@@ -13894,8 +13894,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 252,
-          "endLine": 266
+          "line": 260,
+          "endLine": 274
         },
         {
           "name": "_event",
@@ -13935,8 +13935,8 @@
           },
           "raises": [],
           "decorators": [],
-          "line": 269,
-          "endLine": 273
+          "line": 277,
+          "endLine": 281
         }
       ],
       "dependencies": [
@@ -13948,7 +13948,7 @@
         "fs_diloco.runtime.services.merge",
         "fs_diloco.runtime.syncer_entrypoint"
       ],
-      "lineCount": 273
+      "lineCount": 281
     },
     {
       "module": "fs_diloco.storage.atomic_io",

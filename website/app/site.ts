@@ -1,7 +1,7 @@
 export const repositoryUrl =
   "https://github.com/UnbearableFate/fsb_decoupled_diloco";
 
-export const sourceRevision = "5a3cef918ce97c1b20d0176def440fa590ba8ad5";
+export const sourceRevision = "80a39342a3803065913d36ee85700bae3283c855";
 
 export type SectionItem = {
   href: string;

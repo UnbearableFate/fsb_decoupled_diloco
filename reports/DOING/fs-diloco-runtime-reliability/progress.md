@@ -143,3 +143,9 @@ The only remaining low-cost gate is the generated website source revision. It de
 - Before the cleanup race, training reached global 25 in about 10 minutes. The canonical target `syncer_cycle` reported mean snapshot last-step loss `3.0699987752096995`, and `diagnostics/validation/g25.json` succeeded with loss `3.0686937308311464`.
 - Rank 5 exited at global 13 on the reproduced concurrent cleanup `FileNotFoundError`. Because allocation-local actors share the still-running parent PBS identity, terminal hard-crash evidence could not resolve that participant while the Syncer was live; the Syncer then reached its bounded wrapper deadline. Authority therefore remained in `draining`, so the create-only formal record `formal/20260904_035914_e1_adamw_normal.json` is `INVALID`, with no accepted formal metrics and `product_pass=false`.
 - Candidate `12f7a803` is rejected. The targeted cleanup correction and its passing deterministic owner tests are ready for replacement candidacy; this invalid run cannot satisfy the user-required scenario.
+
+## 2026-09-04T04:25:35+09:00 — cleanup correction checkpoint and website gate (`80a39342`)
+
+- Committed the concurrent flat-cleanup correction, deterministic regression, completed invalid formal evidence and terminal scheduler records as `80a39342a3803065913d36ee85700bae3283c855`.
+- Regenerated the API reference and pinned both generated manifest and `website/app/site.ts` to exact latest `fs_diloco` revision `80a39342a3803065913d36ee85700bae3283c855`.
+- `npm run lint` passed. `npm test` built the production site and passed all 23 rendered/reference tests, including exact source revision and generated line links. The next commit can serve as replacement candidate because it changes only website and records after the pinned production checkpoint.
