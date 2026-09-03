@@ -64,3 +64,11 @@ The only remaining low-cost gate is the generated website source revision. It de
 - `npm run lint`: PASS.
 - `npm test`: PASS; the production website built successfully and all `23` rendered/reference tests passed, including the source pin, current module index and code-link checks.
 - All applicable low-cost gates now pass. The next commit will be candidate `C`; only detached candidate preflight, records-only `R`, the one formal scenario, final audits and relocation remain.
+
+## 2026-09-04T03:22:00+09:00 — rejected candidate attempt `38e9f0fe`
+
+- Created a clean detached checkout of `38e9f0fe` and ran the candidate validator plus the actual `submit.sh normal adamw` path with `PREPARE_ONLY=1` on interactive job `3288580.opbs`.
+- `preflight/candidate-validation.json` passed all 13 detached-candidate checks. `preflight/submit-normal-adamw.txt` confirmed `allocation_job_id=NOT_SUBMITTED`, the exact candidate, `normal`/`adamw`, `debug-g`, `00:25:00`, candidate-owned config and explicit control/report roots. The detached checkout remained clean.
+- The scheduler row completed with exit status 0 and historical state `FINISH`; no formal job was submitted.
+- A final documentation audit then found that the reusable Experiment 05 README/RUNBOOK still described all seven scenarios as invariably mandatory and imposed a stale baseline-relative three-to-five-attempt optimization loop. That text conflicts with the current authoritative requirement of exactly one correctness-confirmation run and with the current absolute product formula.
+- Corrected only the reusable Chinese documentation: the authoritative plan/user chooses the required scenario subset; validation loss remains a success guardrail; optimization attempts exist only when explicitly required. Candidate attempt `38e9f0fe` is therefore retained as rejected non-formal evidence. No runtime, configuration, harness, acceptance formula or generated website source changed, so only static documentation checks are required before the replacement candidate and preflight.

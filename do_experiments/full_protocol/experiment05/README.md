@@ -2,7 +2,7 @@
 
 Experiment 05 在一个 9 节点 PBS allocation 中运行 8 个 Learner 和 1 个初始 Syncer。实验使用当前生产入口、四表 authority、直接 leader lease，以及 allocation-local replacement。实验 harness 只负责编排进程和记录诊断证据，不参与生产恢复决策。
 
-正式运行包含以下 7 个场景，并且必须按表中顺序执行：
+Harness 支持以下 7 个正式场景。实际必须运行的场景集合由当前权威计划和用户要求决定；未被要求的场景不得仅为统一 source revision 而重跑。需要运行多个场景时，按表中顺序执行：
 
 | 顺序 | 场景 | Learner 启动方式 | 故障 | quorum |
 |---:|---|---|---|---|
@@ -30,11 +30,11 @@ Experiment 05 在一个 9 节点 PBS allocation 中运行 8 个 Learner 和 1 �
   允许的 quorum。
 - 场景专属的启动、终止、替换或 leader 接管证据完整。
 
-共享训练路径至少需要三次独立测量的时间优化尝试；当前批量 loss/去除逐 step I/O、cache-free forward 和 pre-index compile 已满足该条件，fused AdamW 的无收益结果也保留为负证据。若某个有效场景在最多五次优化后仍无法低于 1200 秒，保留其最短且 loss 合格的结果并记录用户接受的时间限制；不得以 `train/mean_snapshot_last_step_loss >= 3.15` 换取更短时间。
+性能优化尝试的最小次数、最大次数和 fallback 只由明确要求优化的权威计划定义。普通正确性确认不建立隐式优化循环，也不得以重复运行替代一次有效的必需场景。任何场景都不得以 `train/mean_snapshot_last_step_loss >= 3.15` 换取更短时间。
 
 正式训练时间通过 `fs_diloco.tools.analysis.read_finalized_metrics` 从 finalized `run_state` 读取。Loss 门槛读取 `diagnostics/syncer/*.jsonl` 中目标 global step 唯一且完整的 `syncer_cycle`。最终 validation loss 只读取 `diagnostics/validation/g25.json`。两者分别写入正式 evidence 的 `metrics.target_mean_snapshot_last_step_loss` 和 `metrics.target_validation_loss`，不得互相替代。Harness 使用被选 Learner 的完整 `learner_cycle` 独立复算 loss snapshot 的不加权算术平均，但不把结果写回 authority。SQLite 中不得存在已删除的 Learner cycle loss 字段、`run_state.final_mean_loss` 或 `run_state.final_report_count`。
 
-完整 `normal` 运行启用 `learner.debug_enabled`、`syncer.debug_enabled` 和 validation，并在 `G=5,10,15,20,25` 执行 validation。Muon profile 启用 W&B `online` mode；AdamW 性能优化 profile 固定关闭 W&B。每次 global commit 后，Syncer 先执行到期的 validation，再写入本地 `syncer_cycle`；启用 W&B 时，只有本地写入成功后才把同一 mapping 交给 W&B。终态 `syncer_finalized` 只复制目标 loss、`learner_debug/*` provenance，以及目标行中已有的 validation 状态与结果字段。新 Syncer 在已到达目标版本时，必须从全部 Syncer JSONL 恢复唯一的完整目标行；缺失或出现多行时，不得从 Learner JSONL 或 standalone validation JSON 重新计算。W&B 失败不改变本地 canonical event 或四表 authority。当前设计不创建 `summary.json`。
+完整 `normal` 运行启用 `learner.debug_enabled`、`syncer.debug_enabled` 和 validation，并在 `G=5,10,15,20,25` 执行 validation。Muon profile 启用 W&B `online` mode；AdamW profile 固定关闭 W&B，避免外部服务影响本地证据。每次 global commit 后，Syncer 先执行到期的 validation，再写入本地 `syncer_cycle`；启用 W&B 时，只有本地写入成功后才把同一 mapping 交给 W&B。终态 `syncer_finalized` 只复制目标 loss、`learner_debug/*` provenance，以及目标行中已有的 validation 状态与结果字段。新 Syncer 在已到达目标版本时，必须从全部 Syncer JSONL 恢复唯一的完整目标行；缺失或出现多行时，不得从 Learner JSONL 或 standalone validation JSON 重新计算。W&B 失败不改变本地 canonical event 或四表 authority。当前设计不创建 `summary.json`。
 
 Actor 文件固定为 `diagnostics/learner/<learner-id>.jsonl` 和 `diagnostics/syncer/<leader-owner-id>.jsonl`，并各有一个 `.writer-claim` 文件。每个成功 contribution 的 Learner 行必须晚于 SQLite publication commit。每个 Syncer 行必须晚于对应 global commit，并包含有序的 `selected_learner_ids`、Learner loss 的来源集合与不加权平均、Syncer cycle 时长，以及 `torch.cuda.max_memory_allocated` 峰值字节数。Syncer 不再聚合 Learner cycle 时长或显存峰值。
 
