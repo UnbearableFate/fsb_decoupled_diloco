@@ -149,3 +149,10 @@ The only remaining low-cost gate is the generated website source revision. It de
 - Committed the concurrent flat-cleanup correction, deterministic regression, completed invalid formal evidence and terminal scheduler records as `80a39342a3803065913d36ee85700bae3283c855`.
 - Regenerated the API reference and pinned both generated manifest and `website/app/site.ts` to exact latest `fs_diloco` revision `80a39342a3803065913d36ee85700bae3283c855`.
 - `npm run lint` passed. `npm test` built the production site and passed all 23 rendered/reference tests, including exact source revision and generated line links. The next commit can serve as replacement candidate because it changes only website and records after the pinned production checkpoint.
+
+## 2026-09-04T04:28:31+09:00 — accepted replacement candidate `C` (`ddf9cae5`)
+
+- Committed the refreshed website source pin and cleanup-correction records as `ddf9cae5e6078b67cc7d8ee3dfed1aa140aa546a`, then created `/work/xg24i002/x10041/fsb_decoupled_diloco-candidate-ddf9cae` as its exact clean detached checkout.
+- On interactive job `3288692.opbs`, the detached validator passed all 14 checks. The executable allocation preflight verified the complete fixed harness parent topology, initialized all eight source-fenced bootstrap requests, removed the temporary heavy tree, and retained one 349-byte create-only result.
+- The actual `submit.sh normal adamw` prepare-only path reported `allocation_job_id=NOT_SUBMITTED`, exact candidate `ddf9cae5e6078b67cc7d8ee3dfed1aa140aa546a`, queue `debug-g`, walltime `00:25:00`, candidate-owned config and explicit control/report roots. The checkout remained clean.
+- Reconciled the allocation as historical `FINISH`, exit status 0, used walltime `00:01:55`. Candidate `C` is accepted; a new records-only checkpoint is required before the corrected formal retry.

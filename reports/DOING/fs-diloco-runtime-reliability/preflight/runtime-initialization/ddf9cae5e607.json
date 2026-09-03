@@ -1,0 +1,10 @@
+{
+  "bootstrap_request_count": 8,
+  "candidate_commit": "ddf9cae5e6078b67cc7d8ee3dfed1aa140aa546a",
+  "kind": "experiment05_allocation_initialization_preflight",
+  "normalized_pbs_job_id": "9000000",
+  "pending_launch_source": "bootstrap",
+  "pending_launch_state": "submitted",
+  "run_id": "preflight-allocation-ddf9cae5e607",
+  "status": "PASS"
+}
